@@ -1,0 +1,204 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1010" width="1600" height="1010" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif">
+  <defs>
+    <marker id="a-dark" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1F2D3D"/></marker>
+    <marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2F6FDB"/></marker>
+    <marker id="a-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1E9E5A"/></marker>
+    <marker id="a-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8A4FD6"/></marker>
+    <style>
+      .t1{font-size:17px;font-weight:700;fill:#14233A}
+      .t2{font-size:15px;font-weight:700;fill:#14233A}
+      .s{font-size:12.5px;fill:#5B6675}
+      .row{font-size:13px;fill:#2A3645}
+      .lbl{font-size:12px;font-weight:600}
+      .box{fill:#FFFFFF;stroke:#E1E5EB;stroke-width:1}
+    </style>
+  </defs>
+
+  <rect width="1600" height="1010" fill="#F7F8FA"/>
+
+  <!-- 헤더 -->
+  <text x="40" y="70" font-size="46" font-weight="800" fill="#14233A">AI <tspan fill="#5B8FD6">CONNECT</tspan></text>
+  <text x="42" y="102" font-size="19" fill="#5B6675">함께 만들고, 함께 이해하는 AI 서비스</text>
+  <text x="1560" y="52" font-size="17" fill="#5B6675" text-anchor="end">System Architecture</text>
+  <text x="1560" y="74" font-size="15" fill="#8A94A3" text-anchor="end">v2 · 2026-10-16</text>
+  <g class="lbl">
+    <line x1="820" y1="104" x2="852" y2="104" stroke="#1F2D3D" stroke-width="2" marker-end="url(#a-dark)"/><text x="860" y="108" fill="#1F2D3D">사용자 요청</text>
+    <line x1="950" y1="104" x2="982" y2="104" stroke="#2F6FDB" stroke-width="2" marker-end="url(#a-blue)"/><text x="990" y="108" fill="#2F6FDB">내부 통신</text>
+    <line x1="1070" y1="104" x2="1102" y2="104" stroke="#1E9E5A" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#a-green)"/><text x="1110" y="108" fill="#1E9E5A">외부 API</text>
+    <line x1="1185" y1="104" x2="1217" y2="104" stroke="#8A4FD6" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#a-purple)"/><text x="1225" y="108" fill="#8A4FD6">데이터 저장/조회</text>
+    <line x1="1345" y1="104" x2="1377" y2="104" stroke="#D9822B" stroke-width="2" stroke-dasharray="2 4"/><text x="1385" y="108" fill="#D9822B">1차 범위 밖</text>
+  </g>
+
+  <!-- 사용자 기기 -->
+  <rect x="30" y="140" width="270" height="800" rx="14" fill="#EEF4FF" stroke="#BCD0F2"/>
+  <text x="50" y="172" class="t1">사용자 기기</text>
+
+  <rect x="48" y="190" width="234" height="340" rx="12" class="box"/>
+  <rect x="48" y="190" width="6" height="340" rx="3" fill="#5B8FD6"/>
+  <text x="68" y="220" class="t2">Flutter 앱</text>
+  <text x="68" y="240" class="s">모바일 + 데스크톱</text>
+  <g class="row">
+    <rect x="64" y="256" width="204" height="40" rx="8" fill="#F4F7FC"/><text x="78" y="281">💬 대화형 UI (Claude 스타일)</text>
+    <rect x="64" y="304" width="204" height="40" rx="8" fill="#F4F7FC"/><text x="78" y="329">🧑‍💼 직군별 UI/UX 프리셋</text>
+    <rect x="64" y="352" width="204" height="40" rx="8" fill="#F4F7FC"/><text x="78" y="377">🎙️ 음성 녹음 · 사진 촬영</text>
+    <rect x="64" y="400" width="204" height="40" rx="8" fill="#F4F7FC"/><text x="78" y="425">📤 파일 업로드 (Storage)</text>
+    <rect x="64" y="448" width="204" height="40" rx="8" fill="#F4F7FC"/><text x="78" y="473">🔎 검색 결과 + 근거 표시</text>
+  </g>
+  <text x="68" y="514" class="s">팀원 담당 시 API 명세로 병렬 개발</text>
+
+  <line x1="165" y1="530" x2="165" y2="598" stroke="#2F6FDB" stroke-width="2" marker-end="url(#a-blue)"/>
+  <text x="175" y="558" class="lbl" fill="#2F6FDB">localhost</text><text x="175" y="574" class="lbl" fill="#2F6FDB">(데스크톱만)</text>
+
+  <rect x="48" y="600" width="234" height="320" rx="12" class="box"/>
+  <rect x="48" y="600" width="6" height="320" rx="3" fill="#3C9D6E"/>
+  <text x="68" y="630" class="t2">로컬 브리지 (PC)</text>
+  <text x="68" y="650" class="s">FileFlow 코어 · Python</text>
+  <g class="row">
+    <rect x="64" y="666" width="204" height="40" rx="8" fill="#F2F8F4"/><text x="78" y="691">📁 폴더 스캔 · 파일명 검색</text>
+    <rect x="64" y="714" width="204" height="40" rx="8" fill="#F2F8F4"/><text x="78" y="739">🔁 바뀐 파일만 서버로 전송</text>
+    <rect x="64" y="762" width="204" height="40" rx="8" fill="#F2F8F4"/><text x="78" y="787">🛡️ 미리보기 → 승인 → 이동</text>
+    <rect x="64" y="810" width="204" height="40" rx="8" fill="#F2F8F4"/><text x="78" y="835">↩️ 되돌리기 · 삭제 기능 없음</text>
+  </g>
+  <text x="68" y="880" class="s">파일을 옮기는 코드는 mover.py 하나</text>
+  <text x="68" y="900" class="s">기존 테스트 370개 유지</text>
+
+  <!-- Docker Compose -->
+  <rect x="340" y="140" width="900" height="800" rx="14" fill="#FFF8EC" stroke="#F0C27E" stroke-dasharray="7 5"/>
+  <text x="362" y="172" class="t1">🐳 부트캠프 서버 · Docker Compose</text>
+
+  <rect x="362" y="200" width="160" height="90" rx="12" class="box"/>
+  <text x="380" y="235" class="t2">Nginx</text>
+  <text x="380" y="257" class="s">리버스 프록시</text>
+  <text x="380" y="275" class="s">API만 노출</text>
+
+  <!-- FastAPI -->
+  <rect x="558" y="190" width="324" height="420" rx="14" fill="#EAF7EE" stroke="#9FD3B0"/>
+  <text x="578" y="220" class="t1">Backend <tspan fill="#1E9E5A">(FastAPI)</tspan></text>
+  <rect x="574" y="236" width="292" height="84" rx="10" class="box"/>
+  <text x="592" y="266" class="t2">🤖 Agent Orchestrator</text>
+  <text x="592" y="288" class="s">도구 선택 · 대화 상태 · 실행 로그</text>
+  <text x="592" y="306" class="s" fill="#D9822B">세부 설계는 주제 확정 후</text>
+  <rect x="574" y="332" width="292" height="84" rx="10" class="box"/>
+  <text x="592" y="362" class="t2">📚 Content API</text>
+  <text x="592" y="384" class="s">색인 미리보기 → 승인 → 작업 등록</text>
+  <text x="592" y="402" class="s">검색 (결과마다 근거 첨부)</text>
+  <rect x="574" y="428" width="292" height="84" rx="10" class="box"/>
+  <text x="592" y="458" class="t2">🔌 Model Adapter</text>
+  <text x="592" y="480" class="s">OpenAI 호환 인터페이스</text>
+  <text x="592" y="498" class="s">base_url로 4090 ↔ OpenAI 전환</text>
+  <rect x="574" y="524" width="292" height="70" rx="10" class="box"/>
+  <text x="592" y="554" class="t2">🔐 인증 확인</text>
+  <text x="592" y="576" class="s">Supabase JWT 검증</text>
+
+  <!-- GPU -->
+  <rect x="910" y="190" width="310" height="420" rx="14" fill="#F3EEFF" stroke="#C4B2F0"/>
+  <text x="930" y="220" class="t1">GPU 서빙 <tspan fill="#8A4FD6">(RTX 4090 ×2)</tspan></text>
+  <rect x="926" y="236" width="278" height="96" rx="10" class="box"/>
+  <text x="944" y="262" class="lbl" fill="#8A4FD6">GPU 0</text>
+  <text x="944" y="286" class="t2">vLLM · Qwen3-8B</text>
+  <text x="944" y="308" class="s">LLM: 분류 · 요약 · 도구 호출</text>
+  <rect x="926" y="344" width="278" height="250" rx="10" class="box"/>
+  <text x="944" y="370" class="lbl" fill="#8A4FD6">GPU 1</text>
+  <text x="944" y="396" class="t2">Qwen3-VL (vLLM)</text>
+  <text x="944" y="416" class="s">Vision: 이미지 캡션 · 글자 인식</text>
+  <line x1="944" y1="432" x2="1188" y2="432" stroke="#EEE9F8"/>
+  <text x="944" y="458" class="t2">faster-whisper large-v3</text>
+  <text x="944" y="478" class="s">STT: 녹취록 + 타임스탬프</text>
+  <line x1="944" y1="494" x2="1188" y2="494" stroke="#EEE9F8"/>
+  <text x="944" y="520" class="t2">KURE-v1</text>
+  <text x="944" y="540" class="s">임베딩 (한국어) · 고정</text>
+  <text x="944" y="576" class="s" fill="#8A94A3">공용 서버 · 사용 시간 조율</text>
+
+  <!-- Worker -->
+  <rect x="362" y="650" width="520" height="270" rx="14" fill="#FFFFFF" stroke="#E8D3AE"/>
+  <text x="382" y="680" class="t1">비동기 색인 <tspan fill="#B9771F">(Celery)</tspan></text>
+  <rect x="380" y="700" width="140" height="100" rx="10" fill="#FFF1F0" stroke="#F3C0BB"/>
+  <text x="398" y="736" class="t2">🧱 Redis</text>
+  <text x="398" y="758" class="s">작업 큐</text>
+  <text x="398" y="776" class="s">port 6379</text>
+  <rect x="560" y="700" width="306" height="204" rx="10" class="box"/>
+  <text x="578" y="728" class="t2">⚙️ Celery Worker</text>
+  <g class="row">
+    <text x="578" y="758">🖼️ 이미지 → VLM 캡션·글자</text>
+    <text x="578" y="784">🎧 음성 → STT, 30초 조각</text>
+    <text x="578" y="810">📄 문서 → docling 본문, 페이지</text>
+    <text x="578" y="836">🧩 조각 → 임베딩 → pgvector</text>
+  </g>
+  <text x="578" y="872" class="s">파일 하나가 실패해도 계속 진행</text>
+  <text x="578" y="890" class="s">끝나면 실패 목록과 이유 기록</text>
+
+  <!-- 규칙 메모 -->
+  <rect x="910" y="650" width="310" height="270" rx="14" fill="#FFFFFF" stroke="#E1E5EB"/>
+  <text x="930" y="680" class="t1">📏 운영 규칙</text>
+  <g class="row">
+    <text x="930" y="714">• LLM·Vision·STT</text>
+    <text x="944" y="734" class="s">4090 기본, 설정으로 OpenAI 전환</text>
+    <text x="930" y="766">• 임베딩은 KURE-v1 고정</text>
+    <text x="944" y="786" class="s">바꾸면 전체 재색인</text>
+    <text x="930" y="818">• PC 원본 파일</text>
+    <text x="944" y="838" class="s">처리 후 서버에서 삭제</text>
+    <text x="930" y="870">• LLM은 제안만</text>
+    <text x="944" y="890" class="s">실행은 승인 + 기존 안전장치</text>
+  </g>
+
+  <!-- 외부 -->
+  <rect x="1280" y="140" width="290" height="220" rx="14" fill="#F1FAF5" stroke="#A9DBBE"/>
+  <text x="1300" y="172" class="t1">External AI</text>
+  <rect x="1296" y="192" width="258" height="76" rx="10" class="box"/>
+  <text x="1314" y="224" class="t2">OpenAI API</text>
+  <text x="1314" y="246" class="s">fallback · 로컬 모델과 품질 비교</text>
+  <rect x="1296" y="280" width="258" height="62" rx="10" fill="none" stroke="#D9822B" stroke-dasharray="2 4"/>
+  <text x="1314" y="307" class="row" fill="#8A94A3">Claude · Gemini · ElevenLabs</text>
+  <text x="1314" y="327" class="s">어댑터 자리만 · 키 확보 시</text>
+
+  <!-- Supabase -->
+  <rect x="1280" y="400" width="290" height="540" rx="14" fill="#FDEFF6" stroke="#EDB0CF"/>
+  <text x="1300" y="432" class="t1">⚡ Supabase</text>
+  <rect x="1296" y="450" width="258" height="64" rx="10" class="box"/>
+  <text x="1314" y="478" class="t2">Auth</text>
+  <text x="1314" y="499" class="s">회원 · 로그인 · 권한</text>
+  <rect x="1296" y="526" width="258" height="300" rx="10" class="box"/>
+  <text x="1314" y="554" class="t2">Postgres + pgvector</text>
+  <g class="row">
+    <text x="1314" y="588">files</text><text x="1420" y="588" class="s">위치·상태·실패 이유</text>
+    <text x="1314" y="620">chunks</text><text x="1420" y="620" class="s">텍스트·임베딩·근거</text>
+    <text x="1314" y="652">jobs</text><text x="1420" y="652" class="s">색인 작업·미리보기</text>
+    <text x="1314" y="684">agent_runs</text><text x="1420" y="684" class="s">에이전트 실행 로그</text>
+    <text x="1314" y="716">role_presets</text><text x="1420" y="716" class="s">직군별 설정</text>
+  </g>
+  <text x="1314" y="756" class="s">location 표기</text>
+  <text x="1314" y="778" class="s">· storage:&lt;key&gt; (모바일 업로드)</text>
+  <text x="1314" y="800" class="s">· device:&lt;id&gt;:&lt;경로&gt; (PC 파일)</text>
+  <rect x="1296" y="838" width="258" height="84" rx="10" class="box"/>
+  <text x="1314" y="866" class="t2">Storage</text>
+  <text x="1314" y="888" class="s">모바일 촬영·녹음·업로드 원본</text>
+  <text x="1314" y="906" class="s">PC 원본은 올리지 않음</text>
+
+  <!-- 화살표: 사용자 요청 -->
+  <path d="M282,245 H360" stroke="#1F2D3D" stroke-width="2" fill="none" marker-end="url(#a-dark)"/>
+  <text x="300" y="236" class="lbl" fill="#1F2D3D">HTTPS</text>
+  <path d="M282,740 H320 V275 H360" stroke="#1F2D3D" stroke-width="2" fill="none" marker-end="url(#a-dark)"/>
+  <text x="304" y="510" class="lbl" fill="#1F2D3D" transform="rotate(-90 314 510)">HTTPS · 파일 전송</text>
+
+  <!-- 내부 통신 -->
+  <path d="M522,245 H556" stroke="#2F6FDB" stroke-width="2" fill="none" marker-end="url(#a-blue)"/>
+  <path d="M640,610 V698" stroke="#2F6FDB" stroke-width="2" fill="none" marker-end="url(#a-blue)"/>
+  <text x="532" y="640" class="lbl" fill="#2F6FDB">작업 등록 →</text>
+  <path d="M520,750 H558" stroke="#2F6FDB" stroke-width="2" fill="none" marker-end="url(#a-blue)"/>
+  <path d="M800,700 V612" stroke="#2F6FDB" stroke-width="2" fill="none" marker-end="url(#a-blue)"/>
+  <text x="810" y="640" class="lbl" fill="#2F6FDB">모델 호출</text>
+  <path d="M866,470 H908" stroke="#2F6FDB" stroke-width="2" fill="none" marker-end="url(#a-blue)"/>
+
+  <!-- 외부 API -->
+  <path d="M866,490 H894 V180 H1262 V230 H1294" stroke="#1E9E5A" stroke-width="2" stroke-dasharray="6 5" fill="none" marker-end="url(#a-green)"/>
+  <text x="1040" y="174" class="lbl" fill="#1E9E5A">fallback (HTTPS)</text>
+
+  <!-- 데이터 저장/조회 -->
+  <path d="M882,580 H896 V630 H1262 V482 H1294" stroke="#8A4FD6" stroke-width="2" stroke-dasharray="6 5" fill="none" marker-end="url(#a-purple)"/>
+  <text x="1000" y="624" class="lbl" fill="#8A4FD6">인증 · 검색 조회</text>
+  <path d="M866,870 H896 V930 H1262 V640 H1294" stroke="#8A4FD6" stroke-width="2" stroke-dasharray="6 5" fill="none" marker-end="url(#a-purple)"/>
+  <text x="980" y="958" class="lbl" fill="#8A4FD6">조각·임베딩 저장 · Storage 읽기</text>
+
+  <!-- 하단 -->
+  <text x="40" y="984" font-size="13" fill="#8A94A3">1차 범위 밖: Prometheus/Grafana · CI/CD · 클라우드 배포 · 영상 색인 — 상세 이유는 docs/architecture.md</text>
+</svg>

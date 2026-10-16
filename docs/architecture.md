@@ -15,6 +15,11 @@
 
 ## 전체 구조
 
+![시스템 아키텍처 v2](architecture.svg)
+
+<details>
+<summary>텍스트 다이어그램 (mermaid)</summary>
+
 ```mermaid
 flowchart TB
     subgraph Device["사용자 기기"]
@@ -61,6 +66,8 @@ flowchart TB
     App -.-> Storage
 ```
 
+</details>
+
 ## 구성 요소
 
 | 구성 요소 | 위치 | 역할 |
@@ -75,6 +82,16 @@ flowchart TB
 | Model Adapter | 서버 | 모든 모델 호출이 지나가는 한 곳. OpenAI 호환 API라서 `base_url`만 바꿔 로컬 GPU와 OpenAI를 전환한다 |
 | GPU 서빙 | 부트캠프 서버 GPU | vLLM(LLM·VLM), faster-whisper(STT), 임베딩 모델. 공용 서버라 사용 시간을 조율한다 |
 | Supabase | 클라우드 | Auth, Postgres+pgvector, Storage |
+
+## 모델 전환 규칙
+
+| 모델 | 기본 | 전환 |
+|---|---|---|
+| LLM · Vision · STT | 4090 GPU (vLLM, faster-whisper) | 설정으로 OpenAI 전환 가능 |
+| 임베딩 | **KURE-v1 고정** (4090 GPU) | 전환 불가. 모델마다 벡터 공간이 달라 섞을 수 없다. 바꾸면 전체 재색인 |
+
+임베딩을 GPU 서버로 고정했으므로 **GPU 서버가 내려가면 색인과 검색이 함께 멈춘다.**
+`chunks`에 임베딩 모델 이름을 기록해 다른 모델로 만든 벡터가 섞이지 않게 한다.
 
 ## 파일 위치 표기
 
