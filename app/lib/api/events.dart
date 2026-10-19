@@ -1,0 +1,89 @@
+/// 호스트가 SSE로 보내는 이벤트. 이름과 필드는 호스트 스펙 7절 그대로다.
+library;
+
+class TableData {
+  TableData(this.columns, this.rows);
+
+  final List<String> columns;
+  final List<List<String>> rows;
+
+  static TableData? fromJson(Object? json) {
+    if (json is! Map) return null;
+    return TableData(
+      [for (final c in json['columns'] as List) c.toString()],
+      [
+        for (final r in json['rows'] as List) [for (final cell in r as List) cell.toString()]
+      ],
+    );
+  }
+}
+
+sealed class HostEvent {
+  const HostEvent();
+
+  static HostEvent fromSse(String type, Map<String, dynamic> j) => switch (type) {
+        'text_delta' => TextDelta(j['text'] as String),
+        'tool_call' => ToolCallEvent(j['call_id'] as String, j['agent'] as String, j['tool'] as String, j['args']),
+        'approval_request' => ApprovalRequest(
+            j['approval_id'] as String, j['call_id'] as String, j['summary'] as String, TableData.fromJson(j['table'])),
+        'settings_required' => SettingsRequired(j['agent'] as String, [for (final m in j['missing'] as List) m.toString()]),
+        'tool_result' => ToolResultEvent(
+            j['call_id'] as String,
+            j['ok'] as bool,
+            (j['summary'] ?? '') as String,
+            TableData.fromJson(j['table']),
+            j['error'] as String?,
+            (j['denied'] ?? false) as bool,
+          ),
+        'error' => ErrorEvent(j['message'] as String, (j['retryable'] ?? false) as bool),
+        'done' => const Done(),
+        _ => throw FormatException('모르는 이벤트: $type'),
+      };
+}
+
+class TextDelta extends HostEvent {
+  const TextDelta(this.text);
+  final String text;
+}
+
+class ToolCallEvent extends HostEvent {
+  const ToolCallEvent(this.callId, this.agent, this.tool, this.args);
+  final String callId;
+  final String agent;
+  final String tool;
+  final Object? args;
+}
+
+class ApprovalRequest extends HostEvent {
+  const ApprovalRequest(this.approvalId, this.callId, this.summary, this.table);
+  final String approvalId;
+  final String callId;
+  final String summary;
+  final TableData? table;
+}
+
+class SettingsRequired extends HostEvent {
+  const SettingsRequired(this.agent, this.missing);
+  final String agent;
+  final List<String> missing;
+}
+
+class ToolResultEvent extends HostEvent {
+  const ToolResultEvent(this.callId, this.ok, this.summary, this.table, this.error, this.denied);
+  final String callId;
+  final bool ok;
+  final String summary;
+  final TableData? table;
+  final String? error;
+  final bool denied;
+}
+
+class ErrorEvent extends HostEvent {
+  const ErrorEvent(this.message, this.retryable);
+  final String message;
+  final bool retryable;
+}
+
+class Done extends HostEvent {
+  const Done();
+}

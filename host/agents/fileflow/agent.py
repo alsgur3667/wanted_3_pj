@@ -1,0 +1,177 @@
+"""파일 정리기 — FileFlow 코어를 감싸는 에이전트.
+
+이 파일은 코어 함수를 부르기만 한다. 파일을 실제로 옮기는 코드는 여전히
+`fileflow/mover.py` 하나뿐이고, 옮기는 도구는 모두 사용자 승인을 거친다.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime
+from pathlib import Path
+from typing import Literal
+
+from agent_host.spec import Agent, Setting, ToolContext, ToolError, tool
+from fileflow import finder, journal, mover, planner, safety, scanner
+from fileflow.formatting import format_size
+
+Category = Literal["Images", "Documents", "Videos", "Audio", "Archives", "Others"]
+
+MAX_ROWS = 100
+PLAN_ROWS = 50
+
+
+def _roots(ctx: ToolContext) -> list[Path]:
+    return [Path(r) for r in ctx.settings.get("roots") or []]
+
+
+def _index(ctx: ToolContext) -> list[finder.FoundFile]:
+    # 처음 한 번만 디스크를 훑는다. 그 뒤 찾기는 메모리에서 바로 거른다 (24만 개 기준 82ms)
+    cache = ctx.state.setdefault("index", {})
+    files: list[finder.FoundFile] = []
+    for root in _roots(ctx):
+        key = str(root)
+        if key not in cache:
+            cache[key], _ = finder.scan_tree(root)
+        files.extend(cache[key])
+    return files
+
+
+@tool
+def find_files(
+    ctx: ToolContext,
+    query: str,
+    categories: list[Category] = [],  # noqa: B006 — 스키마용 기본값, spec이 호출마다 새로 만든다
+    modified_after: date | None = None,
+    min_size_mb: float | None = None,
+    limit: int = 20,
+) -> dict:
+    """설정한 폴더에서 파일을 찾는다. query는 공백으로 나눈 조각이 모두 들어간 이름·폴더를 찾는다(순서 무관). 빈 문자열이면 조건만으로 거른다."""
+    found = finder.search(
+        _index(ctx),
+        query=query,
+        categories=categories,
+        modified_after=datetime.combine(modified_after, datetime.min.time()) if modified_after else None,
+        min_size_bytes=int(min_size_mb * 1024 * 1024) if min_size_mb is not None else None,
+    )
+    shown = found[: max(1, min(limit, MAX_ROWS))]
+    rows = [
+        [f.name, f.folder or ".", format_size(f.size_bytes), f.modified_at.strftime("%Y-%m-%d"), str(f.path)]
+        for f in shown
+    ]
+    label = f"'{query}' " if query else ""
+    summary = f"{label}{len(found):,}개 중 {len(shown)}개" if len(found) > len(shown) else f"{label}{len(found)}개 찾음"
+    return {"summary": summary, "table": {"columns": ["이름", "폴더", "크기", "수정일", "경로"], "rows": rows}}
+
+
+@tool
+def plan_organize(ctx: ToolContext, folder: str) -> dict:
+    """폴더 안 파일을 종류별 하위 폴더(Images·Documents 등)로 옮기는 계획을 만든다. 아무것도 옮기지 않는다. 실행은 apply_plan."""
+    target = Path(folder)
+    if not any(safety.is_inside(root, target) for root in _roots(ctx)):
+        raise ToolError(f"설정한 폴더 밖이다: {folder}")
+    try:
+        root = safety.validate_root(target)
+        plan = planner.build_plan(scanner.scan(root))
+    except (safety.UnsafeRootError, scanner.ScanError) as e:
+        raise ToolError(str(e)) from e
+
+    plan_id = uuid.uuid4().hex[:8]
+    ctx.state.setdefault("plans", {})[plan_id] = plan
+    counts = ", ".join(f"{category} {len(items)}개" for category, items in plan.by_category().items())
+    renamed = sum(1 for item in plan.movable if item.renamed)
+    summary = (
+        f"계획 {plan_id}: {len(plan.movable)}개 이동 ({counts or '없음'}), "
+        f"이름 바뀜 {renamed}개, 옮길 수 없음 {len(plan.blocked)}개"
+    )
+    return {"summary": summary, "table": _plan_table(plan.items, root), "plan_id": plan_id}
+
+
+def _plan_table(items, root: Path) -> dict:
+    rows = [
+        [str(item.source.relative_to(root)), str(item.destination.relative_to(root)) if item.will_move else "-",
+         "이동" if item.status == planner.STATUS_OK else "이름 바꿔 이동" if item.renamed else item.reason]
+        for item in items[:PLAN_ROWS]
+    ]
+    return {"columns": ["파일", "이동 위치", "상태"], "rows": rows}
+
+
+def _plan(ctx: ToolContext, plan_id: str) -> planner.MovePlan:
+    plan = ctx.state.get("plans", {}).get(plan_id)
+    if plan is None:
+        raise ToolError("계획이 만료됨, 다시 만들어 주세요")
+    return plan
+
+
+def _excluded(plan: planner.MovePlan, exclude: list[str]) -> set[str]:
+    """제외할 원본 경로. LLM은 표에 보인 상대 경로를 줄 때가 많아 계획 폴더 기준으로 푼다.
+
+    계획에 없는 항목은 조용히 넘기지 않는다. "메모.txt는 빼고"를 놓치면 사용자가
+    빼라고 한 파일이 옮겨진다.
+    """
+    movable = {safety.taken_key(item.source) for item in plan.movable}
+    keys = set()
+    for p in exclude:
+        key = safety.taken_key(plan.root / p)  # 절대 경로면 그대로다
+        if key not in movable:
+            raise ToolError(f"계획에 없는 파일이라 제외할 수 없다: {p}")
+        keys.add(key)
+    return keys
+
+
+def preview_apply(ctx: ToolContext, plan_id: str, exclude: list[str]) -> dict:
+    plan = _plan(ctx, plan_id)
+    excluded = _excluded(plan, exclude)
+    moving = [item for item in plan.movable if safety.taken_key(item.source) not in excluded]
+    renamed = sum(1 for item in moving if item.renamed)
+    summary = f"{len(moving)}개 이동 · {renamed}개 이름 변경 · {len(plan.movable) - len(moving)}개 제외"
+    return {"summary": summary, "table": _plan_table(tuple(moving), plan.root)}
+
+
+@tool(requires_approval=True, preview=preview_apply)
+def apply_plan(ctx: ToolContext, plan_id: str, exclude: list[str] = []) -> dict:  # noqa: B006
+    """plan_organize로 만든 계획을 실행한다. 사용자가 승인한 뒤에만 실행된다. exclude에 경로를 넣으면 그 파일은 옮기지 않는다."""
+    plan = _plan(ctx, plan_id)
+    excluded = _excluded(plan, exclude)
+    del ctx.state["plans"][plan_id]  # 같은 계획을 두 번 실행하지 못하게 먼저 꺼낸다
+    report = mover.apply_plan(plan, excluded=excluded)
+    journal.record(report.root, report.moved)
+    ctx.state.pop("index", None)  # 옮긴 뒤에 찾으면 새 위치가 보여야 한다
+    problems = [o for o in report.outcomes if o.result != mover.RESULT_MOVED]
+    rows = [[o.source.name, o.result, o.reason] for o in problems[:PLAN_ROWS]]
+    summary = f"옮김 {len(report.moved)}개, 건너뜀 {len(report.skipped)}개, 실패 {len(report.failed)}개"
+    return {"summary": summary, "table": {"columns": ["파일", "결과", "이유"], "rows": rows} if rows else None}
+
+
+def _last_batch():
+    batch = journal.last_batch()
+    if batch is None:
+        raise ToolError("되돌릴 정리가 없다")
+    return batch
+
+
+def preview_undo(ctx: ToolContext) -> dict:
+    batch = _last_batch()
+    return {
+        "summary": f"{batch.at:%Y-%m-%d %H:%M}에 옮긴 {batch.count}개를 원래 자리로 되돌린다 ({batch.root})",
+        "table": {"columns": ["지금 위치", "원래 위치"], "rows": [[m.destination, m.source] for m in batch.moves[:PLAN_ROWS]]},
+    }
+
+
+@tool(requires_approval=True, preview=preview_undo)
+def undo_last(ctx: ToolContext) -> dict:
+    """가장 최근 정리를 되돌린다. 사용자가 승인한 뒤에만 실행된다."""
+    report = mover.undo_batch(_last_batch())
+    ctx.state.pop("index", None)
+    rows = [[str(o.moved_to), o.result, o.reason] for o in report.outcomes if o.result != mover.UNDO_RESTORED]
+    summary = f"되돌림 {len(report.restored)}개, 건너뜀 {len(report.skipped)}개, 실패 {len(report.failed)}개"
+    return {"summary": summary, "table": {"columns": ["파일", "결과", "이유"], "rows": rows[:PLAN_ROWS]} if rows else None}
+
+
+AGENT = Agent(
+    id="fileflow",
+    name="파일 정리기",
+    description="PC의 파일을 이름·종류·날짜로 찾고, 폴더를 종류별로 정리합니다",
+    settings=[Setting("roots", "다룰 폴더", type="folders", required=True)],
+    tools=[find_files, plan_organize, apply_plan, undo_last],
+)

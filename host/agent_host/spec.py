@@ -1,0 +1,113 @@
+"""에이전트 규격.
+
+에이전트를 만드는 사람은 평범한 파이썬 함수에 `@tool`만 붙인다. 타입 힌트와
+docstring에서 LLM에 보낼 도구 스키마(MCP와 같은 모양: 이름·설명·JSON 스키마)를
+만든다. 스키마를 손으로 쓰면 함수와 어긋나기 때문이다.
+"""
+
+from __future__ import annotations
+
+import inspect
+import typing
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, create_model
+
+SettingType = Literal["text", "folders", "choice", "bool"]
+
+
+@dataclass(frozen=True)
+class Setting:
+    key: str
+    label: str
+    type: SettingType
+    required: bool = False
+    default: Any = None
+    choices: tuple[str, ...] = ()
+
+
+@dataclass
+class ToolContext:
+    """도구가 받는 실행 환경. `state`는 호스트가 살아 있는 동안 에이전트별로 유지된다."""
+
+    settings: dict
+    state: dict
+
+
+class ToolError(Exception):
+    """사용자에게 그대로 보여줄 실패. 그 밖의 예외는 버그로 취급한다."""
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    name: str
+    description: str
+    parameters: dict
+    func: Callable
+    requires_approval: bool
+    preview: Callable | None
+    args_model: type[BaseModel]
+
+
+def tool(func=None, *, requires_approval: bool = False, preview: Callable | None = None):
+    """함수를 도구로 표시한다. 함수 자체는 바꾸지 않고 `__tool_spec__`만 붙인다."""
+
+    def mark(fn: Callable) -> Callable:
+        model = _args_model(fn)
+        fn.__tool_spec__ = ToolSpec(
+            name=fn.__name__,
+            description=inspect.getdoc(fn) or "",
+            parameters=_schema(model),
+            func=fn,
+            requires_approval=requires_approval,
+            preview=preview,
+            args_model=model,
+        )
+        return fn
+
+    return mark(func) if func is not None else mark
+
+
+@dataclass(frozen=True)
+class Agent:
+    id: str
+    name: str
+    description: str
+    settings: list[Setting] = field(default_factory=list)
+    tools: list[Callable] = field(default_factory=list)
+
+    def tool_specs(self) -> list[ToolSpec]:
+        specs = []
+        for fn in self.tools:
+            spec = getattr(fn, "__tool_spec__", None)
+            if spec is None:
+                raise TypeError(f"{getattr(fn, '__name__', fn)}에 @tool이 없다")
+            specs.append(spec)
+        return specs
+
+
+def _args_model(fn: Callable) -> type[BaseModel]:
+    hints = typing.get_type_hints(fn)
+    params = list(inspect.signature(fn).parameters.values())[1:]  # 첫 인자는 ctx
+    fields = {}
+    for p in params:
+        annotation = hints.get(p.name, Any)
+        if p.default is inspect.Parameter.empty:
+            fields[p.name] = (annotation, ...)
+        elif isinstance(p.default, (list, dict, set)):
+            # 가변 기본값을 공유하면 호출끼리 값이 섞인다
+            fields[p.name] = (annotation, Field(default_factory=type(p.default)))
+        else:
+            fields[p.name] = (annotation, p.default)
+    return create_model(f"{fn.__name__}_args", **fields)
+
+
+def _schema(model: type[BaseModel]) -> dict:
+    schema = model.model_json_schema()
+    schema.pop("title", None)
+    for prop in schema.get("properties", {}).values():
+        prop.pop("title", None)
+    schema.setdefault("properties", {})
+    return schema
