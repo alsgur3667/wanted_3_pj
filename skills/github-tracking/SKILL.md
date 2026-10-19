@@ -37,6 +37,7 @@ description: Use when recording or managing this repository's progress through G
 - PR이 병합되지 않았거나 push되지 않은 작업은 Done으로 옮기지 않는다. `Closes #번호`가 적혀 있다고 이슈가 닫혔다고 가정하지 않는다.
 - 취소 · 중복으로 닫은 이슈를 완료로 세지 않는다. 닫을 때 `state_reason`(completed · not_planned)을 맞게 고른다.
 - 마일스톤을 닫기 전에 열린 이슈와 완료 근거를 확인한다. 남은 일을 다른 마일스톤으로 옮겨 완료처럼 보이게 하지 않는다.
+- 마일스톤을 닫을 때 일정 보드를 파일로 내보낸다: `python scripts/project_board.py export --owner <보드 주인> --number <번호>` → `docs/tracking/project-export.json`을 함께 커밋한다. 보드는 git 밖에 있어 clone 해도 따라오지 않기 때문이다.
 - 삭제 · 재개 · 기한 변경 · 권한 변경 · 릴리스 · 태그 · 병합은 그 행동을 따로 요청받았을 때만 한다.
 - 토큰 · 비밀번호 · 개인 PC 경로를 이슈나 문서에 적지 않는다.
 
