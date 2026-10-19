@@ -136,3 +136,60 @@ def test_tunnel_args_forward_local_port_to_server_loopback():
     assert args == ["ssh", "-N", "-L", "8210:127.0.0.1:8210", "wanted-server"]
     with pytest.raises(ops.OpsError):
         ops.tunnel_args("grafana", host="wanted-server")
+
+
+# ---------- #10 켜기 전 GPU 여유 확인 ----------
+
+def test_up_checks_gpu_before_starting():
+    cmd = ops.compose_cmd("up", "llm")
+    guard = cmd.index("nvidia-smi")
+    assert guard < cmd.index("up -d llm")                     # 확인이 먼저, 켜기는 나중
+    assert "LLM_GPU_UTIL" in cmd and "OCT3_GPU" in cmd and "memory.free" in cmd
+
+
+def test_up_force_skips_gpu_check():
+    assert "nvidia-smi" not in ops.compose_cmd("up", "llm", force=True)
+
+
+def test_gpu_guard_uses_fixed_need_for_stt():
+    script = ops.gpu_guard_script("stt")
+    assert "STT_NEED_MIB" in script and "GPU_UTIL" not in script
+
+
+def test_gpu_guard_stops_with_numbers_when_short():
+    script = ops.gpu_guard_script("embed")
+    assert "EMBED_GPU_UTIL" in script
+    assert "exit 3" in script and "MiB" in script
+
+
+def test_restart_and_down_do_not_check_gpu():
+    assert "nvidia-smi" not in ops.compose_cmd("restart", "llm")
+    assert "nvidia-smi" not in ops.compose_cmd("down", "llm")
+
+
+# ---------- #11 이미지 고정 ----------
+
+def test_vllm_image_is_pinned_by_digest():
+    text = (SERVER_DIR / "compose.yml").read_text(encoding="utf-8")
+    images = re.findall(r"image: \$\{VLLM_IMAGE:-([^}]+)\}", text)
+    assert len(images) == 3 and all("@sha256:" in i for i in images)
+    assert len(set(images)) == 1                               # 세 서비스가 같은 이미지
+
+
+def test_env_example_does_not_override_pinned_image():
+    env = (SERVER_DIR / ".env.example").read_text(encoding="utf-8")
+    assert not re.search(r"^VLLM_IMAGE=", env, flags=re.M)
+
+
+# ---------- #12 공용 서버 표식 ----------
+
+def test_containers_carry_owner_labels():
+    text = (SERVER_DIR / "compose.yml").read_text(encoding="utf-8")
+    common = text.split("x-common:", 1)[1].split("\nx-gpu:", 1)[0]
+    assert "labels:" in common and "oct3.team" in common and "oct3.manage" in common
+
+
+def test_push_places_notice_in_team_folder():
+    assert (SERVER_DIR / "NOTICE.txt").is_file()
+    script = ops.push_script("abc1234", "Junho Park", "2026-10-19T12:00:00+09:00")
+    assert f"cp {ops.REMOTE_ROOT}/server/NOTICE.txt {ops.REMOTE_ROOT}/NOTICE.txt" in script
