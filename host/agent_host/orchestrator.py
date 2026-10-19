@@ -1,0 +1,213 @@
+"""대화 한 턴: LLM ↔ 도구 ↔ 승인.
+
+규칙 두 가지가 이 파일의 중심이다.
+- `requires_approval` 도구는 사용자가 승인하기 전에 절대 실행하지 않는다.
+- 도구 하나가 실패해도(없는 도구, 깨진 인자, 예외) 턴은 이어간다. 실패는 LLM에 결과로
+  돌려줘서 사용자에게 설명하게 한다.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import AsyncIterator
+
+from pydantic import ValidationError
+
+from agent_host.approvals import ApprovalBroker
+from agent_host.llm import LLM, LLMError, ToolCall
+from agent_host.presets import DEFAULT_PRESET, Preset
+from agent_host.registry import SEPARATOR, Registry
+from agent_host.spec import ToolContext, ToolError
+from agent_host.store import Store, effective_settings, missing_required
+
+
+def _result(ok: bool, summary: str = "", table=None, error: str | None = None, denied: bool = False) -> dict:
+    return {"ok": ok, "summary": summary, "table": table, "error": error, "denied": denied}
+
+
+def _fail(error: str) -> dict:
+    return _result(False, summary=error, error=error)
+
+
+class Orchestrator:
+    def __init__(
+        self,
+        registry: Registry,
+        presets: dict[str, Preset],
+        store: Store,
+        llm: LLM,
+        approvals: ApprovalBroker,
+        max_tool_calls: int = 8,
+    ):
+        self.registry = registry
+        self.presets = presets
+        self.store = store
+        self.llm = llm
+        self.approvals = approvals
+        self.max_tool_calls = max_tool_calls
+        self._states: dict[str, dict] = {}
+
+    def state_for(self, agent_id: str) -> dict:
+        return self._states.setdefault(agent_id, {})
+
+    async def run_turn(self, conversation_id: str, text: str, preset_id: str) -> AsyncIterator[dict]:
+        conv = self.store.get_conversation(conversation_id)
+        if conv is not None and conv["preset_id"] != preset_id:
+            self.store.set_preset(conversation_id, preset_id)
+        preset = self.presets.get(preset_id) or self.presets[DEFAULT_PRESET]
+        self.store.add_message(conversation_id, {"role": "user", "content": text})
+        self.store.set_title_if_empty(conversation_id, text.strip()[:30])
+        tools = self._tools_for(preset)
+
+        opened: list[str] = []
+        unanswered: list[str] = []  # 결과를 아직 저장하지 못한 도구 호출
+        calls_made = 0
+        try:
+            while True:
+                messages = [{"role": "system", "content": preset.system_prompt}]
+                messages += self.store.messages(conversation_id)
+                end = None
+                try:
+                    async for part in self.llm.stream(messages, tools):
+                        if isinstance(part, str):
+                            yield {"type": "text_delta", "text": part}
+                        else:
+                            end = part
+                except LLMError as e:
+                    yield {"type": "error", "message": str(e), "retryable": e.retryable}
+                    yield {"type": "done"}
+                    return
+
+                self.store.add_message(conversation_id, _assistant_message(end.text, end.tool_calls))
+                if not end.tool_calls:
+                    yield {"type": "done"}
+                    return
+
+                unanswered = [c.id for c in end.tool_calls]
+                for tool_call in end.tool_calls:
+                    calls_made += 1
+                    if calls_made > self.max_tool_calls:
+                        yield {"type": "error", "message": "도구 호출이 너무 많아 멈췄다", "retryable": False}
+                        yield {"type": "done"}
+                        return
+                    async for event in self._run_call(conversation_id, tool_call, preset, opened):
+                        yield event
+                    unanswered.remove(tool_call.id)
+        finally:
+            # 연결이 끊기면 대기 중인 승인은 거절로 끝낸다. 실행되지 않는 쪽이 안전하다
+            self.approvals.deny_all(opened)
+            # 결과 없는 도구 호출이 기록에 남으면 다음 턴에 LLM이 요청을 거부한다
+            for call_id in unanswered:
+                self._save_result(conversation_id, call_id, _fail("실행되지 않음 (중단됨)"))
+
+    def _tools_for(self, preset: Preset) -> list[dict]:
+        tools = []
+        for agent_id in preset.agents:
+            agent = self.registry.agents.get(agent_id)
+            if agent is None:
+                continue
+            for spec in agent.tool_specs():
+                tools.append(
+                    {
+                        "type": "function",
+                        "function": {
+                            "name": f"{agent.id}{SEPARATOR}{spec.name}",
+                            "description": spec.description,
+                            "parameters": spec.parameters,
+                        },
+                    }
+                )
+        return tools
+
+    async def _run_call(self, conversation_id: str, tool_call: ToolCall, preset: Preset, opened: list[str]):
+        agent_id, _, tool_name = tool_call.name.partition(SEPARATOR)
+        try:
+            args = json.loads(tool_call.arguments or "{}")
+        except json.JSONDecodeError:
+            args = None
+        yield {
+            "type": "tool_call",
+            "call_id": tool_call.id,
+            "agent": agent_id,
+            "tool": tool_name,
+            "args": args if isinstance(args, dict) else tool_call.arguments,
+        }
+
+        result = None
+        found = self.registry.find_tool(tool_call.name)
+        if found is None or found[0].id not in preset.agents:
+            result = _fail(f"쓸 수 없는 도구: {tool_call.name}")
+        elif not isinstance(args, dict):
+            result = _fail("도구 인자가 올바른 JSON 객체가 아니다")
+        else:
+            agent, spec = found
+            try:
+                kwargs = dict(spec.args_model(**args))
+            except ValidationError as e:
+                result = _fail(f"잘못된 인자: {_brief(e)}")
+
+            if result is None:
+                values = effective_settings(agent, preset, self.store.saved_settings(agent.id))
+                missing = missing_required(agent, values)
+                if missing:
+                    yield {"type": "settings_required", "agent": agent.id, "missing": missing}
+                    labels = [s.label for s in agent.settings if s.key in missing]
+                    result = _fail(f"설정 필요: {', '.join(labels)}")
+
+            if result is None:
+                ctx = ToolContext(settings=values, state=self.state_for(agent.id))
+                if spec.requires_approval:
+                    preview = await self._call(spec.preview, ctx, kwargs) if spec.preview else _result(
+                        True, summary=f"{spec.name} 실행"
+                    )
+                    if not preview["ok"]:
+                        result = preview
+                    else:
+                        approval_id, future = self.approvals.open(tool_call.id)
+                        opened.append(approval_id)
+                        yield {
+                            "type": "approval_request",
+                            "approval_id": approval_id,
+                            "call_id": tool_call.id,
+                            "summary": preview["summary"],
+                            "table": preview["table"],
+                        }
+                        if not await future:
+                            result = _result(False, summary="사용자가 거절함", denied=True)
+
+                if result is None:
+                    result = await self._call(spec.func, ctx, kwargs)
+
+        yield {"type": "tool_result", "call_id": tool_call.id, **result}
+        self._save_result(conversation_id, tool_call.id, result)
+
+    @staticmethod
+    async def _call(func, ctx: ToolContext, kwargs: dict) -> dict:
+        try:
+            out = await asyncio.to_thread(func, ctx, **kwargs)
+        except ToolError as e:
+            return _fail(str(e))
+        except Exception as e:  # 도구 버그가 호스트를 죽이면 안 된다
+            return _fail(f"도구 오류: {type(e).__name__}: {e}")
+        return _result(True, summary=out.get("summary", ""), table=out.get("table"))
+
+    def _save_result(self, conversation_id: str, call_id: str, result: dict) -> None:
+        self.store.add_message(
+            conversation_id,
+            {"role": "tool", "tool_call_id": call_id, "content": json.dumps(result, ensure_ascii=False)},
+        )
+
+
+def _assistant_message(text: str, tool_calls: list[ToolCall]) -> dict:
+    message = {"role": "assistant", "content": text or None}
+    if tool_calls:
+        message["tool_calls"] = [
+            {"id": c.id, "type": "function", "function": {"name": c.name, "arguments": c.arguments}}
+            for c in tool_calls
+        ]
+    return message
+
+
+def _brief(error: ValidationError) -> str:
+    return "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors())
