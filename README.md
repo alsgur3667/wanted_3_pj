@@ -1,1 +1,19 @@
-# wanted_3_pj
+# AI CONNECT — wanted_3_pj
+
+함께 만들고, 함께 이해하는 AI 서비스. 2인 팀 AI 서비스 포트폴리오 프로젝트 (2026-10-20 ~ 11-02).
+
+## 시스템 아키텍처
+
+![시스템 아키텍처 v2](docs/architecture.png)
+
+구성 요소, 흐름, 1차 범위에서 뺀 것과 그 이유는 [docs/architecture.md](docs/architecture.md)에 있다.
+
+## 문서
+
+| 문서 | 내용 |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | 시스템 아키텍처 v2 |
+| [docs/superpowers/specs/](docs/superpowers/specs/) | 설계 스펙 |
+| [docs/superpowers/plans/](docs/superpowers/plans/) | 구현 계획 |
+| [docs/devlog/](docs/devlog/) | 날짜별 개발 기록 |
+| [docs/retro/](docs/retro/) | 날짜별 회고 |
