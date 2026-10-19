@@ -1,0 +1,137 @@
+{
+  "source": {
+    "owner": "alsgur3667",
+    "number": 1,
+    "title": "AI CONNECT — 일정"
+  },
+  "exported_at": "2026-10-19T12:10:37+09:00",
+  "fields": [
+    {
+      "name": "Status",
+      "dataType": "SINGLE_SELECT",
+      "options": [
+        "Todo",
+        "In Progress",
+        "Done"
+      ]
+    },
+    {
+      "name": "시작일",
+      "dataType": "DATE"
+    },
+    {
+      "name": "마감일",
+      "dataType": "DATE"
+    }
+  ],
+  "items": [
+    {
+      "type": "Issue",
+      "repo": "alsgur3667/wanted_3_pj",
+      "number": 4,
+      "title": "[서버] 0단계 현황 확인",
+      "state": "CLOSED",
+      "milestone": "서버 인프라 1차 — 자리 · 운영 도구",
+      "values": {
+        "Status": "Done",
+        "시작일": "2026-10-19",
+        "마감일": "2026-10-19"
+      }
+    },
+    {
+      "type": "Issue",
+      "repo": "alsgur3667/wanted_3_pj",
+      "number": 5,
+      "title": "[서버] 배치 규칙 — 폴더 · 포트 · GPU · 이름 · 배포",
+      "state": "OPEN",
+      "milestone": "서버 인프라 1차 — 자리 · 운영 도구",
+      "values": {
+        "Status": "In Progress",
+        "시작일": "2026-10-19"
+      }
+    },
+    {
+      "type": "Issue",
+      "repo": "alsgur3667/wanted_3_pj",
+      "number": 6,
+      "title": "[서버] 운영 도구 server/ops.py — 상태 · 켜고 끄기 · 배포 · 가져오기 · 터널",
+      "state": "OPEN",
+      "milestone": "서버 인프라 1차 — 자리 · 운영 도구",
+      "values": {
+        "Status": "In Progress",
+        "시작일": "2026-10-19"
+      }
+    },
+    {
+      "type": "Issue",
+      "repo": "alsgur3667/wanted_3_pj",
+      "number": 7,
+      "title": "[서버] compose 골격 — 서비스 정의만, 기본 꺼짐",
+      "state": "OPEN",
+      "milestone": "서버 인프라 1차 — 자리 · 운영 도구",
+      "values": {
+        "Status": "In Progress",
+        "시작일": "2026-10-19"
+      }
+    },
+    {
+      "type": "Issue",
+      "repo": "alsgur3667/wanted_3_pj",
+      "number": 9,
+      "title": "[운영] 일정 보드 내보내기 · 다시 채우기 스크립트",
+      "state": "OPEN",
+      "milestone": "서버 인프라 1차 — 자리 · 운영 도구",
+      "values": {
+        "Status": "In Progress",
+        "시작일": "2026-10-19"
+      }
+    },
+    {
+      "type": "Issue",
+      "repo": "alsgur3667/wanted_3_pj",
+      "number": 10,
+      "title": "[서버] ops.py up 전에 GPU 여유 메모리 확인",
+      "state": "OPEN",
+      "milestone": "서버 인프라 1차 — 자리 · 운영 도구",
+      "values": {
+        "Status": "In Progress",
+        "시작일": "2026-10-19"
+      }
+    },
+    {
+      "type": "Issue",
+      "repo": "alsgur3667/wanted_3_pj",
+      "number": 11,
+      "title": "[서버] vLLM 이미지 버전 고정",
+      "state": "OPEN",
+      "milestone": "서버 인프라 1차 — 자리 · 운영 도구",
+      "values": {
+        "Status": "In Progress",
+        "시작일": "2026-10-19"
+      }
+    },
+    {
+      "type": "Issue",
+      "repo": "alsgur3667/wanted_3_pj",
+      "number": 12,
+      "title": "[서버] 공용 서버 표식 — 팀 폴더 안내 · 컨테이너 라벨",
+      "state": "OPEN",
+      "milestone": "서버 인프라 1차 — 자리 · 운영 도구",
+      "values": {
+        "Status": "In Progress",
+        "시작일": "2026-10-19"
+      }
+    },
+    {
+      "type": "Issue",
+      "repo": "alsgur3667/wanted_3_pj",
+      "number": 8,
+      "title": "[서버] 로컬 앱 연결 확인",
+      "state": "OPEN",
+      "milestone": "모델 서빙 연결",
+      "values": {
+        "Status": "Todo"
+      }
+    }
+  ]
+}
