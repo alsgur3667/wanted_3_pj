@@ -16,3 +16,8 @@ def 기록_파일을_격리한다(tmp_path_factory, monkeypatch):
     path = tmp_path_factory.mktemp("journal") / "journal.jsonl"
     monkeypatch.setenv(JOURNAL_ENV, str(path))
     yield path
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
