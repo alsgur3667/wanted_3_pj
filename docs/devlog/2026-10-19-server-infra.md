@@ -30,5 +30,7 @@
 - 스킬 PR(#1)에 `scripts/__pycache__/*.pyc`가 실수로 들어갔다 → 이번에 추적을 빼고 `.gitignore`에 추가
 
 ## 다음에 할 것
-- [ ] PR 병합 뒤 `ops.py push`로 서버 자리 만들기, GPU 1 접근 확인(`--rm` 컨테이너로 `nvidia-smi`만)
+- [x] 서버 자리 만들기: `ops.py push --allow-unmerged`(병합 전 시험 배포, `08cd8db`) → `server/` · `models/` · `logs/`, `.env` 틀(권한 600)
+- [x] 서버 compose 정의 확인(기본 실행 대상 0개), GPU 접근 확인: `--rm --gpus device=1` 컨테이너에서 GPU 1장만 보임
+- [ ] 브랜치 push · PR (인프라 1차를 마친 뒤)
 - [ ] «모델 서빙 연결» 마일스톤: GPU 운영 방식 결정 → 모델 내려받기 → 서비스별 실행 인자 확정 → 로컬 앱 연결(#8)
