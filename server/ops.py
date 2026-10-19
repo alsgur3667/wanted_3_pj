@@ -12,6 +12,9 @@
     python server/ops.py push [--allow-unmerged] 로컬 server/ 를 서버로 보내기(.env · models/ 보존)
     python server/ops.py pull <서버 경로> [-o 폴더]  팀 폴더 안의 파일을 로컬로 가져오기
     python server/ops.py tunnel <서비스>         서버 포트를 내 PC localhost 에 연결(Ctrl+C 로 끊기)
+    python server/ops.py fetch <owner/name> [--revision R]  모델을 팀 폴더 models/ 에 내려받기(디스크 확인 먼저)
+    python server/ops.py models                  받아 둔 모델과 크기
+    python server/ops.py watchdog install|remove|status  감시 cron 줄 넣기 · 빼기 · 보기(우리 줄만)
 
 모든 명령에 --dry-run 을 붙이면 실행하지 않고 보낼 명령만 출력한다.
 접속 이름은 환경변수 OCT3_SSH_HOST(기본 wanted-server, ~/.ssh/config 의 Host)로 바꾼다.
@@ -21,12 +24,15 @@ from __future__ import annotations
 
 import argparse
 import io
+import json
 import os
 import posixpath
+import re
 import shlex
 import subprocess
 import sys
 import tarfile
+import urllib.request
 from datetime import datetime
 from pathlib import Path
 
@@ -36,6 +42,10 @@ REPO_DIR = SERVER_DIR.parent
 REMOTE_ROOT = "~/WantedPotenUp/team/Oct-Proj-minhyuk-junho"   # 팀 폴더(서버)
 PROJECT = "oct3"                                              # compose 프로젝트 이름 = 컨테이너 접두사
 SERVICES = {"llm": 8210, "vision": 8215, "embed": 8220, "stt": 8230}   # 서비스 → 예약 포트
+VLLM_IMAGE = "vllm/vllm-openai@sha256:c1c9f6fd5c109ba7f0546a59f5b2f15fb87f64c77782e90a27b648b42a8e67c3"  # compose 기본값과 같게(#11)
+WATCHDOG_MARK = "# oct3-watchdog"                                     # crontab 에서 우리 줄을 찾는 표식
+_REPO_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$")
+_REVISION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$")
 
 # 배포 묶음에서 빼는 것: 비밀값 · 캐시 · 시험
 _EXCLUDE_DIRS = {"__pycache__", "tests", ".pytest_cache"}
@@ -195,6 +205,67 @@ def pull_script(path: str) -> str:
     return f"tar czf - -C {REMOTE_ROOT} {shlex.quote(norm)}"
 
 
+def need_mib(size_bytes: int | None) -> int | None:
+    """내려받을 크기(바이트)에 10% 여유를 더한 MiB. 크기를 모르면 None."""
+    if size_bytes is None:
+        return None
+    return int(size_bytes / 2**20 * 1.1) + 1
+
+
+def fetch_script(repo: str, revision: str | None = None, need_mib: int | None = None) -> str:
+    """모델을 팀 폴더 models/ 에 내려받는 스크립트(#15).
+
+    입력: repo(Hugging Face 저장소 owner/name), revision(브랜치 · 태그 · 커밋, 선택), need_mib(필요한 디스크, 선택)
+    동작: ① 크기를 알면 models/ 디스크 여유를 먼저 확인하고 모자라면 exit 4
+          ② 고정한 vLLM 이미지 안의 `hf download` 를 임시 컨테이너(oct3-fetch, --rm)로 돌린다.
+             서버에 새 프로그램을 깔지 않고, GPU 도 쓰지 않는다. HF_TOKEN 은 서버 .env 에서 읽는다
+    저장소 이름 · revision 은 정해진 글자만 허용한다(셸 명령이 끼어들지 못하게)."""
+    if not _REPO_ID.match(repo or "") or ".." in repo:
+        raise OpsError(f"Hugging Face 저장소 이름이 아니다: {repo!r} (예: Qwen/Qwen3-8B-AWQ)")
+    if revision is not None and (not _REVISION.match(revision) or ".." in revision):
+        raise OpsError(f"revision 형식이 아니다: {revision!r}")
+    r = REMOTE_ROOT
+    steps = [f"mkdir -p {r}/models"]
+    if need_mib is not None:
+        steps.append(f'AVAIL=$(df --output=avail -m {r}/models | tail -1 | tr -d " "); '
+                     f'if [ "$AVAIL" -lt {need_mib} ]; then echo "디스크 여유 ${{AVAIL}}MiB < 필요 {need_mib}MiB — 받지 않음"; exit 4; fi; '
+                     f'echo "디스크 여유 ${{AVAIL}}MiB ≥ 필요 {need_mib}MiB"')
+    rev = f" --revision {revision}" if revision else ""
+    steps.append(f"docker run --rm --name {PROJECT}-fetch -v {r}/models:/root/.cache/huggingface "
+                 f"--env-file {r}/server/.env --entrypoint hf {VLLM_IMAGE} download {repo}{rev}")
+    return " && ".join(steps)
+
+
+def models_script() -> str:
+    """받아 둔 모델과 크기 목록(읽기 전용). hub/models--owner--name 폴더를 owner/name 으로 보여 준다."""
+    return (f"cd {REMOTE_ROOT}/models/hub 2>/dev/null && du -sh models--* 2>/dev/null "
+            f"| sed 's#models--##; s#--#/#' || echo '(받아 둔 모델 없음)'")
+
+
+def watchdog_cron_script(action: str) -> str:
+    """crontab 에 감시 줄을 넣거나(install) 빼거나(remove) 보여 준다(status). 우리 표식이 붙은 줄만 다룬다(#16)."""
+    keep_others = f"(crontab -l 2>/dev/null | grep -v -F '{WATCHDOG_MARK}')"
+    line = f"*/10 * * * * sh {REMOTE_ROOT}/server/watchdog.sh >> {REMOTE_ROOT}/logs/watchdog.cron.log 2>&1 {WATCHDOG_MARK}"
+    if action == "install":
+        return f"{{ {keep_others}; echo '{line}'; }} | crontab - && crontab -l | grep -F '{WATCHDOG_MARK}'"
+    if action == "remove":
+        return f"{keep_others} | crontab - && echo '감시 줄을 뺐다'"
+    if action == "status":
+        return f"crontab -l 2>/dev/null | grep -F '{WATCHDOG_MARK}' || echo '(감시 꺼짐)'"
+    raise OpsError(f"알 수 없는 동작: {action} (install · remove · status)")
+
+
+def hf_size(repo: str, revision: str | None = None) -> int | None:
+    """Hugging Face API 로 저장소 파일 크기 합계(바이트)를 구한다. 실패하면 None(디스크 확인만 건너뜀)."""
+    url = f"https://huggingface.co/api/models/{repo}" + (f"/revision/{revision}" if revision else "") + "?blobs=true"
+    try:
+        with urllib.request.urlopen(url, timeout=15) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        return sum(s.get("size") or 0 for s in data.get("siblings", [])) or None
+    except Exception:
+        return None
+
+
 def tunnel_args(svc: str, host: str) -> list[str]:
     """ssh 터널 인자. 내 PC localhost:<포트> → 서버 127.0.0.1:<포트>(서비스는 서버 밖으로 열지 않는다)."""
     port = SERVICES[_check_service(svc)]
@@ -261,6 +332,9 @@ def main(argv: list[str] | None = None) -> int:
     ps = sub.add_parser("push"); ps.add_argument("--allow-unmerged", action="store_true")
     pl = sub.add_parser("pull"); pl.add_argument("path"); pl.add_argument("-o", type=Path, default=REPO_DIR / "server_pull")
     sub.add_parser("tunnel").add_argument("service")
+    ft = sub.add_parser("fetch"); ft.add_argument("repo"); ft.add_argument("--revision")
+    sub.add_parser("models")
+    sub.add_parser("watchdog").add_argument("action", choices=["install", "remove", "status"])
     a = p.parse_args(argv)
 
     for stream in (sys.stdout, sys.stderr):        # Windows 콘솔에서도 한글이 깨지지 않게
@@ -277,6 +351,15 @@ def main(argv: list[str] | None = None) -> int:
             cmd_push(a.allow_unmerged, a.dry_run)
         elif a.cmd == "pull":
             cmd_pull(a.path, a.o, a.dry_run)
+        elif a.cmd == "fetch":
+            fetch_script(a.repo, a.revision)        # 저장소 이름 검사를 먼저 한다(잘못된 이름이면 네트워크 전에 멈춤)
+            size = hf_size(a.repo, a.revision)
+            print(f"{a.repo}: " + (f"약 {size / 1e9:.1f}GB" if size else "크기 확인 실패(디스크 확인 생략)"))
+            _ssh(fetch_script(a.repo, a.revision, need_mib(size)), a.dry_run)
+        elif a.cmd == "models":
+            _ssh(models_script(), a.dry_run)
+        elif a.cmd == "watchdog":
+            _ssh(watchdog_cron_script(a.action), a.dry_run)
         elif a.cmd == "tunnel":
             args = tunnel_args(a.service, _host())
             print(f"localhost:{SERVICES[a.service]} → 서버 {a.service}. 끊으려면 Ctrl+C")

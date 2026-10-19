@@ -1,0 +1,3 @@
+# 감시 스크립트(watchdog.sh)가 늘 켜 두는 서비스 — 한 줄에 하나(llm · vision · embed · stt).
+# 서비스를 실제로 띄워 운영하기 시작할 때 이름을 적고, ops.py push → ops.py watchdog install 순서로 켠다.
+# 지금은 비어 있다(아직 띄운 서비스 없음).

@@ -81,10 +81,23 @@ localhost:82xx ◀──────ops.py tunnel(ssh -L)───────�
 | `python server/ops.py push` | `server/`를 보내고 `DEPLOYED`에 기록. `.env` · `models/` · `logs/` 보존, 직전 판은 `server.prev/`로 남김 | 있음 |
 | `python server/ops.py pull <팀 폴더 안 경로> -o <로컬 폴더>` | 서버 파일을 가져온다(`.env`와 팀 폴더 밖은 막음) | 없음 |
 | `python server/ops.py tunnel <서비스>` | 내 PC `localhost:<포트>` → 서버 서비스. Ctrl+C로 끊는다 | 없음 |
+| `python server/ops.py fetch <owner/name> [--revision R]` | 모델을 팀 폴더 `models/`에 받는다. Hugging Face에서 크기를 먼저 알려 주고, 서버 디스크 여유가 모자라면 받지 않는다. 고정한 vLLM 이미지 안의 `hf download`를 임시 컨테이너(`oct3-fetch`)로 돌려 서버에 새 프로그램을 깔지 않는다 | 있음 |
+| `python server/ops.py models` | 받아 둔 모델과 크기 | 없음 |
+| `python server/ops.py watchdog install \| remove \| status` | 감시 cron 줄을 넣고 빼고 본다. 표식(`# oct3-watchdog`)이 붙은 우리 줄만 다룬다 | install · remove 있음 |
 
 - 모든 명령에 `--dry-run`을 붙이면 실행하지 않고 보낼 명령만 보여 준다.
 - `push`는 두 가지를 막는다: `server/`에 커밋하지 않은 변경이 있을 때, 지금 커밋이 `origin/main`과 다를 때. 병합 전 시험 배포는 `--allow-unmerged`로만 한다.
 - 시험: `python -m pytest server/tests` (ssh를 부르지 않고 명령 조립 · 보호 규칙만 검사한다)
+
+## 감시 (#16)
+
+공용 Docker라 다른 사람이 `oct3-` 컨테이너를 멈출 수 있다. `server/watchdog.sh`가 `server/ALWAYS_ON`에 적힌 서비스만 10분마다 확인해, 꺼져 있으면 다시 띄우고 `logs/watchdog.log`에 남긴다.
+
+1. 늘 켜 둘 서비스 이름을 `server/ALWAYS_ON`에 적는다(지금은 비어 있다).
+2. `python server/ops.py push`로 보낸다.
+3. `python server/ops.py watchdog install`로 cron에 등록한다. 끌 때는 `watchdog remove`.
+
+다시 띄울 때는 GPU 여유를 확인하지 않는다(원래 켜져 있던 것을 되돌리는 것이라서다). 실패하면 로그에 남는다.
 
 ## compose 골격 (#7)
 
