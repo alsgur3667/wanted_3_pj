@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'api/host_client.dart';
 import 'state/chat_controller.dart';
 import 'ui/home_page.dart';
+import 'ui/settings_page.dart';
 import 'ui/theme.dart';
 
 void main() {
@@ -23,8 +24,9 @@ class AgentDesktopApp extends StatelessWidget {
       darkTheme: buildTheme(Brightness.dark),
       home: HomePage(
         controller: controller,
-        // 설정 화면은 Task 11에서 붙인다
-        openSettings: (context) async {},
+        openSettings: (context) => Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => SettingsPage(client: controller.client, presetId: controller.currentPresetId),
+        )),
       ),
     );
   }
