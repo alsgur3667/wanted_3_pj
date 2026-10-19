@@ -1,1 +1,7 @@
 .superpowers/
+
+# 서버 운영 도구
+server/.env
+server_pull/
+__pycache__/
+.pytest_cache/
