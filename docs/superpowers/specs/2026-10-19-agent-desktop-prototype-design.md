@@ -138,7 +138,7 @@ settings:            # 에이전트 설정 기본값 (사용자가 바꾼 값이
 | `tool_call` | `call_id`, `agent`, `tool`, `args` |
 | `approval_request` | `approval_id`, `call_id`, `summary`, `table` |
 | `settings_required` | `agent`, 빠진 설정 항목 |
-| `tool_result` | `call_id`, `ok`, `summary`, `table?`, `error?` |
+| `tool_result` | `call_id`, `ok`, `summary`, `table?`, `error?`, `denied` |
 | `error` | 사람이 읽을 메시지, `retryable` |
 | `done` | 한 턴 끝 |
 
