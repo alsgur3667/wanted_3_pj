@@ -1,0 +1,83 @@
+import 'package:agent_desktop/api/events.dart';
+import 'package:agent_desktop/state/timeline.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+HostEvent ev(String type, Map<String, dynamic> json) => HostEvent.fromSse(type, json);
+
+void main() {
+  test('텍스트 델타는 같은 말풍선에 이어 붙는다', () {
+    final t = Timeline()..addUser('안녕');
+    t.apply(ev('text_delta', {'text': '안녕'}));
+    t.apply(ev('text_delta', {'text': '하세요'}));
+    expect(t.items.length, 2);
+    expect((t.items.last as AssistantMessage).text, '안녕하세요');
+  });
+
+  test('도구 카드 뒤의 글자는 새 말풍선이 된다', () {
+    final t = Timeline();
+    t.apply(ev('text_delta', {'text': '찾아볼게요'}));
+    t.apply(ev('tool_call', {'call_id': 'c1', 'agent': 'fileflow', 'tool': 'find_files', 'args': {}}));
+    t.apply(ev('text_delta', {'text': '찾았어요'}));
+    expect(t.items.map((i) => i.runtimeType).toList(), [AssistantMessage, ToolCard, AssistantMessage]);
+  });
+
+  test('tool_result가 같은 callId의 카드를 갱신한다', () {
+    final t = Timeline();
+    t.apply(ev('tool_call', {'call_id': 'c1', 'agent': 'fileflow', 'tool': 'find_files', 'args': {'query': 'a'}}));
+    expect((t.items.single as ToolCard).status, ToolStatus.running);
+    t.apply(ev('tool_result', {
+      'call_id': 'c1', 'ok': true, 'summary': '3개 찾음', 'denied': false,
+      'table': {'columns': ['이름'], 'rows': [['a.pdf']]},
+    }));
+    final card = t.items.single as ToolCard;
+    expect(card.status, ToolStatus.ok);
+    expect(card.summary, '3개 찾음');
+    expect(card.table!.rows, [['a.pdf']]);
+  });
+
+  test('승인 대기 중에는 waitingApproval이 true', () {
+    final t = Timeline();
+    t.apply(ev('tool_call', {'call_id': 'c1', 'agent': 'fileflow', 'tool': 'apply_plan', 'args': {}}));
+    t.apply(ev('approval_request', {'approval_id': 'a1', 'call_id': 'c1', 'summary': '3개 이동', 'table': null}));
+    expect(t.waitingApproval, isTrue);
+    t.apply(ev('tool_result', {'call_id': 'c1', 'ok': true, 'summary': '옮김 3개', 'denied': false}));
+    expect(t.waitingApproval, isFalse);
+  });
+
+  test('거절 결과는 denied로 표시', () {
+    final t = Timeline();
+    t.apply(ev('tool_call', {'call_id': 'c1', 'agent': 'fileflow', 'tool': 'apply_plan', 'args': {}}));
+    t.apply(ev('approval_request', {'approval_id': 'a1', 'call_id': 'c1', 'summary': 's', 'table': null}));
+    t.markDecided('a1', false);
+    t.apply(ev('tool_result', {'call_id': 'c1', 'ok': false, 'summary': '사용자가 거절함', 'denied': true}));
+    expect(t.items.whereType<ToolCard>().single.status, ToolStatus.denied);
+    expect(t.items.whereType<ApprovalCard>().single.decided, isFalse);
+  });
+
+  test('설정 필요와 오류 이벤트도 아이템이 된다', () {
+    final t = Timeline();
+    t.apply(ev('settings_required', {'agent': 'fileflow', 'missing': ['roots']}));
+    t.apply(ev('error', {'message': '잠시 안 됨', 'retryable': true}));
+    expect((t.items[0] as SettingsCard).missing, ['roots']);
+    expect((t.items[1] as ErrorItem).retryable, isTrue);
+  });
+
+  test('기록에서 복원한 타임라인은 도구 카드를 포함한다', () {
+    final t = Timeline.fromHistory([
+      {'role': 'user', 'content': '찾아줘'},
+      {
+        'role': 'assistant', 'content': null,
+        'tool_calls': [
+          {'id': 'c1', 'type': 'function', 'function': {'name': 'fileflow__find_files', 'arguments': '{"query":"a"}'}}
+        ],
+      },
+      {'role': 'tool', 'tool_call_id': 'c1', 'content': '{"ok":true,"summary":"1개 찾음","table":null,"error":null,"denied":false}'},
+      {'role': 'assistant', 'content': '찾았어요'},
+    ]);
+    expect(t.items.map((i) => i.runtimeType).toList(), [UserMessage, ToolCard, AssistantMessage]);
+    final card = t.items[1] as ToolCard;
+    expect(card.agent, 'fileflow');
+    expect(card.tool, 'find_files');
+    expect(card.status, ToolStatus.ok);
+  });
+}

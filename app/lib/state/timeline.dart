@@ -1,0 +1,142 @@
+import 'dart:convert';
+
+import '../api/events.dart';
+
+/// 대화 화면에 그릴 것들. Flutter에 의존하지 않는 순수 Dart라 단위 테스트한다.
+sealed class TimelineItem {}
+
+class UserMessage extends TimelineItem {
+  UserMessage(this.text);
+  final String text;
+}
+
+class AssistantMessage extends TimelineItem {
+  AssistantMessage(this.text);
+  String text;
+}
+
+enum ToolStatus { running, ok, failed, denied }
+
+class ToolCard extends TimelineItem {
+  ToolCard(this.callId, this.agent, this.tool, this.args);
+  final String callId;
+  final String agent;
+  final String tool;
+  final Object? args;
+  ToolStatus status = ToolStatus.running;
+  String summary = '';
+  TableData? table;
+  String? error;
+}
+
+class ApprovalCard extends TimelineItem {
+  ApprovalCard(this.approvalId, this.callId, this.summary, this.table);
+  final String approvalId;
+  final String callId;
+  final String summary;
+  final TableData? table;
+
+  /// null이면 아직 결정 전
+  bool? decided;
+}
+
+class SettingsCard extends TimelineItem {
+  SettingsCard(this.agent, this.missing);
+  final String agent;
+  final List<String> missing;
+}
+
+class ErrorItem extends TimelineItem {
+  ErrorItem(this.message, this.retryable);
+  final String message;
+  final bool retryable;
+}
+
+class Timeline {
+  Timeline();
+
+  final List<TimelineItem> items = [];
+
+  bool get waitingApproval => items.whereType<ApprovalCard>().any((c) => c.decided == null && !_answered(c.callId));
+
+  bool _answered(String callId) =>
+      items.whereType<ToolCard>().any((t) => t.callId == callId && t.status != ToolStatus.running);
+
+  void addUser(String text) => items.add(UserMessage(text));
+
+  void markDecided(String approvalId, bool approve) {
+    for (final c in items.whereType<ApprovalCard>()) {
+      if (c.approvalId == approvalId) c.decided = approve;
+    }
+  }
+
+  void apply(HostEvent e) {
+    switch (e) {
+      case TextDelta(:final text):
+        final last = items.isEmpty ? null : items.last;
+        if (last is AssistantMessage) {
+          last.text += text;
+        } else {
+          items.add(AssistantMessage(text));
+        }
+      case ToolCallEvent(:final callId, :final agent, :final tool, :final args):
+        items.add(ToolCard(callId, agent, tool, args));
+      case ApprovalRequest(:final approvalId, :final callId, :final summary, :final table):
+        items.add(ApprovalCard(approvalId, callId, summary, table));
+      case SettingsRequired(:final agent, :final missing):
+        items.add(SettingsCard(agent, missing));
+      case ToolResultEvent():
+        _finish(e);
+      case ErrorEvent(:final message, :final retryable):
+        items.add(ErrorItem(message, retryable));
+      case Done():
+        break;
+    }
+  }
+
+  void _finish(ToolResultEvent r) {
+    for (final card in items.whereType<ToolCard>()) {
+      if (card.callId != r.callId) continue;
+      card
+        ..status = r.denied
+            ? ToolStatus.denied
+            : r.ok
+                ? ToolStatus.ok
+                : ToolStatus.failed
+        ..summary = r.summary
+        ..table = r.table
+        ..error = r.error;
+    }
+  }
+
+  /// 저장된 대화(OpenAI 메시지 형식)를 같은 아이템으로 되살린다.
+  factory Timeline.fromHistory(List<Map<String, dynamic>> messages) {
+    final t = Timeline();
+    for (final m in messages) {
+      switch (m['role']) {
+        case 'user':
+          t.addUser(m['content'] as String);
+        case 'assistant':
+          final content = m['content'] as String?;
+          if (content != null && content.isNotEmpty) t.items.add(AssistantMessage(content));
+          for (final call in (m['tool_calls'] as List?) ?? const []) {
+            final fn = call['function'] as Map;
+            final name = fn['name'] as String;
+            final sep = name.indexOf('__');
+            Object? args;
+            try {
+              args = jsonDecode(fn['arguments'] as String);
+            } on FormatException {
+              args = fn['arguments'];
+            }
+            t.apply(ToolCallEvent(call['id'] as String, sep < 0 ? name : name.substring(0, sep),
+                sep < 0 ? name : name.substring(sep + 2), args));
+          }
+        case 'tool':
+          final r = jsonDecode(m['content'] as String) as Map<String, dynamic>;
+          t.apply(HostEvent.fromSse('tool_result', {...r, 'call_id': m['tool_call_id']}));
+      }
+    }
+    return t;
+  }
+}
