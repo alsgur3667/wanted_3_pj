@@ -17,7 +17,7 @@ H = {"X-Agent-Host": "1"}
 
 def make_client(tmp_path, script=()):
     llm = FakeLLM(list(script))
-    return TestClient(create_app(HOST, llm, tmp_path / "host.db")), llm
+    return TestClient(create_app(HOST, llm, tmp_path / "host.db"), base_url="http://127.0.0.1:8765"), llm
 
 
 def sse_events(response) -> list[tuple[str, dict]]:
@@ -43,6 +43,14 @@ def test_다른_사이트_Origin은_CORS_허용_안됨(tmp_path):
     assert "access-control-allow-origin" not in evil.headers
     local = client.options("/agents", headers={"Origin": "http://localhost:5173", **preflight})
     assert local.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+
+def test_다른_Host_헤더는_거부한다_DNS_리바인딩(tmp_path):
+    """evil.example이 127.0.0.1을 가리키게 바뀌면 그 페이지는 같은 출처라 헤더를 붙일 수 있다."""
+    client, _ = make_client(tmp_path)
+    r = client.get("/agents", headers={**H, "Host": "evil.example:8765"})
+    assert r.status_code == 400
+    assert client.get("/agents", headers={**H, "Host": "localhost:8765"}).status_code == 200
 
 
 def test_health는_헤더_없이_된다(tmp_path):

@@ -103,13 +103,25 @@ def _plan(ctx: ToolContext, plan_id: str) -> planner.MovePlan:
     return plan
 
 
-def _excluded(exclude: list[str]) -> set[str]:
-    return {safety.taken_key(Path(p)) for p in exclude}
+def _excluded(plan: planner.MovePlan, exclude: list[str]) -> set[str]:
+    """제외할 원본 경로. LLM은 표에 보인 상대 경로를 줄 때가 많아 계획 폴더 기준으로 푼다.
+
+    계획에 없는 항목은 조용히 넘기지 않는다. "메모.txt는 빼고"를 놓치면 사용자가
+    빼라고 한 파일이 옮겨진다.
+    """
+    movable = {safety.taken_key(item.source) for item in plan.movable}
+    keys = set()
+    for p in exclude:
+        key = safety.taken_key(plan.root / p)  # 절대 경로면 그대로다
+        if key not in movable:
+            raise ToolError(f"계획에 없는 파일이라 제외할 수 없다: {p}")
+        keys.add(key)
+    return keys
 
 
 def preview_apply(ctx: ToolContext, plan_id: str, exclude: list[str]) -> dict:
     plan = _plan(ctx, plan_id)
-    excluded = _excluded(exclude)
+    excluded = _excluded(plan, exclude)
     moving = [item for item in plan.movable if safety.taken_key(item.source) not in excluded]
     renamed = sum(1 for item in moving if item.renamed)
     summary = f"{len(moving)}개 이동 · {renamed}개 이름 변경 · {len(plan.movable) - len(moving)}개 제외"
@@ -120,9 +132,11 @@ def preview_apply(ctx: ToolContext, plan_id: str, exclude: list[str]) -> dict:
 def apply_plan(ctx: ToolContext, plan_id: str, exclude: list[str] = []) -> dict:  # noqa: B006
     """plan_organize로 만든 계획을 실행한다. 사용자가 승인한 뒤에만 실행된다. exclude에 경로를 넣으면 그 파일은 옮기지 않는다."""
     plan = _plan(ctx, plan_id)
+    excluded = _excluded(plan, exclude)
     del ctx.state["plans"][plan_id]  # 같은 계획을 두 번 실행하지 못하게 먼저 꺼낸다
-    report = mover.apply_plan(plan, excluded=_excluded(exclude))
+    report = mover.apply_plan(plan, excluded=excluded)
     journal.record(report.root, report.moved)
+    ctx.state.pop("index", None)  # 옮긴 뒤에 찾으면 새 위치가 보여야 한다
     problems = [o for o in report.outcomes if o.result != mover.RESULT_MOVED]
     rows = [[o.source.name, o.result, o.reason] for o in problems[:PLAN_ROWS]]
     summary = f"옮김 {len(report.moved)}개, 건너뜀 {len(report.skipped)}개, 실패 {len(report.failed)}개"
@@ -148,6 +162,7 @@ def preview_undo(ctx: ToolContext) -> dict:
 def undo_last(ctx: ToolContext) -> dict:
     """가장 최근 정리를 되돌린다. 사용자가 승인한 뒤에만 실행된다."""
     report = mover.undo_batch(_last_batch())
+    ctx.state.pop("index", None)
     rows = [[str(o.moved_to), o.result, o.reason] for o in report.outcomes if o.result != mover.UNDO_RESTORED]
     summary = f"되돌림 {len(report.restored)}개, 건너뜀 {len(report.skipped)}개, 실패 {len(report.failed)}개"
     return {"summary": summary, "table": {"columns": ["파일", "결과", "이유"], "rows": rows[:PLAN_ROWS]} if rows else None}

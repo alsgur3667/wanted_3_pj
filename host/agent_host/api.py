@@ -1,6 +1,7 @@
 """호스트 API. localhost에서만 열리고, Flutter 앱이 부른다.
 
-다른 웹사이트가 사용자 브라우저를 통해 이 API를 부르지 못하게, `/health` 외에는
+다른 웹사이트가 사용자 브라우저를 통해 이 API를 부르지 못하게, Host가 localhost가 아니면
+거부하고, `/health` 외에는
 `X-Agent-Host: 1` 헤더를 요구한다. 브라우저는 다른 사이트의 페이지가 이런 헤더를
 붙이려 하면 사전 요청(preflight)을 보내고, CORS가 localhost 밖 Origin을 막는다.
 """
@@ -13,6 +14,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
@@ -64,6 +66,9 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path) -> FastAPI:
             return JSONResponse({"detail": f"{HEADER} 헤더가 필요하다"}, status_code=403)
         return await call_next(request)
 
+    # DNS 리바인딩 막기: 공격자 도메인이 127.0.0.1을 가리키게 바뀌면 그 페이지는 같은 출처라
+    # 헤더를 붙일 수 있다. 하지만 Host 헤더는 공격자 도메인 그대로라 여기서 걸린다
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
     # 나중에 붙인 미들웨어가 바깥에서 먼저 돈다: 사전 요청은 CORS가 먼저 처리한다
     app.add_middleware(
         CORSMiddleware,

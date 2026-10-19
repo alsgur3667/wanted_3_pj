@@ -144,3 +144,29 @@ def test_에이전트_코드에_삭제와_덮어쓰기_API가_없다():
             code = line.split("#", 1)[0]
             offenders += [f"{path.name}:{n} {p}" for p in forbidden if p in code]
     assert not offenders, offenders
+
+
+def test_정리한_뒤_찾기는_새_위치를_보여준다(ctx, root):
+    assert run("find_files", ctx, query="보고")["table"]["rows"][0][1] == "다운로드"
+    plan_id = run("plan_organize", ctx, folder=str(root / "다운로드"))["plan_id"]
+    run("apply_plan", ctx, plan_id=plan_id)
+    assert run("find_files", ctx, query="보고")["table"]["rows"][0][1] == str(Path("다운로드") / "Documents")
+    run("undo_last", ctx)
+    assert run("find_files", ctx, query="보고")["table"]["rows"][0][1] == "다운로드"
+
+
+def test_제외는_표에_보인_상대_경로로도_된다(ctx, root):
+    folder = root / "다운로드"
+    plan_id = run("plan_organize", ctx, folder=str(folder))["plan_id"]
+    assert preview("apply_plan", ctx, plan_id=plan_id, exclude=["메모.txt"])["summary"].startswith("3개 이동")
+    run("apply_plan", ctx, plan_id=plan_id, exclude=["메모.txt"])
+    assert (folder / "메모.txt").exists()
+
+
+def test_계획에_없는_제외_항목은_알린다(ctx, root):
+    plan_id = run("plan_organize", ctx, folder=str(root / "다운로드"))["plan_id"]
+    with pytest.raises(ToolError, match="계획에 없는 파일"):
+        preview("apply_plan", ctx, plan_id=plan_id, exclude=["없는파일.txt"])
+    with pytest.raises(ToolError, match="계획에 없는 파일"):
+        run("apply_plan", ctx, plan_id=plan_id, exclude=["없는파일.txt"])
+    assert run("apply_plan", ctx, plan_id=plan_id)["summary"].startswith("옮김 4개")  # 잘못된 요청이 계획을 없애지 않는다

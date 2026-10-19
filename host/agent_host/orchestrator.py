@@ -61,7 +61,9 @@ class Orchestrator:
         tools = self._tools_for(preset)
 
         opened: list[str] = []
-        unanswered: list[str] = []  # 결과를 아직 저장하지 못한 도구 호출
+        unanswered: list[str] = []  # 이번 LLM 응답의 도구 호출
+        started: set[str] = set()  # 실행을 시작한 도구 호출
+        answered: set[str] = set()  # 결과를 저장한 도구 호출
         calls_made = 0
         try:
             while True:
@@ -91,15 +93,22 @@ class Orchestrator:
                         yield {"type": "error", "message": "도구 호출이 너무 많아 멈췄다", "retryable": False}
                         yield {"type": "done"}
                         return
-                    async for event in self._run_call(conversation_id, tool_call, preset, opened):
+                    async for event in self._run_call(conversation_id, tool_call, preset, opened, started, answered):
                         yield event
-                    unanswered.remove(tool_call.id)
         finally:
             # 연결이 끊기면 대기 중인 승인은 거절로 끝낸다. 실행되지 않는 쪽이 안전하다
             self.approvals.deny_all(opened)
             # 결과 없는 도구 호출이 기록에 남으면 다음 턴에 LLM이 요청을 거부한다
+            # 실행 중에 끊겨도 도구 스레드는 끝까지 돈다. 그때는 "실행되지 않음"이 거짓이다
             for call_id in unanswered:
-                self._save_result(conversation_id, call_id, _fail("실행되지 않음 (중단됨)"))
+                if call_id in answered:
+                    continue
+                message = (
+                    "연결이 끊겨 결과를 확인하지 못함 — 실행되었을 수 있음"
+                    if call_id in started
+                    else "실행되지 않음 (중단됨)"
+                )
+                self._save_result(conversation_id, call_id, _fail(message))
 
     def _tools_for(self, preset: Preset) -> list[dict]:
         tools = []
@@ -120,7 +129,15 @@ class Orchestrator:
                 )
         return tools
 
-    async def _run_call(self, conversation_id: str, tool_call: ToolCall, preset: Preset, opened: list[str]):
+    async def _run_call(
+        self,
+        conversation_id: str,
+        tool_call: ToolCall,
+        preset: Preset,
+        opened: list[str],
+        started: set[str],
+        answered: set[str],
+    ):
         agent_id, _, tool_name = tool_call.name.partition(SEPARATOR)
         try:
             args = json.loads(tool_call.arguments or "{}")
@@ -177,10 +194,13 @@ class Orchestrator:
                             result = _result(False, summary="사용자가 거절함", denied=True)
 
                 if result is None:
+                    started.add(tool_call.id)
                     result = await self._call(spec.func, ctx, kwargs)
 
-        yield {"type": "tool_result", "call_id": tool_call.id, **result}
+        # 먼저 저장한다. 보내는 도중 끊겨도 기록은 실제 결과와 같아야 한다
         self._save_result(conversation_id, tool_call.id, result)
+        answered.add(tool_call.id)
+        yield {"type": "tool_result", "call_id": tool_call.id, **result}
 
     @staticmethod
     async def _call(func, ctx: ToolContext, kwargs: dict) -> dict:

@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import threading
+
 import pytest
 
 from agent_host.approvals import ApprovalBroker
@@ -59,7 +63,20 @@ def configured(ctx: ToolContext) -> dict:
     return {"summary": ctx.settings["key"], "table": None}
 
 
-DEMO = Agent(id="demo", name="데모", description="", tools=[echo, danger, expired, boom])
+gate = threading.Event()
+entered = threading.Event()
+
+
+@tool
+def slow(ctx: ToolContext) -> dict:
+    """오래 걸린다."""
+    entered.set()
+    gate.wait(5)
+    ran.append("slow")
+    return {"summary": "끝", "table": None}
+
+
+DEMO = Agent(id="demo", name="데모", description="", tools=[echo, danger, expired, boom, slow])
 CFG = Agent(id="cfg", name="설정", description="", settings=[Setting("key", "키", "text", required=True)], tools=[configured])
 PRESETS = {
     "general": Preset("general", "기본", "기본 프롬프트", ["demo", "cfg"]),
@@ -268,3 +285,24 @@ async def test_스트림이_닫혀도_대화_기록이_깨지지_않는다(store
     await gen.aclose()
     last = store.messages(conv)[-1]
     assert last["role"] == "tool" and last["tool_call_id"] == "c9"
+
+
+async def test_실행_중에_끊기면_실행되었을_수_있다고_기록한다(store, conv):
+    """도구 스레드는 취소되지 않고 끝까지 돈다. "실행되지 않음"이라 적으면 거짓이 된다."""
+    gate.clear()
+    entered.clear()
+    orch, _, _ = make(store, [TurnEnd("", [call("demo__slow", id="c7")])])
+
+    async def consume():
+        async for _ in orch.run_turn(conv, "느린 일", "general"):
+            pass
+
+    task = asyncio.create_task(consume())
+    while not entered.is_set():
+        await asyncio.sleep(0.01)
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
+    gate.set()
+    last = store.messages(conv)[-1]
+    assert last["tool_call_id"] == "c7" and "실행되었을 수 있음" in last["content"]
