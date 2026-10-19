@@ -1,2 +1,7 @@
 * text=auto eol=lf
 *.bat text eol=crlf
+*.png binary
+# Skill 원문은 받은 바이트 그대로 둔다(SNAPSHOT.json 해시가 원문 기준)
+skills/** -text
+.claude/skills/** -text
+.agents/skills/** -text
