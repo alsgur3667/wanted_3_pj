@@ -1,0 +1,294 @@
+"""서버 운영 도구 — 로컬 PC에서 ssh 로 GPU 서버를 확인 · 조작 · 배포한다.
+
+서버에는 git 이 없다. 이 저장소의 server/ 폴더가 원본이고, push 로 묶어 보낸다.
+우리 서비스는 compose 프로젝트 `oct3`, 컨테이너 이름 `oct3-<서비스>` 로만 다룬다.
+공용 서버라 다른 사람 컨테이너는 읽기(status --all)만 하고 절대 바꾸지 않는다.
+
+    python server/ops.py status [--all]          우리 컨테이너 · GPU · 마지막 배포 (--all: 서버 전체, 읽기만)
+    python server/ops.py up <서비스> [--force]   서비스 하나 켜기(먼저 GPU 여유 확인)
+    python server/ops.py down [<서비스>]         서비스 하나(없으면 우리 것 전부) 끄기
+    python server/ops.py restart <서비스>        다시 띄우기
+    python server/ops.py logs <서비스> [-n 200]  최근 로그
+    python server/ops.py push [--allow-unmerged] 로컬 server/ 를 서버로 보내기(.env · models/ 보존)
+    python server/ops.py pull <서버 경로> [-o 폴더]  팀 폴더 안의 파일을 로컬로 가져오기
+    python server/ops.py tunnel <서비스>         서버 포트를 내 PC localhost 에 연결(Ctrl+C 로 끊기)
+
+모든 명령에 --dry-run 을 붙이면 실행하지 않고 보낼 명령만 출력한다.
+접속 이름은 환경변수 OCT3_SSH_HOST(기본 wanted-server, ~/.ssh/config 의 Host)로 바꾼다.
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import os
+import posixpath
+import shlex
+import subprocess
+import sys
+import tarfile
+from datetime import datetime
+from pathlib import Path
+
+SERVER_DIR = Path(__file__).resolve().parent
+REPO_DIR = SERVER_DIR.parent
+
+REMOTE_ROOT = "~/WantedPotenUp/team/Oct-Proj-minhyuk-junho"   # 팀 폴더(서버)
+PROJECT = "oct3"                                              # compose 프로젝트 이름 = 컨테이너 접두사
+SERVICES = {"llm": 8210, "vision": 8215, "embed": 8220, "stt": 8230}   # 서비스 → 예약 포트
+
+# 배포 묶음에서 빼는 것: 비밀값 · 캐시 · 시험
+_EXCLUDE_DIRS = {"__pycache__", "tests", ".pytest_cache"}
+_EXCLUDE_FILES = {".env"}
+
+
+class OpsError(Exception):
+    """사용자에게 그대로 보여 줄 수 있는 오류(잘못된 서비스 이름, 막힌 경로 등)."""
+
+
+# ---------- 원격 명령 조립(순수 함수 — 시험 대상) ----------
+
+def _check_service(svc: str) -> str:
+    """우리 서비스 이름인지 확인한다. 아니면 OpsError — 남의 컨테이너를 건드리지 않게 하는 첫 관문."""
+    if svc not in SERVICES:
+        raise OpsError(f"알 수 없는 서비스: {svc!r}. 쓸 수 있는 것: {', '.join(SERVICES)}")
+    return svc
+
+
+# 켤 때 GPU 에서 잡을 양: vLLM 서비스는 «비율 × 전체», stt 는 고정 MiB. 기본값은 compose.yml 과 같게 둔다
+GPU_NEED = {"llm": ("LLM_GPU_UTIL", "0.35"), "vision": ("VISION_GPU_UTIL", "0.35"),
+            "embed": ("EMBED_GPU_UTIL", "0.10"), "stt": ("STT_NEED_MIB", "4000")}
+
+
+def gpu_guard_script(svc: str) -> str:
+    """켜기 전에 GPU 여유를 확인하는 스크립트(server/ 폴더에서 실행). 모자라면 숫자를 보여 주고 exit 3.
+
+    동작: 서버 .env 에서 OCT3_GPU 와 그 서비스의 필요량 값을 읽는다(.env 를 실행하지 않고 글자로만 읽음).
+          vLLM 은 켜는 순간 «비율 × 전체 메모리»를 잡으므로, 지금 남은 메모리가 그보다 작으면 켜지 않는다."""
+    var, default = GPU_NEED[_check_service(svc)]
+    if var == "STT_NEED_MIB":                       # stt 는 vLLM 이 아니라 필요량을 MiB 로 직접 적는다
+        need = f"NEED=${var}"
+    else:                                           # vLLM: 비율 × 전체 메모리
+        need = f"NEED=$(awk -v u=\"${var}\" -v t=\"$TOTAL\" 'BEGIN{{printf \"%d\", u*t}}')"
+    query = 'nvidia-smi -i "$OCT3_GPU" --query-gpu={} --format=csv,noheader,nounits | tr -d " "'
+    return "; ".join([
+        _env_value("OCT3_GPU", "1"),
+        _env_value(var, default),
+        f"FREE=$({query.format('memory.free')})",
+        f"TOTAL=$({query.format('memory.total')})",
+        need,
+        f'if [ "$FREE" -lt "$NEED" ]; then echo "GPU $OCT3_GPU 여유 ${{FREE}}MiB < {svc} 필요 ${{NEED}}MiB — 켜지 않음(--force 로 무시)"; exit 3; fi',
+        f'echo "GPU $OCT3_GPU 여유 ${{FREE}}MiB ≥ {svc} 필요 ${{NEED}}MiB"',
+    ])
+
+
+def _env_value(name: str, default: str) -> str:
+    """서버 .env 에서 name 값을 글자로만 읽어 같은 이름의 셸 변수에 넣는다(.env 를 실행하지 않음). 없으면 기본값."""
+    return f'{name}=$(sed -n "s/^{name}=//p" .env 2>/dev/null | tail -1); [ -n "${name}" ] || {name}={default}'
+
+
+def compose_cmd(action: str, svc: str | None, force: bool = False) -> str:
+    """compose 명령 한 줄을 만든다.
+
+    입력: action(up · down · restart), svc(서비스 이름. down 만 None 허용 = 우리 프로젝트 전체),
+          force(up 일 때 GPU 여유 확인을 건너뛸지)
+    출력: 서버에서 실행할 셸 명령 문자열
+    동작: 항상 `-p oct3` 로 우리 프로젝트에만 작용한다. 서비스는 profiles 로 기본 꺼져 있어서
+          켤 때는 그 서비스의 profile 을 함께 넘긴다. up 은 먼저 GPU 여유를 확인한다(#10)."""
+    base = f"cd {REMOTE_ROOT}/server && docker compose -p {PROJECT}"
+    if action == "down" and svc is None:
+        return f"{base} --profile '*' down"
+    _check_service(svc or "")
+    if action == "up":
+        guard = "" if force else f"( {gpu_guard_script(svc)} ) && "
+        return f"cd {REMOTE_ROOT}/server && {guard}docker compose -p {PROJECT} --profile {svc} up -d {svc}"
+    if action == "down":
+        return f"{base} --profile {svc} stop {svc} && {base} --profile {svc} rm -f {svc}"
+    if action == "restart":
+        return f"{base} --profile {svc} restart {svc}"
+    raise OpsError(f"알 수 없는 동작: {action}")
+
+
+def logs_cmd(svc: str, tail: int) -> str:
+    """우리 컨테이너의 최근 로그를 보는 명령. 입력: 서비스 이름, 줄 수."""
+    return f"docker logs --tail {int(tail)} {PROJECT}-{_check_service(svc)}"
+
+
+def status_script(show_all: bool) -> str:
+    """상태 확인 스크립트(읽기 전용).
+
+    출력 내용: ① 컨테이너 목록(기본은 oct3- 만, --all 이면 서버 전체) ② compose 에 정의된 서비스
+               ③ GPU 별 사용량과 프로세스 ④ 마지막 배포 기록(DEPLOYED)"""
+    flt = "" if show_all else f" --filter name=^{PROJECT}-"
+    fmt = "table {{.Names}}\\t{{.Status}}\\t{{.Ports}}"
+    return "; ".join([
+        "echo '== 컨테이너'",
+        f"docker ps -a{flt} --format '{fmt}'",
+        "echo '== 정의된 서비스(compose)'",
+        f"(cd {REMOTE_ROOT}/server 2>/dev/null && docker compose -p {PROJECT} --profile '*' config --services) || echo '(아직 배포 안 됨)'",
+        "echo '== GPU'",
+        "nvidia-smi --query-gpu=index,memory.used,memory.total,utilization.gpu --format=csv,noheader",
+        "nvidia-smi --query-compute-apps=gpu_uuid,process_name,used_memory --format=csv,noheader",
+        "echo '== 마지막 배포'",
+        f"cat {REMOTE_ROOT}/server/DEPLOYED 2>/dev/null || echo '(기록 없음)'",
+    ])
+
+
+def build_bundle(src: Path) -> bytes:
+    """src 폴더를 tar.gz 바이트로 묶는다. .env · __pycache__ · tests 는 뺀다(비밀값 · 캐시가 서버로 가지 않게)."""
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+        for p in sorted(src.rglob("*")):
+            rel = p.relative_to(src)
+            if any(part in _EXCLUDE_DIRS for part in rel.parts) or rel.name in _EXCLUDE_FILES:
+                continue
+            if p.is_file():
+                tf.add(p, arcname=rel.as_posix())
+    return buf.getvalue()
+
+
+def push_script(commit: str, who: str, when: str) -> str:
+    """서버에서 배포 묶음을 받아 바꿔 끼우는 스크립트. 표준입력으로 tar.gz 를 받는다.
+
+    동작: ① models/ · logs/ 를 만든다(이미 있으면 그대로)
+          ② server.new/ 에 풀고, 기존 server/.env 를 옮겨 담는다(없으면 .env.example 을 복사)
+          ③ server/ → server.prev/, server.new/ → server/ 로 바꿔 끼운다(직전 판 하나를 남김)
+          ④ DEPLOYED 에 커밋 · 보낸 사람 · 시각을 쓴다
+    models/ · logs/ 는 지우지 않는다."""
+    r = REMOTE_ROOT
+    record = f"commit={commit}\\nby={who}\\nat={when}\\n"
+    return " && ".join([
+        "set -e",
+        f"mkdir -p {r}/models {r}/logs",
+        f"rm -rf {r}/server.new && mkdir -p {r}/server.new",
+        f"tar xzf - -C {r}/server.new",
+        f"if [ -f {r}/server/.env ]; then cp -p {r}/server/.env {r}/server.new/.env; "
+        f"else cp {r}/server.new/.env.example {r}/server.new/.env; fi",
+        f"chmod 600 {r}/server.new/.env",
+        f"rm -rf {r}/server.prev",
+        f"if [ -d {r}/server ]; then mv {r}/server {r}/server.prev; fi",
+        f"mv {r}/server.new {r}/server",
+        f"cp {r}/server/NOTICE.txt {r}/NOTICE.txt",            # 공용 서버 표식(#12)
+        f"printf {shlex.quote(record)} > {r}/server/DEPLOYED",
+        f"cat {r}/server/DEPLOYED",
+    ])
+
+
+def check_deployable(head: str, main: str, dirty: bool, allow_unmerged: bool) -> None:
+    """배포해도 되는 상태인지 확인한다. 아니면 OpsError.
+
+    규칙: 커밋하지 않은 변경이 있으면 막는다(서버 내용과 커밋이 어긋나므로).
+          origin/main 과 다른 커밋이면 막는다(병합본만 배포) — --allow-unmerged 로만 넘긴다."""
+    if dirty:
+        raise OpsError("server/ 에 커밋하지 않은 변경이 있다. 커밋한 뒤 배포한다.")
+    if head != main and not allow_unmerged:
+        raise OpsError("지금 커밋이 origin/main 과 다르다. main 병합본만 배포한다(--allow-unmerged 로 무시).")
+
+
+def pull_script(path: str) -> str:
+    """팀 폴더 안의 파일 · 폴더를 tar.gz 로 내보내는 명령. 팀 폴더 밖 경로와 .env 는 막는다."""
+    norm = posixpath.normpath(path) if path else ""
+    if not path or path.startswith("/") or norm.startswith("..") or norm == ".":
+        raise OpsError(f"팀 폴더 안의 상대 경로만 가져올 수 있다: {path!r}")
+    if posixpath.basename(norm) == ".env":
+        raise OpsError(".env(비밀값)는 가져오지 않는다.")
+    return f"tar czf - -C {REMOTE_ROOT} {shlex.quote(norm)}"
+
+
+def tunnel_args(svc: str, host: str) -> list[str]:
+    """ssh 터널 인자. 내 PC localhost:<포트> → 서버 127.0.0.1:<포트>(서비스는 서버 밖으로 열지 않는다)."""
+    port = SERVICES[_check_service(svc)]
+    return ["ssh", "-N", "-L", f"{port}:127.0.0.1:{port}", host]
+
+
+# ---------- 실행(ssh · git 호출) ----------
+
+def _host() -> str:
+    return os.environ.get("OCT3_SSH_HOST", "wanted-server")
+
+
+def _ssh(script: str, dry: bool, stdin: bytes | None = None, capture: bool = False):
+    """서버에서 script 를 실행한다. dry 면 출력만 한다."""
+    if dry:
+        print(f"[dry-run] ssh {_host()} {shlex.quote(script)}")
+        return b""
+    run = subprocess.run(["ssh", _host(), script], input=stdin,
+                         stdout=subprocess.PIPE if capture else None, check=False)
+    if run.returncode != 0:
+        raise OpsError(f"원격 명령 실패(종료 코드 {run.returncode})")
+    return run.stdout or b""
+
+
+def _git(*args: str) -> str:
+    return subprocess.run(["git", *args], cwd=REPO_DIR, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def cmd_push(allow_unmerged: bool, dry: bool) -> None:
+    """배포 전 확인 → 묶기 → 전송 → 바꿔 끼우기."""
+    subprocess.run(["git", "fetch", "-q", "origin", "main"], cwd=REPO_DIR, check=False)
+    head = _git("rev-parse", "HEAD")
+    main = _git("rev-parse", "origin/main")
+    dirty = bool(_git("status", "--porcelain", "--", "server"))
+    check_deployable(head, main, dirty, allow_unmerged)
+    who = _git("config", "user.name") or os.environ.get("USERNAME", "unknown")
+    when = datetime.now().astimezone().isoformat(timespec="seconds")
+    bundle = build_bundle(SERVER_DIR)
+    print(f"배포: {head[:7]} · {who} · 묶음 {len(bundle) // 1024}KB")
+    _ssh(push_script(head[:7], who, when), dry, stdin=bundle)
+
+
+def cmd_pull(path: str, out: Path, dry: bool) -> None:
+    """서버 파일을 out 폴더 아래(같은 상대 경로)로 가져온다."""
+    data = _ssh(pull_script(path), dry, capture=True)
+    if dry:
+        return
+    out.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tf:
+        tf.extractall(out, filter="data")
+    print(f"가져옴: {out / path}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description="oct3 서버 운영 도구")
+    p.add_argument("--dry-run", action="store_true", help="실행하지 않고 보낼 명령만 출력")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("status"); s.add_argument("--all", action="store_true")
+    upp = sub.add_parser("up"); upp.add_argument("service")
+    upp.add_argument("--force", action="store_true", help="GPU 여유 확인을 건너뛴다")
+    sub.add_parser("restart").add_argument("service")
+    sub.add_parser("down").add_argument("service", nargs="?")
+    lg = sub.add_parser("logs"); lg.add_argument("service"); lg.add_argument("-n", type=int, default=200)
+    ps = sub.add_parser("push"); ps.add_argument("--allow-unmerged", action="store_true")
+    pl = sub.add_parser("pull"); pl.add_argument("path"); pl.add_argument("-o", type=Path, default=REPO_DIR / "server_pull")
+    sub.add_parser("tunnel").add_argument("service")
+    a = p.parse_args(argv)
+
+    for stream in (sys.stdout, sys.stderr):        # Windows 콘솔에서도 한글이 깨지지 않게
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+    try:
+        if a.cmd == "status":
+            _ssh(status_script(a.all), a.dry_run)
+        elif a.cmd in ("up", "down", "restart"):
+            _ssh(compose_cmd(a.cmd, a.service, force=getattr(a, "force", False)), a.dry_run)
+        elif a.cmd == "logs":
+            _ssh(logs_cmd(a.service, a.n), a.dry_run)
+        elif a.cmd == "push":
+            cmd_push(a.allow_unmerged, a.dry_run)
+        elif a.cmd == "pull":
+            cmd_pull(a.path, a.o, a.dry_run)
+        elif a.cmd == "tunnel":
+            args = tunnel_args(a.service, _host())
+            print(f"localhost:{SERVICES[a.service]} → 서버 {a.service}. 끊으려면 Ctrl+C")
+            if a.dry_run:
+                print("[dry-run]", " ".join(args))
+            else:
+                subprocess.run(args, check=False)
+    except OpsError as e:
+        print(f"오류: {e}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
