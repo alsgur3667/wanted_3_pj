@@ -21,6 +21,7 @@
 
 | 파일 | 내용 |
 |---|---|
+| [evidence-viewer.html](evidence-viewer.html) | **보기용 파일.** 아래 자료를 한 화면에 모은 HTML. 브라우저로 열어 불편별 · 조건별로 근거를 보고, 발표 후보를 고르고 메모를 달아 팀원과 파일로 주고받는다. `python scripts/build_evidence_viewer.py`로 다시 만든다 |
 | [data/evidence.csv](data/evidence.csv) | 근거 전체 127행. `T-`는 팀원 의견, `C-`는 주제 ① 근거, `A-`는 주제 ② 근거다 |
 | [primary/team-opinions-2026-10-16.md](primary/team-opinions-2026-10-16.md) | 팀원 의견 11건 원문과 정리표 |
 | [collab-friction.md](collab-friction.md) | 주제 ① 불편 유형별 근거, 국내 자료, 한계 |
@@ -29,7 +30,7 @@
 | [competitors.md](competitors.md) | 경쟁 서비스(Jira Product Discovery · Notion AI · Linear · Figma Dev Mode · Manyfast)의 공식 기능과 PRD 시나리오 비교, 테스트 시나리오(미실행) |
 | [codex-research-result/](codex-research-result/) | Codex 조사 자료집 원본. 수정하지 않는다 |
 
-**읽는 순서:** README → [collab-friction.md](collab-friction.md) → [ai-usage-pain.md](ai-usage-pain.md) → `primary/`(팀원 의견 원문). Codex 자료와의 대응은 [codex-crosswalk.md](codex-crosswalk.md), 경쟁 서비스는 [competitors.md](competitors.md)에서 본다.
+**읽는 순서:** 처음에는 [evidence-viewer.html](evidence-viewer.html)을 브라우저로 연다. 문서로 읽을 때는 README → [collab-friction.md](collab-friction.md) → [ai-usage-pain.md](ai-usage-pain.md) → `primary/`(팀원 의견 원문). Codex 자료와의 대응은 [codex-crosswalk.md](codex-crosswalk.md), 경쟁 서비스는 [competitors.md](competitors.md)에서 본다.
 
 검사 명령: `python scripts/check_evidence.py`(형식 검사), `python -m pytest scripts/tests -q`(검사 스크립트 테스트).
 
