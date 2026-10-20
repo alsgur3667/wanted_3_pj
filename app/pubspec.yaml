@@ -36,8 +36,6 @@ dependencies:
   cupertino_icons: ^1.0.8
   http: 1.6.0
   flutter_markdown_plus: 1.0.12
-  file_selector: 1.1.0
-
 dev_dependencies:
   flutter_test:
     sdk: flutter
