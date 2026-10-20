@@ -40,6 +40,15 @@ def test_2023년_이전_자료는_오류():
     assert ce.check_rows([good(published="2023-01-01")]) == []
 
 
+def test_기준밖참고_표시가_있으면_2023년_이전도_통과():
+    row = good(published="2014-10-01", links="C-99;기준밖참고;S1")
+    assert ce.check_rows([row]) == []
+
+
+def test_기준밖참고_표시가_없으면_2023년_이전은_여전히_오류():
+    assert ce.check_rows([good(published="2014-10-01", links="C-99;S1")])
+
+
 def test_정형인데_수치나_표본이_없으면_오류():
     assert ce.check_rows([good(value="")])
     assert ce.check_rows([good(sample="")])

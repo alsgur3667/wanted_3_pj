@@ -21,6 +21,7 @@ VERIFIED = {"확인", "미확인", "불일치"}
 ID_PATTERN = re.compile(r"^(T|C|A)-[0-9]{2,}$")
 DATE_PATTERN = re.compile(r"^([0-9]{4})(?:-([0-9]{2}))?(?:-([0-9]{2}))?$")
 MIN_YEAR = 2023
+OUTSIDE_MARK = "기준밖참고"  # links 에 이 토큰이 있으면 2023년 이전 발행도 허용
 DEFAULT_PATH = Path("docs/research/data/evidence.csv")
 
 
@@ -33,15 +34,18 @@ def _valid_date(year: int, month: int | None, day: int | None) -> bool:
     return True
 
 
-def _check_published(text: str) -> str | None:
-    """published 검사. 문제가 있으면 오류 문구, 없으면 None."""
+def _check_published(text: str, out_of_range_ok: bool = False) -> str | None:
+    """published 검사. 문제가 있으면 오류 문구, 없으면 None.
+
+    out_of_range_ok 가 True 이면(links 에 기준밖참고 표시) 연도 하한 검사만 건너뛴다.
+    """
     m = DATE_PATTERN.match(text)
     if not m or (m.group(3) and not m.group(2)):
         return f"published '{text}'는 YYYY, YYYY-MM, YYYY-MM-DD 중 하나여야 한다"
     year, month, day = int(m.group(1)), m.group(2), m.group(3)
     if not _valid_date(year, int(month) if month else None, int(day) if day else None):
         return f"published '{text}'는 없는 날짜다"
-    if year < MIN_YEAR:
+    if year < MIN_YEAR and not out_of_range_ok:
         return f"published '{text}'는 {MIN_YEAR}년 이전 자료라 쓸 수 없다"
     return None
 
@@ -133,7 +137,8 @@ def check_rows(rows: list[dict[str, str]]) -> list[str]:
         if not get("links"):
             err("links가 비어 있다(팀원 의견 또는 PRD 시나리오와 이어야 한다)")
 
-        msg = _check_published(get("published"))
+        outside = OUTSIDE_MARK in [t.strip() for t in get("links").split(";")]
+        msg = _check_published(get("published"), outside)
         if msg:
             err(msg)
         msg = _check_accessed(get("accessed"))
