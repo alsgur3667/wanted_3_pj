@@ -1,0 +1,1 @@
+run_id	service	plan_model_version	date	scenario	input_version	setup_manual_minutes	execution_minutes	review_fix_minutes	detection_0_5	accuracy_0_5	traceability_0_5	actionability_0_5	error_control_0_5	false_positives	misses	evidence_file	evaluator	notes
