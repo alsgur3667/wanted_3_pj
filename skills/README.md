@@ -17,6 +17,7 @@ Skill은 AI 코딩 도구가 특정 작업을 할 때 따라 하는 절차서다
 | 화면 확인 | `webapp-testing` | Playwright로 로컬 웹 화면을 열어 누르고 캡처하고 콘솔 오류를 본다 |
 | 진행 기록 | `github-tracking` | 이슈 · 마일스톤 · 프로젝트 보드로 진행을 기록한다 |
 | | `milestone-changelog` | 마일스톤을 닫을 때 `CHANGELOG.md`에 변경 내역을 쓴다 |
+| 일일 기록 | `daily-record` | «일일 작업 정리» · «회고 정리»라고 하면 공용 템플릿대로 `docs/devlog/YYYY-MM-DD-아이디.md` · `docs/retro/YYYY-MM-DD-아이디.md`를 쓴다 |
 | 답변 형식 | `i-have-adhd` | 결론을 먼저 말하고 단계를 짧은 번호 목록으로 쓴다. 스위치로 켠다(아래) |
 
 ## 도구별 사용
