@@ -1,0 +1,894 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI CONNECT 중간 발표</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+:root{
+  --navy:#0B1A2E; --navy2:#11263F; --navy3:#18324F; --line:#2A4566;
+  --cream:#F4F1EA; --cream2:#ECE7DC; --ink:#13243A; --ink2:#4A5B70; --mut:#8C99AA;
+  --teal:#3CCFBE; --blue:#5B9CF5; --violet:#8E8CF0; --amber:#E8A25B; --rose:#E9786B;
+  --font:"Pretendard Variable","Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#000;font-family:var(--font);word-break:keep-all;-webkit-font-smoothing:antialiased}
+#stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#deck{width:1600px;height:900px;position:relative;transform-origin:center center;flex:none}
+.slide{position:absolute;inset:0;overflow:hidden;opacity:0;pointer-events:none;transition:opacity .5s ease}
+.slide.on{opacity:1;pointer-events:auto}
+.dark{background:radial-gradient(1200px 700px at 72% 30%,#1B3A5C 0%,var(--navy) 60%);color:#EAF1F8}
+.light{background:var(--cream);color:var(--ink)}
+.pad{position:absolute;inset:0;padding:72px 88px}
+.kicker{font-size:17px;font-weight:600;letter-spacing:.02em;opacity:.85}
+.dark .kicker{color:#B8C7D8}.light .kicker{color:var(--ink2)}
+h1,h2{font-weight:800;letter-spacing:-.02em;line-height:1.28}
+h2{font-size:50px;margin-top:22px}
+.lead{font-size:23px;line-height:1.7;margin-top:22px}
+.dark .lead{color:#C5D3E2}.light .lead{color:var(--ink2)}
+.foot{position:absolute;left:88px;right:88px;bottom:34px;display:flex;justify-content:space-between;font-size:13px;letter-spacing:.06em}
+.foot span:first-child::before{content:"";display:inline-block;width:34px;height:1px;background:currentColor;vertical-align:middle;margin-right:12px;opacity:.6}
+.dark .foot{color:#6F86A2}.light .foot{color:#9AA5B3}
+.grad{background:linear-gradient(90deg,var(--teal),var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent}
+.tag{display:inline-block;font-size:14px;font-weight:700;padding:6px 12px;border-radius:999px}
+.tag.done{background:rgba(60,207,190,.16);color:#22A898}.dark .tag.done{color:var(--teal)}
+.tag.next{background:rgba(91,156,245,.16);color:#3A7BD9}.dark .tag.next{color:#8DB9FA}
+.tag.mock{background:rgba(232,162,91,.18);color:#B9712C}
+
+/* 등장 애니메이션 (animata: Wave Reveal / blur intro 참고) */
+.rv{opacity:0;transform:translateY(22px);filter:blur(6px)}
+.on .rv{animation:rise .8s cubic-bezier(.2,.7,.2,1) forwards}
+@keyframes rise{to{opacity:1;transform:none;filter:none}}
+.d1{animation-delay:.08s!important}.d2{animation-delay:.18s!important}.d3{animation-delay:.3s!important}.d4{animation-delay:.42s!important}.d5{animation-delay:.56s!important}.d6{animation-delay:.7s!important}.d7{animation-delay:.84s!important}
+body.static .rv{opacity:1;transform:none;filter:none;animation:none!important}
+
+/* ---------- 01 표지 ---------- */
+.cover .brand{display:flex;align-items:center;gap:12px;font-size:20px;font-weight:700;letter-spacing:.02em}
+.logo{width:34px;height:24px}
+.cover .sub{font-size:26px;line-height:1.6;color:#C9D6E5;margin-top:150px}
+.cover h1{font-size:104px;margin-top:10px;line-height:1.08}
+.cover .h1sub{font-size:40px;font-weight:700;color:#7FB2FA;margin-top:14px}
+.cover .flow{display:flex;align-items:center;gap:14px;margin-top:46px;font-size:20px;color:#DCE7F2}
+.chip{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);padding:10px 16px;border-radius:12px;font-weight:600}
+.arrow{color:var(--teal);font-weight:800}
+.cover .tagline{position:absolute;left:88px;bottom:60px;font-size:14px;color:#6F86A2;line-height:1.6}
+.hero{position:absolute;right:40px;top:70px;width:780px;height:760px}
+.orb{position:absolute;left:310px;top:300px;width:160px;height:160px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#E9FBFF 0%,#9FE6F2 22%,#3B8FD8 60%,#1A3F72 100%);
+  box-shadow:0 0 80px 20px rgba(80,180,240,.35),0 0 180px 60px rgba(60,207,190,.12)}
+.orb::after{content:"AI";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:800;color:#0B2440;letter-spacing:-.02em}
+.ring{position:absolute;left:390px;top:380px;border:1px solid rgba(127,178,250,.28);border-radius:50%;transform:translate(-50%,-50%)}
+.orbit{position:absolute;left:390px;top:380px;width:0;height:0;animation:spin 26s linear infinite}
+body.static .orbit,body.static .orbit .sat{animation:none}
+.sat{position:absolute;width:62px;height:62px;margin:-31px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:rgba(20,48,80,.85);border:1px solid rgba(140,190,255,.45);box-shadow:0 0 24px rgba(91,156,245,.35);animation:spin 26s linear infinite reverse}
+.sat svg{width:28px;height:28px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.card-req,.card-iss{position:absolute;border-radius:18px;padding:22px 24px;width:300px;backdrop-filter:blur(6px)}
+.card-req{left:0;top:110px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16)}
+.card-iss{right:0;bottom:90px;background:#F7F9FC;color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.who{font-size:13px;font-weight:700;letter-spacing:.04em;opacity:.75;margin-bottom:10px}
+.bubble{background:#2D5B8C;color:#fff;border-radius:16px 16px 4px 16px;padding:14px 16px;font-size:18px;line-height:1.5}
+.shot{margin-top:12px;height:70px;border-radius:10px;background:linear-gradient(135deg,#21405F,#2B587F);display:flex;align-items:center;gap:10px;padding:0 14px;font-size:14px;color:#BFD3E8}
+.shot b{display:inline-block;width:70px;height:26px;border-radius:6px;background:#5B9CF5;opacity:.6}
+.iss-h{display:flex;align-items:center;gap:8px;font-size:13px;color:#59708A;font-weight:600}
+.iss-t{font-size:20px;font-weight:800;margin:10px 0 12px;line-height:1.4}
+.iss-l{font-size:15px;color:var(--ink2);line-height:1.7}
+.lab{display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:#FDE9E6;color:#C4523F;margin-right:6px}
+.beam{position:absolute;inset:0;pointer-events:none}
+.beam path{fill:none;stroke-width:2.2;stroke-linecap:round}
+.beam .base{stroke:rgba(127,178,250,.22)}
+.beam .run{stroke:url(#beamGrad);stroke-dasharray:60 400;animation:dash 3.2s linear infinite}
+body.static .beam .run{animation:none;stroke-dasharray:none;opacity:.6}
+@keyframes dash{from{stroke-dashoffset:460}to{stroke-dashoffset:0}}
+
+/* ---------- 02 소개 ---------- */
+.split{position:absolute;inset:0;display:grid;grid-template-columns:600px 1fr}
+.split .left{padding:72px 0 72px 88px;position:relative}
+.split .right{position:relative;background:linear-gradient(160deg,#DCE3EA,#C9D3DE);overflow:hidden;border-radius:0 0 0 70px}
+.facts{margin-top:46px;display:grid;gap:14px}
+.fact{display:flex;gap:16px;font-size:19px;color:var(--ink2)}
+.fact b{width:76px;flex:none;color:var(--ink);font-weight:700}
+.laptop{position:absolute;left:70px;top:120px;width:880px}
+.screen{background:#0F1E31;border-radius:22px 22px 0 0;padding:16px;border:10px solid #1E2733;border-bottom:none;height:560px;box-shadow:0 40px 80px rgba(19,36,58,.35)}
+.lbase{height:26px;background:linear-gradient(#C5CCD5,#9AA4B0);border-radius:0 0 18px 18px;margin:0 -40px}
+.app{display:grid;grid-template-columns:170px 1fr 250px;height:100%;border-radius:10px;overflow:hidden;background:#F5F3EE;font-size:13px;color:var(--ink)}
+.side{background:#ECE8DF;padding:16px 12px}
+.side .lg{font-weight:800;font-size:14px;margin-bottom:14px}.side .lg i{font-style:normal;color:var(--blue)}
+.side .it{padding:8px 10px;border-radius:8px;margin-bottom:4px;color:var(--ink2)}
+.side .it.sel{background:#DED8CB;color:var(--ink);font-weight:600}
+.chat{padding:18px 20px;display:flex;flex-direction:column;gap:10px}
+.preset{align-self:flex-start;font-size:12px;font-weight:700;color:#5A6C82;background:#E7E2D7;border-radius:999px;padding:4px 10px}
+.u{align-self:flex-end;background:#E3DDD0;border-radius:14px;padding:9px 12px;max-width:80%}
+.tool{border:1px solid #DCD6CA;background:#fff;border-radius:10px;padding:8px 10px;color:#5A6C82}
+.tool b{color:var(--ink)}
+.appr{border:1.5px solid var(--blue);background:#fff;border-radius:12px;padding:12px}
+.appr .t{color:var(--blue);font-weight:800;font-size:12px}
+.appr .x{font-weight:700;margin:6px 0}
+.appr .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+.appr .btns span{border-radius:8px;padding:5px 10px;font-weight:700;font-size:12px;border:1px solid #CFD6DF}
+.appr .btns span.ok{background:var(--ink);color:#fff;border-color:var(--ink)}
+.panel{background:#EFEBE3;padding:16px 14px;border-left:1px solid #E1DBCF}
+.panel .ph{font-weight:800;font-size:13px;margin-bottom:10px}
+.pi{background:#fff;border-radius:8px;padding:8px 10px;margin-bottom:8px;border:1px solid #E3DDD1}
+.pi small{display:block;color:#7D8A99;margin-top:3px}
+.mocklabel{position:absolute;right:28px;bottom:26px}
+
+/* ---------- 03 문제 ---------- */
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:40px;margin-top:80px;position:relative}
+.trio::before{content:"";position:absolute;left:16%;right:16%;top:58px;height:1px;background:linear-gradient(90deg,transparent,#3CCFBE88,#5B9CF588,transparent)}
+.prob{text-align:center;position:relative}
+.ic{width:116px;height:116px;border-radius:50%;margin:0 auto;display:flex;align-items:center;justify-content:center}
+.ic svg{width:46px;height:46px}
+.prob h3{font-size:28px;font-weight:800;margin-top:26px}
+.prob p{font-size:19px;line-height:1.65;color:#B8C8DA;margin-top:12px}
+.src{position:absolute;left:88px;bottom:76px;font-size:15px;color:#7E93AD}
+
+/* ---------- 04 해결 ---------- */
+.steps{display:flex;align-items:flex-start;justify-content:space-between;margin-top:86px;position:relative;padding:0 10px}
+.step{width:190px;text-align:center;position:relative;z-index:2}
+.step .ic{width:104px;height:104px}
+.step h4{font-size:24px;font-weight:800;margin-top:20px}
+.step p{font-size:17px;color:var(--ink2);margin-top:8px;line-height:1.55}
+.steps svg.link{position:absolute;left:0;top:0;width:100%;height:110px;z-index:1}
+.runh{animation:dashh 3.5s linear infinite}@keyframes dashh{from{stroke-dashoffset:1320}to{stroke-dashoffset:0}}body.static .runh{animation:none;stroke-dasharray:none;opacity:.5}
+.motto{margin-top:70px;text-align:center;font-size:24px;line-height:1.7;color:#1E8F82;font-weight:700}
+
+/* ---------- 05 핵심 기능 ---------- */
+.feat{display:grid;grid-template-columns:1fr 1fr;gap:34px;margin-top:40px}
+.fcard{border-radius:22px;padding:34px 36px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);position:relative;overflow:hidden}
+.fcard .num{width:58px;height:58px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;border:1.5px solid}
+.fcard h3{font-size:34px;font-weight:800;margin-top:22px}
+.fcard p{font-size:20px;color:#C0CFDF;line-height:1.7;margin-top:12px}
+.fcard .models{display:flex;gap:8px;margin-top:22px;flex-wrap:wrap}
+.m{font-size:15px;font-weight:700;padding:6px 12px;border-radius:8px;background:rgba(255,255,255,.08);color:#DCE7F2}
+.later{margin-top:30px;display:flex;gap:16px;align-items:center;font-size:19px;color:#A9BBCF}
+.later .chip{font-size:17px}
+
+/* ---------- 06 시나리오 ---------- */
+.scn{display:grid;grid-template-columns:640px 1fr;gap:56px;margin-top:40px}
+.tl{position:relative;padding-left:36px}
+.tl::before{content:"";position:absolute;left:11px;top:10px;bottom:10px;width:2px;background:linear-gradient(var(--teal),var(--blue))}
+.ti{position:relative;margin-bottom:22px}
+.ti::before{content:"";position:absolute;left:-33px;top:6px;width:16px;height:16px;border-radius:50%;background:var(--cream);border:3px solid var(--blue)}
+.ti h5{font-size:21px;font-weight:800}
+.ti p{font-size:17px;color:var(--ink2);margin-top:4px;line-height:1.55}
+.ti .m{background:#E3E8EF;color:#3A5675;font-size:13px;padding:3px 8px;margin-left:8px;vertical-align:2px}
+.trail{position:relative;border-radius:22px;padding:2px;overflow:hidden}
+.trail::before{content:"";position:absolute;inset:-60%;background:conic-gradient(from 0deg,transparent 0 70%,var(--teal) 80%,var(--blue) 90%,transparent 100%);animation:spin 4s linear infinite}
+body.static .trail::before{animation:none}
+.trail .inner{position:relative;background:#fff;border-radius:20px;padding:28px 30px}
+.ac-h{display:flex;align-items:center;gap:8px;color:#3A7BD9;font-weight:800;font-size:16px}
+.ac-t{font-size:24px;font-weight:800;margin:14px 0 6px}
+.ac-row{display:grid;grid-template-columns:110px 1fr;gap:10px;font-size:17px;padding:9px 0;border-top:1px solid #EEF0F3;line-height:1.5}
+.ac-row b{color:#6C7C8F;font-weight:600}
+.ac-dup{margin-top:10px;font-size:15px;color:#8A5A1E;background:#FDF3E6;border-radius:10px;padding:10px 12px}
+.ac-btn{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+.ac-btn span{font-size:16px;font-weight:700;padding:9px 16px;border-radius:10px;border:1px solid #CBD3DD;color:var(--ink2)}
+.ac-btn span.ok{background:var(--ink);border-color:var(--ink);color:#fff}
+
+/* ---------- 07 모델 ---------- */
+.mgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:22px;margin-top:54px}
+.mcard{border-radius:20px;padding:28px 24px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);position:relative}
+.mcard .ic{width:70px;height:70px;margin:0}
+.mcard .ic svg{width:32px;height:32px}
+.mcard h4{font-size:26px;font-weight:800;margin-top:18px}
+.mcard .nm{font-size:15px;color:#8EA6C0;margin-top:4px}
+.mcard p{font-size:18px;color:#C7D5E4;line-height:1.6;margin-top:14px}
+.mcard .when{margin-top:16px;font-size:14px;font-weight:700;color:var(--teal)}
+.gpu{margin-top:34px;display:flex;align-items:center;gap:24px;font-size:19px;color:#B8C8DA}
+.bar{flex:1;height:18px;border-radius:9px;background:rgba(255,255,255,.08);overflow:hidden;display:flex}
+.bar i{display:block;height:100%}
+
+/* ---------- 08 아키텍처 ---------- */
+.arch{position:absolute;left:70px;right:70px;top:190px;bottom:70px}
+
+/* ---------- 09 진행 ---------- */
+.prog{display:grid;grid-template-columns:1fr 640px;gap:50px;margin-top:40px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.stat{border-radius:18px;padding:22px 24px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12)}
+.stat .v{font-size:46px;font-weight:800;line-height:1.1}
+.stat .k{font-size:17px;color:#B8C8DA;margin-top:6px;line-height:1.5}
+.donelist{margin-top:22px;display:grid;gap:10px;font-size:18px;color:#D3DFEB}
+.donelist div{display:flex;gap:10px;align-items:flex-start;line-height:1.5}
+.donelist i{font-style:normal;flex:none}
+.shotbox{border-radius:16px;overflow:hidden;border:1px solid rgba(255,255,255,.18);box-shadow:0 30px 60px rgba(0,0,0,.4)}
+.shotbox img{display:block;width:100%}
+.cap{font-size:14px;color:#8EA6C0;margin-top:10px}
+
+/* ---------- 10 일정 ---------- */
+.time{position:relative;margin-top:62px;display:grid;grid-template-columns:repeat(5,1fr);gap:16px}
+.time::before{content:"";position:absolute;left:0;right:0;top:15px;height:3px;background:#DCD5C8}
+.time .fill{position:absolute;left:0;top:15px;height:3px;width:22%;background:linear-gradient(90deg,var(--teal),var(--blue))}
+.ms{position:relative;padding-top:46px}
+.ms::before{content:"";position:absolute;left:0;top:6px;width:20px;height:20px;border-radius:50%;background:var(--cream);border:4px solid #C9C1B2}
+.ms.done::before{border-color:var(--teal);background:var(--teal)}
+.ms.now::before{border-color:var(--blue);box-shadow:0 0 0 6px rgba(91,156,245,.2)}
+.ms .dt{font-size:15px;font-weight:700;color:#7B8796}
+.ms h5{font-size:21px;font-weight:800;margin-top:6px;line-height:1.35}
+.ms p{font-size:16px;color:var(--ink2);margin-top:8px;line-height:1.55}
+.roles{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin-top:46px}
+.role{background:#fff;border-radius:20px;padding:24px 28px;border:1px solid #E5DFD3}
+.role h5{font-size:22px;font-weight:800}
+.role h5 small{font-size:15px;color:#7B8796;font-weight:600;margin-left:8px}
+.role p{font-size:17px;color:var(--ink2);margin-top:10px;line-height:1.65}
+
+/* ---------- 11 협업 ---------- */
+.collab{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin-top:56px}
+.cc{border-radius:20px;padding:26px 24px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12)}
+.cc .n{font-size:15px;font-weight:800;color:var(--teal)}
+.cc h4{font-size:24px;font-weight:800;margin-top:12px}
+.cc p{font-size:17px;color:#C0CFDF;line-height:1.65;margin-top:10px}
+.cc code{font-family:Consolas,monospace;font-size:15px;background:rgba(255,255,255,.08);padding:2px 6px;border-radius:5px}
+.pipe{margin-top:36px;display:flex;align-items:center;gap:12px;font-size:19px;color:#DCE7F2;flex-wrap:wrap}
+
+/* ---------- 12 과제 ---------- */
+.two{display:grid;grid-template-columns:1fr 1fr;gap:34px;margin-top:46px}
+.box{background:#fff;border-radius:20px;padding:28px 30px;border:1px solid #E5DFD3}
+.box h4{font-size:24px;font-weight:800}
+.row{display:grid;grid-template-columns:28px 1fr;gap:10px;font-size:18px;line-height:1.6;padding:12px 0;border-top:1px solid #F0ECE4;color:var(--ink2)}
+.row:first-of-type{border-top:none}
+.row b{color:var(--ink)}
+
+/* ---------- 13 마무리 ---------- */
+.end h1{font-size:72px;margin-top:220px;line-height:1.25}
+.end .lead{font-size:26px}
+
+.ev-grid{display:grid;grid-template-columns:780px 1fr;gap:40px;margin-top:30px;align-items:start}
+.ev-cloud{border-radius:20px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.1);padding:10px}
+.ev-cloud img{display:block;width:100%}
+.ev-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.ev-stats .stat{padding:14px 14px}.ev-stats .stat .v{font-size:34px}.ev-stats .stat .k{font-size:14px}
+.ev-cap{font-size:15px;color:#8FA6C0;margin:18px 0 6px}
+.ev-bar img{display:block;width:100%}
+/* 배경 사진 */
+.bgph{position:absolute;inset:0;background:center/cover no-repeat}
+.bgph.dk::after{content:"";position:absolute;inset:0;background:rgba(11,26,46,.35)}
+.bgph.pt::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,26,46,.82),rgba(11,26,46,.7))}
+.bgph.cv::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(8,18,33,.96) 0%,rgba(8,18,33,.88) 36%,rgba(8,18,33,.35) 62%,rgba(8,18,33,.15) 100%),linear-gradient(0deg,rgba(8,18,33,.75),transparent 35%)}
+.bgph.ed{left:auto;width:860px}
+.bgph.ed::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--navy) 0%,rgba(11,26,46,.55) 40%,rgba(11,26,46,.2) 100%)}
+.right .photo{position:absolute;inset:0;background:url(assets/app-chat.webp) 72% center/cover no-repeat}
+.fcard .shot{height:170px;margin:-34px -36px 26px;background:center/cover no-repeat;position:relative}
+.fcard .shot::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(17,32,54,.95),transparent 55%)}
+.fcard .shot+.num{margin-top:-62px;position:relative;background:var(--navy)}
+.pad.col{display:flex;flex-direction:column}.mid{flex:1;display:flex;flex-direction:column;justify-content:center;padding-bottom:56px}.mid>*:first-child{margin-top:0!important}
+.bar{height:40px;border-radius:10px}.bar i{display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:#fff;font-style:normal;white-space:nowrap}
+.time .ms h5{font-size:24px}.time .ms p{font-size:18px}.role p{font-size:19px}.role h5{font-size:24px}
+.cc p{font-size:18px}.cc h4{font-size:26px}.row{font-size:20px}.box h4{font-size:26px}
+
+/* ---------- 간트 (animata Bar Chart / Animated Timeline 참고) ---------- */
+.gantt{margin-top:30px;background:#fff;border:1px solid #E5DFD3;border-radius:18px;padding:14px 18px 10px}
+.g-row{display:grid;grid-template-columns:300px 1fr;align-items:center;height:47px;border-top:1px solid #F1EDE5}
+.g-headrow{height:50px;border-top:none}
+.g-lab{font-size:17px;font-weight:600;color:var(--ink);display:flex;align-items:center;gap:10px;white-space:nowrap}
+.lane{font-size:12px;font-weight:800;padding:3px 8px;border-radius:6px;min-width:50px;text-align:center}
+.l-co{background:#DDF4EF;color:#1E8F82}.l-me{background:#E2EEFC;color:#2F6CC7}.l-jh{background:#ECEAFB;color:#5D59C9}.l-all{background:#FBEBD9;color:#B06A22}
+.g-days{display:grid;grid-template-columns:repeat(19,1fr);height:100%}
+.g-d{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;color:#6C7C8F;line-height:1.2}
+.g-d b{font-size:13px;color:var(--ink)}.g-d.we b,.g-d.we small{color:#C0583F}
+.g-d.today{background:rgba(91,156,245,.12);border-radius:8px}
+.g-body{position:relative}
+.g-track{position:relative;height:100%;background-image:linear-gradient(90deg,#F1EDE5 1px,transparent 1px);background-size:calc(100% / 19) 100%}
+.g-bar{position:absolute;top:9px;bottom:9px;border-radius:8px;display:flex;align-items:center;padding:0 10px;transform-origin:left center;font-style:normal}
+.on .g-bar{animation:grow .7s cubic-bezier(.2,.7,.2,1) both}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+body.static .g-bar{animation:none}
+.g-bar span{font-size:13px;font-weight:700;color:#fff;white-space:nowrap}
+.c-done{background:linear-gradient(90deg,#3CCFBE,#2BB3A3)}.c-me{background:linear-gradient(90deg,#6FA8F7,#4A88E8)}.c-jh{background:linear-gradient(90deg,#9C99F2,#7A76E3)}.c-all{background:linear-gradient(90deg,#EDB26F,#DD9447)}
+.g-ms{position:absolute;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;background:var(--ink);transform:rotate(45deg);border-radius:3px;font-style:normal}
+.g-mst{position:absolute;top:50%;transform:translateY(-50%);font-size:13px;font-weight:800;color:var(--ink)}
+.g-today{position:absolute;top:-50px;bottom:0;width:0;border-left:2px dashed #4A88E8}
+.g-today span{position:absolute;bottom:-26px;left:-60px;width:120px;text-align:center;font-size:12px;font-weight:800;color:#3A7BD9}
+/* 컨트롤 */
+#hud{position:fixed;right:18px;bottom:14px;font:600 13px var(--font);color:#C9D3DE;display:flex;gap:10px;align-items:center;z-index:9;opacity:0;transition:opacity .3s;background:rgba(11,26,46,.7);padding:6px 8px;border-radius:10px}
+body.ui #hud{opacity:1}
+body.idle{cursor:none}
+#hint{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);font:600 15px var(--font);color:#fff;background:rgba(11,26,46,.85);padding:10px 18px;border-radius:999px;z-index:10;transition:opacity .6s}
+#hint.hide{opacity:0;pointer-events:none}
+#hud button{border:1px solid #C9D2DC;background:#fff;border-radius:8px;width:32px;height:28px;cursor:pointer;color:#33465C}
+#bar{position:fixed;left:0;bottom:0;height:3px;opacity:.8;background:linear-gradient(90deg,var(--teal),var(--blue));transition:width .4s;z-index:9}
+@media print{#hud,#bar,#hint{display:none}}
+:fullscreen #bar{display:none}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<div id="stage"><div id="deck">
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="beamGrad" x1="0" x2="1"><stop offset="0" stop-color="#3CCFBE" stop-opacity="0"/><stop offset=".5" stop-color="#3CCFBE"/><stop offset="1" stop-color="#5B9CF5"/></linearGradient>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="9" cy="10.5" r="1.2" fill="currentColor"/><circle cx="12.5" cy="10.5" r="1.2" fill="currentColor"/><circle cx="16" cy="10.5" r="1.2" fill="currentColor"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-img" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.5" cy="10" r="1.6" fill="currentColor"/><path d="M4 17l5-5 4 4 3-3 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 11h6M9 14.5h6M9 18h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 6l-3 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-brain" viewBox="0 0 24 24"><path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V5a2 2 0 0 0-3-1zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4" fill="currentColor"/><circle cx="17" cy="9" r="2.6" fill="currentColor" opacity=".8"/><path d="M2.5 19c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5z" fill="currentColor"/><path d="M15 13.6c2.9-.3 5.4 1.4 6.3 4.9h-4.6" fill="currentColor" opacity=".8"/></symbol>
+    <symbol id="i-gh" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.6 2.4 1.1 3 .9.1-.7.4-1.1.6-1.4-2.2-.3-4.6-1.1-4.6-5a3.9 3.9 0 0 1 1-2.7 3.6 3.6 0 0 1 .1-2.7s.8-.3 2.8 1a9.6 9.6 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7a3.9 3.9 0 0 1 1 2.7c0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9V21c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></symbol>
+    <symbol id="i-note" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 8h8M8 12h8M8 16h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M15 17.5l1.5 1.5 3-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-lang" viewBox="0 0 24 24"><path d="M3 5h9M7.5 3v2c0 4-2 7-4.5 8.5M5 9c1 2 3 3.5 6 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M13 20l4-10 4 10M14.5 16.5h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8.8 12.2l2.2 2.2 4.3-4.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-vec" viewBox="0 0 24 24"><circle cx="6" cy="17" r="2" fill="currentColor"/><circle cx="12" cy="7" r="2" fill="currentColor"/><circle cx="18" cy="14" r="2" fill="currentColor"/><path d="M6 17l6-10 6 7" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  </defs>
+</svg>
+
+<!-- 1. 표지 -->
+<section class="slide dark cover on" data-title="표지">
+  <div class="bgph cv" style="background-image:url(assets/cover-team.webp);background-position:60% center"></div>
+  <div class="pad">
+    <div class="brand rv d1"><svg class="logo" viewBox="0 0 34 24"><path d="M2 22L11 3l7 13 5-9 9 15" fill="none" stroke="#7FB2FA" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>AI CONNECT</div>
+    <p class="sub rv d2">비개발자의 요청을 개발자의 할 일로,<br>개발자의 작업을 비개발자의 언어로</p>
+    <h1 class="rv d3"><span class="grad">AI</span> CONNECT</h1>
+    <p class="h1sub rv d4">바꿔 주는 AI 플랫폼</p>
+    <div class="flow rv d5">
+      <span class="chip"><svg width="20" height="20" style="color:#9FC3F7"><use href="#i-chat"/></svg>말 · 캡처 · 녹음</span><span class="arrow">→</span>
+      <span class="chip"><svg width="20" height="20" style="color:#3CCFBE"><use href="#i-brain"/></svg>AI가 정리</span><span class="arrow">→</span>
+      <span class="chip"><svg width="20" height="20" style="color:#C9B8FF"><use href="#i-shield"/></svg>사람이 승인</span><span class="arrow">→</span>
+      <span class="chip"><svg width="20" height="20" style="color:#fff"><use href="#i-gh"/></svg>이슈 · 회의록</span>
+    </div>
+    <p class="tagline rv d6">AI 트랙 중간 발표 · 2026. 10. 20.<br>고민혁 · 박준호</p>
+  </div>
+  <div class="hero" style="display:none">
+    <svg class="beam" viewBox="0 0 780 760">
+      <path class="base" d="M300 215 C 360 260, 360 300, 390 330"/>
+      <path class="run" d="M300 215 C 360 260, 360 300, 390 330"/>
+      <path class="base" d="M390 430 C 420 500, 470 530, 520 560"/>
+      <path class="run" d="M390 430 C 420 500, 470 530, 520 560" style="animation-delay:1.6s"/>
+    </svg>
+    <div class="ring" style="width:360px;height:360px"></div>
+    <div class="ring" style="width:250px;height:250px;border-style:dashed;opacity:.6"></div>
+    <div class="orbit">
+      <div class="sat" style="transform:translate(180px,0)"><svg style="color:#9FC3F7"><use href="#i-mic"/></svg></div>
+      <div class="sat" style="transform:translate(-180px,0)"><svg style="color:#3CCFBE"><use href="#i-img"/></svg></div>
+      <div class="sat" style="transform:translate(0,180px)"><svg style="color:#C9B8FF"><use href="#i-doc"/></svg></div>
+      <div class="sat" style="transform:translate(0,-180px)"><svg style="color:#FFD39A"><use href="#i-code"/></svg></div>
+    </div>
+    <div class="orb"></div>
+    <div class="card-req rv d4">
+      <div class="who">비개발자 · QA</div>
+      <div class="bubble">로그인 버튼이 안 눌려요.<br>캡처 첨부할게요!</div>
+      <div class="shot"><b></b>login_error.png</div>
+    </div>
+    <div class="card-iss rv d6">
+      <div class="iss-h"><svg width="16" height="16"><use href="#i-gh"/></svg>새 이슈 · 승인 후 등록</div>
+      <div class="iss-t">로그인 버튼이 눌리지 않음 (Android)</div>
+      <div><span class="lab">bug</span><span class="lab" style="background:#E6F0FD;color:#2F6CC7">로그인</span></div>
+      <div class="iss-l" style="margin-top:10px">재현: 앱 실행 → 로그인 → 버튼 탭<br>기대: 다음 화면 / 실제: 반응 없음</div>
+    </div>
+  </div>
+</section>
+
+<!-- 2. 프로젝트 소개 -->
+<section class="slide light" data-title="프로젝트 소개">
+  <div class="split">
+    <div class="left">
+      <p class="kicker rv d1">01. 프로젝트 소개</p>
+      <h2 class="rv d2">요청은 개발자의 할 일로,<br>작업은 비개발자의 언어로</h2>
+      <p class="lead rv d3">비개발자는 평소처럼 <b>말로 요청</b>하고,<br>개발자는 <b>이슈와 PR</b>로 일합니다.<br>그 사이를 AI 에이전트가 정리하고,<br>사람이 승인한 것만 기록합니다.</p>
+      <div class="facts rv d4">
+        <div class="fact"><b>대상</b>한 팀 안의 개발자와 비개발자(기획 · QA · 비즈니스)</div>
+        <div class="fact"><b>형태</b>Windows 데스크톱 대화형 앱 + 로컬 에이전트 호스트</div>
+        <div class="fact"><b>연결</b>GitHub · 부트캠프 GPU 서버 모델</div>
+        <div class="fact"><b>기간</b>2026. 10. 20. ~ 11. 2. · 2인 1팀</div>
+      </div>
+      <div class="foot" style="left:88px;right:auto"><span>AI CONNECT</span></div>
+    </div>
+    <div class="right">
+      <div class="photo rv d3"></div>
+      <div class="laptop rv d3" style="display:none">
+        <div class="screen">
+          <div class="app">
+            <div class="side"><div class="lg">AI <i>CONNECT</i></div><div class="it sel">로그인 버그 접수</div><div class="it">10/22 기획 회의</div><div class="it">이번 주 진행 상황</div><div class="it">배포 요청</div></div>
+            <div class="chat">
+              <span class="preset">비개발자 모드 ▾</span>
+              <div class="u">로그인 버튼이 안 눌려요. 캡처 붙일게요.</div>
+              <div class="tool">🔧 <b>이슈 정리기</b> · 화면 읽기 · 완료</div>
+              <div class="tool">🔧 <b>이슈 정리기</b> · 비슷한 이슈 찾기 · 1건</div>
+              <div class="appr"><div class="t">승인 필요 · 이슈 정리기</div><div class="x">새 이슈 «로그인 버튼이 눌리지 않음» 등록</div><div style="color:#6C7C8F">재현 단계 3줄 · 캡처 1장 · 라벨 bug</div><div class="btns"><span>수정</span><span>거절</span><span class="ok">등록</span></div></div>
+            </div>
+            <div class="panel"><div class="ph">관련 기록</div><div class="pi">#12 로그인 화면 개편<small>PR #24 · 리뷰 중</small></div><div class="pi">10/22 기획 회의<small>할 일 3 · 결정 2</small></div><div class="pi">이번 주 진행<small>완료 5 · 진행 3</small></div></div>
+          </div>
+        </div>
+        <div class="lbase"></div>
+      </div>
+      <span class="tag mock mocklabel">연출 이미지 · 구현 예정 화면</span>
+    </div>
+  </div>
+  <div class="foot" style="left:auto;right:40px"><span></span><span>01</span></div>
+</section>
+
+<!-- 3. 문제 정의 -->
+<section class="slide dark" data-title="문제 정의">
+  <div class="bgph dk" style="background-image:url(assets/bg-dark.webp)"></div>
+  <div class="pad">
+    <p class="kicker rv d1">02. 문제 정의</p>
+    <h2 class="rv d2">지금, 개발자와 비개발자의 협업은<br>왜 어려울까요?</h2>
+    <p class="lead rv d3">요청은 흩어지고, 기록은 남지 않으며, 같은 일을 서로 다른 말로 설명합니다.</p>
+    <div class="trio">
+      <div class="prob rv d3"><div class="ic" style="background:#183A66;box-shadow:0 0 0 1px #2F5C93 inset"><svg style="color:#8DB9FA"><use href="#i-chat"/></svg></div><h3>요청 분산</h3><p>QA · 비즈니스의 이슈 · 요청 · 제안이<br>오갈 창구가 없어요</p></div>
+      <div class="prob rv d4"><div class="ic" style="background:#14453F;box-shadow:0 0 0 1px #24786C inset"><svg style="color:#3CCFBE"><use href="#i-note"/></svg></div><h3>기록 누락</h3><p>지라 · 노션에 남기는 일이 번거롭고,<br>회의 결정과 배포 기록이 빠져요</p></div>
+      <div class="prob rv d5"><div class="ic" style="background:#4A3523;box-shadow:0 0 0 1px #7A5636 inset"><svg style="color:#F2B074"><use href="#i-lang"/></svg></div><h3>언어 차이 · 신뢰</h3><p>기술 용어와 업무 용어가 달라 오해가 생기고,<br>AI 답은 근거 없이 그럴듯해요</p></div>
+    </div>
+    <p class="src rv d6">출처: 팀원이 주변 개발자 · 비개발자에게 모은 실무 의견 11개 중 7개(2026. 10. 16.) · 정식 사용자 조사는 아님</p>
+  </div>
+  <div class="foot"><span>AI CONNECT</span><span>02</span></div>
+</section>
+
+<!-- 3-1. 근거 데이터 -->
+<section class="slide dark" data-title="근거 데이터">
+  <div class="bgph dk" style="background-image:url(assets/bg-dark.webp)"></div>
+  <div class="pad">
+    <p class="kicker rv d1">02. 문제 정의 · 근거 데이터</p>
+    <h2 class="rv d2">외부 자료 116건이 같은 불편을 말합니다</h2>
+    <p class="lead rv d3" style="font-size:21px;margin-top:14px">국내외 조사 · 기사 · 실무자 글에서 모은 근거 문장을 분석했습니다. 가장 많이 나온 말은 <b>개발자 · 회의 · 시간 · 설명 · 문서 · 요청</b>입니다.</p>
+    <div class="ev-grid">
+      <div class="ev-cloud rv d4"><img src="assets/wordcloud-all.png" alt="외부 근거 116건 명사 워드클라우드"></div>
+      <div class="rv d5">
+        <div class="ev-stats">
+          <div class="stat"><div class="v grad">116</div><div class="k">외부 근거</div></div>
+          <div class="stat"><div class="v">100</div><div class="k">원문 확인</div></div>
+          <div class="stat"><div class="v">50</div><div class="k">국내 자료</div></div>
+          <div class="stat"><div class="v">113</div><div class="k">2023년 이후</div></div>
+        </div>
+        <p class="ev-cap">불편 묶음별 근거 수 · 밝은 색이 국내 자료 · 청록 = 협업, 파랑 = AI 활용</p>
+        <div class="ev-bar"><img src="assets/eda-pains.png" alt="불편 묶음별 근거 수 막대그래프"></div>
+      </div>
+    </div>
+    <p class="src rv d6">출처: 팀 조사 자료 docs/research/data/evidence.csv(2026. 10. 19.~20. 수집, 127행 중 팀원 의견 11행 제외) · 워드클라우드는 근거 문장의 명사 빈도이며 설문 응답 비율이 아님</p>
+  </div>
+  <div class="foot"><span>AI CONNECT</span><span>02</span></div>
+</section>
+
+<!-- 4. 해결 방식 -->
+<section class="slide light" data-title="해결 방식">
+  <div class="bgph" style="background-image:url(assets/bg-light.webp)"></div>
+  <div class="pad">
+    <p class="kicker rv d1">03. 핵심 해결 방식</p>
+    <h2 class="rv d2">AI 에이전트가 요청을 이해하고,<br>사람의 승인으로 기록까지 완성합니다</h2>
+    <div class="steps">
+      <svg class="link" viewBox="0 0 1424 110" preserveAspectRatio="none">
+        <path d="M150 52 H1274" stroke="#D8D1C3" stroke-width="2" fill="none" stroke-dasharray="6 8"/>
+        <path d="M150 52 H1274" stroke="url(#beamGrad)" stroke-width="3" fill="none" stroke-dasharray="120 1200" class="runh"/>
+      </svg>
+      <div class="step rv d2"><div class="ic" style="background:#E2EEFC"><svg style="color:#3A7BD9"><use href="#i-chat"/></svg></div><h4>요청</h4><p>말 · 캡처 · 녹음</p></div>
+      <div class="step rv d3"><div class="ic" style="background:#DDF4EF"><svg style="color:#1E9C8D"><use href="#i-brain"/></svg></div><h4>이해</h4><p>STT · Vision · LLM이<br>내용을 읽음</p></div>
+      <div class="step rv d4"><div class="ic" style="background:#E5F1EC"><svg style="color:#2D8B6F"><use href="#i-doc"/></svg></div><h4>정리</h4><p>이슈 초안 · 회의록<br>직군별 요약</p></div>
+      <div class="step rv d5"><div class="ic" style="background:#E9E8FB"><svg style="color:#6865D8"><use href="#i-shield"/></svg></div><h4>승인</h4><p>바뀔 내용을 보고<br>사람이 결정</p></div>
+      <div class="step rv d6"><div class="ic" style="background:#E6E9EE"><svg style="color:#1B2735"><use href="#i-gh"/></svg></div><h4>기록</h4><p>GitHub 이슈 · PR<br>회의록 파일</p></div>
+    </div>
+    <p class="motto rv d7">AI는 대신 결정하지 않습니다.<br>사람과 팀이 더 잘 일할 수 있도록 정리하고, 근거를 붙입니다.</p>
+  </div>
+  <div class="foot"><span>AI CONNECT</span><span>03</span></div>
+</section>
+
+<!-- 5. 핵심 기능 -->
+<section class="slide dark" data-title="핵심 기능">
+  <div class="pad col">
+    <p class="kicker rv d1">04. 핵심 기능 · 1차 범위</p>
+    <h2 class="rv d2">우리가 먼저 끝까지 해결할<br>두 가지 핵심 기능</h2>
+    <div class="mid">
+    <div class="feat">
+      <div class="fcard rv d3">
+        <div class="shot" style="background-image:url(assets/feat-request.webp)"></div>
+        <div class="num" style="color:#8DB9FA;border-color:#8DB9FA">01</div>
+        <h3>요청 → 이슈</h3>
+        <p>말과 캡처로 요청하면 AI가 화면을 읽고 재현 단계를 정리합니다. 비슷한 이슈가 있으면 먼저 보여 주고, 승인하면 GitHub에 등록합니다.</p>
+        <div class="models"><span class="m">Vision</span><span class="m">LLM</span><span class="m">임베딩</span><span class="m">GitHub Issues</span></div>
+      </div>
+      <div class="fcard rv d4">
+        <div class="shot" style="background-image:url(assets/feat-meeting.webp);background-position:center 40%"></div>
+        <div class="num" style="color:#3CCFBE;border-color:#3CCFBE">02</div>
+        <h3>회의 → 결정과 할 일</h3>
+        <p>회의 녹음을 올리면 결정 · 보류 · 할 일로 나눈 회의록을 만들고, 할 일은 이슈 초안으로 연결합니다. 불확실한 구간은 «확인 필요»로 표시합니다.</p>
+        <div class="models"><span class="m">STT</span><span class="m">LLM</span><span class="m">회의록 PR</span><span class="m">GitHub Issues</span></div>
+      </div>
+    </div>
+    <div class="later rv d5">시간이 남으면 →<span class="chip">03 직군별 진행 브리핑</span><span class="chip">04 기술 ↔ 일반 언어 통역</span></div>
+    </div>
+  </div>
+  <div class="foot"><span>AI CONNECT</span><span>04</span></div>
+</section>
+
+<!-- 6. 시나리오 S1 -->
+<section class="slide light" data-title="시나리오">
+  <div class="bgph" style="background-image:url(assets/bg-light.webp)"></div>
+  <div class="pad">
+    <p class="kicker rv d1">05. 핵심 시나리오 · 요청 → 이슈</p>
+    <h2 class="rv d2" style="font-size:44px">«로그인 버튼이 안 눌려요»가 이슈가 되기까지</h2>
+    <div class="scn">
+      <div class="tl">
+        <div class="ti rv d2"><h5>① 말과 캡처로 요청<span class="m">비개발자</span></h5><p>평소 말투 그대로, 캡처를 붙여 보냅니다</p></div>
+        <div class="ti rv d3"><h5>② 화면 읽기<span class="m">Vision</span></h5><p>캡처에서 화면 이름 · 버튼 · 오류 문구를 읽습니다</p></div>
+        <div class="ti rv d4"><h5>③ 빈칸 되묻기<span class="m">LLM</span></h5><p>«어느 기기에서요? 매번 그래요?» 재현에 필요한 것만</p></div>
+        <div class="ti rv d5"><h5>④ 비슷한 이슈 찾기<span class="m">임베딩</span></h5><p>중복이면 새로 만들지 않고 기존 이슈를 먼저 보여 줍니다</p></div>
+        <div class="ti rv d6"><h5>⑤ 승인 → 등록<span class="m">사람</span></h5><p>승인한 것만 GitHub에 올리고, 개발자 모드에서는 번호 · 라벨로 보입니다</p></div>
+      </div>
+      <div class="rv d4">
+        <div class="trail"><div class="inner">
+          <div class="ac-h"><svg width="18" height="18"><use href="#i-shield"/></svg>승인 필요 · 이슈 정리기</div>
+          <div class="ac-t">로그인 버튼이 눌리지 않음 (Android)</div>
+          <div class="ac-row"><b>재현 단계</b><span>앱 실행 → 로그인 화면 → «로그인» 탭</span></div>
+          <div class="ac-row"><b>기대 / 실제</b><span>다음 화면으로 이동 / 반응 없음 (매번)</span></div>
+          <div class="ac-row"><b>첨부 · 라벨</b><span>login_error.png · bug · 로그인</span></div>
+          <div class="ac-dup">비슷한 이슈 1건: «로그인 화면 개편» — 다른 문제로 판단해 새로 등록을 제안</div>
+          <div class="ac-btn"><span>수정</span><span>거절</span><span class="ok">GitHub에 등록</span></div>
+        </div></div>
+        <p style="margin-top:14px;text-align:right"><span class="tag mock">승인 카드 목업 · 승인 구조는 구현 · 검증됨</span></p>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>AI CONNECT</span><span>05</span></div>
+</section>
+
+<!-- 7. 모델 연결 -->
+<section class="slide dark" data-title="모델 연결">
+  <div class="bgph pt" style="background-image:url(assets/bg-particles.webp)"></div>
+  <div class="pad col">
+    <p class="kicker rv d1">06. 여러 AI 모델의 연결</p>
+    <h2 class="rv d2">네 가지 모델이 하나의 협업 흐름으로 이어집니다</h2>
+    <div class="mid">
+    <div class="mgrid">
+      <div class="mcard rv d2"><div class="ic" style="background:#1E3A5F"><svg style="color:#8DB9FA"><use href="#i-mic"/></svg></div><h4>STT</h4><div class="nm">Whisper large-v3</div><p>회의 녹음을 구간별 녹취와 시각으로</p><div class="when">녹음이 들어올 때만 켬</div></div>
+      <div class="mcard rv d3"><div class="ic" style="background:#16433E"><svg style="color:#3CCFBE"><use href="#i-img"/></svg></div><h4>Vision</h4><div class="nm">Qwen3-VL-8B</div><p>버그 캡처 · 화이트보드에서 화면과 글자를</p><div class="when">캡처가 들어올 때만 켬</div></div>
+      <div class="mcard rv d4"><div class="ic" style="background:#2D2B5C"><svg style="color:#B6B4FF"><use href="#i-brain"/></svg></div><h4>LLM</h4><div class="nm">Qwen3-8B</div><p>요청 정리 · 회의록 분리 · 요약 · 도구 선택</p><div class="when">항상 켬</div></div>
+      <div class="mcard rv d5"><div class="ic" style="background:#4A3523"><svg style="color:#F2B074"><use href="#i-vec"/></svg></div><h4>임베딩</h4><div class="nm">KURE-v1</div><p>비슷한 이슈 · 지난 회의록에서 근거 찾기</p><div class="when">항상 켬 (작음)</div></div>
+    </div>
+    <div class="gpu rv d6">
+      <span style="white-space:nowrap">부트캠프 GPU 서버<br><b style="color:#fff">RTX 4090 1장 · 여유 약 19GB</b></span>
+      <div class="bar"><i style="width:44%;background:#6B67D9">LLM ≈ 8.4GB</i><i style="width:12%;background:#C9853F">임베딩 ≈ 2.4</i><i style="width:44%;background:repeating-linear-gradient(45deg,#2C4766 0 8px,#24405F 8px 16px)">남는 자리 ≈ 8GB · Vision 또는 STT 하나</i></div>
+      <span style="font-size:15px;line-height:1.5">상시: LLM · 임베딩<br>필요할 때: Vision · STT 순서대로</span>
+    </div>
+    <p class="rv d7" style="margin-top:14px;font-size:15px;color:#7E93AD">모델 버전 · 양자화 · 켜는 방식은 결정 대기(이슈 #14). 메모리 막대는 추정이며 실측 전 · OpenAI로 전환 가능</p>
+    </div>
+  </div>
+  <div class="foot"><span>AI CONNECT</span><span>06</span></div>
+</section>
+
+<!-- 8. 아키텍처 -->
+<section class="slide light" data-title="아키텍처">
+  <svg class="arch3" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" style="position:absolute;inset:0" font-family="Pretendard Variable, Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif">
+  <defs>
+    <marker id="a3a-dark" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1F2D3D"/></marker>
+    <marker id="a3a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2F6FDB"/></marker>
+    <marker id="a3a-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1E9E5A"/></marker>
+    <marker id="a3a-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8A4FD6"/></marker>
+    <style>
+      .a3-t1{font-size:19px;font-weight:800;fill:#14233A}
+      .a3-t2{font-size:17px;font-weight:700;fill:#14233A}
+      .a3-s{font-size:14px;fill:#5B6675}
+      .a3-row{font-size:15px;fill:#2A3645}
+      .a3-lbl{font-size:13px;font-weight:600}
+      .a3-box{fill:#FFFFFF;stroke:#E1E5EB;stroke-width:1}
+      .a3-ok{font-size:12px;font-weight:700;fill:#1E8F82}
+      .a3-todo{font-size:12px;font-weight:700;fill:#2F6FDB}
+    </style>
+  </defs>
+
+  <rect width="1600" height="900" fill="#F7F8FA"/>
+
+  <!-- 헤더 -->
+  <text x="40" y="62" font-size="40" font-weight="800" fill="#14233A">AI <tspan fill="#5B8FD6">CONNECT</tspan></text>
+  <text x="42" y="92" font-size="18" fill="#5B6675">말로 하는 요청을 근거 있는 기록으로 — 개발자 · 비개발자 대화형 협업 플랫폼</text>
+  <text x="1560" y="46" font-size="17" fill="#5B6675" text-anchor="end">System Architecture</text>
+  <text x="1560" y="68" font-size="15" fill="#8A94A3" text-anchor="end">v3 · 2026-10-20 (v2 · 10-16 기준 수정)</text>
+  <g class="a3-lbl">
+    <line x1="820" y1="100" x2="852" y2="100" stroke="#1F2D3D" stroke-width="2" marker-end="url(#a3a-dark)"/><text x="860" y="104" fill="#1F2D3D">사용자 요청</text>
+    <line x1="950" y1="100" x2="982" y2="100" stroke="#2F6FDB" stroke-width="2" marker-end="url(#a3a-blue)"/><text x="990" y="104" fill="#2F6FDB">내부 통신</text>
+    <line x1="1070" y1="100" x2="1102" y2="100" stroke="#1E9E5A" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#a3a-green)"/><text x="1110" y="104" fill="#1E9E5A">외부 API</text>
+    <line x1="1185" y1="100" x2="1217" y2="100" stroke="#8A4FD6" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#a3a-purple)"/><text x="1225" y="104" fill="#8A4FD6">기록 저장/조회</text>
+    <line x1="1355" y1="100" x2="1387" y2="100" stroke="#D9822B" stroke-width="2" stroke-dasharray="2 4"/><text x="1395" y="104" fill="#D9822B">1차 범위 밖</text>
+  </g>
+
+  <!-- ===== 사용자 PC ===== -->
+  <rect x="30" y="134" width="330" height="716" rx="14" fill="#EEF4FF" stroke="#BCD0F2"/>
+  <text x="50" y="164" class="a3-t1">사용자 PC (Windows)</text>
+
+  <rect x="46" y="180" width="298" height="248" rx="12" class="a3-box"/>
+  <rect x="46" y="180" width="6" height="248" rx="3" fill="#5B8FD6"/>
+  <text x="66" y="208" class="a3-t2">Flutter 데스크톱 앱</text>
+  <g class="a3-row">
+    <rect x="62" y="222" width="268" height="34" rx="8" fill="#F4F7FC"/><text x="74" y="245">💬 대화형 UI (Claude 스타일)</text>
+    <rect x="62" y="262" width="268" height="34" rx="8" fill="#F4F7FC"/><text x="74" y="285">🧑‍💼 직군 프리셋 개발자 / 비개발자</text>
+    <rect x="62" y="302" width="268" height="34" rx="8" fill="#F4F7FC"/><text x="74" y="325">📎 말 · 캡처 · 녹음 첨부</text>
+    <rect x="62" y="342" width="268" height="34" rx="8" fill="#F4F7FC"/><text x="74" y="365">🛡️ 도구 카드 · 승인 카드</text>
+  </g>
+  <text x="66" y="410" class="a3-ok">● 구현됨 (앱 테스트 10)</text><text x="232" y="410" class="a3-todo">○ 첨부 예정</text>
+
+  <line x1="195" y1="428" x2="195" y2="466" stroke="#2F6FDB" stroke-width="2" marker-end="url(#a3a-blue)"/>
+  <text x="206" y="452" class="a3-lbl" fill="#2F6FDB">localhost · SSE</text>
+
+  <rect x="46" y="470" width="298" height="364" rx="12" class="a3-box"/>
+  <rect x="46" y="470" width="6" height="364" rx="3" fill="#3C9D6E"/>
+  <text x="66" y="498" class="a3-t2">에이전트 호스트</text>
+  <text x="66" y="518" class="a3-s">Python · FastAPI · 내 PC에서 실행</text>
+  <g class="a3-row">
+    <rect x="62" y="530" width="268" height="34" rx="8" fill="#F2F8F4"/><text x="74" y="553">🤖 LLM이 에이전트 도구 선택</text>
+    <rect x="62" y="570" width="268" height="34" rx="8" fill="#F2F8F4"/><text x="74" y="593">🛡️ 승인 게이트 · 쓰기는 승인 후</text>
+    <rect x="62" y="610" width="268" height="34" rx="8" fill="#F2F8F4"/><text x="74" y="633">🗂️ SQLite 대화 · 승인 · 색인</text>
+  </g>
+  <text x="66" y="668" class="a3-s">에이전트 = 폴더 하나 (agents/이름/)</text>
+  <g font-size="14" font-weight="700">
+    <rect x="62" y="678" width="130" height="34" rx="8" fill="#E2EEFC"/><text x="72" y="700" fill="#2F6FDB">이슈 정리기</text>
+    <rect x="200" y="678" width="130" height="34" rx="8" fill="#E2EEFC"/><text x="210" y="700" fill="#2F6FDB">회의록 작성기</text>
+    <rect x="62" y="718" width="130" height="34" rx="8" fill="#E2EEFC"/><text x="72" y="740" fill="#2F6FDB">진행 브리핑</text>
+    <rect x="200" y="718" width="130" height="34" rx="8" fill="#EDEAE3"/><text x="210" y="740" fill="#5B6675">파일 정리기</text>
+  </g>
+  <text x="66" y="784" class="a3-ok">● 플랫폼 구현됨 (테스트 245)</text>
+  <text x="66" y="806" class="a3-todo">○ 협업 에이전트 3종 · GitHub 연결</text>
+  <text x="66" y="824" class="a3-s">파일 정리기: 구현됨 · 부가 에이전트</text>
+
+  <!-- ===== 부트캠프 GPU 서버 ===== -->
+  <rect x="392" y="134" width="770" height="716" rx="14" fill="#FFF8EC" stroke="#F0C27E" stroke-dasharray="7 5"/>
+  <text x="414" y="164" class="a3-t1">🐳 부트캠프 GPU 서버 · Docker Compose «oct3»</text>
+  <text x="414" y="186" class="a3-s">팀 폴더 ~/WantedPotenUp/team/Oct-Proj-minhyuk-junho · 포트는 서버 127.0.0.1에만</text>
+
+  <!-- GPU 서빙 -->
+  <rect x="410" y="204" width="370" height="560" rx="14" fill="#F3EEFF" stroke="#C4B2F0"/>
+  <text x="430" y="234" class="a3-t1">GPU 서빙 <tspan fill="#8A4FD6">(RTX 4090 · GPU 1)</tspan></text>
+  <text x="430" y="256" class="a3-s">여유 약 19GB · GPU 0은 수업용이라 쓰지 않음</text>
+  <rect x="426" y="270" width="338" height="104" rx="10" class="a3-box"/>
+  <text x="444" y="296" class="a3-lbl" fill="#8A4FD6">상시 · 8210</text>
+  <text x="444" y="322" class="a3-t2">LLM · vLLM · Qwen3-8B</text>
+  <text x="444" y="346" class="a3-s">요청 정리 · 회의록 분리 · 요약 · 도구 호출</text>
+  <text x="444" y="364" class="a3-s">양자화 버전 결정 대기 (#14)</text>
+  <rect x="426" y="384" width="338" height="84" rx="10" class="a3-box"/>
+  <text x="444" y="410" class="a3-lbl" fill="#8A4FD6">상시 · 8220</text>
+  <text x="444" y="434" class="a3-t2">임베딩 · KURE-v1</text>
+  <text x="444" y="456" class="a3-s">비슷한 이슈 · 지난 회의록에서 근거 찾기</text>
+  <rect x="426" y="478" width="338" height="84" rx="10" class="a3-box"/>
+  <text x="444" y="504" class="a3-lbl" fill="#8A4FD6">필요할 때 · 8215</text>
+  <text x="444" y="528" class="a3-t2">Vision · Qwen3-VL-8B</text>
+  <text x="444" y="550" class="a3-s">버그 캡처 · 화이트보드 → 화면 · 글자</text>
+  <rect x="426" y="572" width="338" height="84" rx="10" class="a3-box"/>
+  <text x="444" y="598" class="a3-lbl" fill="#8A4FD6">필요할 때 · 8230</text>
+  <text x="444" y="622" class="a3-t2">STT · Whisper large-v3</text>
+  <text x="444" y="644" class="a3-s">회의 녹음 → 구간별 녹취 · 시각</text>
+  <text x="430" y="684" class="a3-s">Vision · STT는 동시에 켜지 않고 순서대로</text>
+  <text x="430" y="706" class="a3-s">vLLM 0.31.0 이미지 digest 고정</text>
+  <text x="430" y="742" class="a3-todo">○ 모델 가동 전 — 서빙 방식 결정 대기</text>
+
+  <!-- 운영 도구 -->
+  <rect x="800" y="204" width="344" height="300" rx="14" fill="#FFFFFF" stroke="#E8D3AE"/>
+  <text x="820" y="234" class="a3-t1">🛠️ 운영 도구 <tspan fill="#B9771F">server/ops.py</tspan></text>
+  <g class="a3-row">
+    <text x="820" y="266">📊 status · 우리 컨테이너 · GPU</text>
+    <text x="820" y="294">▶️ up · 켜기 전 GPU 여유 확인</text>
+    <text x="820" y="322">🚚 push · main 병합본만 배포</text>
+    <text x="820" y="350">🔌 tunnel · ssh로 내 PC에 연결</text>
+    <text x="820" y="378">📦 fetch · models · 모델 받기</text>
+    <text x="820" y="406">🐕 watchdog · 꺼진 서비스 다시 켜기</text>
+  </g>
+  <text x="820" y="440" class="a3-s">로컬 PC에서 ssh로 서버를 다룬다</text>
+  <text x="820" y="466" class="a3-ok">● 인프라 1차 완료 (테스트 29)</text>
+  <text x="820" y="488" class="a3-s">#6 up · tunnel 실제 실행은 모델 가동 때</text>
+
+  <!-- 운영 규칙 -->
+  <rect x="800" y="520" width="344" height="244" rx="14" fill="#FFFFFF" stroke="#E1E5EB"/>
+  <text x="820" y="550" class="a3-t1">📏 운영 규칙</text>
+  <g class="a3-row">
+    <text x="820" y="582">• 컨테이너 이름 oct3-* 만 다룸</text>
+    <text x="820" y="610">• 다른 사람 컨테이너 · GPU 작업 금지</text>
+    <text x="820" y="638">• 모델 서버는 밖으로 열지 않음</text>
+    <text x="820" y="666">• LLM · Vision · STT → OpenAI 전환 가능</text>
+    <text x="820" y="694">• 녹음 · 캡처 원본은 처리 후 삭제</text>
+    <text x="820" y="722">• AI는 제안만, 실행은 사람 승인</text>
+  </g>
+
+  <text x="414" y="800" class="a3-s">GPU 메모리 배분(추정): LLM ≈ 8.4GB + 임베딩 ≈ 2.4GB 상시, 남는 ≈ 8GB에 Vision 또는 STT 하나</text>
+  <text x="414" y="826" class="a3-s">측정 전 수치 · 실제 값은 모델을 띄운 뒤 기록</text>
+
+  <!-- ===== 외부 ===== -->
+  <rect x="1194" y="134" width="376" height="188" rx="14" fill="#F1FAF5" stroke="#A9DBBE"/>
+  <text x="1214" y="164" class="a3-t1">External AI</text>
+  <rect x="1210" y="180" width="344" height="74" rx="10" class="a3-box"/>
+  <text x="1228" y="210" class="a3-t2">OpenAI API</text>
+  <text x="1228" y="234" class="a3-s">서버 모델이 꺼졌을 때 · 품질 비교</text>
+  <rect x="1210" y="264" width="344" height="46" rx="10" fill="none" stroke="#D9822B" stroke-dasharray="2 4"/>
+  <text x="1228" y="292" class="a3-row" fill="#8A94A3">Claude · Gemini · ElevenLabs (자리만)</text>
+
+  <rect x="1194" y="350" width="376" height="500" rx="14" fill="#FDEFF6" stroke="#EDB0CF"/>
+  <text x="1214" y="380" class="a3-t1">🐙 GitHub · wanted_3_pj</text>
+  <text x="1214" y="402" class="a3-s">팀이 함께 보는 기록 · 원본</text>
+  <rect x="1210" y="416" width="344" height="74" rx="10" class="a3-box"/>
+  <text x="1228" y="444" class="a3-t2">Issues</text>
+  <text x="1228" y="468" class="a3-s">요청 → 이슈 · 회의 할 일 · 중복 확인</text>
+  <rect x="1210" y="500" width="344" height="74" rx="10" class="a3-box"/>
+  <text x="1228" y="528" class="a3-t2">Pull Requests</text>
+  <text x="1228" y="552" class="a3-s">코드 · 회의록(docs/meetings/) 저장</text>
+  <rect x="1210" y="584" width="344" height="74" rx="10" class="a3-box"/>
+  <text x="1228" y="612" class="a3-t2">Projects · 일정 보드</text>
+  <text x="1228" y="636" class="a3-s">상태 · 시작일 · 마감일 → 진행 브리핑</text>
+  <text x="1214" y="692" class="a3-row">• 쓰기는 모두 승인 카드를 거침</text>
+  <text x="1214" y="718" class="a3-row">• 토큰은 각자 PC .env에만</text>
+  <text x="1214" y="744" class="a3-row">• 시험은 테스트용 저장소에서 먼저</text>
+  <text x="1214" y="784" class="a3-ok">● 저장소 · 이슈 · 보드 운영 중</text>
+  <text x="1214" y="806" class="a3-todo">○ 호스트의 GitHub 읽기 · 쓰기 도구</text>
+
+  <!-- ===== 화살표 ===== -->
+  <!-- 호스트 → GPU 서버 (ssh 터널) -->
+  <path d="M344 600 H 408" stroke="#2F6FDB" stroke-width="2" fill="none" marker-end="url(#a3a-blue)"/>
+  <text x="350" y="590" class="a3-lbl" fill="#2F6FDB" transform="rotate(0)">ssh 터널</text>
+  <!-- 호스트 → OpenAI (위쪽으로) -->
+  <path d="M344 540 H 374 V 122 H 1382 V 178" stroke="#1E9E5A" stroke-width="2" stroke-dasharray="6 5" fill="none" marker-end="url(#a3a-green)"/>
+  <text x="384" y="117" class="a3-lbl" fill="#1E9E5A">fallback (HTTPS) → OpenAI</text>
+  <!-- 호스트 → GitHub (아래쪽으로) -->
+  <path d="M344 760 H 376 V 868 H 1382 V 852" stroke="#8A4FD6" stroke-width="2" stroke-dasharray="6 5" fill="none" marker-end="url(#a3a-purple)"/>
+  <text x="900" y="888" class="a3-lbl" fill="#8A4FD6">gh · REST — 읽기, 쓰기는 승인 후</text>
+
+  <!-- 하단 -->
+  <text x="40" y="888" font-size="13" fill="#8A94A3">v2 → v3: 모바일 · 로컬 브리지 → PC 에이전트 호스트 · Supabase · Celery · Nginx → 1차 범위 밖</text>
+</svg>
+</section>
+
+<!-- 9. 지금까지 -->
+<section class="slide dark" data-title="중간 점검">
+  <div class="bgph dk" style="background-image:url(assets/bg-dark.webp)"></div>
+  <div class="pad">
+    <p class="kicker rv d1">08. 중간 점검 · 지금까지 한 것 (10/15 ~ 10/19 준비 기간)</p>
+    <h2 class="rv d2">플랫폼 뼈대와 서버 자리는 준비됐습니다</h2>
+    <div class="prog">
+      <div>
+        <div class="stats">
+          <div class="stat rv d2"><div class="v grad">296</div><div class="k">자동 테스트 통과<br>호스트 245 · 앱 10 · 서버 29 · 보드 12</div></div>
+          <div class="stat rv d3"><div class="v" style="color:#B6B4FF">6</div><div class="k">승인 단계를 일부러 뺐을 때<br>잡아낸 테스트 수(버그 주입)</div></div>
+          <div class="stat rv d4"><div class="v" style="color:#F2B074">25</div><div class="k">이슈 · 일정 보드 항목<br>마일스톤 2개</div></div>
+          <div class="stat rv d5"><div class="v" style="color:#8DB9FA">4</div><div class="k">병합된 PR<br>서로 검토 뒤 병합</div></div>
+        </div>
+        <div class="donelist rv d6">
+          <div><i>✅</i>대화형 앱 · 에이전트 호스트 · 승인 게이트 (PR #2)</div>
+          <div><i>✅</i>GPU 서버 인프라 1차: 운영 도구 · compose 골격 (PR #13)</div>
+          <div><i>✅</i>공통 AI 작업 규칙 · Skill 20개 (PR #1), PRD (PR #17)</div>
+          <div><i style="color:#8DB9FA">○</i>협업 에이전트 · GitHub 연결 · 모델 가동 · 실제 모델 시연</div>
+        </div>
+      </div>
+      <div class="rv d4">
+        <div class="shotbox"><img src="../screenshots/2026-10-19-empty.jpg" alt="현재 구현된 앱 화면"></div>
+        <p class="cap">실제 구현 화면 (2026. 10. 19.) · 에이전트 호스트에 연결된 대화창</p>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>AI CONNECT</span><span>08</span></div>
+</section>
+
+<!-- 10. 일정 · 역할 -->
+<section class="slide light" data-title="일정">
+  <div class="bgph" style="background-image:url(assets/bg-light.webp)"></div>
+  <div class="pad">
+    <p class="kicker rv d1">09. 일정 · 간트 차트</p>
+    <h2 class="rv d2" style="font-size:42px">2주 동안, 요청 → 이슈와 회의 → 할 일을 끝까지</h2>
+    <div class="gantt rv d3">
+      <div class="g-row g-headrow"><div class="g-lab"></div><div class="g-days"><div class="g-d"><b>10/15</b><small>목</small></div><div class="g-d"><b>10/16</b><small>금</small></div><div class="g-d we"><b>10/17</b><small>토</small></div><div class="g-d we"><b>10/18</b><small>일</small></div><div class="g-d"><b>10/19</b><small>월</small></div><div class="g-d today"><b>10/20</b><small>화</small></div><div class="g-d"><b>10/21</b><small>수</small></div><div class="g-d"><b>10/22</b><small>목</small></div><div class="g-d"><b>10/23</b><small>금</small></div><div class="g-d we"><b>10/24</b><small>토</small></div><div class="g-d we"><b>10/25</b><small>일</small></div><div class="g-d"><b>10/26</b><small>월</small></div><div class="g-d"><b>10/27</b><small>화</small></div><div class="g-d"><b>10/28</b><small>수</small></div><div class="g-d"><b>10/29</b><small>목</small></div><div class="g-d"><b>10/30</b><small>금</small></div><div class="g-d we"><b>10/31</b><small>토</small></div><div class="g-d we"><b>11/1</b><small>일</small></div><div class="g-d"><b>11/2</b><small>월</small></div></div></div>
+      <div class="g-body">
+        <div class="g-row"><div class="g-lab"><span class="lane l-co">공통</span>준비 · 기획 · 프로토타입</div><div class="g-track"><i class="g-bar c-done" style="left:0.000%;width:26.316%;animation-delay:0.15s"><span>10/15 – 10/19 · 완료</span></i></div></div><div class="g-row"><div class="g-lab"><span class="lane l-co">공통</span>중간 발표</div><div class="g-track"><i class="g-ms" style="left:28.947%"></i><span class="g-mst" style="left:calc(28.947% + 18px)">10/20</span></div></div><div class="g-row"><div class="g-lab"><span class="lane l-me">고민혁</span>프리셋 개편 · GitHub 읽기 도구</div><div class="g-track"><i class="g-bar c-me" style="left:26.316%;width:15.789%;animation-delay:0.29s"><span>10/20 – 10/22</span></i></div></div><div class="g-row"><div class="g-lab"><span class="lane l-me">고민혁</span>이슈 정리기 (요청 → 이슈)</div><div class="g-track"><i class="g-bar c-me" style="left:42.105%;width:15.789%;animation-delay:0.36s"><span>10/23 – 10/25</span></i></div></div><div class="g-row"><div class="g-lab"><span class="lane l-me">고민혁</span>회의록 작성기 · 진행 브리핑</div><div class="g-track"><i class="g-bar c-me" style="left:57.895%;width:21.053%;animation-delay:0.43s"><span>10/26 – 10/29</span></i></div></div><div class="g-row"><div class="g-lab"><span class="lane l-jh">박준호</span>서빙 방식 결정 · LLM 가동</div><div class="g-track"><i class="g-bar c-jh" style="left:26.316%;width:15.789%;animation-delay:0.50s"><span>10/20 – 10/22</span></i></div></div><div class="g-row"><div class="g-lab"><span class="lane l-jh">박준호</span>Vision · 임베딩 서빙 · 앱 연결</div><div class="g-track"><i class="g-bar c-jh" style="left:42.105%;width:15.789%;animation-delay:0.57s"><span>10/23 – 10/25</span></i></div></div><div class="g-row"><div class="g-lab"><span class="lane l-jh">박준호</span>STT 서빙 · 색인 처리</div><div class="g-track"><i class="g-bar c-jh" style="left:57.895%;width:21.053%;animation-delay:0.64s"><span>10/26 – 10/29</span></i></div></div><div class="g-row"><div class="g-lab"><span class="lane l-all">함께</span>시연 리허설 · 보고서</div><div class="g-track"><i class="g-bar c-all" style="left:78.947%;width:15.789%;animation-delay:0.71s"><span>10/30 – 11/1</span></i></div></div><div class="g-row"><div class="g-lab"><span class="lane l-all">함께</span>최종 발표</div><div class="g-track"><i class="g-ms" style="left:97.368%"></i><span class="g-mst" style="left:calc(97.368% + 18px)">11/2</span></div></div>
+        <div class="g-today" style="left:calc(300px + (100% - 300px) * 0.2895)"><span>오늘 · 중간 발표</span></div>
+      </div>
+    </div>
+    <p class="rv d4" style="margin-top:40px;font-size:15px;color:#9AA5B3">팀 확정 전 제안 일정 (PRD 13절) · 고민혁: 앱 · 호스트 · 에이전트 / 박준호: 서버 · 모델 서빙 · 서로의 PR 검토</p>
+  </div>
+  <div class="foot"><span>AI CONNECT</span><span>09</span></div>
+</section>
+
+<!-- 11. 협업 방식 -->
+<section class="slide dark" data-title="협업 방식">
+  <div class="bgph dk" style="background-image:url(assets/bg-dark.webp)"></div>
+  <div class="pad col">
+    <p class="kicker rv d1">10. 우리가 일하는 방식 · 에이전트와 함께</p>
+    <h2 class="rv d2">우리 팀이 먼저, 에이전트와 같은 규칙으로 일합니다</h2>
+    <div class="mid">
+    <div class="collab">
+      <div class="cc rv d2"><div class="n">규칙</div><h4>하나의 작업 규칙</h4><p><code>AGENTS.md</code> 한 곳에 규칙을 두고 Claude Code · Codex가 같이 읽습니다</p></div>
+      <div class="cc rv d3"><div class="n">절차</div><h4>공유 Skill 20개</h4><p>기획 → 계획 → 테스트 먼저 구현 → 완료 전 확인 → 리뷰</p></div>
+      <div class="cc rv d4"><div class="n">검토</div><h4>이슈 → PR → 상대 검토</h4><p>PR에 <code>Closes #</code>와 확인 체크리스트, 상대가 검토한 뒤 병합</p></div>
+      <div class="cc rv d5"><div class="n">기록</div><h4>보드 · 개발 기록 · 회고</h4><p>하루를 마칠 때 보고서 · 기록 · 회고 · 보드를 함께 갱신</p></div>
+    </div>
+    <div class="pipe rv d6"><span class="chip">AI가 초안</span><span class="arrow">→</span><span class="chip">테스트 · 버그 주입으로 확인</span><span class="arrow">→</span><span class="chip">별도 리뷰어 검토</span><span class="arrow">→</span><span class="chip">사람이 승인 · 병합</span></div>
+    <p class="lead rv d7" style="font-size:20px">이 방식 자체가 서비스의 원형입니다 — AI가 정리하고, 사람이 승인하고, 기록이 남습니다.</p>
+    </div>
+  </div>
+  <div class="foot"><span>AI CONNECT</span><span>10</span></div>
+</section>
+
+<!-- 12. 남은 과제 -->
+<section class="slide light" data-title="남은 과제">
+  <div class="bgph" style="background-image:url(assets/bg-light.webp)"></div>
+  <div class="pad col">
+    <p class="kicker rv d1">11. 남은 과제와 위험</p>
+    <h2 class="rv d2" style="font-size:44px">다음 단계와, 미리 대비할 위험</h2>
+    <div class="mid">
+    <div class="two">
+      <div class="box rv d3">
+        <h4>이번 주에 정할 것</h4>
+        <div class="row"><b>1</b><span><b>모델 서빙 방식</b> — 양자화 버전, 상시 / 필요할 때 켜기 (#14)</span></div>
+        <div class="row"><b>2</b><span><b>1차 범위</b> — 요청 → 이슈, 회의 → 할 일 두 가지로 확정</span></div>
+        <div class="row"><b>3</b><span><b>직군 프리셋</b> — 개발자 / 비개발자 두 가지로 재구성</span></div>
+        <div class="row"><b>4</b><span><b>시험 환경</b> — GitHub 쓰기는 테스트용 저장소에서 먼저</span></div>
+      </div>
+      <div class="box rv d4">
+        <h4>위험과 대응</h4>
+        <div class="row"><b>⚠</b><span><b>GPU 1장 · 공용 서버</b> — 필요할 때만 켜기, OpenAI 전환, 감시 스크립트</span></div>
+        <div class="row"><b>⚠</b><span><b>잘못된 등록</b> — 모든 쓰기는 승인 카드, 중복 이슈 먼저 확인</span></div>
+        <div class="row"><b>⚠</b><span><b>근거 없는 답</b> — 링크가 없으면 «근거 없음», 이를 검사하는 테스트</span></div>
+        <div class="row"><b>⚠</b><span><b>범위</b> — 두 기능을 먼저 끝까지, 나머지는 시간이 남으면</span></div>
+      </div>
+    </div>
+    </div>
+  </div>
+  <div class="foot"><span>AI CONNECT</span><span>11</span></div>
+</section>
+
+<!-- 13. 마무리 -->
+<section class="slide dark end" data-title="마무리">
+  <div class="bgph ed" style="background-image:url(assets/dev-pr.webp)"></div>
+  <div class="pad">
+    <h1 class="rv d2">말로 하는 요청이<br><span class="grad">근거 있는 기록</span>이 되는 협업</h1>
+    <p class="lead rv d3">AI CONNECT · 대화형 협업 플랫폼 — 고민혁 · 박준호</p>
+    <p class="lead rv d4" style="font-size:20px;margin-top:40px;color:#7E93AD">질문과 피드백 부탁드립니다</p>
+  </div>
+  <div class="hero" style="display:none">
+    <div class="ring" style="width:360px;height:360px"></div>
+    <div class="ring" style="width:250px;height:250px;border-style:dashed;opacity:.6"></div>
+    <div class="orbit">
+      <div class="sat" style="transform:translate(180px,0)"><svg style="color:#9FC3F7"><use href="#i-mic"/></svg></div>
+      <div class="sat" style="transform:translate(-180px,0)"><svg style="color:#3CCFBE"><use href="#i-img"/></svg></div>
+      <div class="sat" style="transform:translate(0,180px)"><svg style="color:#C9B8FF"><use href="#i-doc"/></svg></div>
+      <div class="sat" style="transform:translate(0,-180px)"><svg style="color:#FFD39A"><use href="#i-gh"/></svg></div>
+    </div>
+    <div class="orb"></div>
+  </div>
+  <div class="foot"><span>AI CONNECT</span><span>12</span></div>
+</section>
+
+</div></div>
+
+<div id="hint">F 키: 전체 화면 · ← → 또는 클릭: 넘기기</div>
+<div id="hud"><button id="fs" aria-label="전체 화면" title="전체 화면 (F)">⛶</button><button id="prev" aria-label="이전">‹</button><span id="pg">1 / 13</span><button id="next" aria-label="다음">›</button></div>
+
+<script>
+(() => {
+  const slides = [...document.querySelectorAll('.slide')];
+  const deck = document.getElementById('deck');
+  const pg = document.getElementById('pg');
+  const bar = document.getElementById('bar');
+  if (new URLSearchParams(location.search).has('static')) document.body.classList.add('static');
+  let i = Math.max(0, Math.min(slides.length - 1, (parseInt(location.hash.slice(1)) || 1) - 1));
+  function fit() {
+    const s = Math.min(innerWidth / 1600, innerHeight / 900);
+    deck.style.transform = `scale(${s})`;
+  }
+  function show(n) {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((el, k) => el.classList.toggle('on', k === i));
+    pg.textContent = `${i + 1} / ${slides.length}`;
+    bar.style.width = `${((i + 1) / slides.length) * 100}%`;
+    history.replaceState(null, '', `#${i + 1}`);
+  }
+  const toggleFs = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  addEventListener('resize', fit);
+  addEventListener('keydown', e => {
+    if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); show(i + 1); }
+    if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); show(i - 1); }
+    if (e.key === 'Home') show(0);
+    if (e.key === 'End') show(slides.length - 1);
+    if (e.key === 'f' || e.key === 'F') toggleFs();
+  });
+  addEventListener('hashchange', () => show((parseInt(location.hash.slice(1)) || 1) - 1));
+  document.getElementById('prev').onclick = () => show(i - 1);
+  document.getElementById('next').onclick = () => show(i + 1);
+  document.getElementById('fs').onclick = toggleFs;
+  let t;
+  addEventListener('mousemove', () => {
+    document.body.classList.add('ui'); document.body.classList.remove('idle');
+    clearTimeout(t); t = setTimeout(() => { document.body.classList.remove('ui'); document.body.classList.add('idle'); }, 2000);
+  });
+  document.getElementById('stage').addEventListener('click', e => { if (!e.target.closest('a,button')) show(i + 1); });
+  addEventListener('contextmenu', e => { e.preventDefault(); show(i - 1); });
+  setTimeout(() => document.getElementById('hint').classList.add('hide'), 3500);
+  fit(); show(i);
+})();
+</script>
+</body>
+</html>

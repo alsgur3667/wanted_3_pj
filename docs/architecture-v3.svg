@@ -1,0 +1,172 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" font-family="Pretendard Variable, Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif">
+  <defs>
+    <marker id="a-dark" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1F2D3D"/></marker>
+    <marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2F6FDB"/></marker>
+    <marker id="a-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1E9E5A"/></marker>
+    <marker id="a-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8A4FD6"/></marker>
+    <style>
+      .t1{font-size:19px;font-weight:800;fill:#14233A}
+      .t2{font-size:17px;font-weight:700;fill:#14233A}
+      .s{font-size:14px;fill:#5B6675}
+      .row{font-size:15px;fill:#2A3645}
+      .lbl{font-size:13px;font-weight:600}
+      .box{fill:#FFFFFF;stroke:#E1E5EB;stroke-width:1}
+      .ok{font-size:12px;font-weight:700;fill:#1E8F82}
+      .todo{font-size:12px;font-weight:700;fill:#2F6FDB}
+    </style>
+  </defs>
+
+  <rect width="1600" height="900" fill="#F7F8FA"/>
+
+  <!-- 헤더 -->
+  <text x="40" y="62" font-size="40" font-weight="800" fill="#14233A">AI <tspan fill="#5B8FD6">CONNECT</tspan></text>
+  <text x="42" y="92" font-size="18" fill="#5B6675">말로 하는 요청을 근거 있는 기록으로 — 개발자 · 비개발자 대화형 협업 플랫폼</text>
+  <text x="1560" y="46" font-size="17" fill="#5B6675" text-anchor="end">System Architecture</text>
+  <text x="1560" y="68" font-size="15" fill="#8A94A3" text-anchor="end">v3 · 2026-10-20 (v2 · 10-16 기준 수정)</text>
+  <g class="lbl">
+    <line x1="820" y1="100" x2="852" y2="100" stroke="#1F2D3D" stroke-width="2" marker-end="url(#a-dark)"/><text x="860" y="104" fill="#1F2D3D">사용자 요청</text>
+    <line x1="950" y1="100" x2="982" y2="100" stroke="#2F6FDB" stroke-width="2" marker-end="url(#a-blue)"/><text x="990" y="104" fill="#2F6FDB">내부 통신</text>
+    <line x1="1070" y1="100" x2="1102" y2="100" stroke="#1E9E5A" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#a-green)"/><text x="1110" y="104" fill="#1E9E5A">외부 API</text>
+    <line x1="1185" y1="100" x2="1217" y2="100" stroke="#8A4FD6" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#a-purple)"/><text x="1225" y="104" fill="#8A4FD6">기록 저장/조회</text>
+    <line x1="1355" y1="100" x2="1387" y2="100" stroke="#D9822B" stroke-width="2" stroke-dasharray="2 4"/><text x="1395" y="104" fill="#D9822B">1차 범위 밖</text>
+  </g>
+
+  <!-- ===== 사용자 PC ===== -->
+  <rect x="30" y="134" width="330" height="716" rx="14" fill="#EEF4FF" stroke="#BCD0F2"/>
+  <text x="50" y="164" class="t1">사용자 PC (Windows)</text>
+
+  <rect x="46" y="180" width="298" height="248" rx="12" class="box"/>
+  <rect x="46" y="180" width="6" height="248" rx="3" fill="#5B8FD6"/>
+  <text x="66" y="208" class="t2">Flutter 데스크톱 앱</text>
+  <g class="row">
+    <rect x="62" y="222" width="268" height="34" rx="8" fill="#F4F7FC"/><text x="74" y="245">💬 대화형 UI (Claude 스타일)</text>
+    <rect x="62" y="262" width="268" height="34" rx="8" fill="#F4F7FC"/><text x="74" y="285">🧑‍💼 직군 프리셋 개발자 / 비개발자</text>
+    <rect x="62" y="302" width="268" height="34" rx="8" fill="#F4F7FC"/><text x="74" y="325">📎 말 · 캡처 · 녹음 첨부</text>
+    <rect x="62" y="342" width="268" height="34" rx="8" fill="#F4F7FC"/><text x="74" y="365">🛡️ 도구 카드 · 승인 카드</text>
+  </g>
+  <text x="66" y="410" class="ok">● 구현됨 (앱 테스트 10)</text><text x="232" y="410" class="todo">○ 첨부 예정</text>
+
+  <line x1="195" y1="428" x2="195" y2="466" stroke="#2F6FDB" stroke-width="2" marker-end="url(#a-blue)"/>
+  <text x="206" y="452" class="lbl" fill="#2F6FDB">localhost · SSE</text>
+
+  <rect x="46" y="470" width="298" height="364" rx="12" class="box"/>
+  <rect x="46" y="470" width="6" height="364" rx="3" fill="#3C9D6E"/>
+  <text x="66" y="498" class="t2">에이전트 호스트</text>
+  <text x="66" y="518" class="s">Python · FastAPI · 내 PC에서 실행</text>
+  <g class="row">
+    <rect x="62" y="530" width="268" height="34" rx="8" fill="#F2F8F4"/><text x="74" y="553">🤖 LLM이 에이전트 도구 선택</text>
+    <rect x="62" y="570" width="268" height="34" rx="8" fill="#F2F8F4"/><text x="74" y="593">🛡️ 승인 게이트 · 쓰기는 승인 후</text>
+    <rect x="62" y="610" width="268" height="34" rx="8" fill="#F2F8F4"/><text x="74" y="633">🗂️ SQLite 대화 · 승인 · 색인</text>
+  </g>
+  <text x="66" y="668" class="s">에이전트 = 폴더 하나 (agents/이름/)</text>
+  <g font-size="14" font-weight="700">
+    <rect x="62" y="678" width="130" height="34" rx="8" fill="#E2EEFC"/><text x="72" y="700" fill="#2F6FDB">이슈 정리기</text>
+    <rect x="200" y="678" width="130" height="34" rx="8" fill="#E2EEFC"/><text x="210" y="700" fill="#2F6FDB">회의록 작성기</text>
+    <rect x="62" y="718" width="130" height="34" rx="8" fill="#E2EEFC"/><text x="72" y="740" fill="#2F6FDB">진행 브리핑</text>
+    <rect x="200" y="718" width="130" height="34" rx="8" fill="#EDEAE3"/><text x="210" y="740" fill="#5B6675">파일 정리기</text>
+  </g>
+  <text x="66" y="784" class="ok">● 플랫폼 구현됨 (테스트 245)</text>
+  <text x="66" y="806" class="todo">○ 협업 에이전트 3종 · GitHub 연결</text>
+  <text x="66" y="824" class="s">파일 정리기: 구현됨 · 부가 에이전트</text>
+
+  <!-- ===== 부트캠프 GPU 서버 ===== -->
+  <rect x="392" y="134" width="770" height="716" rx="14" fill="#FFF8EC" stroke="#F0C27E" stroke-dasharray="7 5"/>
+  <text x="414" y="164" class="t1">🐳 부트캠프 GPU 서버 · Docker Compose «oct3»</text>
+  <text x="414" y="186" class="s">팀 폴더 ~/WantedPotenUp/team/Oct-Proj-minhyuk-junho · 포트는 서버 127.0.0.1에만</text>
+
+  <!-- GPU 서빙 -->
+  <rect x="410" y="204" width="370" height="560" rx="14" fill="#F3EEFF" stroke="#C4B2F0"/>
+  <text x="430" y="234" class="t1">GPU 서빙 <tspan fill="#8A4FD6">(RTX 4090 · GPU 1)</tspan></text>
+  <text x="430" y="256" class="s">여유 약 19GB · GPU 0은 수업용이라 쓰지 않음</text>
+  <rect x="426" y="270" width="338" height="104" rx="10" class="box"/>
+  <text x="444" y="296" class="lbl" fill="#8A4FD6">상시 · 8210</text>
+  <text x="444" y="322" class="t2">LLM · vLLM · Qwen3-8B</text>
+  <text x="444" y="346" class="s">요청 정리 · 회의록 분리 · 요약 · 도구 호출</text>
+  <text x="444" y="364" class="s">양자화 버전 결정 대기 (#14)</text>
+  <rect x="426" y="384" width="338" height="84" rx="10" class="box"/>
+  <text x="444" y="410" class="lbl" fill="#8A4FD6">상시 · 8220</text>
+  <text x="444" y="434" class="t2">임베딩 · KURE-v1</text>
+  <text x="444" y="456" class="s">비슷한 이슈 · 지난 회의록에서 근거 찾기</text>
+  <rect x="426" y="478" width="338" height="84" rx="10" class="box"/>
+  <text x="444" y="504" class="lbl" fill="#8A4FD6">필요할 때 · 8215</text>
+  <text x="444" y="528" class="t2">Vision · Qwen3-VL-8B</text>
+  <text x="444" y="550" class="s">버그 캡처 · 화이트보드 → 화면 · 글자</text>
+  <rect x="426" y="572" width="338" height="84" rx="10" class="box"/>
+  <text x="444" y="598" class="lbl" fill="#8A4FD6">필요할 때 · 8230</text>
+  <text x="444" y="622" class="t2">STT · Whisper large-v3</text>
+  <text x="444" y="644" class="s">회의 녹음 → 구간별 녹취 · 시각</text>
+  <text x="430" y="684" class="s">Vision · STT는 동시에 켜지 않고 순서대로</text>
+  <text x="430" y="706" class="s">vLLM 0.31.0 이미지 digest 고정</text>
+  <text x="430" y="742" class="todo">○ 모델 가동 전 — 서빙 방식 결정 대기</text>
+
+  <!-- 운영 도구 -->
+  <rect x="800" y="204" width="344" height="300" rx="14" fill="#FFFFFF" stroke="#E8D3AE"/>
+  <text x="820" y="234" class="t1">🛠️ 운영 도구 <tspan fill="#B9771F">server/ops.py</tspan></text>
+  <g class="row">
+    <text x="820" y="266">📊 status · 우리 컨테이너 · GPU</text>
+    <text x="820" y="294">▶️ up · 켜기 전 GPU 여유 확인</text>
+    <text x="820" y="322">🚚 push · main 병합본만 배포</text>
+    <text x="820" y="350">🔌 tunnel · ssh로 내 PC에 연결</text>
+    <text x="820" y="378">📦 fetch · models · 모델 받기</text>
+    <text x="820" y="406">🐕 watchdog · 꺼진 서비스 다시 켜기</text>
+  </g>
+  <text x="820" y="440" class="s">로컬 PC에서 ssh로 서버를 다룬다</text>
+  <text x="820" y="466" class="ok">● 인프라 1차 완료 (테스트 29)</text>
+  <text x="820" y="488" class="s">#6 up · tunnel 실제 실행은 모델 가동 때</text>
+
+  <!-- 운영 규칙 -->
+  <rect x="800" y="520" width="344" height="244" rx="14" fill="#FFFFFF" stroke="#E1E5EB"/>
+  <text x="820" y="550" class="t1">📏 운영 규칙</text>
+  <g class="row">
+    <text x="820" y="582">• 컨테이너 이름 oct3-* 만 다룸</text>
+    <text x="820" y="610">• 다른 사람 컨테이너 · GPU 작업 금지</text>
+    <text x="820" y="638">• 모델 서버는 밖으로 열지 않음</text>
+    <text x="820" y="666">• LLM · Vision · STT → OpenAI 전환 가능</text>
+    <text x="820" y="694">• 녹음 · 캡처 원본은 처리 후 삭제</text>
+    <text x="820" y="722">• AI는 제안만, 실행은 사람 승인</text>
+  </g>
+
+  <text x="414" y="800" class="s">GPU 메모리 배분(추정): LLM ≈ 8.4GB + 임베딩 ≈ 2.4GB 상시, 남는 ≈ 8GB에 Vision 또는 STT 하나</text>
+  <text x="414" y="826" class="s">측정 전 수치 · 실제 값은 모델을 띄운 뒤 기록</text>
+
+  <!-- ===== 외부 ===== -->
+  <rect x="1194" y="134" width="376" height="188" rx="14" fill="#F1FAF5" stroke="#A9DBBE"/>
+  <text x="1214" y="164" class="t1">External AI</text>
+  <rect x="1210" y="180" width="344" height="74" rx="10" class="box"/>
+  <text x="1228" y="210" class="t2">OpenAI API</text>
+  <text x="1228" y="234" class="s">서버 모델이 꺼졌을 때 · 품질 비교</text>
+  <rect x="1210" y="264" width="344" height="46" rx="10" fill="none" stroke="#D9822B" stroke-dasharray="2 4"/>
+  <text x="1228" y="292" class="row" fill="#8A94A3">Claude · Gemini · ElevenLabs (자리만)</text>
+
+  <rect x="1194" y="350" width="376" height="500" rx="14" fill="#FDEFF6" stroke="#EDB0CF"/>
+  <text x="1214" y="380" class="t1">🐙 GitHub · wanted_3_pj</text>
+  <text x="1214" y="402" class="s">팀이 함께 보는 기록 · 원본</text>
+  <rect x="1210" y="416" width="344" height="74" rx="10" class="box"/>
+  <text x="1228" y="444" class="t2">Issues</text>
+  <text x="1228" y="468" class="s">요청 → 이슈 · 회의 할 일 · 중복 확인</text>
+  <rect x="1210" y="500" width="344" height="74" rx="10" class="box"/>
+  <text x="1228" y="528" class="t2">Pull Requests</text>
+  <text x="1228" y="552" class="s">코드 · 회의록(docs/meetings/) 저장</text>
+  <rect x="1210" y="584" width="344" height="74" rx="10" class="box"/>
+  <text x="1228" y="612" class="t2">Projects · 일정 보드</text>
+  <text x="1228" y="636" class="s">상태 · 시작일 · 마감일 → 진행 브리핑</text>
+  <text x="1214" y="692" class="row">• 쓰기는 모두 승인 카드를 거침</text>
+  <text x="1214" y="718" class="row">• 토큰은 각자 PC .env에만</text>
+  <text x="1214" y="744" class="row">• 시험은 테스트용 저장소에서 먼저</text>
+  <text x="1214" y="784" class="ok">● 저장소 · 이슈 · 보드 운영 중</text>
+  <text x="1214" y="806" class="todo">○ 호스트의 GitHub 읽기 · 쓰기 도구</text>
+
+  <!-- ===== 화살표 ===== -->
+  <!-- 호스트 → GPU 서버 (ssh 터널) -->
+  <path d="M344 600 H 408" stroke="#2F6FDB" stroke-width="2" fill="none" marker-end="url(#a-blue)"/>
+  <text x="350" y="590" class="lbl" fill="#2F6FDB" transform="rotate(0)">ssh 터널</text>
+  <!-- 호스트 → OpenAI (위쪽으로) -->
+  <path d="M344 540 H 374 V 122 H 1382 V 178" stroke="#1E9E5A" stroke-width="2" stroke-dasharray="6 5" fill="none" marker-end="url(#a-green)"/>
+  <text x="384" y="117" class="lbl" fill="#1E9E5A">fallback (HTTPS) → OpenAI</text>
+  <!-- 호스트 → GitHub (아래쪽으로) -->
+  <path d="M344 760 H 376 V 868 H 1382 V 852" stroke="#8A4FD6" stroke-width="2" stroke-dasharray="6 5" fill="none" marker-end="url(#a-purple)"/>
+  <text x="900" y="888" class="lbl" fill="#8A4FD6">gh · REST — 읽기, 쓰기는 승인 후</text>
+
+  <!-- 하단 -->
+  <text x="40" y="888" font-size="13" fill="#8A94A3">v2 → v3: 모바일 · 로컬 브리지 → PC 에이전트 호스트 · Supabase · Celery · Nginx → 1차 범위 밖</text>
+</svg>
