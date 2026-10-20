@@ -19,3 +19,4 @@
 | [docs/superpowers/plans/](docs/superpowers/plans/) | 구현 계획 |
 | [docs/devlog/](docs/devlog/) | 날짜별 개발 기록 |
 | [docs/retro/](docs/retro/) | 날짜별 회고 |
+| [docs/research/README.md](docs/research/README.md) | 프로젝트 근거 자료 — 협업 · AI 활용 불편 |
