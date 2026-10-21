@@ -19,7 +19,7 @@
   <rect width="1600" height="900" fill="#F7F8FA"/>
 
   <!-- 헤더 -->
-  <text x="40" y="62" font-size="40" font-weight="800" fill="#14233A">AI <tspan fill="#5B8FD6">CONNECT</tspan></text>
+  <text x="40" y="62" font-size="40" font-weight="800" fill="#14233A">AI <tspan fill="#5B8FD6">Agency</tspan></text>
   <text x="42" y="92" font-size="18" fill="#5B6675">말로 하는 요청을 근거 있는 기록으로 — 개발자 · 비개발자 대화형 협업 플랫폼</text>
   <text x="1560" y="46" font-size="17" fill="#5B6675" text-anchor="end">System Architecture</text>
   <text x="1560" y="68" font-size="15" fill="#8A94A3" text-anchor="end">v3 · 2026-10-20 (v2 · 10-16 기준 수정)</text>
