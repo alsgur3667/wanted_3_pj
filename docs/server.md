@@ -84,6 +84,8 @@ localhost:82xx ◀──────ops.py tunnel(ssh -L)───────�
 | `python server/ops.py fetch <owner/name> [--revision R]` | 모델을 팀 폴더 `models/`에 받는다. Hugging Face에서 크기를 먼저 알려 주고, 서버 디스크 여유가 모자라면 받지 않는다. 고정한 vLLM 이미지 안의 `hf download`를 임시 컨테이너(`oct3-fetch`)로 돌려 서버에 새 프로그램을 깔지 않는다 | 있음 |
 | `python server/ops.py models` | 받아 둔 모델과 크기 | 없음 |
 | `python server/ops.py watchdog install \| remove \| status` | 감시 cron 줄을 넣고 빼고 본다. 표식(`# oct3-watchdog`)이 붙은 우리 줄만 다룬다 | install · remove 있음 |
+| `python server/ops.py monitor install \| remove \| status` | GPU · RAM 기록 cron 줄을 넣고 빼고 본다. 표식(`# oct3-monitor`)이 붙은 우리 줄만 다룬다 | install · remove 있음 |
+| `python server/ops.py monitor report [--days 7] [--no-open]` | 기록을 받아 `server_pull/monitor/report.html`을 만들고 브라우저로 연다. 원본(`gpu.jsonl` · `alerts.log`)도 같은 폴더에 남긴다 | 없음 |
 
 - 모든 명령에 `--dry-run`을 붙이면 실행하지 않고 보낼 명령만 보여 준다.
 - `push`는 두 가지를 막는다: `server/`에 커밋하지 않은 변경이 있을 때, 지금 커밋이 `origin/main`과 다를 때. 병합 전 시험 배포는 `--allow-unmerged`로만 한다.
@@ -98,6 +100,21 @@ localhost:82xx ◀──────ops.py tunnel(ssh -L)───────�
 3. `python server/ops.py watchdog install`로 cron에 등록한다. 끌 때는 `watchdog remove`.
 
 다시 띄울 때는 GPU 여유를 확인하지 않는다(원래 켜져 있던 것을 되돌리는 것이라서다). 실패하면 로그에 남는다.
+
+## 기록 · 경고 (모니터링)
+
+공용 GPU라 여유 메모리가 시간에 따라 바뀐다. 한 번 본 값으로 운영 모드를 정하지 않으려고, `server/monitor.sh`가 10분마다 한 줄씩 남긴다.
+
+| 남기는 것 | 위치 |
+|---|---|
+| GPU별 사용 · 여유 · 사용률, GPU를 쓰는 프로세스(pid · 메모리만, 이름 · 명령은 남기지 않음), 서버 RAM 가용, 우리 컨테이너 상태 | `logs/gpu-YYYY-MM.jsonl`(한 줄에 JSON 하나, 두 달 넘은 파일은 지움) |
+| 지켜보는 GPU(`.env`의 `OCT3_GPU`)의 여유가 `MONITOR_MIN_FREE_MIB`(기본 14000) 아래일 때 경고 한 줄 | `logs/monitor-alerts.log` |
+
+1. `python server/ops.py push`로 보낸다.
+2. `python server/ops.py monitor install`로 cron에 등록한다. 끌 때는 `monitor remove`.
+3. 볼 때는 내 PC에서 `python server/ops.py monitor report`. 시간대별 최소 · 평균 여유와 최근 경고가 나온다.
+
+기록만 하고 컨테이너 · GPU는 바꾸지 않는다. 경고가 떠도 운영 모드는 사람이 바꾼다. 문제가 보이면 에이전트에게 «모니터 확인해 줘»라고 하면, 같은 원본 파일(`server_pull/monitor/`)을 읽어 원인을 본다.
 
 ## compose 골격 (#7)
 
