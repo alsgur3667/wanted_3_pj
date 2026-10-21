@@ -392,7 +392,7 @@ body.idle{cursor:none}
               <div class="u">로그인 버튼이 안 눌려요. 캡처 붙일게요.</div>
               <div class="tool">🔧 <b>이슈 정리기</b> · 화면 읽기 · 완료</div>
               <div class="tool">🔧 <b>이슈 정리기</b> · 비슷한 이슈 찾기 · 1건</div>
-              <div class="appr"><div class="t">승인 필요 · 이슈 정리기</div><div class="x">새 이슈 «로그인 버튼이 눌리지 않음» 등록</div><div style="color:#6C7C8F">재현 단계 3줄 · 캡처 1장 · 라벨 bug</div><div class="btns"><span>수정</span><span>거절</span><span class="ok">등록</span></div></div>
+              <div class="appr"><div class="t">승인 필요 · 이슈 정리기</div><div class="x">새 이슈 “로그인 버튼이 눌리지 않음” 등록</div><div style="color:#6C7C8F">재현 단계 3줄 · 캡처 1장 · 라벨 bug</div><div class="btns"><span>수정</span><span>거절</span><span class="ok">등록</span></div></div>
             </div>
             <div class="panel"><div class="ph">관련 기록</div><div class="pi">#12 로그인 화면 개편<small>PR #24 · 리뷰 중</small></div><div class="pi">10/22 기획 회의<small>할 일 3 · 결정 2</small></div><div class="pi">이번 주 진행<small>완료 5 · 진행 3</small></div></div>
           </div>
@@ -473,12 +473,13 @@ body.idle{cursor:none}
   <div class="pad">
     <p class="kicker rv d1">04. 핵심 기능 ①</p>
     <h2 class="rv d2">요청 → 이슈</h2>
-    <div class="ri rv d3"><img src="assets/feat-request-flow.webp" alt="말 · 캡처 · 녹음 요청이 AI 분석을 거쳐 이슈 초안이 되고 GitHub 이슈로 등록되는 흐름"></div>
+    <div class="flowwrap" style="width:86%"><div class="ri rv d3" style="margin-top:136px"><img src="assets/feat-request-flow.webp" alt="말 · 캡처 · 녹음 요청이 AI 분석을 거쳐 이슈 초안이 되고 GitHub 이슈로 등록되는 흐름"></div>
     <div class="pz-t ri-t">
-      <div class="pz-c" style="left:13.6%"><h3 class="rv d3">요청 입력</h3></div>
-      <div class="pz-c" style="left:42.4%"><h3 class="rv d4">AI 분석</h3></div>
-      <div class="pz-c" style="left:64.8%"><h3 class="rv d5">이슈 초안</h3></div>
-      <div class="pz-c" style="left:88.9%"><h3 class="rv d6">이슈 생성</h3></div>
+      <div class="pz-c" style="left:13.5%"><h3 class="rv d3">요청 입력</h3></div>
+      <div class="pz-c" style="left:42%"><h3 class="rv d4">AI 분석</h3></div>
+      <div class="pz-c" style="left:62.4%"><h3 class="rv d5">이슈 초안</h3></div>
+      <div class="pz-c" style="left:88.8%"><h3 class="rv d6">이슈 생성</h3></div>
+    </div>
     </div>
   </div>
   <div class="foot"><span>AI Agency</span><span>04</span></div>
@@ -495,8 +496,8 @@ body.idle{cursor:none}
       <div class="pz-c" style="left:5.7%"><h3 class="rv d3">회의 녹음</h3></div>
       <div class="pz-c" style="left:22.3%"><h3 class="rv d4">STT</h3></div>
       <div class="pz-c" style="left:40.5%"><h3 class="rv d5">AI 분석</h3></div>
-      <div class="pz-c" style="left:63.8%"><h3 class="rv d6">결정 · 할 일</h3></div>
-      <div class="pz-c" style="left:88.6%"><h3 class="rv d7">기록 · 이슈 등록</h3></div>
+      <div class="pz-c" style="left:61.6%"><h3 class="rv d6">결정 · 할 일</h3></div>
+      <div class="pz-c" style="left:86.7%"><h3 class="rv d7">기록 · 이슈 등록</h3></div>
     </div>
     </div>
   </div>
@@ -508,12 +509,12 @@ body.idle{cursor:none}
   <div class="bgph" style="background-image:url(assets/bg-light.webp)"></div>
   <div class="pad">
     <p class="kicker rv d1">05. 핵심 시나리오 · 요청 → 이슈</p>
-    <h2 class="rv d2" style="font-size:44px">«로그인 버튼이 안 눌려요»가 이슈가 되기까지</h2>
+    <h2 class="rv d2" style="font-size:44px">“로그인 버튼이 안 눌려요”가 이슈가 되기까지</h2>
     <div class="scn">
       <div class="tl">
         <div class="ti rv d2"><h5>① 말과 캡처로 요청<span class="m">비개발자</span></h5><p>평소 말투 그대로, 캡처를 붙여 보냅니다</p></div>
         <div class="ti rv d3"><h5>② 화면 읽기<span class="m">Vision</span></h5><p>캡처에서 화면 이름 · 버튼 · 오류 문구를 읽습니다</p></div>
-        <div class="ti rv d4"><h5>③ 빈칸 되묻기<span class="m">LLM</span></h5><p>«어느 기기에서요? 매번 그래요?» 재현에 필요한 것만</p></div>
+        <div class="ti rv d4"><h5>③ 빈칸 되묻기<span class="m">LLM</span></h5><p>“어느 기기에서요? 매번 그래요?” 재현에 필요한 것만</p></div>
         <div class="ti rv d5"><h5>④ 비슷한 이슈 찾기<span class="m">임베딩</span></h5><p>중복이면 새로 만들지 않고 기존 이슈를 먼저 보여 줍니다</p></div>
         <div class="ti rv d6"><h5>⑤ 승인 → 등록<span class="m">사람</span></h5><p>승인한 것만 GitHub에 올리고, 개발자 모드에서는 번호 · 라벨로 보입니다</p></div>
       </div>
@@ -521,10 +522,10 @@ body.idle{cursor:none}
         <div class="trail"><div class="inner">
           <div class="ac-h"><svg width="18" height="18"><use href="#i-shield"/></svg>승인 필요 · 이슈 정리기</div>
           <div class="ac-t">로그인 버튼이 눌리지 않음 (Android)</div>
-          <div class="ac-row"><b>재현 단계</b><span>앱 실행 → 로그인 화면 → «로그인» 탭</span></div>
+          <div class="ac-row"><b>재현 단계</b><span>앱 실행 → 로그인 화면 → “로그인” 탭</span></div>
           <div class="ac-row"><b>기대 / 실제</b><span>다음 화면으로 이동 / 반응 없음 (매번)</span></div>
           <div class="ac-row"><b>첨부 · 라벨</b><span>login_error.png · bug · 로그인</span></div>
-          <div class="ac-dup">비슷한 이슈 1건: «로그인 화면 개편» — 다른 문제로 판단해 새로 등록을 제안</div>
+          <div class="ac-dup">비슷한 이슈 1건: “로그인 화면 개편” — 다른 문제로 판단해 새로 등록을 제안</div>
           <div class="ac-btn"><span>수정</span><span>거절</span><span class="ok">GitHub에 등록</span></div>
         </div></div>
         <p style="margin-top:14px;text-align:right"><span class="tag mock">승인 카드 목업 · 승인 구조는 구현 · 검증됨</span></p>
@@ -633,7 +634,7 @@ body.idle{cursor:none}
 
   <!-- ===== 부트캠프 GPU 서버 ===== -->
   <rect x="392" y="134" width="770" height="716" rx="14" fill="#FFF8EC" stroke="#F0C27E" stroke-dasharray="7 5"/>
-  <text x="414" y="164" class="a3-t1">🐳 부트캠프 GPU 서버 · Docker Compose «oct3»</text>
+  <text x="414" y="164" class="a3-t1">🐳 부트캠프 GPU 서버 · Docker Compose “oct3”</text>
   <text x="414" y="186" class="a3-s">팀 폴더 ~/WantedPotenUp/team/Oct-Proj-minhyuk-junho · 포트는 서버 127.0.0.1에만</text>
 
   <!-- GPU 서빙 -->
