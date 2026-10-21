@@ -37,6 +37,7 @@
 | 화면 확인 | `webapp-testing` | Flutter 웹 빌드나 FastAPI `/docs` 화면을 브라우저로 열어 확인할 때 |
 | 진행 기록 | `github-tracking` · `milestone-changelog` | 이슈 · 마일스톤 · 프로젝트 보드를 다룰 때, 마일스톤을 닫으며 `CHANGELOG.md`를 쓸 때 |
 | 일일 기록 | `daily-record` | «일일 작업 정리» · «회고 정리» · «오늘 마무리» — 공용 템플릿으로 `docs/devlog/` · `docs/retro/`에 그날 기록을 쓸 때 |
+| 회의록 | `meeting-notes` | Alt 노트 링크로 «회의록 정리» · `/meeting-notes <링크>` — `docs/meetings/`에 회의록을 쓸 때 |
 | 답변 형식 | `i-have-adhd` | 아래 «답변 형식» 스위치를 따른다 |
 
 ## 답변 형식
