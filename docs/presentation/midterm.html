@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI CONNECT 중간 발표</title>
+<title>AI Agency 중간 발표</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 :root{
@@ -253,6 +253,10 @@ body.static .trail::before{animation:none}
 .fcard .shot{height:170px;margin:-34px -36px 26px;background:center/cover no-repeat;position:relative}
 .fcard .shot::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(17,32,54,.95),transparent 55%)}
 .fcard .shot+.num{margin-top:-62px;position:relative;background:var(--navy)}
+.pz{margin-top:96px}.pz img{display:block;width:100%}
+.pz-t{position:relative;height:60px;margin-top:22px}.pz-c{position:absolute;top:0;transform:translateX(-50%)}.pz-t h3{font-size:34px;font-weight:800;white-space:nowrap}
+.flowwrap{width:84%;margin:0 auto}.flowimg{margin-top:120px}.flow-t{margin-top:26px}.flow-t h3{font-size:30px}.flowimg img{display:block;width:100%}
+.ri{margin-top:34px}.ri img{display:block;width:100%}.ri-t{margin-top:18px;height:56px}.ri-t .pz-c{text-align:center}.ri-t h3{font-size:32px}.ri-t p{font-size:18px;color:var(--ink2);margin-top:6px;white-space:nowrap}.dark .ri-t p{color:#B8C8DA}
 .pad.col{display:flex;flex-direction:column}.mid{flex:1;display:flex;flex-direction:column;justify-content:center;padding-bottom:56px}.mid>*:first-child{margin-top:0!important}
 .bar{height:40px;border-radius:10px}.bar i{display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:#fff;font-style:normal;white-space:nowrap}
 .time .ms h5{font-size:24px}.time .ms p{font-size:18px}.role p{font-size:19px}.role h5{font-size:24px}
@@ -320,9 +324,9 @@ body.idle{cursor:none}
 <section class="slide dark cover on" data-title="표지">
   <div class="bgph cv" style="background-image:url(assets/cover-team.webp);background-position:60% center"></div>
   <div class="pad">
-    <div class="brand rv d1"><svg class="logo" viewBox="0 0 34 24"><path d="M2 22L11 3l7 13 5-9 9 15" fill="none" stroke="#7FB2FA" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>AI CONNECT</div>
+    <div class="brand rv d1"><svg class="logo" viewBox="0 0 34 24"><path d="M2 22L11 3l7 13 5-9 9 15" fill="none" stroke="#7FB2FA" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>AI Agency</div>
     <p class="sub rv d2">비개발자의 요청을 개발자의 할 일로,<br>개발자의 작업을 비개발자의 언어로</p>
-    <h1 class="rv d3"><span class="grad">AI</span> CONNECT</h1>
+    <h1 class="rv d3"><span class="grad">AI</span> Agency</h1>
     <p class="h1sub rv d4">바꿔 주는 AI 플랫폼</p>
     <div class="flow rv d5">
       <span class="chip"><svg width="20" height="20" style="color:#9FC3F7"><use href="#i-chat"/></svg>말 · 캡처 · 녹음</span><span class="arrow">→</span>
@@ -330,7 +334,7 @@ body.idle{cursor:none}
       <span class="chip"><svg width="20" height="20" style="color:#C9B8FF"><use href="#i-shield"/></svg>사람이 승인</span><span class="arrow">→</span>
       <span class="chip"><svg width="20" height="20" style="color:#fff"><use href="#i-gh"/></svg>이슈 · 회의록</span>
     </div>
-    <p class="tagline rv d6">AI 트랙 중간 발표 · 2026. 10. 20.<br>고민혁 · 박준호</p>
+    <p class="tagline rv d6">AI 트랙 중간 발표 · 2026. 10. 23.<br>고민혁 · 박준호</p>
   </div>
   <div class="hero" style="display:none">
     <svg class="beam" viewBox="0 0 780 760">
@@ -375,14 +379,14 @@ body.idle{cursor:none}
         <div class="fact"><b>연결</b>GitHub · 부트캠프 GPU 서버 모델</div>
         <div class="fact"><b>기간</b>2026. 10. 20. ~ 11. 2. · 2인 1팀</div>
       </div>
-      <div class="foot" style="left:88px;right:auto"><span>AI CONNECT</span></div>
+      <div class="foot" style="left:88px;right:auto"><span>AI Agency</span></div>
     </div>
     <div class="right">
       <div class="photo rv d3"></div>
       <div class="laptop rv d3" style="display:none">
         <div class="screen">
           <div class="app">
-            <div class="side"><div class="lg">AI <i>CONNECT</i></div><div class="it sel">로그인 버그 접수</div><div class="it">10/22 기획 회의</div><div class="it">이번 주 진행 상황</div><div class="it">배포 요청</div></div>
+            <div class="side"><div class="lg">AI <i>Agency</i></div><div class="it sel">로그인 버그 접수</div><div class="it">10/22 기획 회의</div><div class="it">이번 주 진행 상황</div><div class="it">배포 요청</div></div>
             <div class="chat">
               <span class="preset">비개발자 모드 ▾</span>
               <div class="u">로그인 버튼이 안 눌려요. 캡처 붙일게요.</div>
@@ -407,15 +411,15 @@ body.idle{cursor:none}
   <div class="pad">
     <p class="kicker rv d1">02. 문제 정의</p>
     <h2 class="rv d2">지금, 개발자와 비개발자의 협업은<br>왜 어려울까요?</h2>
-    <p class="lead rv d3">요청은 흩어지고, 기록은 남지 않으며, 같은 일을 서로 다른 말로 설명합니다.</p>
-    <div class="trio">
-      <div class="prob rv d3"><div class="ic" style="background:#183A66;box-shadow:0 0 0 1px #2F5C93 inset"><svg style="color:#8DB9FA"><use href="#i-chat"/></svg></div><h3>요청 분산</h3><p>QA · 비즈니스의 이슈 · 요청 · 제안이<br>오갈 창구가 없어요</p></div>
-      <div class="prob rv d4"><div class="ic" style="background:#14453F;box-shadow:0 0 0 1px #24786C inset"><svg style="color:#3CCFBE"><use href="#i-note"/></svg></div><h3>기록 누락</h3><p>지라 · 노션에 남기는 일이 번거롭고,<br>회의 결정과 배포 기록이 빠져요</p></div>
-      <div class="prob rv d5"><div class="ic" style="background:#4A3523;box-shadow:0 0 0 1px #7A5636 inset"><svg style="color:#F2B074"><use href="#i-lang"/></svg></div><h3>언어 차이 · 신뢰</h3><p>기술 용어와 업무 용어가 달라 오해가 생기고,<br>AI 답은 근거 없이 그럴듯해요</p></div>
+    <div class="pz rv d3"><img src="assets/problem-trio.webp" alt="흩어진 요청, 빠진 기록, 서로 다른 언어를 그린 그림"></div>
+    <div class="pz-t">
+      <div class="pz-c" style="left:17.9%"><h3 class="rv d4">요청 분산</h3></div>
+      <div class="pz-c" style="left:49.2%"><h3 class="rv d5">기록 누락</h3></div>
+      <div class="pz-c" style="left:81.9%"><h3 class="rv d6">언어 차이</h3></div>
     </div>
     <p class="src rv d6">출처: 팀원이 주변 개발자 · 비개발자에게 모은 실무 의견 11개 중 7개(2026. 10. 16.) · 정식 사용자 조사는 아님</p>
   </div>
-  <div class="foot"><span>AI CONNECT</span><span>02</span></div>
+  <div class="foot"><span>AI Agency</span><span>02</span></div>
 </section>
 
 <!-- 3-1. 근거 데이터 -->
@@ -440,7 +444,7 @@ body.idle{cursor:none}
     </div>
     <p class="src rv d6">출처: 팀 조사 자료 docs/research/data/evidence.csv(2026. 10. 19.~20. 수집, 127행 중 팀원 의견 11행 제외) · 워드클라우드는 근거 문장의 명사 빈도이며 설문 응답 비율이 아님</p>
   </div>
-  <div class="foot"><span>AI CONNECT</span><span>02</span></div>
+  <div class="foot"><span>AI Agency</span><span>02</span></div>
 </section>
 
 <!-- 4. 해결 방식 -->
@@ -449,48 +453,54 @@ body.idle{cursor:none}
   <div class="pad">
     <p class="kicker rv d1">03. 핵심 해결 방식</p>
     <h2 class="rv d2">AI 에이전트가 요청을 이해하고,<br>사람의 승인으로 기록까지 완성합니다</h2>
-    <div class="steps">
-      <svg class="link" viewBox="0 0 1424 110" preserveAspectRatio="none">
-        <path d="M150 52 H1274" stroke="#D8D1C3" stroke-width="2" fill="none" stroke-dasharray="6 8"/>
-        <path d="M150 52 H1274" stroke="url(#beamGrad)" stroke-width="3" fill="none" stroke-dasharray="120 1200" class="runh"/>
-      </svg>
-      <div class="step rv d2"><div class="ic" style="background:#E2EEFC"><svg style="color:#3A7BD9"><use href="#i-chat"/></svg></div><h4>요청</h4><p>말 · 캡처 · 녹음</p></div>
-      <div class="step rv d3"><div class="ic" style="background:#DDF4EF"><svg style="color:#1E9C8D"><use href="#i-brain"/></svg></div><h4>이해</h4><p>STT · Vision · LLM이<br>내용을 읽음</p></div>
-      <div class="step rv d4"><div class="ic" style="background:#E5F1EC"><svg style="color:#2D8B6F"><use href="#i-doc"/></svg></div><h4>정리</h4><p>이슈 초안 · 회의록<br>직군별 요약</p></div>
-      <div class="step rv d5"><div class="ic" style="background:#E9E8FB"><svg style="color:#6865D8"><use href="#i-shield"/></svg></div><h4>승인</h4><p>바뀔 내용을 보고<br>사람이 결정</p></div>
-      <div class="step rv d6"><div class="ic" style="background:#E6E9EE"><svg style="color:#1B2735"><use href="#i-gh"/></svg></div><h4>기록</h4><p>GitHub 이슈 · PR<br>회의록 파일</p></div>
+    <div class="flowwrap"><div class="flowimg rv d3"><img src="assets/solution-flow.webp" alt="요청 → 이해 → 정리 → 승인 → 기록"></div>
+    <div class="pz-t flow-t">
+      <div class="pz-c" style="left:7.9%"><h3 class="rv d3">요청</h3></div>
+      <div class="pz-c" style="left:29.1%"><h3 class="rv d4">이해</h3></div>
+      <div class="pz-c" style="left:49.9%"><h3 class="rv d5">정리</h3></div>
+      <div class="pz-c" style="left:70.9%"><h3 class="rv d6">승인</h3></div>
+      <div class="pz-c" style="left:92%"><h3 class="rv d7">기록</h3></div>
+    </div>
     </div>
     <p class="motto rv d7">AI는 대신 결정하지 않습니다.<br>사람과 팀이 더 잘 일할 수 있도록 정리하고, 근거를 붙입니다.</p>
   </div>
-  <div class="foot"><span>AI CONNECT</span><span>03</span></div>
+  <div class="foot"><span>AI Agency</span><span>03</span></div>
 </section>
 
-<!-- 5. 핵심 기능 -->
-<section class="slide dark" data-title="핵심 기능">
-  <div class="pad col">
-    <p class="kicker rv d1">04. 핵심 기능 · 1차 범위</p>
-    <h2 class="rv d2">우리가 먼저 끝까지 해결할<br>두 가지 핵심 기능</h2>
-    <div class="mid">
-    <div class="feat">
-      <div class="fcard rv d3">
-        <div class="shot" style="background-image:url(assets/feat-request.webp)"></div>
-        <div class="num" style="color:#8DB9FA;border-color:#8DB9FA">01</div>
-        <h3>요청 → 이슈</h3>
-        <p>말과 캡처로 요청하면 AI가 화면을 읽고 재현 단계를 정리합니다. 비슷한 이슈가 있으면 먼저 보여 주고, 승인하면 GitHub에 등록합니다.</p>
-        <div class="models"><span class="m">Vision</span><span class="m">LLM</span><span class="m">임베딩</span><span class="m">GitHub Issues</span></div>
-      </div>
-      <div class="fcard rv d4">
-        <div class="shot" style="background-image:url(assets/feat-meeting.webp);background-position:center 40%"></div>
-        <div class="num" style="color:#3CCFBE;border-color:#3CCFBE">02</div>
-        <h3>회의 → 결정과 할 일</h3>
-        <p>회의 녹음을 올리면 결정 · 보류 · 할 일로 나눈 회의록을 만들고, 할 일은 이슈 초안으로 연결합니다. 불확실한 구간은 «확인 필요»로 표시합니다.</p>
-        <div class="models"><span class="m">STT</span><span class="m">LLM</span><span class="m">회의록 PR</span><span class="m">GitHub Issues</span></div>
-      </div>
-    </div>
-    <div class="later rv d5">시간이 남으면 →<span class="chip">03 직군별 진행 브리핑</span><span class="chip">04 기술 ↔ 일반 언어 통역</span></div>
+<!-- 5-1. 핵심 기능 ① 요청 → 이슈 -->
+<section class="slide dark" data-title="요청 → 이슈">
+  <div class="bgph dk" style="background-image:url(assets/bg-dark.webp)"></div>
+  <div class="pad">
+    <p class="kicker rv d1">04. 핵심 기능 ①</p>
+    <h2 class="rv d2">요청 → 이슈</h2>
+    <div class="ri rv d3"><img src="assets/feat-request-flow.webp" alt="말 · 캡처 · 녹음 요청이 AI 분석을 거쳐 이슈 초안이 되고 GitHub 이슈로 등록되는 흐름"></div>
+    <div class="pz-t ri-t">
+      <div class="pz-c" style="left:13.6%"><h3 class="rv d3">요청 입력</h3></div>
+      <div class="pz-c" style="left:42.4%"><h3 class="rv d4">AI 분석</h3></div>
+      <div class="pz-c" style="left:64.8%"><h3 class="rv d5">이슈 초안</h3></div>
+      <div class="pz-c" style="left:88.9%"><h3 class="rv d6">이슈 생성</h3></div>
     </div>
   </div>
-  <div class="foot"><span>AI CONNECT</span><span>04</span></div>
+  <div class="foot"><span>AI Agency</span><span>04</span></div>
+</section>
+
+<!-- 5-2. 핵심 기능 ② 회의 → 결정과 할 일 -->
+<section class="slide light" data-title="회의 → 결정과 할 일">
+  <div class="bgph" style="background-image:url(assets/bg-light.webp)"></div>
+  <div class="pad">
+    <p class="kicker rv d1">04. 핵심 기능 ②</p>
+    <h2 class="rv d2">회의 → 결정과 할 일</h2>
+    <div class="flowwrap" style="width:86%"><div class="ri rv d3" style="margin-top:170px"><img src="assets/feat-meeting-flow.webp" alt="회의 녹음과 자료가 녹취 · AI 분석을 거쳐 결정 · 할 일로 정리되고 GitHub 이슈로 기록되는 흐름"></div>
+    <div class="pz-t ri-t">
+      <div class="pz-c" style="left:5.7%"><h3 class="rv d3">회의 녹음</h3></div>
+      <div class="pz-c" style="left:22.3%"><h3 class="rv d4">STT</h3></div>
+      <div class="pz-c" style="left:40.5%"><h3 class="rv d5">AI 분석</h3></div>
+      <div class="pz-c" style="left:63.8%"><h3 class="rv d6">결정 · 할 일</h3></div>
+      <div class="pz-c" style="left:88.6%"><h3 class="rv d7">기록 · 이슈 등록</h3></div>
+    </div>
+    </div>
+  </div>
+  <div class="foot"><span>AI Agency</span><span>04</span></div>
 </section>
 
 <!-- 6. 시나리오 S1 -->
@@ -521,7 +531,7 @@ body.idle{cursor:none}
       </div>
     </div>
   </div>
-  <div class="foot"><span>AI CONNECT</span><span>05</span></div>
+  <div class="foot"><span>AI Agency</span><span>05</span></div>
 </section>
 
 <!-- 7. 모델 연결 -->
@@ -545,7 +555,7 @@ body.idle{cursor:none}
     <p class="rv d7" style="margin-top:14px;font-size:15px;color:#7E93AD">모델 버전 · 양자화 · 켜는 방식은 결정 대기(이슈 #14). 메모리 막대는 추정이며 실측 전 · OpenAI로 전환 가능</p>
     </div>
   </div>
-  <div class="foot"><span>AI CONNECT</span><span>06</span></div>
+  <div class="foot"><span>AI Agency</span><span>06</span></div>
 </section>
 
 <!-- 8. 아키텍처 -->
@@ -571,7 +581,7 @@ body.idle{cursor:none}
   <rect width="1600" height="900" fill="#F7F8FA"/>
 
   <!-- 헤더 -->
-  <text x="40" y="62" font-size="40" font-weight="800" fill="#14233A">AI <tspan fill="#5B8FD6">CONNECT</tspan></text>
+  <text x="40" y="62" font-size="40" font-weight="800" fill="#14233A">AI <tspan fill="#5B8FD6">Agency</tspan></text>
   <text x="42" y="92" font-size="18" fill="#5B6675">말로 하는 요청을 근거 있는 기록으로 — 개발자 · 비개발자 대화형 협업 플랫폼</text>
   <text x="1560" y="46" font-size="17" fill="#5B6675" text-anchor="end">System Architecture</text>
   <text x="1560" y="68" font-size="15" fill="#8A94A3" text-anchor="end">v3 · 2026-10-20 (v2 · 10-16 기준 수정)</text>
@@ -728,20 +738,21 @@ body.idle{cursor:none}
 <section class="slide dark" data-title="중간 점검">
   <div class="bgph dk" style="background-image:url(assets/bg-dark.webp)"></div>
   <div class="pad">
-    <p class="kicker rv d1">08. 중간 점검 · 지금까지 한 것 (10/15 ~ 10/19 준비 기간)</p>
+    <p class="kicker rv d1">08. 중간 점검 · 지금까지 한 것 (10/15 ~ 10/22)</p>
     <h2 class="rv d2">플랫폼 뼈대와 서버 자리는 준비됐습니다</h2>
     <div class="prog">
       <div>
         <div class="stats">
-          <div class="stat rv d2"><div class="v grad">296</div><div class="k">자동 테스트 통과<br>호스트 245 · 앱 10 · 서버 29 · 보드 12</div></div>
+          <div class="stat rv d2"><div class="v grad">316</div><div class="k">자동 테스트 통과<br>호스트 245 · 앱 10 · 서버 · 보드 61</div></div>
           <div class="stat rv d3"><div class="v" style="color:#B6B4FF">6</div><div class="k">승인 단계를 일부러 뺐을 때<br>잡아낸 테스트 수(버그 주입)</div></div>
-          <div class="stat rv d4"><div class="v" style="color:#F2B074">25</div><div class="k">이슈 · 일정 보드 항목<br>마일스톤 2개</div></div>
-          <div class="stat rv d5"><div class="v" style="color:#8DB9FA">4</div><div class="k">병합된 PR<br>서로 검토 뒤 병합</div></div>
+          <div class="stat rv d4"><div class="v" style="color:#F2B074">116</div><div class="k">모은 외부 근거<br>국내 50 · 원문 확인 100</div></div>
+          <div class="stat rv d5"><div class="v" style="color:#8DB9FA">15</div><div class="k">병합된 PR<br>서로 검토 뒤 병합</div></div>
         </div>
         <div class="donelist rv d6">
           <div><i>✅</i>대화형 앱 · 에이전트 호스트 · 승인 게이트 (PR #2)</div>
           <div><i>✅</i>GPU 서버 인프라 1차: 운영 도구 · compose 골격 (PR #13)</div>
-          <div><i>✅</i>공통 AI 작업 규칙 · Skill 20개 (PR #1), PRD (PR #17)</div>
+          <div><i>✅</i>공통 AI 작업 규칙 · Skill 20개 (PR #1), 근거 자료 · 회의록 (PR #35 · #38)</div>
+          <div><i>✅</i>기획 재정비: 에이전시 · 팀 전담 매니저 PRD (PR #40)</div>
           <div><i style="color:#8DB9FA">○</i>협업 에이전트 · GitHub 연결 · 모델 가동 · 실제 모델 시연</div>
         </div>
       </div>
@@ -751,7 +762,7 @@ body.idle{cursor:none}
       </div>
     </div>
   </div>
-  <div class="foot"><span>AI CONNECT</span><span>08</span></div>
+  <div class="foot"><span>AI Agency</span><span>08</span></div>
 </section>
 
 <!-- 10. 일정 · 역할 -->
@@ -761,15 +772,15 @@ body.idle{cursor:none}
     <p class="kicker rv d1">09. 일정 · 간트 차트</p>
     <h2 class="rv d2" style="font-size:42px">2주 동안, 요청 → 이슈와 회의 → 할 일을 끝까지</h2>
     <div class="gantt rv d3">
-      <div class="g-row g-headrow"><div class="g-lab"></div><div class="g-days"><div class="g-d"><b>10/15</b><small>목</small></div><div class="g-d"><b>10/16</b><small>금</small></div><div class="g-d we"><b>10/17</b><small>토</small></div><div class="g-d we"><b>10/18</b><small>일</small></div><div class="g-d"><b>10/19</b><small>월</small></div><div class="g-d today"><b>10/20</b><small>화</small></div><div class="g-d"><b>10/21</b><small>수</small></div><div class="g-d"><b>10/22</b><small>목</small></div><div class="g-d"><b>10/23</b><small>금</small></div><div class="g-d we"><b>10/24</b><small>토</small></div><div class="g-d we"><b>10/25</b><small>일</small></div><div class="g-d"><b>10/26</b><small>월</small></div><div class="g-d"><b>10/27</b><small>화</small></div><div class="g-d"><b>10/28</b><small>수</small></div><div class="g-d"><b>10/29</b><small>목</small></div><div class="g-d"><b>10/30</b><small>금</small></div><div class="g-d we"><b>10/31</b><small>토</small></div><div class="g-d we"><b>11/1</b><small>일</small></div><div class="g-d"><b>11/2</b><small>월</small></div></div></div>
+      <div class="g-row g-headrow"><div class="g-lab"></div><div class="g-days"><div class="g-d"><b>10/15</b><small>목</small></div><div class="g-d"><b>10/16</b><small>금</small></div><div class="g-d we"><b>10/17</b><small>토</small></div><div class="g-d we"><b>10/18</b><small>일</small></div><div class="g-d"><b>10/19</b><small>월</small></div><div class="g-d"><b>10/20</b><small>화</small></div><div class="g-d"><b>10/21</b><small>수</small></div><div class="g-d"><b>10/22</b><small>목</small></div><div class="g-d today"><b>10/23</b><small>금</small></div><div class="g-d we"><b>10/24</b><small>토</small></div><div class="g-d we"><b>10/25</b><small>일</small></div><div class="g-d"><b>10/26</b><small>월</small></div><div class="g-d"><b>10/27</b><small>화</small></div><div class="g-d"><b>10/28</b><small>수</small></div><div class="g-d"><b>10/29</b><small>목</small></div><div class="g-d"><b>10/30</b><small>금</small></div><div class="g-d we"><b>10/31</b><small>토</small></div><div class="g-d we"><b>11/1</b><small>일</small></div><div class="g-d"><b>11/2</b><small>월</small></div></div></div>
       <div class="g-body">
-        <div class="g-row"><div class="g-lab"><span class="lane l-co">공통</span>준비 · 기획 · 프로토타입</div><div class="g-track"><i class="g-bar c-done" style="left:0.000%;width:26.316%;animation-delay:0.15s"><span>10/15 – 10/19 · 완료</span></i></div></div><div class="g-row"><div class="g-lab"><span class="lane l-co">공통</span>중간 발표</div><div class="g-track"><i class="g-ms" style="left:28.947%"></i><span class="g-mst" style="left:calc(28.947% + 18px)">10/20</span></div></div><div class="g-row"><div class="g-lab"><span class="lane l-me">고민혁</span>프리셋 개편 · GitHub 읽기 도구</div><div class="g-track"><i class="g-bar c-me" style="left:26.316%;width:15.789%;animation-delay:0.29s"><span>10/20 – 10/22</span></i></div></div><div class="g-row"><div class="g-lab"><span class="lane l-me">고민혁</span>이슈 정리기 (요청 → 이슈)</div><div class="g-track"><i class="g-bar c-me" style="left:42.105%;width:15.789%;animation-delay:0.36s"><span>10/23 – 10/25</span></i></div></div><div class="g-row"><div class="g-lab"><span class="lane l-me">고민혁</span>회의록 작성기 · 진행 브리핑</div><div class="g-track"><i class="g-bar c-me" style="left:57.895%;width:21.053%;animation-delay:0.43s"><span>10/26 – 10/29</span></i></div></div><div class="g-row"><div class="g-lab"><span class="lane l-jh">박준호</span>서빙 방식 결정 · LLM 가동</div><div class="g-track"><i class="g-bar c-jh" style="left:26.316%;width:15.789%;animation-delay:0.50s"><span>10/20 – 10/22</span></i></div></div><div class="g-row"><div class="g-lab"><span class="lane l-jh">박준호</span>Vision · 임베딩 서빙 · 앱 연결</div><div class="g-track"><i class="g-bar c-jh" style="left:42.105%;width:15.789%;animation-delay:0.57s"><span>10/23 – 10/25</span></i></div></div><div class="g-row"><div class="g-lab"><span class="lane l-jh">박준호</span>STT 서빙 · 색인 처리</div><div class="g-track"><i class="g-bar c-jh" style="left:57.895%;width:21.053%;animation-delay:0.64s"><span>10/26 – 10/29</span></i></div></div><div class="g-row"><div class="g-lab"><span class="lane l-all">함께</span>시연 리허설 · 보고서</div><div class="g-track"><i class="g-bar c-all" style="left:78.947%;width:15.789%;animation-delay:0.71s"><span>10/30 – 11/1</span></i></div></div><div class="g-row"><div class="g-lab"><span class="lane l-all">함께</span>최종 발표</div><div class="g-track"><i class="g-ms" style="left:97.368%"></i><span class="g-mst" style="left:calc(97.368% + 18px)">11/2</span></div></div>
-        <div class="g-today" style="left:calc(300px + (100% - 300px) * 0.2895)"><span>오늘 · 중간 발표</span></div>
+        <div class="g-row"><div class="g-lab"><span class="lane l-co">공통</span>준비 · 기획 · 프로토타입</div><div class="g-track"><i class="g-bar c-done" style="left:0.000%;width:26.316%;animation-delay:0.15s"><span>10/15 – 10/19 · 완료</span></i></div></div><div class="g-row"><div class="g-lab"><span class="lane l-co">공통</span>기획 재정비 · PRD · 발표 준비</div><div class="g-track"><i class="g-bar c-all" style="left:26.316%;width:15.789%;animation-delay:0.22s"><span>10/20 – 10/22</span></i></div></div><div class="g-row"><div class="g-lab"><span class="lane l-co">공통</span>중간 발표</div><div class="g-track"><i class="g-ms" style="left:44.737%"></i><span class="g-mst" style="left:calc(44.737% + 18px)">10/23</span></div></div><div class="g-row"><div class="g-lab"><span class="lane l-me">고민혁</span>팀 프로필 · GitHub 읽기 · 프리셋</div><div class="g-track"><i class="g-bar c-me" style="left:42.105%;width:15.789%;animation-delay:0.29s"><span>10/23 – 10/25</span></i></div></div><div class="g-row"><div class="g-lab"><span class="lane l-me">고민혁</span>접수 담당 (요청 → 이슈)</div><div class="g-track"><i class="g-bar c-me" style="left:57.895%;width:10.526%;animation-delay:0.36s"><span>10/26 – 10/27</span></i></div></div><div class="g-row"><div class="g-lab"><span class="lane l-me">고민혁</span>회의 서기 · 보고 담당</div><div class="g-track"><i class="g-bar c-me" style="left:68.421%;width:15.789%;animation-delay:0.43s"><span>10/28 – 10/30</span></i></div></div><div class="g-row"><div class="g-lab"><span class="lane l-jh">박준호</span>서빙 방식 결정 · LLM 가동</div><div class="g-track"><i class="g-bar c-jh" style="left:31.579%;width:15.789%;animation-delay:0.50s"><span>10/21 – 10/23</span></i></div></div><div class="g-row"><div class="g-lab"><span class="lane l-jh">박준호</span>Vision · 임베딩 서빙 · 앱 연결</div><div class="g-track"><i class="g-bar c-jh" style="left:47.368%;width:21.053%;animation-delay:0.57s"><span>10/24 – 10/27</span></i></div></div><div class="g-row"><div class="g-lab"><span class="lane l-jh">박준호</span>STT 서빙 · 색인 처리</div><div class="g-track"><i class="g-bar c-jh" style="left:68.421%;width:15.789%;animation-delay:0.64s"><span>10/28 – 10/30</span></i></div></div><div class="g-row"><div class="g-lab"><span class="lane l-all">함께</span>시연 리허설 · 보고서</div><div class="g-track"><i class="g-bar c-all" style="left:84.211%;width:10.526%;animation-delay:0.71s"><span>10/31 – 11/1</span></i></div></div><div class="g-row"><div class="g-lab"><span class="lane l-all">함께</span>최종 발표</div><div class="g-track"><i class="g-ms" style="left:97.368%"></i><span class="g-mst" style="left:calc(97.368% + 18px)">11/2</span></div></div>
+        <div class="g-today" style="left:calc(300px + (100% - 300px) * 0.4474)"><span>오늘 · 중간 발표</span></div>
       </div>
     </div>
-    <p class="rv d4" style="margin-top:40px;font-size:15px;color:#9AA5B3">팀 확정 전 제안 일정 (PRD 13절) · 고민혁: 앱 · 호스트 · 에이전트 / 박준호: 서버 · 모델 서빙 · 서로의 PR 검토</p>
+    <p class="rv d4" style="margin-top:40px;font-size:15px;color:#9AA5B3">팀 확정 전 제안 일정 (PRD 14절, 10/23 중간 발표 기준) · 고민혁: 앱 · 호스트 · 에이전트 / 박준호: 서버 · 모델 서빙 · 서로의 PR 검토</p>
   </div>
-  <div class="foot"><span>AI CONNECT</span><span>09</span></div>
+  <div class="foot"><span>AI Agency</span><span>09</span></div>
 </section>
 
 <!-- 11. 협업 방식 -->
@@ -789,35 +800,7 @@ body.idle{cursor:none}
     <p class="lead rv d7" style="font-size:20px">이 방식 자체가 서비스의 원형입니다 — AI가 정리하고, 사람이 승인하고, 기록이 남습니다.</p>
     </div>
   </div>
-  <div class="foot"><span>AI CONNECT</span><span>10</span></div>
-</section>
-
-<!-- 12. 남은 과제 -->
-<section class="slide light" data-title="남은 과제">
-  <div class="bgph" style="background-image:url(assets/bg-light.webp)"></div>
-  <div class="pad col">
-    <p class="kicker rv d1">11. 남은 과제와 위험</p>
-    <h2 class="rv d2" style="font-size:44px">다음 단계와, 미리 대비할 위험</h2>
-    <div class="mid">
-    <div class="two">
-      <div class="box rv d3">
-        <h4>이번 주에 정할 것</h4>
-        <div class="row"><b>1</b><span><b>모델 서빙 방식</b> — 양자화 버전, 상시 / 필요할 때 켜기 (#14)</span></div>
-        <div class="row"><b>2</b><span><b>1차 범위</b> — 요청 → 이슈, 회의 → 할 일 두 가지로 확정</span></div>
-        <div class="row"><b>3</b><span><b>직군 프리셋</b> — 개발자 / 비개발자 두 가지로 재구성</span></div>
-        <div class="row"><b>4</b><span><b>시험 환경</b> — GitHub 쓰기는 테스트용 저장소에서 먼저</span></div>
-      </div>
-      <div class="box rv d4">
-        <h4>위험과 대응</h4>
-        <div class="row"><b>⚠</b><span><b>GPU 1장 · 공용 서버</b> — 필요할 때만 켜기, OpenAI 전환, 감시 스크립트</span></div>
-        <div class="row"><b>⚠</b><span><b>잘못된 등록</b> — 모든 쓰기는 승인 카드, 중복 이슈 먼저 확인</span></div>
-        <div class="row"><b>⚠</b><span><b>근거 없는 답</b> — 링크가 없으면 «근거 없음», 이를 검사하는 테스트</span></div>
-        <div class="row"><b>⚠</b><span><b>범위</b> — 두 기능을 먼저 끝까지, 나머지는 시간이 남으면</span></div>
-      </div>
-    </div>
-    </div>
-  </div>
-  <div class="foot"><span>AI CONNECT</span><span>11</span></div>
+  <div class="foot"><span>AI Agency</span><span>10</span></div>
 </section>
 
 <!-- 13. 마무리 -->
@@ -825,7 +808,7 @@ body.idle{cursor:none}
   <div class="bgph ed" style="background-image:url(assets/dev-pr.webp)"></div>
   <div class="pad">
     <h1 class="rv d2">말로 하는 요청이<br><span class="grad">근거 있는 기록</span>이 되는 협업</h1>
-    <p class="lead rv d3">AI CONNECT · 대화형 협업 플랫폼 — 고민혁 · 박준호</p>
+    <p class="lead rv d3">AI Agency · 팀마다 전담 매니저를 붙여 주는 AI 에이전시 — 고민혁 · 박준호</p>
     <p class="lead rv d4" style="font-size:20px;margin-top:40px;color:#7E93AD">질문과 피드백 부탁드립니다</p>
   </div>
   <div class="hero" style="display:none">
@@ -839,7 +822,7 @@ body.idle{cursor:none}
     </div>
     <div class="orb"></div>
   </div>
-  <div class="foot"><span>AI CONNECT</span><span>12</span></div>
+  <div class="foot"><span>AI Agency</span><span>12</span></div>
 </section>
 
 </div></div>
