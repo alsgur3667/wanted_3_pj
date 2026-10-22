@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY, conversation_id TEXT NOT NULL, body_json TEXT NOT NULL, created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS settings (agent_id TEXT PRIMARY KEY, values_json TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS app_config (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
 
@@ -37,6 +38,12 @@ class Store:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as db:
             db.executescript(SCHEMA)
+            # 채널 칸은 나중에 더했다. 예전 DB에도 붙인다(예전 대화는 채널이 아니다)
+            columns = {r["name"] for r in db.execute("PRAGMA table_info(conversations)")}
+            if "channel" not in columns:
+                db.execute("ALTER TABLE conversations ADD COLUMN channel TEXT")
+            if "builtin" not in columns:
+                db.execute("ALTER TABLE conversations ADD COLUMN builtin INTEGER NOT NULL DEFAULT 0")
 
     def _connect(self):
         db = sqlite3.connect(self.db_path)
@@ -45,11 +52,33 @@ class Store:
 
     # --- 대화 ---
 
-    def create_conversation(self, preset_id: str) -> dict:
-        conv = {"id": uuid.uuid4().hex, "title": "", "preset_id": preset_id, "created_at": _now()}
+    def create_conversation(self, preset_id: str, channel: str | None = None, builtin: bool = False) -> dict:
+        conv = {"id": uuid.uuid4().hex, "title": channel or "", "preset_id": preset_id, "created_at": _now(),
+                "channel": channel, "builtin": int(builtin)}
         with self._connect() as db:
-            db.execute("INSERT INTO conversations VALUES (:id, :title, :preset_id, :created_at)", conv)
+            db.execute(
+                "INSERT INTO conversations (id, title, preset_id, created_at, channel, builtin)"
+                " VALUES (:id, :title, :preset_id, :created_at, :channel, :builtin)", conv)
         return conv
+
+    # --- 채널: 채널 하나가 대화 하나다 ---
+
+    def list_channels(self) -> list[dict]:
+        with self._connect() as db:
+            rows = db.execute("SELECT * FROM conversations WHERE channel IS NOT NULL ORDER BY rowid").fetchall()
+        return [_channel(r) for r in rows]
+
+    def ensure_channels(self, names: list[str], preset_id: str) -> list[dict]:
+        existing = {c["name"] for c in self.list_channels()}
+        for name in names:
+            if name not in existing:
+                self.create_conversation(preset_id, channel=name, builtin=True)
+        return self.list_channels()
+
+    def create_channel(self, name: str, preset_id: str) -> dict:
+        if name in {c["name"] for c in self.list_channels()}:
+            raise ValueError(f"이미 있는 채널이다: {name}")
+        return _channel(self.create_conversation(preset_id, channel=name))
 
     def list_conversations(self) -> list[dict]:
         with self._connect() as db:
@@ -85,6 +114,19 @@ class Store:
             ).fetchall()
         return [json.loads(r["body_json"]) for r in rows]
 
+    # --- 앱 설정(팀 저장소 · 나) ---
+
+    def get_config(self, key: str) -> str:
+        with self._connect() as db:
+            row = db.execute("SELECT value FROM app_config WHERE key = ?", (key,)).fetchone()
+        return row["value"] if row else ""
+
+    def set_config(self, key: str, value: str) -> None:
+        with self._connect() as db:
+            db.execute(
+                "INSERT INTO app_config VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (key, value))
+
     # --- 설정 ---
 
     def saved_settings(self, agent_id: str) -> dict:
@@ -98,6 +140,11 @@ class Store:
                 "INSERT INTO settings VALUES (?, ?) ON CONFLICT(agent_id) DO UPDATE SET values_json = excluded.values_json",
                 (agent_id, json.dumps(values, ensure_ascii=False)),
             )
+
+
+def _channel(row) -> dict:
+    row = dict(row)
+    return {"id": row["id"], "name": row["channel"], "preset_id": row["preset_id"], "builtin": bool(row["builtin"])}
 
 
 class _Tx:

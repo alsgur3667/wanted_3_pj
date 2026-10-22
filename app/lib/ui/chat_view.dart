@@ -140,12 +140,15 @@ class _Empty extends StatelessWidget {
         Text.rich(
           TextSpan(children: [
             TextSpan(text: 'AI ', style: TextStyle(color: c.text)),
-            TextSpan(text: 'CONNECT', style: TextStyle(color: c.accent)),
+            TextSpan(text: 'Agency', style: TextStyle(color: c.accent)),
           ]),
           style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800, letterSpacing: -0.5),
         ),
         const SizedBox(height: 10),
-        Text('무엇을 도와드릴까요?', style: TextStyle(fontSize: 18, color: c.muted)),
+        Text(
+          ctrl.channelName == null ? '무엇을 도와드릴까요?' : '# ${ctrl.channelName} 채널에서 매니저에게 말해 보세요',
+          style: TextStyle(fontSize: 18, color: c.muted),
+        ),
         if (names.isNotEmpty) ...[
           const SizedBox(height: 6),
           Text('사용할 수 있는 에이전트: $names', style: TextStyle(fontSize: 13, color: c.muted)),

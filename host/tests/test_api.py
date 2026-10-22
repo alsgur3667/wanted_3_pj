@@ -15,9 +15,30 @@ HOST = Path(__file__).resolve().parent.parent
 H = {"X-Agent-Host": "1"}
 
 
-def make_client(tmp_path, script=()):
+class FakeTeamSource:
+    def __init__(self, text=None):
+        self.text = text or TEAM_YAML
+
+    def fetch(self, repo, path):
+        assert path == ".agency/team.yaml"
+        return self.text
+
+
+TEAM_YAML = """team: 쇼핑앱팀
+members:
+  - id: jisoo
+    name: 지수
+    role: non_dev
+  - id: hyunwoo
+    name: 현우
+    role: dev
+"""
+
+
+def make_client(tmp_path, script=(), team_source=None):
     llm = FakeLLM(list(script))
-    return TestClient(create_app(HOST, llm, tmp_path / "host.db"), base_url="http://127.0.0.1:8765"), llm
+    app = create_app(HOST, llm, tmp_path / "host.db", team_source=team_source or FakeTeamSource())
+    return TestClient(app, base_url="http://127.0.0.1:8765"), llm
 
 
 def sse_events(response) -> list[tuple[str, dict]]:
@@ -80,14 +101,14 @@ def test_설정_저장과_검증(tmp_path):
 def test_프리셋_목록(tmp_path):
     client, _ = make_client(tmp_path)
     ids = [p["id"] for p in client.get("/presets", headers=H).json()]
-    assert set(ids) == {"general", "developer", "office"}
+    assert set(ids) == {"dev", "non_dev"}
 
 
 def test_메시지_SSE_이벤트_순서(tmp_path):
     client, _ = make_client(tmp_path, [TurnEnd("안녕하세요", [])])
-    conv = client.post("/conversations", headers=H, json={"preset_id": "general"}).json()
+    conv = client.post("/conversations", headers=H, json={"preset_id": "non_dev"}).json()
     with client.stream("POST", f"/conversations/{conv['id']}/messages", headers=H,
-                       json={"text": "안녕", "preset_id": "general"}) as r:
+                       json={"text": "안녕", "preset_id": "non_dev"}) as r:
         assert r.headers["content-type"].startswith("text/event-stream")
         events = sse_events(r)
     assert [k for k, _ in events] == ["text_delta"] * 3 + ["done"]
@@ -101,10 +122,10 @@ def test_승인_흐름_SSE(tmp_path):
     script = [TurnEnd("", [ToolCall("c1", "fileflow__plan_organize", json.dumps({"folder": str(root / "dl")}))]), TurnEnd("계획을 만들었어요", [])]
     client, llm = make_client(tmp_path, script)
     client.put("/agents/fileflow/settings", headers=H, json={"values": {"roots": [str(root)]}})
-    conv = client.post("/conversations", headers=H, json={"preset_id": "general"}).json()
+    conv = client.post("/conversations", headers=H, json={"preset_id": "non_dev"}).json()
 
     with client.stream("POST", f"/conversations/{conv['id']}/messages", headers=H,
-                       json={"text": "계획", "preset_id": "general"}) as r:
+                       json={"text": "계획", "preset_id": "non_dev"}) as r:
         first = sse_events(r)
     plan_id = first[1][1]["summary"].split()[1].rstrip(":")
     llm.script += [
@@ -114,7 +135,7 @@ def test_승인_흐름_SSE(tmp_path):
 
     seen = []
     with client.stream("POST", f"/conversations/{conv['id']}/messages", headers=H,
-                       json={"text": "실행", "preset_id": "general"}) as r:
+                       json={"text": "실행", "preset_id": "non_dev"}) as r:
         kind = None
         for line in r.iter_lines():
             if line.startswith("event: "):
@@ -137,9 +158,9 @@ def test_모르는_승인_id는_404(tmp_path):
 
 def test_대화_목록과_메시지_조회(tmp_path):
     client, _ = make_client(tmp_path, [TurnEnd("답", [])])
-    conv = client.post("/conversations", headers=H, json={"preset_id": "general"}).json()
+    conv = client.post("/conversations", headers=H, json={"preset_id": "non_dev"}).json()
     with client.stream("POST", f"/conversations/{conv['id']}/messages", headers=H,
-                       json={"text": "질문", "preset_id": "general"}) as r:
+                       json={"text": "질문", "preset_id": "non_dev"}) as r:
         sse_events(r)
     listed = client.get("/conversations", headers=H).json()
     assert listed[0]["id"] == conv["id"] and listed[0]["title"] == "질문"
@@ -150,5 +171,66 @@ def test_대화_목록과_메시지_조회(tmp_path):
 
 def test_없는_대화와_프리셋은_거부(tmp_path):
     client, _ = make_client(tmp_path)
-    assert client.post("/conversations/없음/messages", headers=H, json={"text": "a", "preset_id": "general"}).status_code == 404
+    assert client.post("/conversations/없음/messages", headers=H, json={"text": "a", "preset_id": "non_dev"}).status_code == 404
     assert client.post("/conversations", headers=H, json={"preset_id": "ghost"}).status_code == 422
+
+
+# --- 팀 · 채널 ---
+
+
+def test_팀_설정_전에는_설정_필요(tmp_path):
+    client, _ = make_client(tmp_path)
+    body = client.get("/team", headers=H).json()
+    assert body["ok"] is False and "저장소" in body["error"]
+
+
+def test_팀_설정을_저장하면_팀과_나를_돌려준다(tmp_path):
+    client, _ = make_client(tmp_path)
+    body = client.put("/team/config", headers=H, json={"repo": "o/r", "me": "hyunwoo"}).json()
+    assert body["ok"] is True and body["team"]["name"] == "쇼핑앱팀"
+    assert body["me"]["role"] == "dev"
+    assert client.get("/team", headers=H).json()["me"]["id"] == "hyunwoo"
+
+
+def test_팀_설정의_저장소_형식을_검사한다(tmp_path):
+    client, _ = make_client(tmp_path)
+    assert client.put("/team/config", headers=H, json={"repo": "그냥이름"}).status_code == 422
+
+
+def test_기본_채널_세_개가_생긴다(tmp_path):
+    client, _ = make_client(tmp_path)
+    channels = client.get("/channels", headers=H).json()
+    assert [c["name"] for c in channels] == ["요청", "회의", "진행"]
+    assert all(c["builtin"] for c in channels)
+    assert client.get("/channels", headers=H).json() == channels  # 두 번 불러도 늘지 않는다
+
+
+def test_채널을_추가하고_중복은_거부한다(tmp_path):
+    client, _ = make_client(tmp_path)
+    made = client.post("/channels", headers=H, json={"name": "디자인"})
+    assert made.status_code == 201 and made.json()["name"] == "디자인" and made.json()["builtin"] is False
+    assert [c["name"] for c in client.get("/channels", headers=H).json()][-1] == "디자인"
+    assert client.post("/channels", headers=H, json={"name": "디자인"}).status_code == 409
+    assert client.post("/channels", headers=H, json={"name": " "}).status_code == 422
+    assert client.post("/channels", headers=H, json={"name": "가" * 21}).status_code == 422
+
+
+def test_채널은_대화처럼_메시지를_보낸다(tmp_path):
+    client, _ = make_client(tmp_path, [TurnEnd("접수했어요", [])])
+    channel = client.get("/channels", headers=H).json()[0]
+    with client.stream("POST", f"/conversations/{channel['id']}/messages", headers=H,
+                       json={"text": "버튼이 안 눌려요", "preset_id": "non_dev"}) as r:
+        sse_events(r)
+    detail = client.get(f"/conversations/{channel['id']}", headers=H).json()
+    assert [m["role"] for m in detail["messages"]] == ["user", "assistant"]
+
+
+def test_매니저_지시문에_팀_정보가_들어간다(tmp_path):
+    client, llm = make_client(tmp_path, [TurnEnd("네", [])])
+    client.put("/team/config", headers=H, json={"repo": "o/r", "me": "jisoo"})
+    channel = client.get("/channels", headers=H).json()[0]
+    with client.stream("POST", f"/conversations/{channel['id']}/messages", headers=H,
+                       json={"text": "안녕", "preset_id": "non_dev"}) as r:
+        sse_events(r)
+    system = llm.calls[0][0][0]["content"]
+    assert "쇼핑앱팀" in system and "지금 말하는 사람: 지수(비개발자)" in system

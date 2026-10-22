@@ -24,7 +24,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _settings() async {
     await widget.openSettings(context);
-    await widget.controller.refreshAgents();
+    await widget.controller.checkHost(); // 팀 설정이 바뀌었을 수 있다
   }
 
   @override
@@ -73,49 +73,70 @@ class _Sidebar extends StatelessWidget {
   final ChatController ctrl;
   final VoidCallback onSettings;
 
+  Future<void> _addChannel(BuildContext context) async {
+    final name = await showDialog<String>(context: context, builder: (_) => const _NewChannelDialog());
+    if (name == null || name.trim().isEmpty) return;
+    final error = await ctrl.createChannel(name.trim());
+    if (error != null && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final label = TextStyle(fontSize: 12, color: c.muted, fontWeight: FontWeight.w600);
     return Container(
       width: 260,
       color: c.sidebar,
       padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Padding(
-          padding: const EdgeInsets.only(left: 8, bottom: 14),
+          padding: const EdgeInsets.only(left: 8),
           child: Text.rich(
             TextSpan(children: [
               TextSpan(text: 'AI ', style: TextStyle(color: c.text)),
-              TextSpan(text: 'CONNECT', style: TextStyle(color: c.accent)),
+              TextSpan(text: 'Agency', style: TextStyle(color: c.accent)),
             ]),
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
           ),
         ),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            alignment: Alignment.centerLeft,
-            foregroundColor: c.text,
-            side: BorderSide(color: c.border),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-          onPressed: ctrl.busy ? null : ctrl.newConversation,
-          icon: const Icon(Icons.add, size: 18),
-          label: const Text('새 대화'),
-        ),
-        const SizedBox(height: 16),
         Padding(
-          padding: const EdgeInsets.only(left: 8, bottom: 6),
-          child: Text('대화', style: TextStyle(fontSize: 12, color: c.muted, fontWeight: FontWeight.w600)),
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 16),
+          child: ctrl.teamName != null
+              ? Text(ctrl.teamName!, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: c.text))
+              : Tooltip(
+                  message: ctrl.teamError ?? '',
+                  child: Row(children: [
+                    Icon(Icons.info_outline, size: 16, color: c.danger),
+                    const SizedBox(width: 6),
+                    Text('팀 설정 필요', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: c.danger)),
+                  ]),
+                ),
         ),
+        Row(children: [
+          Padding(padding: const EdgeInsets.only(left: 8), child: Text('채널', style: label)),
+          const Spacer(),
+          IconButton(
+            tooltip: '채널 추가',
+            visualDensity: VisualDensity.compact,
+            iconSize: 18,
+            onPressed: ctrl.connected && !ctrl.busy ? () => _addChannel(context) : null,
+            icon: Icon(Icons.add, color: c.muted),
+          ),
+        ]),
         Expanded(
           child: ListView(children: [
-            for (final conv in ctrl.conversations)
-              _ConversationTile(
-                title: (conv['title'] as String).isEmpty ? '새 대화' : conv['title'] as String,
-                selected: conv['id'] == ctrl.conversationId,
-                onTap: () => ctrl.open(conv['id'] as String),
+            for (final ch in ctrl.channels)
+              _SidebarTile(
+                title: '# ${ch['name']}',
+                selected: ch['id'] == ctrl.channelId,
+                onTap: () => ctrl.openChannel(ch['id'] as String),
               ),
+            if (ctrl.members.isNotEmpty) ...[
+              Padding(padding: const EdgeInsets.fromLTRB(8, 20, 8, 6), child: Text('팀원', style: label)),
+              for (final m in ctrl.members) _MemberTile(member: m, isMe: m['id'] == ctrl.meId),
+            ],
           ]),
         ),
         Divider(color: c.border),
@@ -130,8 +151,8 @@ class _Sidebar extends StatelessWidget {
   }
 }
 
-class _ConversationTile extends StatelessWidget {
-  const _ConversationTile({required this.title, required this.selected, required this.onTap});
+class _SidebarTile extends StatelessWidget {
+  const _SidebarTile({required this.title, required this.selected, required this.onTap});
 
   final String title;
   final bool selected;
@@ -147,12 +168,77 @@ class _ConversationTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: c.text)),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Text(title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 14, color: c.text, fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
         ),
       ),
     );
   }
+}
+
+class _MemberTile extends StatelessWidget {
+  const _MemberTile({required this.member, required this.isMe});
+
+  final Map<String, dynamic> member;
+  final bool isMe;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final dev = member['role'] == 'dev';
+    final tone = dev ? c.accent : const Color(0xFF1E9C8D);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      child: Row(children: [
+        Icon(Icons.person_outline, size: 17, color: c.muted),
+        const SizedBox(width: 8),
+        Text(member['name'] as String, style: TextStyle(fontSize: 14, color: c.text)),
+        if (isMe) ...[const SizedBox(width: 4), Text('(나)', style: TextStyle(fontSize: 12, color: c.muted))],
+        const Spacer(),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          decoration: BoxDecoration(color: tone.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(6)),
+          child: Text(dev ? '개발자' : '비개발자', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: tone)),
+        ),
+      ]),
+    );
+  }
+}
+
+class _NewChannelDialog extends StatefulWidget {
+  const _NewChannelDialog();
+
+  @override
+  State<_NewChannelDialog> createState() => _NewChannelDialogState();
+}
+
+class _NewChannelDialogState extends State<_NewChannelDialog> {
+  final text = TextEditingController();
+
+  @override
+  void dispose() {
+    text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('채널 추가'),
+        content: TextField(
+          controller: text,
+          autofocus: true,
+          maxLength: 20,
+          decoration: const InputDecoration(prefixText: '# ', hintText: '예: 디자인'),
+          onSubmitted: (v) => Navigator.pop(context, v),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('취소')),
+          FilledButton(onPressed: () => Navigator.pop(context, text.text), child: const Text('만들기')),
+        ],
+      );
 }
 
 class _TopBar extends StatelessWidget {
@@ -166,9 +252,14 @@ class _TopBar extends StatelessWidget {
       height: 52,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       alignment: Alignment.centerLeft,
-      child: ctrl.presets.isEmpty
-          ? const SizedBox.shrink()
-          : DropdownButtonHideUnderline(
+      child: Row(children: [
+        if (ctrl.channelName != null)
+          Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: Text('# ${ctrl.channelName}', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: c.text)),
+          ),
+        if (ctrl.presets.isNotEmpty)
+          DropdownButtonHideUnderline(
               child: DropdownButton<String>(
                 value: ctrl.presets.any((p) => p['id'] == ctrl.currentPresetId) ? ctrl.currentPresetId : null,
                 borderRadius: BorderRadius.circular(10),
@@ -182,6 +273,7 @@ class _TopBar extends StatelessWidget {
                 onChanged: ctrl.busy ? null : (id) => id == null ? null : ctrl.setPreset(id),
               ),
             ),
+      ]),
     );
   }
 }

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 
 from pydantic import ValidationError
 
@@ -39,6 +39,7 @@ class Orchestrator:
         llm: LLM,
         approvals: ApprovalBroker,
         max_tool_calls: int = 8,
+        context: Callable[[], str] | None = None,
     ):
         self.registry = registry
         self.presets = presets
@@ -46,6 +47,7 @@ class Orchestrator:
         self.llm = llm
         self.approvals = approvals
         self.max_tool_calls = max_tool_calls
+        self.context = context or (lambda: "")  # 팀 맥락(팀 이름 · 팀원 · 지침 · 말하는 사람)
         self._states: dict[str, dict] = {}
 
     def state_for(self, agent_id: str) -> dict:
@@ -59,6 +61,8 @@ class Orchestrator:
         self.store.add_message(conversation_id, {"role": "user", "content": text})
         self.store.set_title_if_empty(conversation_id, text.strip()[:30])
         tools = self._tools_for(preset)
+        team = self.context()
+        system = f"{preset.system_prompt}\n\n{team}" if team else preset.system_prompt
 
         opened: list[str] = []
         unanswered: list[str] = []  # 이번 LLM 응답의 도구 호출
@@ -67,7 +71,7 @@ class Orchestrator:
         calls_made = 0
         try:
             while True:
-                messages = [{"role": "system", "content": preset.system_prompt}]
+                messages = [{"role": "system", "content": system}]
                 messages += self.store.messages(conversation_id)
                 end = None
                 try:

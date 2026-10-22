@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api/host_client.dart';
+import 'team_section.dart';
 import 'theme.dart';
 
 /// 에이전트 설정. 화면을 에이전트마다 만들지 않는다 — 에이전트가 선언한
@@ -38,6 +39,7 @@ class _SettingsPageState extends State<SettingsPage> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 720),
               child: ListView(padding: const EdgeInsets.all(24), children: [
+                TeamSection(client: widget.client),
                 if (failures.isNotEmpty) _Failures(failures),
                 for (final agent in agents) _AgentSection(client: widget.client, agent: agent),
               ]),

@@ -1,0 +1,15 @@
+# AI Agency 팀 프로필 — 앱의 전담 매니저가 이 파일로 팀을 안다.
+# 바꿀 때는 PR로 고친다. role은 dev(개발자) 또는 non_dev(비개발자).
+team: AI Agency 팀
+members:
+  - id: alsgur3667
+    name: 고민혁
+    role: dev
+  - id: pjh6954
+    name: 박준호
+    role: dev
+guide:
+  tone: 한국어 존댓말, 짧게, 두괄식
+  issue_labels: [bug, 요청, 개선, 문서]
+  scope_doc: docs/PRD.md
+  rule_doc: AGENTS.md

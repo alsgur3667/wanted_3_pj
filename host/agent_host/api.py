@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -25,9 +26,12 @@ from agent_host.presets import DEFAULT_PRESET, load_presets
 from agent_host.registry import load_agents
 from agent_host.spec import Agent
 from agent_host.store import Store, effective_settings, missing_required, validate_settings
+from agent_host.team import TeamService, default_source
 
 HEADER = "X-Agent-Host"
 LOCAL_ORIGIN = r"^http://(localhost|127\.0\.0\.1)(:\d+)?$"
+DEFAULT_CHANNELS = ["요청", "회의", "진행"]
+REPO_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 
 class SettingsBody(BaseModel):
@@ -47,7 +51,17 @@ class Decision(BaseModel):
     approve: bool
 
 
-def create_app(host_dir: Path, llm: LLM, db_path: Path) -> FastAPI:
+class TeamConfig(BaseModel):
+    repo: str | None = None
+    me: str | None = None
+
+
+class NewChannel(BaseModel):
+    name: str
+    preset_id: str = DEFAULT_PRESET
+
+
+def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None) -> FastAPI:
     host_dir = Path(host_dir)
     if str(host_dir) not in sys.path:
         sys.path.insert(0, str(host_dir))  # 에이전트가 fileflow·agent_host를 import한다
@@ -56,7 +70,15 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path) -> FastAPI:
     presets = load_presets(host_dir / "presets", known_agents=registry.agents.keys())
     store = Store(db_path)
     approvals = ApprovalBroker()
-    orchestrator = Orchestrator(registry, presets, store, llm, approvals)
+    teams = TeamService(team_source or default_source())
+
+    def team_status() -> dict:
+        return teams.status(repo=store.get_config("team_repo"), me=store.get_config("me"))
+
+    def team_context() -> str:
+        return teams.prompt(repo=store.get_config("team_repo"), me=store.get_config("me"))
+
+    orchestrator = Orchestrator(registry, presets, store, llm, approvals, context=team_context)
 
     app = FastAPI(title="Agent Host")
 
@@ -157,6 +179,36 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path) -> FastAPI:
                 await turn.aclose()  # 연결이 끊겨도 대기 중 승인을 거절로 정리한다
 
         return StreamingResponse(frames(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/team")
+    async def get_team():
+        return team_status()
+
+    @app.put("/team/config")
+    async def set_team_config(body: TeamConfig):
+        if body.repo is not None:
+            repo = body.repo.strip()
+            if repo and not REPO_PATTERN.match(repo):
+                raise HTTPException(422, "저장소는 owner/name 형식이어야 한다")
+            store.set_config("team_repo", repo)
+        if body.me is not None:
+            store.set_config("me", body.me.strip())
+        return team_status()
+
+    @app.get("/channels")
+    async def list_channels():
+        return store.ensure_channels(DEFAULT_CHANNELS, DEFAULT_PRESET)
+
+    @app.post("/channels", status_code=201)
+    async def create_channel(body: NewChannel):
+        name = body.name.strip().lstrip("#").strip()
+        if not name or len(name) > 20:
+            raise HTTPException(422, "채널 이름은 1~20자여야 한다")
+        store.ensure_channels(DEFAULT_CHANNELS, DEFAULT_PRESET)
+        try:
+            return store.create_channel(name, preset_or_422(body.preset_id))
+        except ValueError as e:
+            raise HTTPException(409, str(e)) from e
 
     @app.post("/approvals/{approval_id}")
     async def decide(approval_id: str, body: Decision):
