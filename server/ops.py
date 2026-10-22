@@ -15,6 +15,8 @@
     python server/ops.py fetch <owner/name> [--revision R]  모델을 팀 폴더 models/ 에 내려받기(디스크 확인 먼저)
     python server/ops.py models                  받아 둔 모델과 크기
     python server/ops.py watchdog install|remove|status  감시 cron 줄 넣기 · 빼기 · 보기(우리 줄만)
+    python server/ops.py monitor install|remove|status   GPU · RAM 기록 cron 줄 넣기 · 빼기 · 보기(우리 줄만)
+    python server/ops.py monitor report [--days 7] [--no-open]  기록을 받아 HTML 보고서를 만들고 연다
 
 모든 명령에 --dry-run 을 붙이면 실행하지 않고 보낼 명령만 출력한다.
 접속 이름은 환경변수 OCT3_SSH_HOST(기본 wanted-server, ~/.ssh/config 의 Host)로 바꾼다.
@@ -23,6 +25,7 @@
 from __future__ import annotations
 
 import argparse
+import html as html_lib
 import io
 import json
 import os
@@ -33,7 +36,8 @@ import subprocess
 import sys
 import tarfile
 import urllib.request
-from datetime import datetime
+import webbrowser
+from datetime import datetime, timedelta
 from pathlib import Path
 
 SERVER_DIR = Path(__file__).resolve().parent
@@ -44,6 +48,9 @@ PROJECT = "oct3"                                              # compose 프로�
 SERVICES = {"llm": 8210, "vision": 8215, "embed": 8220, "stt": 8230}   # 서비스 → 예약 포트
 VLLM_IMAGE = "vllm/vllm-openai@sha256:c1c9f6fd5c109ba7f0546a59f5b2f15fb87f64c77782e90a27b648b42a8e67c3"  # compose 기본값과 같게(#11)
 WATCHDOG_MARK = "# oct3-watchdog"                                     # crontab 에서 우리 줄을 찾는 표식
+MONITOR_MARK = "# oct3-monitor"                                       # 기록(monitor.sh) cron 줄 표식
+MONITOR_MIN_FREE_MIB = 14000     # 경고 기준 기본값(작은 구성 추정 필요량). monitor.sh 기본값과 같게 둔다
+_ALERTS_SEP = "@@oct3-alerts@@"  # 기록과 경고를 한 번에 받을 때 나누는 줄
 _REPO_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$")
 _REVISION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$")
 
@@ -255,6 +262,100 @@ def watchdog_cron_script(action: str) -> str:
     raise OpsError(f"알 수 없는 동작: {action} (install · remove · status)")
 
 
+def monitor_cron_script(action: str) -> str:
+    """crontab 에 기록 줄을 넣거나(install) 빼거나(remove) 보여 준다(status). 감시 줄과 표식이 달라 따로 다룬다."""
+    keep_others = f"(crontab -l 2>/dev/null | grep -v -F '{MONITOR_MARK}')"
+    line = f"*/10 * * * * sh {REMOTE_ROOT}/server/monitor.sh >> {REMOTE_ROOT}/logs/monitor.cron.log 2>&1 {MONITOR_MARK}"
+    if action == "install":
+        return f"{{ {keep_others}; echo '{line}'; }} | crontab - && crontab -l | grep -F '{MONITOR_MARK}'"
+    if action == "remove":
+        return f"{keep_others} | crontab - && echo '기록 줄을 뺐다'"
+    if action == "status":
+        return f"crontab -l 2>/dev/null | grep -F '{MONITOR_MARK}' || echo '(기록 꺼짐)'"
+    raise OpsError(f"알 수 없는 동작: {action} (install · remove · status)")
+
+
+def monitor_fetch_script() -> str:
+    """최근 두 달 기록과 경고 마지막 200줄을 한 번에 출력하는 스크립트(읽기 전용). 둘 사이에 나눔 줄을 넣는다."""
+    return (f"cd {REMOTE_ROOT}/logs && for f in $(ls gpu-*.jsonl | tail -2); do cat \"$f\"; done; "
+            f"echo '{_ALERTS_SEP}'; tail -n 200 monitor-alerts.log || true")
+
+
+def parse_records(text: str) -> list[dict]:
+    """기록 파일 글자 → 기록 목록. JSON 이 아니거나 ts · gpus 가 없는 줄은 건너뛴다(쓰다 끊긴 줄 등)."""
+    out = []
+    for line in text.splitlines():
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(rec, dict) and "ts" in rec and isinstance(rec.get("gpus"), list):
+            out.append(rec)
+    return out
+
+
+def _free(rec: dict, gpu: int) -> int | None:
+    return next((g["free"] for g in rec["gpus"] if g.get("i") == gpu), None)
+
+
+def hourly_summary(recs: list[dict], gpu: int) -> list[dict]:
+    """GPU 하나의 여유 메모리를 시간대별로 묶어 최소 · 평균 · 기록 수를 낸다(시각 순서)."""
+    groups: dict[str, list[int]] = {}
+    for r in recs:
+        free = _free(r, gpu)
+        if free is not None:
+            groups.setdefault(f"{r['ts'][:10]} {r['ts'][11:13]}시", []).append(free)
+    return [{"hour": h, "min": min(v), "avg": round(sum(v) / len(v)), "n": len(v)} for h, v in sorted(groups.items())]
+
+
+def _chart(recs: list[dict], gpu: int, min_free: int) -> str:
+    """여유 메모리 꺾은선 SVG. 가로는 기록 순서, 세로는 0 ~ 전체 메모리. 점선은 경고 기준."""
+    pts = [(r["ts"], _free(r, gpu)) for r in recs if _free(r, gpu) is not None]
+    total = max((g["total"] for r in recs for g in r["gpus"] if g.get("i") == gpu), default=24564)
+    w, h, pad = 900, 260, 40
+    x = lambda k: pad + (w - 2 * pad) * (k / max(len(pts) - 1, 1))
+    y = lambda v: h - pad - (h - 2 * pad) * (v / total)
+    line = " ".join(f"{x(k):.1f},{y(v):.1f}" for k, (_, v) in enumerate(pts))
+    return (f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="GPU {gpu} 여유 메모리">'
+            f'<line x1="{pad}" y1="{y(min_free):.1f}" x2="{w - pad}" y2="{y(min_free):.1f}" class="lim"/>'
+            f'<text x="{w - pad}" y="{y(min_free) - 6:.1f}" text-anchor="end" class="lab">경고 기준 {min_free}MiB</text>'
+            f'<polyline points="{line}" class="free"/>'
+            f'<text x="{pad}" y="{h - 10}" class="lab">{html_lib.escape(pts[0][0][:16].replace('T', ' '))}</text>'
+            f'<text x="{w - pad}" y="{h - 10}" text-anchor="end" class="lab">{html_lib.escape(pts[-1][0][:16].replace('T', ' '))}</text>'
+            f'<text x="{pad}" y="{pad - 10}" class="lab">0 ~ {total}MiB</text></svg>')
+
+
+def render_report(recs: list[dict], alerts: str, gpu: int, min_free: int) -> str:
+    """기록 → 사람이 보는 HTML 한 장(외부 파일 · 스크립트 없음). 경고 글은 그대로 보이게 이스케이프한다."""
+    esc = html_lib.escape
+    head = ("<!doctype html><meta charset='utf-8'><title>oct3 GPU 기록</title><style>"
+            "body{font-family:system-ui,sans-serif;margin:24px;max-width:960px;color:#1b1f24;background:#fff}"
+            "table{border-collapse:collapse}td,th{border:1px solid #ccd;padding:4px 10px;text-align:right}"
+            "svg{width:100%;height:auto;border:1px solid #ccd}.free{fill:none;stroke:#2563eb;stroke-width:2}"
+            ".lim{stroke:#dc2626;stroke-dasharray:6 4}.lab{font-size:13px;fill:#555}.low{color:#dc2626;font-weight:700}"
+            "pre{background:#f4f5f7;padding:10px;white-space:pre-wrap}</style>")
+    if not recs:
+        return head + "<h1>oct3 GPU 기록</h1><p>기록이 아직 없다. <code>ops.py monitor install</code> 뒤 10분쯤 기다린다.</p>"
+    last = recs[-1]
+    rows = "".join(
+        f"<tr><td>{esc(r['hour'])}</td><td class='{'low' if r['min'] < min_free else ''}'>{r['min']}</td>"
+        f"<td>{r['avg']}</td><td>{r['n']}</td></tr>" for r in hourly_summary(recs, gpu))
+    gpus = "".join(f"<tr><td>GPU {g['i']}</td><td>{g['used']}</td><td>{g['free']}</td><td>{g['util']}%</td></tr>"
+                   for g in last["gpus"])
+    oct3 = ", ".join(f"{esc(k)}={esc(v)}" for k, v in last.get("oct3", {}).items()) or "(없음)"
+    ram = last.get("ram", {})
+    return head + (
+        f"<h1>oct3 GPU 기록</h1><p>기록 {len(recs)}개 · {esc(recs[0]['ts'][:16].replace('T', ' '))} ~ {esc(last['ts'][:16].replace('T', ' '))} · "
+        f"지켜보는 GPU {gpu} · 경고 기준 {min_free}MiB</p>"
+        f"<h2>GPU {gpu} 여유 메모리(MiB)</h2>{_chart(recs, gpu, min_free)}"
+        f"<h2>마지막 기록 ({esc(last['ts'][:16].replace('T', ' '))})</h2>"
+        f"<table><tr><th>GPU</th><th>사용 MiB</th><th>여유 MiB</th><th>사용률</th></tr>{gpus}</table>"
+        f"<p>서버 RAM 가용 {ram.get('avail_mib', '?')} / {ram.get('total_mib', '?')}MiB · 우리 컨테이너: {oct3}</p>"
+        f"<h2>시간대별 GPU {gpu} 여유(MiB)</h2>"
+        f"<table><tr><th>시간</th><th>최소</th><th>평균</th><th>기록 수</th></tr>{rows}</table>"
+        f"<h2>경고(최근 200줄)</h2><pre>{esc(alerts.strip()) or '(없음)'}</pre>")
+
+
 def hf_size(repo: str, revision: str | None = None) -> int | None:
     """Hugging Face API 로 저장소 파일 크기 합계(바이트)를 구한다. 실패하면 None(디스크 확인만 건너뜀)."""
     url = f"https://huggingface.co/api/models/{repo}" + (f"/revision/{revision}" if revision else "") + "?blobs=true"
@@ -319,6 +420,27 @@ def cmd_pull(path: str, out: Path, dry: bool) -> None:
     print(f"가져옴: {out / path}")
 
 
+def cmd_monitor_report(days: int, gpu: int, min_free: int, open_it: bool, dry: bool) -> None:
+    """서버 기록을 받아 server_pull/monitor/ 에 원본(gpu.jsonl · alerts.log)과 report.html 을 쓴다.
+    원본도 남기는 것은, 사람이 «이상하다»고 할 때 에이전트가 같은 파일을 읽어 보게 하려는 것이다."""
+    data = _ssh(monitor_fetch_script(), dry, capture=True)
+    if dry:
+        return
+    text = data.decode("utf-8", errors="replace")
+    records_text, _, alerts = text.partition(_ALERTS_SEP)
+    since = datetime.now().astimezone() - timedelta(days=days)
+    recs = [r for r in parse_records(records_text) if datetime.fromisoformat(r["ts"]) >= since]
+    out = REPO_DIR / "server_pull" / "monitor"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "gpu.jsonl").write_text(records_text, encoding="utf-8")
+    (out / "alerts.log").write_text(alerts.strip() + "\n", encoding="utf-8")
+    report = out / "report.html"
+    report.write_text(render_report(recs, alerts, gpu, min_free), encoding="utf-8")
+    print(f"기록 {len(recs)}개(최근 {days}일) → {report}")
+    if open_it:
+        webbrowser.open(report.as_uri())
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="oct3 서버 운영 도구")
     p.add_argument("--dry-run", action="store_true", help="실행하지 않고 보낼 명령만 출력")
@@ -335,6 +457,11 @@ def main(argv: list[str] | None = None) -> int:
     ft = sub.add_parser("fetch"); ft.add_argument("repo"); ft.add_argument("--revision")
     sub.add_parser("models")
     sub.add_parser("watchdog").add_argument("action", choices=["install", "remove", "status"])
+    mo = sub.add_parser("monitor"); mo.add_argument("action", choices=["install", "remove", "status", "report"])
+    mo.add_argument("--days", type=int, default=7, help="report: 최근 며칠을 볼지")
+    mo.add_argument("--gpu", type=int, default=1, help="report: 지켜볼 GPU 번호")
+    mo.add_argument("--min-free", type=int, default=MONITOR_MIN_FREE_MIB, help="report: 경고 기준(MiB)")
+    mo.add_argument("--no-open", action="store_true", help="report: 브라우저로 열지 않는다")
     a = p.parse_args(argv)
 
     for stream in (sys.stdout, sys.stderr):        # Windows 콘솔에서도 한글이 깨지지 않게
@@ -360,6 +487,10 @@ def main(argv: list[str] | None = None) -> int:
             _ssh(models_script(), a.dry_run)
         elif a.cmd == "watchdog":
             _ssh(watchdog_cron_script(a.action), a.dry_run)
+        elif a.cmd == "monitor" and a.action == "report":
+            cmd_monitor_report(a.days, a.gpu, a.min_free, not a.no_open, a.dry_run)
+        elif a.cmd == "monitor":
+            _ssh(monitor_cron_script(a.action), a.dry_run)
         elif a.cmd == "tunnel":
             args = tunnel_args(a.service, _host())
             print(f"localhost:{SERVICES[a.service]} → 서버 {a.service}. 끊으려면 Ctrl+C")

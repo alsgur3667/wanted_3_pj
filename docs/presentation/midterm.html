@@ -149,7 +149,7 @@ body.static .beam .run{animation:none;stroke-dasharray:none;opacity:.6}
 /* ---------- 06 시나리오 ---------- */
 .scn{display:grid;grid-template-columns:640px 1fr;gap:56px;margin-top:40px}
 .tl{position:relative;padding-left:36px}
-.tl::before{content:"";position:absolute;left:11px;top:10px;bottom:10px;width:2px;background:linear-gradient(var(--teal),var(--blue))}
+.tl::before{content:"";position:absolute;left:10px;top:18px;bottom:70px;width:2px;background:linear-gradient(var(--teal),var(--blue))}
 .ti{position:relative;margin-bottom:22px}
 .ti::before{content:"";position:absolute;left:-33px;top:6px;width:16px;height:16px;border-radius:50%;background:var(--cream);border:3px solid var(--blue)}
 .ti h5{font-size:21px;font-weight:800}
@@ -257,6 +257,22 @@ body.static .trail::before{animation:none}
 .pz-t{position:relative;height:60px;margin-top:22px}.pz-c{position:absolute;top:0;transform:translateX(-50%)}.pz-t h3{font-size:34px;font-weight:800;white-space:nowrap}
 .flowwrap{width:84%;margin:0 auto}.flowimg{margin-top:120px}.flow-t{margin-top:26px}.flow-t h3{font-size:30px}.flowimg img{display:block;width:100%}
 .ri{margin-top:34px}.ri img{display:block;width:100%}.ri-t{margin-top:18px;height:56px}.ri-t .pz-c{text-align:center}.ri-t h3{font-size:32px}.ri-t p{font-size:18px;color:var(--ink2);margin-top:6px;white-space:nowrap}.dark .ri-t p{color:#B8C8DA}
+/* ---------- 가독성 정리(10/22) ---------- */
+.toc{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:column;grid-template-rows:repeat(5,auto);column-gap:140px;row-gap:40px;margin-top:90px;max-width:1240px}
+.toc-i{display:flex;align-items:baseline;gap:26px;padding-bottom:18px;border-bottom:1px solid rgba(255,255,255,.14)}
+.toc-i b{font-size:32px;font-weight:800;color:var(--teal);width:52px}.toc-i span{font-size:36px;font-weight:700;color:#EAF1F8}
+.ti{margin-bottom:58px}.ti h5{font-size:30px;line-height:36px}.ti::before{top:7px;width:22px;height:22px;box-sizing:border-box;left:-36px}
+.md{display:grid;grid-template-columns:repeat(4,1fr);margin-top:170px}
+.md-c{padding:0 36px;border-left:2px solid rgba(255,255,255,.55)}.md-c:first-child{border-left:none;padding-left:0}
+.md-c h3{font-size:56px;font-weight:800;letter-spacing:-.01em}.md-c p{font-size:24px;color:#DCE7F2;margin-top:18px;line-height:1.5}
+.md-note{margin-top:150px;font-size:24px;color:#B8C8DA}
+.shot1{margin:34px auto 0;width:830px;border-radius:16px;overflow:hidden;border:1px solid rgba(255,255,255,.18);box-shadow:0 30px 60px rgba(0,0,0,.45)}.shot1 img{display:block;width:100%}
+.wk{display:grid;grid-template-columns:1fr 1fr;column-gap:120px;row-gap:90px;margin-top:120px;max-width:1300px}
+.wk-i{display:flex;gap:28px;align-items:flex-start}.wk-i b{font-size:40px;font-weight:800;color:var(--teal);line-height:1}
+.wk-i h3{font-size:40px;font-weight:800}.wk-i p{font-size:24px;color:#B8C8DA;margin-top:10px}
+.wk-m{margin-top:120px;font-size:28px;font-weight:700;color:#3CCFBE}
+.callout{position:absolute;inset:0;width:1600px;height:900px;pointer-events:none}.co-u{stroke:#3CCFBE;stroke-width:3}.co-l{stroke:#3CCFBE;stroke-width:2;fill:none}.co-t{font-size:22px;font-weight:700;fill:#EAF1F8}
+.feat-t{font-size:34px;font-weight:700;margin-top:14px}.dark .feat-t{color:#8DB9FA}.light .feat-t{color:#2F6CC7}
 .pad.col{display:flex;flex-direction:column}.mid{flex:1;display:flex;flex-direction:column;justify-content:center;padding-bottom:56px}.mid>*:first-child{margin-top:0!important}
 .bar{height:40px;border-radius:10px}.bar i{display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:#fff;font-style:normal;white-space:nowrap}
 .time .ms h5{font-size:24px}.time .ms p{font-size:18px}.role p{font-size:19px}.role h5{font-size:24px}
@@ -325,9 +341,9 @@ body.idle{cursor:none}
   <div class="bgph cv" style="background-image:url(assets/cover-team.webp);background-position:60% center"></div>
   <div class="pad">
     <div class="brand rv d1"><svg class="logo" viewBox="0 0 34 24"><path d="M2 22L11 3l7 13 5-9 9 15" fill="none" stroke="#7FB2FA" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>AI Agency</div>
-    <p class="sub rv d2">비개발자의 요청을 개발자의 할 일로,<br>개발자의 작업을 비개발자의 언어로</p>
+    <p class="sub rv d2">비개발자의 요청은 개발자의 할 일로,<br>개발자의 작업은 비개발자의 언어로</p>
     <h1 class="rv d3"><span class="grad">AI</span> Agency</h1>
-    <p class="h1sub rv d4">바꿔 주는 AI 플랫폼</p>
+    <p class="h1sub rv d4">소통 오류와 기록 누락을 줄이는,<br>팀 전담 AI 매니저</p>
     <div class="flow rv d5">
       <span class="chip"><svg width="20" height="20" style="color:#9FC3F7"><use href="#i-chat"/></svg>말 · 캡처 · 녹음</span><span class="arrow">→</span>
       <span class="chip"><svg width="20" height="20" style="color:#3CCFBE"><use href="#i-brain"/></svg>AI가 정리</span><span class="arrow">→</span>
@@ -366,11 +382,95 @@ body.idle{cursor:none}
   </div>
 </section>
 
+<!-- 0. 목차 -->
+<section class="slide dark" data-title="목차">
+  <div class="bgph dk" style="background-image:url(assets/bg-dark.webp)"></div>
+  <div class="pad">
+    <p class="kicker rv d1">CONTENTS</p>
+    <h2 class="rv d2">목차</h2>
+    <div class="toc">
+      <div class="toc-i rv d2"><b>01</b><span>문제 정의</span></div>
+      <div class="toc-i rv d2"><b>02</b><span>해결 방식</span></div>
+      <div class="toc-i rv d3"><b>03</b><span>프로젝트 소개</span></div>
+      <div class="toc-i rv d3"><b>04</b><span>핵심 기능</span></div>
+      <div class="toc-i rv d4"><b>05</b><span>핵심 시나리오</span></div>
+      <div class="toc-i rv d4"><b>06</b><span>AI 모델 연결</span></div>
+      <div class="toc-i rv d5"><b>07</b><span>시스템 아키텍처</span></div>
+      <div class="toc-i rv d5"><b>08</b><span>중간 점검</span></div>
+      <div class="toc-i rv d6"><b>09</b><span>일정</span></div>
+      <div class="toc-i rv d6"><b>10</b><span>일하는 방식</span></div>
+    </div>
+  </div>
+  <div class="foot"><span>AI Agency</span><span></span></div>
+</section>
+
+<!-- 3. 문제 정의 -->
+<section class="slide dark" data-title="문제 정의">
+  <div class="bgph dk" style="background-image:url(assets/bg-dark.webp)"></div>
+  <div class="pad">
+    <p class="kicker rv d1">01. 문제 정의</p>
+    <h2 class="rv d2">지금, 개발자와 비개발자의 협업은<br>왜 어려울까요?</h2>
+    <div class="pz rv d3"><img src="assets/problem-trio.webp" alt="흩어진 요청, 빠진 기록, 서로 다른 언어를 그린 그림"></div>
+    <div class="pz-t">
+      <div class="pz-c" style="left:17.9%"><h3 class="rv d4">요청 분산</h3></div>
+      <div class="pz-c" style="left:49.2%"><h3 class="rv d5">기록 누락</h3></div>
+      <div class="pz-c" style="left:81.9%"><h3 class="rv d6">언어 차이</h3></div>
+    </div>
+    <p class="src rv d6">출처: 팀원이 주변 개발자 · 비개발자에게 모은 실무 의견 11개 중 7개(2026. 10. 16.) · 정식 사용자 조사는 아님</p>
+  </div>
+  <div class="foot"><span>AI Agency</span><span>01</span></div>
+</section>
+
+<!-- 3-1. 근거 데이터 -->
+<section class="slide dark" data-title="근거 데이터">
+  <div class="bgph dk" style="background-image:url(assets/bg-dark.webp)"></div>
+  <div class="pad">
+    <p class="kicker rv d1">01. 문제 정의 · 근거 데이터</p>
+    <h2 class="rv d2">외부 자료 116건이 같은 불편을 말합니다</h2>
+    <p class="lead rv d3" style="font-size:21px;margin-top:14px">국내외 조사 · 기사 · 실무자 글에서 모은 근거 문장을 분석했습니다. 가장 많이 나온 말은 <b>개발자 · 회의 · 시간 · 설명 · 문서 · 요청</b>입니다.</p>
+    <div class="ev-grid">
+      <div class="ev-cloud rv d4"><img src="assets/wordcloud-all.png" alt="외부 근거 116건 명사 워드클라우드"></div>
+      <div class="rv d5">
+        <div class="ev-stats">
+          <div class="stat"><div class="v grad">116</div><div class="k">외부 근거</div></div>
+          <div class="stat"><div class="v">100</div><div class="k">원문 확인</div></div>
+          <div class="stat"><div class="v">50</div><div class="k">국내 자료</div></div>
+          <div class="stat"><div class="v">113</div><div class="k">2023년 이후</div></div>
+        </div>
+        <p class="ev-cap">불편 묶음별 근거 수 · 밝은 색이 국내 자료 · 청록 = 협업, 파랑 = AI 활용</p>
+        <div class="ev-bar"><img src="assets/eda-pains.png" alt="불편 묶음별 근거 수 막대그래프"></div>
+      </div>
+    </div>
+    <p class="src rv d6">출처: 팀 조사 자료 docs/research/data/evidence.csv(2026. 10. 19.~20. 수집, 127행 중 팀원 의견 11행 제외) · 워드클라우드는 근거 문장의 명사 빈도이며 설문 응답 비율이 아님</p>
+  </div>
+  <div class="foot"><span>AI Agency</span><span>01</span></div>
+</section>
+
+<!-- 4. 해결 방식 -->
+<section class="slide light" data-title="해결 방식">
+  <div class="bgph" style="background-image:url(assets/bg-light.webp)"></div>
+  <div class="pad">
+    <p class="kicker rv d1">02. 핵심 해결 방식</p>
+    <h2 class="rv d2">AI 에이전트가 요청을 이해하고,<br>사람의 승인으로 기록까지 완성합니다</h2>
+    <div class="flowwrap"><div class="flowimg rv d3"><img src="assets/solution-flow.webp" alt="요청 → 이해 → 정리 → 승인 → 기록"></div>
+    <div class="pz-t flow-t">
+      <div class="pz-c" style="left:7.9%"><h3 class="rv d3">요청</h3></div>
+      <div class="pz-c" style="left:29.1%"><h3 class="rv d4">이해</h3></div>
+      <div class="pz-c" style="left:49.9%"><h3 class="rv d5">정리</h3></div>
+      <div class="pz-c" style="left:70.9%"><h3 class="rv d6">승인</h3></div>
+      <div class="pz-c" style="left:92%"><h3 class="rv d7">기록</h3></div>
+    </div>
+    </div>
+    <p class="motto rv d7">AI는 대신 결정하지 않습니다.<br>사람과 팀이 더 잘 일할 수 있도록 정리하고, 근거를 붙입니다.</p>
+  </div>
+  <div class="foot"><span>AI Agency</span><span>02</span></div>
+</section>
+
 <!-- 2. 프로젝트 소개 -->
 <section class="slide light" data-title="프로젝트 소개">
   <div class="split">
     <div class="left">
-      <p class="kicker rv d1">01. 프로젝트 소개</p>
+      <p class="kicker rv d1">03. 프로젝트 소개</p>
       <h2 class="rv d2">요청은 개발자의 할 일로,<br>작업은 비개발자의 언어로</h2>
       <p class="lead rv d3">비개발자는 평소처럼 <b>말로 요청</b>하고,<br>개발자는 <b>이슈와 PR</b>로 일합니다.<br>그 사이를 AI 에이전트가 정리하고,<br>사람이 승인한 것만 기록합니다.</p>
       <div class="facts rv d4">
@@ -405,75 +505,14 @@ body.idle{cursor:none}
   <div class="foot" style="left:auto;right:40px"><span></span><span>01</span></div>
 </section>
 
-<!-- 3. 문제 정의 -->
-<section class="slide dark" data-title="문제 정의">
-  <div class="bgph dk" style="background-image:url(assets/bg-dark.webp)"></div>
-  <div class="pad">
-    <p class="kicker rv d1">02. 문제 정의</p>
-    <h2 class="rv d2">지금, 개발자와 비개발자의 협업은<br>왜 어려울까요?</h2>
-    <div class="pz rv d3"><img src="assets/problem-trio.webp" alt="흩어진 요청, 빠진 기록, 서로 다른 언어를 그린 그림"></div>
-    <div class="pz-t">
-      <div class="pz-c" style="left:17.9%"><h3 class="rv d4">요청 분산</h3></div>
-      <div class="pz-c" style="left:49.2%"><h3 class="rv d5">기록 누락</h3></div>
-      <div class="pz-c" style="left:81.9%"><h3 class="rv d6">언어 차이</h3></div>
-    </div>
-    <p class="src rv d6">출처: 팀원이 주변 개발자 · 비개발자에게 모은 실무 의견 11개 중 7개(2026. 10. 16.) · 정식 사용자 조사는 아님</p>
-  </div>
-  <div class="foot"><span>AI Agency</span><span>02</span></div>
-</section>
-
-<!-- 3-1. 근거 데이터 -->
-<section class="slide dark" data-title="근거 데이터">
-  <div class="bgph dk" style="background-image:url(assets/bg-dark.webp)"></div>
-  <div class="pad">
-    <p class="kicker rv d1">02. 문제 정의 · 근거 데이터</p>
-    <h2 class="rv d2">외부 자료 116건이 같은 불편을 말합니다</h2>
-    <p class="lead rv d3" style="font-size:21px;margin-top:14px">국내외 조사 · 기사 · 실무자 글에서 모은 근거 문장을 분석했습니다. 가장 많이 나온 말은 <b>개발자 · 회의 · 시간 · 설명 · 문서 · 요청</b>입니다.</p>
-    <div class="ev-grid">
-      <div class="ev-cloud rv d4"><img src="assets/wordcloud-all.png" alt="외부 근거 116건 명사 워드클라우드"></div>
-      <div class="rv d5">
-        <div class="ev-stats">
-          <div class="stat"><div class="v grad">116</div><div class="k">외부 근거</div></div>
-          <div class="stat"><div class="v">100</div><div class="k">원문 확인</div></div>
-          <div class="stat"><div class="v">50</div><div class="k">국내 자료</div></div>
-          <div class="stat"><div class="v">113</div><div class="k">2023년 이후</div></div>
-        </div>
-        <p class="ev-cap">불편 묶음별 근거 수 · 밝은 색이 국내 자료 · 청록 = 협업, 파랑 = AI 활용</p>
-        <div class="ev-bar"><img src="assets/eda-pains.png" alt="불편 묶음별 근거 수 막대그래프"></div>
-      </div>
-    </div>
-    <p class="src rv d6">출처: 팀 조사 자료 docs/research/data/evidence.csv(2026. 10. 19.~20. 수집, 127행 중 팀원 의견 11행 제외) · 워드클라우드는 근거 문장의 명사 빈도이며 설문 응답 비율이 아님</p>
-  </div>
-  <div class="foot"><span>AI Agency</span><span>02</span></div>
-</section>
-
-<!-- 4. 해결 방식 -->
-<section class="slide light" data-title="해결 방식">
-  <div class="bgph" style="background-image:url(assets/bg-light.webp)"></div>
-  <div class="pad">
-    <p class="kicker rv d1">03. 핵심 해결 방식</p>
-    <h2 class="rv d2">AI 에이전트가 요청을 이해하고,<br>사람의 승인으로 기록까지 완성합니다</h2>
-    <div class="flowwrap"><div class="flowimg rv d3"><img src="assets/solution-flow.webp" alt="요청 → 이해 → 정리 → 승인 → 기록"></div>
-    <div class="pz-t flow-t">
-      <div class="pz-c" style="left:7.9%"><h3 class="rv d3">요청</h3></div>
-      <div class="pz-c" style="left:29.1%"><h3 class="rv d4">이해</h3></div>
-      <div class="pz-c" style="left:49.9%"><h3 class="rv d5">정리</h3></div>
-      <div class="pz-c" style="left:70.9%"><h3 class="rv d6">승인</h3></div>
-      <div class="pz-c" style="left:92%"><h3 class="rv d7">기록</h3></div>
-    </div>
-    </div>
-    <p class="motto rv d7">AI는 대신 결정하지 않습니다.<br>사람과 팀이 더 잘 일할 수 있도록 정리하고, 근거를 붙입니다.</p>
-  </div>
-  <div class="foot"><span>AI Agency</span><span>03</span></div>
-</section>
-
 <!-- 5-1. 핵심 기능 ① 요청 → 이슈 -->
 <section class="slide dark" data-title="요청 → 이슈">
   <div class="bgph dk" style="background-image:url(assets/bg-dark.webp)"></div>
   <div class="pad">
     <p class="kicker rv d1">04. 핵심 기능 ①</p>
-    <h2 class="rv d2">요청 → 이슈</h2>
-    <div class="flowwrap" style="width:86%"><div class="ri rv d3" style="margin-top:136px"><img src="assets/feat-request-flow.webp" alt="말 · 캡처 · 녹음 요청이 AI 분석을 거쳐 이슈 초안이 되고 GitHub 이슈로 등록되는 흐름"></div>
+    <h2 class="rv d2">핵심 기능</h2>
+    <p class="feat-t rv d2">요청 → 이슈</p>
+    <div class="flowwrap" style="width:86%"><div class="ri rv d3" style="margin-top:96px"><img src="assets/feat-request-flow.webp" alt="말 · 캡처 · 녹음 요청이 AI 분석을 거쳐 이슈 초안이 되고 GitHub 이슈로 등록되는 흐름"></div>
     <div class="pz-t ri-t">
       <div class="pz-c" style="left:13.5%"><h3 class="rv d3">요청 입력</h3></div>
       <div class="pz-c" style="left:42%"><h3 class="rv d4">AI 분석</h3></div>
@@ -490,8 +529,9 @@ body.idle{cursor:none}
   <div class="bgph" style="background-image:url(assets/bg-light.webp)"></div>
   <div class="pad">
     <p class="kicker rv d1">04. 핵심 기능 ②</p>
-    <h2 class="rv d2">회의 → 결정과 할 일</h2>
-    <div class="flowwrap" style="width:86%"><div class="ri rv d3" style="margin-top:170px"><img src="assets/feat-meeting-flow.webp" alt="회의 녹음과 자료가 녹취 · AI 분석을 거쳐 결정 · 할 일로 정리되고 GitHub 이슈로 기록되는 흐름"></div>
+    <h2 class="rv d2">핵심 기능</h2>
+    <p class="feat-t rv d2">회의 → 결정과 할 일</p>
+    <div class="flowwrap" style="width:86%"><div class="ri rv d3" style="margin-top:130px"><img src="assets/feat-meeting-flow.webp" alt="회의 녹음과 자료가 녹취 · AI 분석을 거쳐 결정 · 할 일로 정리되고 GitHub 이슈로 기록되는 흐름"></div>
     <div class="pz-t ri-t">
       <div class="pz-c" style="left:5.7%"><h3 class="rv d3">회의 녹음</h3></div>
       <div class="pz-c" style="left:22.3%"><h3 class="rv d4">STT</h3></div>
@@ -512,11 +552,11 @@ body.idle{cursor:none}
     <h2 class="rv d2" style="font-size:44px">“로그인 버튼이 안 눌려요”가 이슈가 되기까지</h2>
     <div class="scn">
       <div class="tl">
-        <div class="ti rv d2"><h5>① 말과 캡처로 요청<span class="m">비개발자</span></h5><p>평소 말투 그대로, 캡처를 붙여 보냅니다</p></div>
-        <div class="ti rv d3"><h5>② 화면 읽기<span class="m">Vision</span></h5><p>캡처에서 화면 이름 · 버튼 · 오류 문구를 읽습니다</p></div>
-        <div class="ti rv d4"><h5>③ 빈칸 되묻기<span class="m">LLM</span></h5><p>“어느 기기에서요? 매번 그래요?” 재현에 필요한 것만</p></div>
-        <div class="ti rv d5"><h5>④ 비슷한 이슈 찾기<span class="m">임베딩</span></h5><p>중복이면 새로 만들지 않고 기존 이슈를 먼저 보여 줍니다</p></div>
-        <div class="ti rv d6"><h5>⑤ 승인 → 등록<span class="m">사람</span></h5><p>승인한 것만 GitHub에 올리고, 개발자 모드에서는 번호 · 라벨로 보입니다</p></div>
+        <div class="ti rv d2"><h5>말과 캡처로 요청</h5></div>
+        <div class="ti rv d3"><h5>화면 읽기</h5></div>
+        <div class="ti rv d4"><h5>빈칸 되묻기</h5></div>
+        <div class="ti rv d5"><h5>비슷한 이슈 찾기</h5></div>
+        <div class="ti rv d6"><h5>승인 → 등록</h5></div>
       </div>
       <div class="rv d4">
         <div class="trail"><div class="inner">
@@ -538,200 +578,104 @@ body.idle{cursor:none}
 <!-- 7. 모델 연결 -->
 <section class="slide dark" data-title="모델 연결">
   <div class="bgph pt" style="background-image:url(assets/bg-particles.webp)"></div>
-  <div class="pad col">
+  <div class="pad">
     <p class="kicker rv d1">06. 여러 AI 모델의 연결</p>
     <h2 class="rv d2">네 가지 모델이 하나의 협업 흐름으로 이어집니다</h2>
-    <div class="mid">
-    <div class="mgrid">
-      <div class="mcard rv d2"><div class="ic" style="background:#1E3A5F"><svg style="color:#8DB9FA"><use href="#i-mic"/></svg></div><h4>STT</h4><div class="nm">Whisper large-v3</div><p>회의 녹음을 구간별 녹취와 시각으로</p><div class="when">녹음이 들어올 때만 켬</div></div>
-      <div class="mcard rv d3"><div class="ic" style="background:#16433E"><svg style="color:#3CCFBE"><use href="#i-img"/></svg></div><h4>Vision</h4><div class="nm">Qwen3-VL-8B</div><p>버그 캡처 · 화이트보드에서 화면과 글자를</p><div class="when">캡처가 들어올 때만 켬</div></div>
-      <div class="mcard rv d4"><div class="ic" style="background:#2D2B5C"><svg style="color:#B6B4FF"><use href="#i-brain"/></svg></div><h4>LLM</h4><div class="nm">Qwen3-8B</div><p>요청 정리 · 회의록 분리 · 요약 · 도구 선택</p><div class="when">항상 켬</div></div>
-      <div class="mcard rv d5"><div class="ic" style="background:#4A3523"><svg style="color:#F2B074"><use href="#i-vec"/></svg></div><h4>임베딩</h4><div class="nm">KURE-v1</div><p>비슷한 이슈 · 지난 회의록에서 근거 찾기</p><div class="when">항상 켬 (작음)</div></div>
+    <div class="md">
+      <div class="md-c rv d3"><h3 style="color:#8DB9FA">STT</h3><p>회의 녹음 → 글</p></div>
+      <div class="md-c rv d4"><h3 style="color:#3CCFBE">Vision</h3><p>캡처 읽기</p></div>
+      <div class="md-c rv d5"><h3 style="color:#B6B4FF">LLM</h3><p>정리 · 통역 · 담당 고르기</p></div>
+      <div class="md-c rv d6"><h3 style="color:#F2B074">임베딩</h3><p>비슷한 이슈 찾기</p></div>
     </div>
-    <div class="gpu rv d6">
-      <span style="white-space:nowrap">부트캠프 GPU 서버<br><b style="color:#fff">RTX 4090 1장 · 여유 약 19GB</b></span>
-      <div class="bar"><i style="width:44%;background:#6B67D9">LLM ≈ 8.4GB</i><i style="width:12%;background:#C9853F">임베딩 ≈ 2.4</i><i style="width:44%;background:repeating-linear-gradient(45deg,#2C4766 0 8px,#24405F 8px 16px)">남는 자리 ≈ 8GB · Vision 또는 STT 하나</i></div>
-      <span style="font-size:15px;line-height:1.5">상시: LLM · 임베딩<br>필요할 때: Vision · STT 순서대로</span>
-    </div>
-    <p class="rv d7" style="margin-top:14px;font-size:15px;color:#7E93AD">모델 버전 · 양자화 · 켜는 방식은 결정 대기(이슈 #14). 메모리 막대는 추정이며 실측 전 · OpenAI로 전환 가능</p>
-    </div>
+    <p class="md-note rv d7">GPU 1장 · 필요할 때만 켜고, 서버가 꺼지면 OpenAI로</p>
   </div>
   <div class="foot"><span>AI Agency</span><span>06</span></div>
 </section>
 
 <!-- 8. 아키텍처 -->
 <section class="slide light" data-title="아키텍처">
-  <svg class="arch3" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" style="position:absolute;inset:0" font-family="Pretendard Variable, Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif">
+  <svg class="arch4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" style="position:absolute;inset:0" font-family="Pretendard Variable, Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif">
   <defs>
-    <marker id="a3a-dark" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1F2D3D"/></marker>
-    <marker id="a3a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2F6FDB"/></marker>
-    <marker id="a3a-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1E9E5A"/></marker>
-    <marker id="a3a-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8A4FD6"/></marker>
+    <marker id="a4m-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3A7BD9"/></marker>
+    <marker id="a4m-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1E9C6B"/></marker>
+    <marker id="a4m-pink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#C2457A"/></marker>
     <style>
-      .a3-t1{font-size:19px;font-weight:800;fill:#14233A}
-      .a3-t2{font-size:17px;font-weight:700;fill:#14233A}
-      .a3-s{font-size:14px;fill:#5B6675}
-      .a3-row{font-size:15px;fill:#2A3645}
-      .a3-lbl{font-size:13px;font-weight:600}
-      .a3-box{fill:#FFFFFF;stroke:#E1E5EB;stroke-width:1}
-      .a3-ok{font-size:12px;font-weight:700;fill:#1E8F82}
-      .a3-todo{font-size:12px;font-weight:700;fill:#2F6FDB}
+      .a4-k{font-size:17px;font-weight:600;fill:#4A5B70}
+      .a4-h{font-size:44px;font-weight:800;fill:#13243A}
+      .a4-pt{font-size:28px;font-weight:800;fill:#13243A}
+      .a4-bt{font-size:26px;font-weight:800;fill:#13243A}
+      .a4-s{font-size:20px;fill:#4A5B70}
+      .a4-box{fill:#FFFFFF;stroke:#E1E5EB;stroke-width:1.2}
+      .a4-lbl{font-size:18px;font-weight:700}
     </style>
   </defs>
 
-  <rect width="1600" height="900" fill="#F7F8FA"/>
+  <text x="88" y="82" class="a4-k">07. 시스템 아키텍처</text>
+  <text x="88" y="148" class="a4-h">AI Agency 시스템 구조</text>
 
-  <!-- 헤더 -->
-  <text x="40" y="62" font-size="40" font-weight="800" fill="#14233A">AI <tspan fill="#5B8FD6">Agency</tspan></text>
-  <text x="42" y="92" font-size="18" fill="#5B6675">말로 하는 요청을 근거 있는 기록으로 — 개발자 · 비개발자 대화형 협업 플랫폼</text>
-  <text x="1560" y="46" font-size="17" fill="#5B6675" text-anchor="end">System Architecture</text>
-  <text x="1560" y="68" font-size="15" fill="#8A94A3" text-anchor="end">v3 · 2026-10-20 (v2 · 10-16 기준 수정)</text>
-  <g class="a3-lbl">
-    <line x1="820" y1="100" x2="852" y2="100" stroke="#1F2D3D" stroke-width="2" marker-end="url(#a3a-dark)"/><text x="860" y="104" fill="#1F2D3D">사용자 요청</text>
-    <line x1="950" y1="100" x2="982" y2="100" stroke="#2F6FDB" stroke-width="2" marker-end="url(#a3a-blue)"/><text x="990" y="104" fill="#2F6FDB">내부 통신</text>
-    <line x1="1070" y1="100" x2="1102" y2="100" stroke="#1E9E5A" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#a3a-green)"/><text x="1110" y="104" fill="#1E9E5A">외부 API</text>
-    <line x1="1185" y1="100" x2="1217" y2="100" stroke="#8A4FD6" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#a3a-purple)"/><text x="1225" y="104" fill="#8A4FD6">기록 저장/조회</text>
-    <line x1="1355" y1="100" x2="1387" y2="100" stroke="#D9822B" stroke-width="2" stroke-dasharray="2 4"/><text x="1395" y="104" fill="#D9822B">1차 범위 밖</text>
+  <!-- 사용자 PC -->
+  <rect x="88" y="200" width="420" height="620" rx="24" fill="#EEF4FC" stroke="#C9DAF2" stroke-width="1.5"/>
+  <text x="120" y="250" class="a4-pt">사용자 PC</text>
+  <rect x="120" y="278" width="356" height="118" rx="16" class="a4-box"/>
+  <text x="148" y="326" class="a4-bt">Flutter 앱</text>
+  <text x="148" y="364" class="a4-s">채팅 · 승인 카드</text>
+  <line x1="298" y1="398" x2="298" y2="462" stroke="#3A7BD9" stroke-width="2.5" marker-end="url(#a4m-blue)"/>
+  <rect x="120" y="468" width="356" height="322" rx="16" class="a4-box"/>
+  <text x="148" y="514" class="a4-bt">에이전트 호스트</text>
+  <rect x="148" y="536" width="300" height="52" rx="12" fill="#DDF4EF"/>
+  <text x="298" y="570" text-anchor="middle" font-size="22" font-weight="800" fill="#147A6E">팀 전담 매니저</text>
+  <g font-size="20" font-weight="700" fill="#2A3645" text-anchor="middle">
+    <rect x="148" y="602" width="144" height="46" rx="10" fill="#F1F4F8"/><text x="220" y="632">접수</text>
+    <rect x="304" y="602" width="144" height="46" rx="10" fill="#F1F4F8"/><text x="376" y="632">회의 서기</text>
+    <rect x="148" y="658" width="144" height="46" rx="10" fill="#F1F4F8"/><text x="220" y="688">보고</text>
+    <rect x="304" y="658" width="144" height="46" rx="10" fill="#F1F4F8"/><text x="376" y="688">통역</text>
   </g>
+  <rect x="148" y="720" width="300" height="46" rx="10" fill="#ECEAFB"/>
+  <text x="298" y="750" text-anchor="middle" font-size="20" font-weight="800" fill="#5B57C9">승인 게이트</text>
 
-  <!-- ===== 사용자 PC ===== -->
-  <rect x="30" y="134" width="330" height="716" rx="14" fill="#EEF4FF" stroke="#BCD0F2"/>
-  <text x="50" y="164" class="a3-t1">사용자 PC (Windows)</text>
-
-  <rect x="46" y="180" width="298" height="248" rx="12" class="a3-box"/>
-  <rect x="46" y="180" width="6" height="248" rx="3" fill="#5B8FD6"/>
-  <text x="66" y="208" class="a3-t2">Flutter 데스크톱 앱</text>
-  <g class="a3-row">
-    <rect x="62" y="222" width="268" height="34" rx="8" fill="#F4F7FC"/><text x="74" y="245">💬 대화형 UI (Claude 스타일)</text>
-    <rect x="62" y="262" width="268" height="34" rx="8" fill="#F4F7FC"/><text x="74" y="285">🧑‍💼 직군 프리셋 개발자 / 비개발자</text>
-    <rect x="62" y="302" width="268" height="34" rx="8" fill="#F4F7FC"/><text x="74" y="325">📎 말 · 캡처 · 녹음 첨부</text>
-    <rect x="62" y="342" width="268" height="34" rx="8" fill="#F4F7FC"/><text x="74" y="365">🛡️ 도구 카드 · 승인 카드</text>
+  <!-- GPU 서버 -->
+  <rect x="580" y="200" width="560" height="620" rx="24" fill="#F4F0FB" stroke="#DCD2F2" stroke-width="1.5"/>
+  <text x="612" y="250" class="a4-pt">부트캠프 GPU 서버</text>
+  <g>
+    <rect x="612" y="278" width="496" height="104" rx="16" class="a4-box"/>
+    <text x="644" y="340" font-size="30" font-weight="800" fill="#6B67D9">LLM</text>
+    <text x="800" y="340" class="a4-s">정리 · 통역 · 담당 고르기</text>
+    <rect x="612" y="398" width="496" height="104" rx="16" class="a4-box"/>
+    <text x="644" y="460" font-size="30" font-weight="800" fill="#C9853F">임베딩</text>
+    <text x="800" y="460" class="a4-s">비슷한 이슈 찾기</text>
+    <rect x="612" y="518" width="496" height="104" rx="16" class="a4-box"/>
+    <text x="644" y="580" font-size="30" font-weight="800" fill="#1E9C8D">Vision</text>
+    <text x="800" y="580" class="a4-s">캡처 읽기</text>
+    <rect x="612" y="638" width="496" height="104" rx="16" class="a4-box"/>
+    <text x="644" y="700" font-size="30" font-weight="800" fill="#3A7BD9">STT</text>
+    <text x="800" y="700" class="a4-s">회의 녹음 → 글</text>
   </g>
-  <text x="66" y="410" class="a3-ok">● 구현됨 (앱 테스트 10)</text><text x="232" y="410" class="a3-todo">○ 첨부 예정</text>
+  <text x="860" y="790" text-anchor="middle" class="a4-s">필요할 때만 켠다</text>
 
-  <line x1="195" y1="428" x2="195" y2="466" stroke="#2F6FDB" stroke-width="2" marker-end="url(#a3a-blue)"/>
-  <text x="206" y="452" class="a3-lbl" fill="#2F6FDB">localhost · SSE</text>
+  <!-- External AI -->
+  <rect x="1212" y="200" width="300" height="196" rx="24" fill="#EEF8F1" stroke="#CDE9D6" stroke-width="1.5"/>
+  <text x="1244" y="250" class="a4-pt">External AI</text>
+  <rect x="1244" y="278" width="236" height="86" rx="16" class="a4-box"/>
+  <text x="1362" y="318" text-anchor="middle" font-size="24" font-weight="800" fill="#13243A">OpenAI API</text>
+  <text x="1362" y="348" text-anchor="middle" font-size="18" fill="#4A5B70">서버가 꺼졌을 때</text>
 
-  <rect x="46" y="470" width="298" height="364" rx="12" class="a3-box"/>
-  <rect x="46" y="470" width="6" height="364" rx="3" fill="#3C9D6E"/>
-  <text x="66" y="498" class="a3-t2">에이전트 호스트</text>
-  <text x="66" y="518" class="a3-s">Python · FastAPI · 내 PC에서 실행</text>
-  <g class="a3-row">
-    <rect x="62" y="530" width="268" height="34" rx="8" fill="#F2F8F4"/><text x="74" y="553">🤖 LLM이 에이전트 도구 선택</text>
-    <rect x="62" y="570" width="268" height="34" rx="8" fill="#F2F8F4"/><text x="74" y="593">🛡️ 승인 게이트 · 쓰기는 승인 후</text>
-    <rect x="62" y="610" width="268" height="34" rx="8" fill="#F2F8F4"/><text x="74" y="633">🗂️ SQLite 대화 · 승인 · 색인</text>
+  <!-- GitHub -->
+  <rect x="1212" y="436" width="300" height="384" rx="24" fill="#FCEFF4" stroke="#F1CFDC" stroke-width="1.5"/>
+  <text x="1244" y="486" class="a4-pt">GitHub</text>
+  <g font-size="24" font-weight="800" fill="#13243A" text-anchor="middle">
+    <rect x="1244" y="512" width="236" height="70" rx="16" class="a4-box"/><text x="1362" y="556">Issues</text>
+    <rect x="1244" y="596" width="236" height="70" rx="16" class="a4-box"/><text x="1362" y="640">Pull Requests</text>
+    <rect x="1244" y="680" width="236" height="70" rx="16" class="a4-box"/><text x="1362" y="724">Projects</text>
   </g>
-  <text x="66" y="668" class="a3-s">에이전트 = 폴더 하나 (agents/이름/)</text>
-  <g font-size="14" font-weight="700">
-    <rect x="62" y="678" width="130" height="34" rx="8" fill="#E2EEFC"/><text x="72" y="700" fill="#2F6FDB">이슈 정리기</text>
-    <rect x="200" y="678" width="130" height="34" rx="8" fill="#E2EEFC"/><text x="210" y="700" fill="#2F6FDB">회의록 작성기</text>
-    <rect x="62" y="718" width="130" height="34" rx="8" fill="#E2EEFC"/><text x="72" y="740" fill="#2F6FDB">진행 브리핑</text>
-    <rect x="200" y="718" width="130" height="34" rx="8" fill="#EDEAE3"/><text x="210" y="740" fill="#5B6675">파일 정리기</text>
-  </g>
-  <text x="66" y="784" class="a3-ok">● 플랫폼 구현됨 (테스트 245)</text>
-  <text x="66" y="806" class="a3-todo">○ 협업 에이전트 3종 · GitHub 연결</text>
-  <text x="66" y="824" class="a3-s">파일 정리기: 구현됨 · 부가 에이전트</text>
+  <text x="1362" y="790" text-anchor="middle" class="a4-s">승인 후에만 기록</text>
 
-  <!-- ===== 부트캠프 GPU 서버 ===== -->
-  <rect x="392" y="134" width="770" height="716" rx="14" fill="#FFF8EC" stroke="#F0C27E" stroke-dasharray="7 5"/>
-  <text x="414" y="164" class="a3-t1">🐳 부트캠프 GPU 서버 · Docker Compose “oct3”</text>
-  <text x="414" y="186" class="a3-s">팀 폴더 ~/WantedPotenUp/team/Oct-Proj-minhyuk-junho · 포트는 서버 127.0.0.1에만</text>
-
-  <!-- GPU 서빙 -->
-  <rect x="410" y="204" width="370" height="560" rx="14" fill="#F3EEFF" stroke="#C4B2F0"/>
-  <text x="430" y="234" class="a3-t1">GPU 서빙 <tspan fill="#8A4FD6">(RTX 4090 · GPU 1)</tspan></text>
-  <text x="430" y="256" class="a3-s">여유 약 19GB · GPU 0은 수업용이라 쓰지 않음</text>
-  <rect x="426" y="270" width="338" height="104" rx="10" class="a3-box"/>
-  <text x="444" y="296" class="a3-lbl" fill="#8A4FD6">상시 · 8210</text>
-  <text x="444" y="322" class="a3-t2">LLM · vLLM · Qwen3-8B</text>
-  <text x="444" y="346" class="a3-s">요청 정리 · 회의록 분리 · 요약 · 도구 호출</text>
-  <text x="444" y="364" class="a3-s">양자화 버전 결정 대기 (#14)</text>
-  <rect x="426" y="384" width="338" height="84" rx="10" class="a3-box"/>
-  <text x="444" y="410" class="a3-lbl" fill="#8A4FD6">상시 · 8220</text>
-  <text x="444" y="434" class="a3-t2">임베딩 · KURE-v1</text>
-  <text x="444" y="456" class="a3-s">비슷한 이슈 · 지난 회의록에서 근거 찾기</text>
-  <rect x="426" y="478" width="338" height="84" rx="10" class="a3-box"/>
-  <text x="444" y="504" class="a3-lbl" fill="#8A4FD6">필요할 때 · 8215</text>
-  <text x="444" y="528" class="a3-t2">Vision · Qwen3-VL-8B</text>
-  <text x="444" y="550" class="a3-s">버그 캡처 · 화이트보드 → 화면 · 글자</text>
-  <rect x="426" y="572" width="338" height="84" rx="10" class="a3-box"/>
-  <text x="444" y="598" class="a3-lbl" fill="#8A4FD6">필요할 때 · 8230</text>
-  <text x="444" y="622" class="a3-t2">STT · Whisper large-v3</text>
-  <text x="444" y="644" class="a3-s">회의 녹음 → 구간별 녹취 · 시각</text>
-  <text x="430" y="684" class="a3-s">Vision · STT는 동시에 켜지 않고 순서대로</text>
-  <text x="430" y="706" class="a3-s">vLLM 0.31.0 이미지 digest 고정</text>
-  <text x="430" y="742" class="a3-todo">○ 모델 가동 전 — 서빙 방식 결정 대기</text>
-
-  <!-- 운영 도구 -->
-  <rect x="800" y="204" width="344" height="300" rx="14" fill="#FFFFFF" stroke="#E8D3AE"/>
-  <text x="820" y="234" class="a3-t1">🛠️ 운영 도구 <tspan fill="#B9771F">server/ops.py</tspan></text>
-  <g class="a3-row">
-    <text x="820" y="266">📊 status · 우리 컨테이너 · GPU</text>
-    <text x="820" y="294">▶️ up · 켜기 전 GPU 여유 확인</text>
-    <text x="820" y="322">🚚 push · main 병합본만 배포</text>
-    <text x="820" y="350">🔌 tunnel · ssh로 내 PC에 연결</text>
-    <text x="820" y="378">📦 fetch · models · 모델 받기</text>
-    <text x="820" y="406">🐕 watchdog · 꺼진 서비스 다시 켜기</text>
-  </g>
-  <text x="820" y="440" class="a3-s">로컬 PC에서 ssh로 서버를 다룬다</text>
-  <text x="820" y="466" class="a3-ok">● 인프라 1차 완료 (테스트 29)</text>
-  <text x="820" y="488" class="a3-s">#6 up · tunnel 실제 실행은 모델 가동 때</text>
-
-  <!-- 운영 규칙 -->
-  <rect x="800" y="520" width="344" height="244" rx="14" fill="#FFFFFF" stroke="#E1E5EB"/>
-  <text x="820" y="550" class="a3-t1">📏 운영 규칙</text>
-  <g class="a3-row">
-    <text x="820" y="582">• 컨테이너 이름 oct3-* 만 다룸</text>
-    <text x="820" y="610">• 다른 사람 컨테이너 · GPU 작업 금지</text>
-    <text x="820" y="638">• 모델 서버는 밖으로 열지 않음</text>
-    <text x="820" y="666">• LLM · Vision · STT → OpenAI 전환 가능</text>
-    <text x="820" y="694">• 녹음 · 캡처 원본은 처리 후 삭제</text>
-    <text x="820" y="722">• AI는 제안만, 실행은 사람 승인</text>
-  </g>
-
-  <text x="414" y="800" class="a3-s">GPU 메모리 배분(추정): LLM ≈ 8.4GB + 임베딩 ≈ 2.4GB 상시, 남는 ≈ 8GB에 Vision 또는 STT 하나</text>
-  <text x="414" y="826" class="a3-s">측정 전 수치 · 실제 값은 모델을 띄운 뒤 기록</text>
-
-  <!-- ===== 외부 ===== -->
-  <rect x="1194" y="134" width="376" height="188" rx="14" fill="#F1FAF5" stroke="#A9DBBE"/>
-  <text x="1214" y="164" class="a3-t1">External AI</text>
-  <rect x="1210" y="180" width="344" height="74" rx="10" class="a3-box"/>
-  <text x="1228" y="210" class="a3-t2">OpenAI API</text>
-  <text x="1228" y="234" class="a3-s">서버 모델이 꺼졌을 때 · 품질 비교</text>
-  <rect x="1210" y="264" width="344" height="46" rx="10" fill="none" stroke="#D9822B" stroke-dasharray="2 4"/>
-  <text x="1228" y="292" class="a3-row" fill="#8A94A3">Claude · Gemini · ElevenLabs (자리만)</text>
-
-  <rect x="1194" y="350" width="376" height="500" rx="14" fill="#FDEFF6" stroke="#EDB0CF"/>
-  <text x="1214" y="380" class="a3-t1">🐙 GitHub · wanted_3_pj</text>
-  <text x="1214" y="402" class="a3-s">팀이 함께 보는 기록 · 원본</text>
-  <rect x="1210" y="416" width="344" height="74" rx="10" class="a3-box"/>
-  <text x="1228" y="444" class="a3-t2">Issues</text>
-  <text x="1228" y="468" class="a3-s">요청 → 이슈 · 회의 할 일 · 중복 확인</text>
-  <rect x="1210" y="500" width="344" height="74" rx="10" class="a3-box"/>
-  <text x="1228" y="528" class="a3-t2">Pull Requests</text>
-  <text x="1228" y="552" class="a3-s">코드 · 회의록(docs/meetings/) 저장</text>
-  <rect x="1210" y="584" width="344" height="74" rx="10" class="a3-box"/>
-  <text x="1228" y="612" class="a3-t2">Projects · 일정 보드</text>
-  <text x="1228" y="636" class="a3-s">상태 · 시작일 · 마감일 → 진행 브리핑</text>
-  <text x="1214" y="692" class="a3-row">• 쓰기는 모두 승인 카드를 거침</text>
-  <text x="1214" y="718" class="a3-row">• 토큰은 각자 PC .env에만</text>
-  <text x="1214" y="744" class="a3-row">• 시험은 테스트용 저장소에서 먼저</text>
-  <text x="1214" y="784" class="a3-ok">● 저장소 · 이슈 · 보드 운영 중</text>
-  <text x="1214" y="806" class="a3-todo">○ 호스트의 GitHub 읽기 · 쓰기 도구</text>
-
-  <!-- ===== 화살표 ===== -->
-  <!-- 호스트 → GPU 서버 (ssh 터널) -->
-  <path d="M344 600 H 408" stroke="#2F6FDB" stroke-width="2" fill="none" marker-end="url(#a3a-blue)"/>
-  <text x="350" y="590" class="a3-lbl" fill="#2F6FDB" transform="rotate(0)">ssh 터널</text>
-  <!-- 호스트 → OpenAI (위쪽으로) -->
-  <path d="M344 540 H 374 V 122 H 1382 V 178" stroke="#1E9E5A" stroke-width="2" stroke-dasharray="6 5" fill="none" marker-end="url(#a3a-green)"/>
-  <text x="384" y="117" class="a3-lbl" fill="#1E9E5A">fallback (HTTPS) → OpenAI</text>
-  <!-- 호스트 → GitHub (아래쪽으로) -->
-  <path d="M344 760 H 376 V 868 H 1382 V 852" stroke="#8A4FD6" stroke-width="2" stroke-dasharray="6 5" fill="none" marker-end="url(#a3a-purple)"/>
-  <text x="900" y="888" class="a3-lbl" fill="#8A4FD6">gh · REST — 읽기, 쓰기는 승인 후</text>
-
-  <!-- 하단 -->
-  <text x="40" y="888" font-size="13" fill="#8A94A3">v2 → v3: 모바일 · 로컬 브리지 → PC 에이전트 호스트 · Supabase · Celery · Nginx → 1차 범위 밖</text>
+  <!-- 연결 -->
+  <path d="M478 560 H572" stroke="#3A7BD9" stroke-width="2.5" fill="none" marker-end="url(#a4m-blue)"/>
+  <text x="525" y="545" text-anchor="middle" class="a4-lbl" fill="#3A7BD9">서버 모델</text>
+  <path d="M476 300 H530 V178 H1300 V192" stroke="#1E9C6B" stroke-width="2.5" stroke-dasharray="8 7" fill="none" marker-end="url(#a4m-green)"/>
+  <text x="880" y="168" text-anchor="middle" class="a4-lbl" fill="#1E9C6B">대체 연결</text>
+  <path d="M298 792 V856 H1362 V828" stroke="#C2457A" stroke-width="2.5" stroke-dasharray="8 7" fill="none" marker-end="url(#a4m-pink)"/>
+  <text x="860" y="880" text-anchor="middle" class="a4-lbl" fill="#C2457A">읽기 · 승인 후 쓰기</text>
 </svg>
 </section>
 
@@ -739,30 +683,29 @@ body.idle{cursor:none}
 <section class="slide dark" data-title="중간 점검">
   <div class="bgph dk" style="background-image:url(assets/bg-dark.webp)"></div>
   <div class="pad">
-    <p class="kicker rv d1">08. 중간 점검 · 지금까지 한 것 (10/15 ~ 10/22)</p>
-    <h2 class="rv d2">플랫폼 뼈대와 서버 자리는 준비됐습니다</h2>
-    <div class="prog">
-      <div>
-        <div class="stats">
-          <div class="stat rv d2"><div class="v grad">316</div><div class="k">자동 테스트 통과<br>호스트 245 · 앱 10 · 서버 · 보드 61</div></div>
-          <div class="stat rv d3"><div class="v" style="color:#B6B4FF">6</div><div class="k">승인 단계를 일부러 뺐을 때<br>잡아낸 테스트 수(버그 주입)</div></div>
-          <div class="stat rv d4"><div class="v" style="color:#F2B074">116</div><div class="k">모은 외부 근거<br>국내 50 · 원문 확인 100</div></div>
-          <div class="stat rv d5"><div class="v" style="color:#8DB9FA">15</div><div class="k">병합된 PR<br>서로 검토 뒤 병합</div></div>
-        </div>
-        <div class="donelist rv d6">
-          <div><i>✅</i>대화형 앱 · 에이전트 호스트 · 승인 게이트 (PR #2)</div>
-          <div><i>✅</i>GPU 서버 인프라 1차: 운영 도구 · compose 골격 (PR #13)</div>
-          <div><i>✅</i>공통 AI 작업 규칙 · Skill 20개 (PR #1), 근거 자료 · 회의록 (PR #35 · #38)</div>
-          <div><i>✅</i>기획 재정비: 에이전시 · 팀 전담 매니저 PRD (PR #40)</div>
-          <div><i style="color:#8DB9FA">○</i>협업 에이전트 · GitHub 연결 · 모델 가동 · 실제 모델 시연</div>
-        </div>
-      </div>
-      <div class="rv d4">
-        <div class="shotbox"><img src="../screenshots/2026-10-19-empty.jpg" alt="현재 구현된 앱 화면"></div>
-        <p class="cap">실제 구현 화면 (2026. 10. 19.) · 에이전트 호스트에 연결된 대화창</p>
-      </div>
-    </div>
+    <p class="kicker rv d1">08. 중간 점검</p>
+    <h2 class="rv d2">플랫폼 뼈대는 준비됐습니다</h2>
+    <div class="shot1 rv d3"><img src="../screenshots/2026-10-19-empty-agency.jpg" alt="지금 구현된 AI Agency 앱 화면"></div>
   </div>
+  <svg class="callout rv d4" viewBox="0 0 1600 900" xmlns="http://www.w3.org/2000/svg">
+    <!-- 모드 변경 -->
+    <line x1="606" y1="246" x2="674" y2="246" class="co-u"/>
+    <polyline points="674,246 700,198 760,198" class="co-l"/>
+    <text x="772" y="206" class="co-t">직군별 모드 변경</text>
+    <!-- 대화 기록 -->
+    <polyline points="396,273 372,273" class="co-l"/>
+    <text x="362" y="281" text-anchor="end" class="co-t">대화 기록 저장</text>
+    <!-- 설정 -->
+    <polyline points="404,813 372,813" class="co-l"/>
+    <text x="362" y="821" text-anchor="end" class="co-t">에이전트 설정</text>
+    <!-- 에이전트 -->
+    <line x1="822" y1="560" x2="992" y2="560" class="co-u"/>
+    <polyline points="992,560 1240,560" class="co-l"/>
+    <text x="1250" y="568" class="co-t">에이전트는 폴더로 추가</text>
+    <!-- 입력 -->
+    <polyline points="1196,797 1240,797" class="co-l"/>
+    <text x="1250" y="805" class="co-t">채팅으로 요청</text>
+  </svg>
   <div class="foot"><span>AI Agency</span><span>08</span></div>
 </section>
 
@@ -787,19 +730,16 @@ body.idle{cursor:none}
 <!-- 11. 협업 방식 -->
 <section class="slide dark" data-title="협업 방식">
   <div class="bgph dk" style="background-image:url(assets/bg-dark.webp)"></div>
-  <div class="pad col">
-    <p class="kicker rv d1">10. 우리가 일하는 방식 · 에이전트와 함께</p>
+  <div class="pad">
+    <p class="kicker rv d1">10. 우리가 일하는 방식</p>
     <h2 class="rv d2">우리 팀이 먼저, 에이전트와 같은 규칙으로 일합니다</h2>
-    <div class="mid">
-    <div class="collab">
-      <div class="cc rv d2"><div class="n">규칙</div><h4>하나의 작업 규칙</h4><p><code>AGENTS.md</code> 한 곳에 규칙을 두고 Claude Code · Codex가 같이 읽습니다</p></div>
-      <div class="cc rv d3"><div class="n">절차</div><h4>공유 Skill 20개</h4><p>기획 → 계획 → 테스트 먼저 구현 → 완료 전 확인 → 리뷰</p></div>
-      <div class="cc rv d4"><div class="n">검토</div><h4>이슈 → PR → 상대 검토</h4><p>PR에 <code>Closes #</code>와 확인 체크리스트, 상대가 검토한 뒤 병합</p></div>
-      <div class="cc rv d5"><div class="n">기록</div><h4>보드 · 개발 기록 · 회고</h4><p>하루를 마칠 때 보고서 · 기록 · 회고 · 보드를 함께 갱신</p></div>
+    <div class="wk">
+      <div class="wk-i rv d2"><b>01</b><div><h3>규칙은 한 곳에</h3><p>AGENTS.md</p></div></div>
+      <div class="wk-i rv d3"><b>02</b><div><h3>같은 절차로</h3><p>공유 Skill 20개</p></div></div>
+      <div class="wk-i rv d4"><b>03</b><div><h3>서로 검토하고</h3><p>이슈 → PR → 상대 검토</p></div></div>
+      <div class="wk-i rv d5"><b>04</b><div><h3>매일 남긴다</h3><p>개발 기록 · 회고 · 보드</p></div></div>
     </div>
-    <div class="pipe rv d6"><span class="chip">AI가 초안</span><span class="arrow">→</span><span class="chip">테스트 · 버그 주입으로 확인</span><span class="arrow">→</span><span class="chip">별도 리뷰어 검토</span><span class="arrow">→</span><span class="chip">사람이 승인 · 병합</span></div>
-    <p class="lead rv d7" style="font-size:20px">이 방식 자체가 서비스의 원형입니다 — AI가 정리하고, 사람이 승인하고, 기록이 남습니다.</p>
-    </div>
+    <p class="wk-m rv d7">AI가 정리하고, 사람이 승인하고, 기록이 남는다</p>
   </div>
   <div class="foot"><span>AI Agency</span><span>10</span></div>
 </section>
@@ -809,7 +749,7 @@ body.idle{cursor:none}
   <div class="bgph ed" style="background-image:url(assets/dev-pr.webp)"></div>
   <div class="pad">
     <h1 class="rv d2">말로 하는 요청이<br><span class="grad">근거 있는 기록</span>이 되는 협업</h1>
-    <p class="lead rv d3">AI Agency · 팀마다 전담 매니저를 붙여 주는 AI 에이전시 — 고민혁 · 박준호</p>
+    <p class="lead rv d3">AI Agency · 소통 오류와 기록 누락을 줄이는, 팀 전담 AI 매니저 — 고민혁 · 박준호</p>
     <p class="lead rv d4" style="font-size:20px;margin-top:40px;color:#7E93AD">질문과 피드백 부탁드립니다</p>
   </div>
   <div class="hero" style="display:none">
