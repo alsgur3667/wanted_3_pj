@@ -92,3 +92,45 @@ def test_타입이_틀린_값은_거부():
         validate_settings(AGENT, {"note": 3})
     with pytest.raises(ValueError):
         validate_settings(AGENT, {"roots": "C:/a"})
+
+
+# --- 채널 · 팀 설정 ---
+
+
+def test_기본_채널은_한_번만_만든다(tmp_path):
+    store = Store(tmp_path / "host.db")
+    first = store.ensure_channels(["요청", "회의"], "non_dev")
+    again = store.ensure_channels(["요청", "회의"], "non_dev")
+    assert [c["name"] for c in first] == ["요청", "회의"] == [c["name"] for c in again]
+    assert [c["id"] for c in first] == [c["id"] for c in again]
+
+
+def test_채널_추가와_중복(tmp_path):
+    store = Store(tmp_path / "host.db")
+    store.ensure_channels(["요청"], "non_dev")
+    made = store.create_channel("디자인", "dev")
+    assert made["name"] == "디자인" and made["builtin"] is False
+    with pytest.raises(ValueError):
+        store.create_channel("디자인", "dev")
+    assert [c["name"] for c in store.list_channels()] == ["요청", "디자인"]
+
+
+def test_예전_DB에도_채널_칸을_더한다(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "old.db"
+    with sqlite3.connect(db) as raw:
+        raw.execute("CREATE TABLE conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '', preset_id TEXT NOT NULL, created_at TEXT NOT NULL)")
+        raw.execute("INSERT INTO conversations VALUES ('old', '예전 대화', 'general', '2026-10-19')")
+    store = Store(db)
+    assert store.get_conversation("old")["title"] == "예전 대화"
+    assert store.list_channels() == []  # 예전 대화는 채널이 아니다
+    store.ensure_channels(["요청"], "non_dev")
+    assert [c["name"] for c in store.list_channels()] == ["요청"]
+
+
+def test_앱_설정을_저장하고_읽는다(tmp_path):
+    store = Store(tmp_path / "host.db")
+    assert store.get_config("team_repo") == ""
+    store.set_config("team_repo", "o/r")
+    assert Store(tmp_path / "host.db").get_config("team_repo") == "o/r"

@@ -64,6 +64,17 @@ class HostClient {
       await _json(_http.post(_u('/conversations'), headers: _headers, body: jsonEncode({'preset_id': presetId})))
           as Map<String, dynamic>;
 
+  Future<Map<String, dynamic>> team() async => await _json(_http.get(_u('/team'), headers: _headers)) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> saveTeamConfig({String? repo, String? me}) async => await _json(_http.put(_u('/team/config'),
+      headers: _headers, body: jsonEncode({'repo': ?repo, 'me': ?me}))) as Map<String, dynamic>;
+
+  Future<List<dynamic>> channels() async => await _json(_http.get(_u('/channels'), headers: _headers)) as List;
+
+  Future<Map<String, dynamic>> createChannel(String name) async =>
+      await _json(_http.post(_u('/channels'), headers: _headers, body: jsonEncode({'name': name})))
+          as Map<String, dynamic>;
+
   Stream<HostEvent> send(String conversationId, String text, String presetId) async* {
     final request = http.Request('POST', _u('/conversations/$conversationId/messages'))
       ..headers.addAll(_headers)

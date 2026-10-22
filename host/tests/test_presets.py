@@ -19,9 +19,10 @@ def test_프리셋을_읽고_모르는_에이전트는_뺀다(tmp_path):
     assert presets["developer"].settings == {}
 
 
-def test_실제_프리셋_3개가_있다():
+def test_실제_프리셋은_개발자와_비개발자_두_개다():
     presets = load_presets(HOST / "presets", known_agents={"fileflow"})
-    assert set(presets) == {"general", "developer", "office"}
+    assert set(presets) == {"dev", "non_dev"}
+    assert {p.name for p in presets.values()} == {"개발자", "비개발자"}
     assert DEFAULT_PRESET in presets
     assert all(p.agents == ["fileflow"] for p in presets.values())
     assert all(p.system_prompt.strip() for p in presets.values())

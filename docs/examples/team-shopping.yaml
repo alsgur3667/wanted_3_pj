@@ -1,0 +1,13 @@
+# 시연용 예시 팀(PRD 4절 «쇼핑앱팀 매니저의 하루»). 시연 저장소의 .agency/team.yaml로 쓴다.
+team: 쇼핑앱팀
+members:
+  - id: jisoo
+    name: 지수
+    role: non_dev
+  - id: hyunwoo
+    name: 현우
+    role: dev
+guide:
+  tone: 존댓말, 짧게
+  issue_labels: [bug, 요청, 개선]
+  scope_doc: docs/PRD.md

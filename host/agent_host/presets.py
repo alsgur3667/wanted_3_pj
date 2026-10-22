@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-DEFAULT_PRESET = "general"
+DEFAULT_PRESET = "non_dev"
 
 
 @dataclass(frozen=True)
