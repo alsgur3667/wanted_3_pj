@@ -5,3 +5,8 @@ pyyaml==6.0.3
 python-dotenv==1.2.4
 pytest==9.1.1
 httpx==0.28.1
+# 파일 내용 검색(파일 정리기): PDF 글자, 오피스 XML 안전 파싱, 이미지 OCR(CPU, 약 1GB)
+pymupdf==2.0
+defusedxml==0.7.1
+paddlepaddle==3.3.1
+paddleocr==3.7.0

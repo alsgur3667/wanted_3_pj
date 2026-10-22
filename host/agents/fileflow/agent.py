@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import os
 import uuid
 from datetime import date, datetime
 from pathlib import Path
@@ -13,6 +14,8 @@ from typing import Literal
 
 from agent_host.spec import Agent, Setting, ToolContext, ToolError, tool
 from fileflow import finder, journal, mover, planner, safety, scanner
+from fileflow.content_index import ContentIndex
+from fileflow.ocr import load_ocr
 from fileflow.formatting import format_size
 
 Category = Literal["Images", "Documents", "Videos", "Audio", "Archives", "Others"]
@@ -23,6 +26,27 @@ PLAN_ROWS = 50
 
 def _roots(ctx: ToolContext) -> list[Path]:
     return [Path(r) for r in ctx.settings.get("roots") or []]
+
+
+def _inside_roots(ctx: ToolContext, folder: str) -> Path:
+    target = Path(folder)
+    if not any(safety.is_inside(root, target) for root in _roots(ctx)):
+        raise ToolError(f"설정한 폴더 밖이다: {folder}")
+    if not target.is_dir():
+        raise ToolError(f"폴더가 없다: {folder}")
+    return target
+
+
+def _content(ctx: ToolContext) -> ContentIndex:
+    """내용 색인 DB. 내 PC에만 있다(LOCALAPPDATA/FileFlow/content.db)."""
+    if "content" not in ctx.state:
+        base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+        db = os.environ.get("FILEFLOW_CONTENT_DB") or Path(base) / "FileFlow" / "content.db"
+        ctx.state["content"] = ContentIndex(db, ocr=load_ocr())
+    return ctx.state["content"]
+
+
+KIND_NAMES = {"pdf": "PDF", "office": "오피스", "image": "이미지", "text": "텍스트"}
 
 
 def _index(ctx: ToolContext) -> list[finder.FoundFile]:
@@ -168,10 +192,62 @@ def undo_last(ctx: ToolContext) -> dict:
     return {"summary": summary, "table": {"columns": ["파일", "결과", "이유"], "rows": rows[:PLAN_ROWS]} if rows else None}
 
 
+# --- 내용 검색: 문서 · PDF 글자, 이미지 속 글자(OCR)로 찾는다 ---
+
+
+def preview_index(ctx: ToolContext, folder: str) -> dict:
+    target = _inside_roots(ctx, folder)
+    plan = _content(ctx).scan(target)
+    total = sum(plan.counts.values())
+    minutes = plan.estimate_seconds / 60
+    if not plan.todo:
+        estimate = "없음(새로 읽을 파일이 없다)"
+    elif minutes >= 1:
+        estimate = f"약 {minutes:.0f}분"
+    else:
+        estimate = f"약 {max(1, round(plan.estimate_seconds))}초"
+    ocr = "" if _content(ctx).ocr or not plan.counts.get("image") else " · OCR이 설치되지 않아 이미지는 건너뜀"
+    summary = (f"{target.name} 안 {total}개 — 새 파일 {len(plan.new)} · 바뀐 파일 {len(plan.changed)} · "
+               f"그대로 {len(plan.same)} · 지워진 파일 {len(plan.removed)}, 예상 {estimate}{ocr}")
+    rows = [[KIND_NAMES[k], str(n)] for k, n in plan.counts.items()]
+    return {"summary": summary, "table": {"columns": ["종류", "개수"], "rows": rows}}
+
+
+@tool(requires_approval=True, preview=preview_index)
+def index_files(ctx: ToolContext, folder: str) -> dict:
+    """폴더 안 문서 · PDF · 이미지의 글자를 뽑아 내용 검색 색인을 만든다(바뀐 파일만). 사용자가 승인한 뒤에만 실행된다. 이미지와 스캔 PDF는 OCR로 읽는다."""
+    target = _inside_roots(ctx, folder)
+    index = _content(ctx)
+    report = index.build(index.scan(target))
+    summary = f"색인 {report.indexed}개, 지워진 파일 정리 {report.removed}개, 건너뜀 {len(report.skipped)}개"
+    if report.remaining:
+        summary += f", 남은 {report.remaining}개는 다시 실행하면 이어서 색인"
+    rows = [[p.name, reason] for p, reason in report.skipped[:PLAN_ROWS]]
+    return {"summary": summary, "table": {"columns": ["건너뛴 파일", "이유"], "rows": rows} if rows else None}
+
+
+@tool
+def search_content(ctx: ToolContext, query: str, limit: int = 20) -> dict:
+    """색인한 파일의 내용(문서 글자, 이미지 속 글자)에서 찾는다. 공백으로 나눈 낱말이 모두 들어간 곳을 보여 준다. 먼저 index_files로 색인해야 한다."""
+    hits = _content(ctx).search(query, _roots(ctx), limit=max(1, min(limit, MAX_ROWS)))
+    if not hits:
+        return {"summary": f"'{query}'가 들어간 내용을 찾지 못했다. 아직 색인하지 않은 폴더라면 index_files로 먼저 색인한다", "table": None}
+    rows = [[h.path.name, h.loc or "-", h.snippet, str(h.path)] for h in hits]
+    return {"summary": f"'{query}' {len(hits)}곳", "table": {"columns": ["파일", "위치", "일치 부분", "경로"], "rows": rows}}
+
+
+@tool
+def index_status(ctx: ToolContext) -> dict:
+    """내용 검색 색인 현황(색인한 파일 수, 종류별)."""
+    status = _content(ctx).status(_roots(ctx))
+    kinds = ", ".join(f"{KIND_NAMES[k]} {n}" for k, n in status["by_kind"].items()) or "없음"
+    return {"summary": f"색인한 파일 {status['files']}개 ({kinds})", "table": None}
+
+
 AGENT = Agent(
     id="fileflow",
     name="파일 정리기",
-    description="PC의 파일을 이름·종류·날짜로 찾고, 폴더를 종류별로 정리합니다",
+    description="PC의 파일을 이름·종류·날짜와 내용(문서 · PDF 글자, 이미지 속 글자)으로 찾고, 폴더를 종류별로 정리합니다",
     settings=[Setting("roots", "다룰 폴더", type="folders", required=True)],
-    tools=[find_files, plan_organize, apply_plan, undo_last],
+    tools=[find_files, plan_organize, apply_plan, undo_last, index_files, search_content, index_status],
 )
