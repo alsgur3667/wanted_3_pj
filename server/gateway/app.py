@@ -135,10 +135,11 @@ async def relay(chunks, rec: Recorder, info: CallInfo, started: float):
                     except ValueError:
                         continue
                     for ch in obj.get("choices") or []:
-                        piece = (ch.get("delta") or {}).get("content")
+                        delta = ch.get("delta") or {}
+                        piece = delta.get("content")
+                        if (piece or delta.get("tool_calls")) and info.ttft_ms is None:
+                            info.ttft_ms = _ms(started) if started else 0   # 글이든 도구 호출이든 첫 응답
                         if piece:
-                            if info.ttft_ms is None:
-                                info.ttft_ms = _ms(started) if started else 0
                             reply.append(piece)
                     usage = obj.get("usage")
                     if usage:

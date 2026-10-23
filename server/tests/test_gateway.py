@@ -155,3 +155,21 @@ def test_percent_encoded_headers_are_decoded(tmp_path):
                 headers={"X-Agency-Account": "%EC%A7%80%EC%88%98", "X-Agency-Task": "manager%2Fdev"})
     [row] = _rows(db)
     assert (row["account"], row["task"]) == ("지수", "manager/dev")
+
+
+def test_tool_call_only_stream_still_records_first_token_time(tmp_path):
+    """매니저가 글 없이 도구만 부르는 응답도 «첫 응답까지 시간»을 남긴다(실제 서버 10/23: ttft 가 비었음)."""
+    db = tmp_path / "gateway.db"
+    rec = gw.Recorder(db)
+
+    async def upstream():
+        yield b'data: {"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"name": "t"}}]}}]}\n\n'
+        yield b'data: {"choices": [], "usage": {"prompt_tokens": 3, "completion_tokens": 4}}\n\n'
+
+    async def go():
+        async for _ in gw.relay(upstream(), rec, gw.CallInfo.empty(model="m"), started=0.0):
+            pass
+
+    asyncio.run(go())
+    [row] = _rows(db)
+    assert row["ttft_ms"] is not None and row["completion_tokens"] == 4
