@@ -100,10 +100,24 @@ class HostClient {
           _http.post(_u('/projects/$projectId/channels'), headers: _headers, body: jsonEncode({'name': name})))
       as Map<String, dynamic>;
 
-  Stream<HostEvent> send(String conversationId, String text, String presetId) async* {
+  /// 같은 PC에 Windows 고르기 창을 띄운다(images: 이미지 여러 장, folder: 폴더 하나). 취소하면 빈 목록
+  Future<List<String>> pick(String kind) async {
+    final body = await _json(_http.post(_u('/pick'), headers: _headers, body: jsonEncode({'kind': kind}))) as Map;
+    return [for (final p in body['paths'] as List) p as String];
+  }
+
+  /// 화면(파일 정리 · 검색)에서 도구를 바로 부른다. preview면 미리보기만
+  Future<Map<String, dynamic>> runTool(String agent, String tool, Map<String, dynamic> args, {bool preview = false}) async =>
+      await _json(_http.post(_u('/tools/$agent/$tool'),
+          headers: _headers, body: jsonEncode({'args': args, 'preview': preview}))) as Map<String, dynamic>;
+
+  /// 첨부 이미지 미리보기 주소(헤더 없이 연다)
+  String uploadUrl(String id) => '$baseUrl/uploads/$id';
+
+  Stream<HostEvent> send(String conversationId, String text, String presetId, {List<String> images = const []}) async* {
     final request = http.Request('POST', _u('/conversations/$conversationId/messages'))
       ..headers.addAll(_headers)
-      ..body = jsonEncode({'text': text, 'preset_id': presetId});
+      ..body = jsonEncode({'text': text, 'preset_id': presetId, 'images': images});
     final response = await _http.send(request);
     if (response.statusCode >= 400) {
       throw HostException('메시지를 보내지 못했다 (HTTP ${response.statusCode})', response.statusCode);

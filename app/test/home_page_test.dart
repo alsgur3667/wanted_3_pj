@@ -44,6 +44,7 @@ void main() {
     expect(find.text('# 개발'), findsOneWidget);
     expect(find.text('💬 팀 채팅'), findsNWidgets(2));
     expect(find.text('+ 채널 추가'), findsNWidgets(2));
+    await tester.dragUntilVisible(find.text('(나)'), find.byType(ListView).first, const Offset(0, -200));
     expect(find.text('(나)'), findsOneWidget);
     expect(find.text('지수'), findsWidgets); // 구성원 · 다른 사람이 쓴 글의 이름
   });
@@ -139,14 +140,19 @@ void main() {
     await ctrl.chooseAccount('hyunwoo');
     await tester.pumpAndSettle();
     expect(find.text('일반 대화'), findsOneWidget);
-    expect(find.text('파일 정리 · 검색'), findsOneWidget);
+    expect(find.text('파일 정리 · 검색'), findsNWidgets(2)); // 메뉴 + 홈 카드
     expect(find.text('최근 대화'), findsOneWidget);
     expect(find.text('모델 상태'), findsOneWidget);
     expect(find.text('팀 전담 매니저'), findsOneWidget);
     for (final menu in ['홈', '에이전트', '모델 관리', '설정', '내 대화']) {
       expect(find.text(menu), findsWidgets);
     }
-    await tester.tap(find.text('파일 정리 · 검색'));
+    await tester.tap(find.text('파일 정리 · 검색').last); // 홈 카드
+    await tester.pumpAndSettle();
+    expect(ctrl.view, Screen.files);
+    expect(find.text('다룰 폴더'), findsOneWidget);
+    expect(find.text('내용으로 찾기'), findsOneWidget);
+    await tester.tap(find.text('매니저와 대화로 정리하기'));
     await tester.pumpAndSettle();
     expect(ctrl.inPersonal, isTrue);
     expect(find.textContaining('다운로드 폴더'), findsOneWidget); // 입력칸 안내

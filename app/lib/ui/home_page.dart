@@ -4,6 +4,7 @@ import '../state/chat_controller.dart';
 import 'account_page.dart';
 import 'chat_view.dart';
 import 'composer.dart';
+import 'files_view.dart';
 import 'home_view.dart';
 import 'project_dialog.dart';
 import 'theme.dart';
@@ -64,6 +65,7 @@ class _HomePageState extends State<HomePage> {
               Expanded(
                 child: switch (ctrl.view) {
                   Screen.home => HomeView(ctrl: ctrl),
+                  Screen.files => FilesView(ctrl: ctrl),
                   Screen.agents => PanelPage(
                     title: '에이전트',
                     child: AgentListCard(ctrl: ctrl, onSettings: _settings),
@@ -102,6 +104,16 @@ class _HomePageState extends State<HomePage> {
                                             ? '팀원에게 메시지 보내기 · @매니저로 매니저 부르기'
                                             : '매니저에게 부탁하기'),
                               onSend: ctrl.send,
+                              onAttach: () async {
+                                final error = await ctrl.attachImages();
+                                if (error != null && context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text(error)),
+                                  );
+                                }
+                              },
+                              attachments: ctrl.pendingImages,
+                              onRemoveAttachment: ctrl.removePending,
                             ),
                           ),
                         ),
@@ -237,6 +249,12 @@ class _SidebarState extends State<_Sidebar> {
                   label: '홈',
                   selected: ctrl.view == Screen.home,
                   onTap: ctrl.showHome,
+                ),
+                _NavTile(
+                  icon: Icons.folder_open_outlined,
+                  label: '파일 정리 · 검색',
+                  selected: ctrl.view == Screen.files,
+                  onTap: () => ctrl.show(Screen.files),
                 ),
                 _NavTile(
                   icon: Icons.smart_toy_outlined,
