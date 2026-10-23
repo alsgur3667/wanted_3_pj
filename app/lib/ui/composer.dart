@@ -3,13 +3,28 @@ import 'package:flutter/services.dart';
 
 import 'theme.dart';
 
-/// 하단 입력창. Enter 전송, Shift+Enter 줄바꿈.
+/// 하단 입력창. Enter 전송, Shift+Enter 줄바꿈. 왼쪽 버튼으로 캡처 이미지를 붙인다(OCR로 글자를 읽어 매니저에게 넘긴다).
 class Composer extends StatefulWidget {
-  const Composer({super.key, required this.enabled, required this.hint, required this.onSend});
+  const Composer({
+    super.key,
+    required this.enabled,
+    required this.hint,
+    required this.onSend,
+    this.onAttach,
+    this.attachments = const [],
+    this.onRemoveAttachment,
+  });
 
   final bool enabled;
   final String hint;
   final void Function(String text) onSend;
+
+  /// null이면 첨부 버튼을 끈다
+  final VoidCallback? onAttach;
+
+  /// 붙여 둔 이미지 경로
+  final List<String> attachments;
+  final void Function(String path)? onRemoveAttachment;
 
   @override
   State<Composer> createState() => _ComposerState();
@@ -27,8 +42,12 @@ class _ComposerState extends State<Composer> {
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    final isEnter = event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.numpadEnter;
-    if (event is KeyDownEvent && isEnter && !HardwareKeyboard.instance.isShiftPressed) {
+    final isEnter =
+        event.logicalKey == LogicalKeyboardKey.enter ||
+        event.logicalKey == LogicalKeyboardKey.numpadEnter;
+    if (event is KeyDownEvent &&
+        isEnter &&
+        !HardwareKeyboard.instance.isShiftPressed) {
       _submit();
       return KeyEventResult.handled;
     }
@@ -36,7 +55,9 @@ class _ComposerState extends State<Composer> {
   }
 
   void _submit() {
-    if (!widget.enabled || text.text.trim().isEmpty) return;
+    if (!widget.enabled || (text.text.trim().isEmpty && widget.attachments.isEmpty)) {
+      return;
+    }
     widget.onSend(text.text);
     text.clear();
   }
@@ -50,45 +71,102 @@ class _ComposerState extends State<Composer> {
         color: c.card,
         border: Border.all(color: c.border),
         borderRadius: BorderRadius.circular(18),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 12, offset: const Offset(0, 2))],
-      ),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-        Expanded(
-          child: TextField(
-            controller: text,
-            focusNode: focus,
-            enabled: widget.enabled,
-            minLines: 1,
-            maxLines: 8,
-            style: TextStyle(fontSize: 15, color: c.text),
-            decoration: InputDecoration.collapsed(hintText: widget.hint, hintStyle: TextStyle(color: c.muted)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 12,
+            offset: const Offset(0, 2),
           ),
-        ),
-        const SizedBox(width: 4),
-        // 음성 입력 자리: 회의 서기(STT)가 붙으면 켠다
-        IconButton(
-          tooltip: '음성 입력 — STT 연결 전',
-          onPressed: null,
-          icon: Icon(Icons.mic_none, size: 20, color: c.muted),
-        ),
-        const SizedBox(width: 4),
-        ListenableBuilder(
-          listenable: text,
-          builder: (context, _) {
-            final ready = widget.enabled && text.text.trim().isNotEmpty;
-            return IconButton.filled(
-              tooltip: '보내기 (Enter)',
-              style: IconButton.styleFrom(
-                backgroundColor: ready ? c.text : c.border,
-                foregroundColor: c.background,
-                minimumSize: const Size(34, 34),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (widget.attachments.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final path in widget.attachments)
+                    InputChip(
+                      avatar: Icon(
+                        Icons.image_outlined,
+                        size: 16,
+                        color: c.accent,
+                      ),
+                      label: Text(
+                        path.split(RegExp(r'[\/]')).last,
+                        style: TextStyle(fontSize: 12.5, color: c.text),
+                      ),
+                      onDeleted: widget.onRemoveAttachment == null
+                          ? null
+                          : () => widget.onRemoveAttachment!(path),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                ],
               ),
-              onPressed: ready ? _submit : null,
-              icon: const Icon(Icons.arrow_upward, size: 18),
-            );
-          },
-        ),
-      ]),
+            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              IconButton(
+                tooltip: '캡처 · 이미지 붙이기 (글자를 읽어 매니저에게 전해요)',
+                onPressed: widget.enabled ? widget.onAttach : null,
+                icon: Icon(
+                  Icons.add_photo_alternate_outlined,
+                  size: 20,
+                  color: c.muted,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: TextField(
+                  controller: text,
+                  focusNode: focus,
+                  enabled: widget.enabled,
+                  minLines: 1,
+                  maxLines: 8,
+                  style: TextStyle(fontSize: 15, color: c.text),
+                  decoration: InputDecoration.collapsed(
+                    hintText: widget.hint,
+                    hintStyle: TextStyle(color: c.muted),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              // 음성 입력 자리: 회의 서기(STT)가 붙으면 켠다
+              IconButton(
+                tooltip: '음성 입력 — STT 연결 전',
+                onPressed: null,
+                icon: Icon(Icons.mic_none, size: 20, color: c.muted),
+              ),
+              const SizedBox(width: 4),
+              ListenableBuilder(
+                listenable: text,
+                builder: (context, _) {
+                  final ready =
+                      widget.enabled &&
+                      (text.text.trim().isNotEmpty ||
+                          widget.attachments.isNotEmpty);
+                  return IconButton.filled(
+                    tooltip: '보내기 (Enter)',
+                    style: IconButton.styleFrom(
+                      backgroundColor: ready ? c.text : c.border,
+                      foregroundColor: c.background,
+                      minimumSize: const Size(34, 34),
+                    ),
+                    onPressed: ready ? _submit : null,
+                    icon: const Icon(Icons.arrow_upward, size: 18),
+                  );
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

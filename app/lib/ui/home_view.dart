@@ -73,7 +73,7 @@ class HomeView extends StatelessWidget {
                   tone: const Color(0xFF1E9C8D),
                   title: '파일 정리 · 검색',
                   body: '내 PC 폴더 정리, 문서 · 캡처 속 글자 찾기',
-                  onTap: () => ctrl.newPersonal(hint: fileHint),
+                  onTap: () => ctrl.show(Screen.files),
                 ),
                 _StartCard(
                   icon: Icons.campaign_outlined,
@@ -393,6 +393,15 @@ class ModelStatusCard extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               if (gpu?['available'] != true) _Tag(text: '연결 전'),
+              // 연결되면 «RTX 4090 · GPU 1»처럼 어느 카드인지 보인다
+              if (gpu?['available'] == true && gpu!['name'] != null)
+                Flexible(
+                  child: Text(
+                    '${gpu['name']}${gpu['index'] != null ? ' · GPU ${gpu['index']}' : ''}',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: c.muted),
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 6),
@@ -518,7 +527,7 @@ class _Bar extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           SizedBox(
-            width: 74,
+            width: 96,
             child: Text(
               text,
               textAlign: TextAlign.right,

@@ -64,10 +64,17 @@ class PaddleOCRReader:
         return "\n".join(t for t in lines if t.strip())
 
 
+_shared: PaddleOCRReader | None = None
+
+
 def load_ocr() -> OCRReader | None:
-    """설치돼 있으면 읽개를 돌려준다. 실제 모델은 처음 읽을 때 불러온다."""
+    """설치돼 있으면 읽개를 돌려준다. 실제 모델은 처음 읽을 때 불러온다.
+    모델이 무거워(메모리 수백 MB) 파일 색인과 채팅 첨부가 읽개 하나를 같이 쓴다."""
+    global _shared
     try:
         import paddleocr  # noqa: F401
     except ImportError:
         return None
-    return PaddleOCRReader()
+    if _shared is None:
+        _shared = PaddleOCRReader()
+    return _shared

@@ -7,7 +7,7 @@ import '../api/host_client.dart';
 import 'timeline.dart';
 
 /// 가운데에 무엇을 보이는지: 홈 · 대화 · 에이전트 목록 · 모델 관리
-enum Screen { home, chat, agents, models }
+enum Screen { home, chat, files, agents, models }
 
 /// 화면 전체 상태. 화면은 이 객체만 보고 그린다.
 ///
@@ -41,6 +41,10 @@ class ChatController extends ChangeNotifier {
 
   /// 입력칸 안내를 잠깐 바꾼다(예: 홈의 «파일 정리» 카드)
   String? composerHint;
+
+  /// 보내기 전에 붙여 둔 이미지 경로(같은 PC). 보낼 때 호스트가 복사하고 OCR로 글자를 읽는다
+  List<String> pendingImages = [];
+  static const maxImages = 4;
 
   bool connected = false;
   bool checking = false;
@@ -342,21 +346,42 @@ class ChatController extends ChangeNotifier {
     }
   }
 
+  /// 고르기 창으로 이미지를 붙인다(최대 4장). 실패하면 메시지를 돌려준다.
+  Future<String?> attachImages() async {
+    try {
+      final picked = await client.pick('images');
+      pendingImages = [...pendingImages, ...picked].take(maxImages).toList();
+      notifyListeners();
+      return null;
+    } on Exception catch (e) {
+      return '이미지를 고르지 못했다: $e';
+    }
+  }
+
+  void removePending(String path) {
+    pendingImages = pendingImages.where((p) => p != path).toList();
+    notifyListeners();
+  }
+
   void setPreset(String id) {
     currentPresetId = id;
     notifyListeners();
   }
 
   Future<void> send(String text) async {
-    final trimmed = text.trim();
+    final images = pendingImages;
+    final trimmed = text.trim().isEmpty && images.isNotEmpty ? '(이미지 첨부)' : text.trim();
     if (trimmed.isEmpty || !canSend) return;
     _lastText = trimmed;
     busy = true;
-    timeline.addUser(trimmed, author: meId);
+    pendingImages = [];
+    timeline.addUser(trimmed, author: meId, images: [
+      for (final p in images) {'name': p.split(RegExp(r'[\\/]')).last, 'reading': true},
+    ]);
     notifyListeners();
     final id = conversationId!;
     try {
-      await for (final event in client.send(id, trimmed, currentPresetId)) {
+      await for (final event in client.send(id, trimmed, currentPresetId, images: images)) {
         timeline.apply(event);
         notifyListeners();
       }
@@ -386,7 +411,10 @@ class ChatController extends ChangeNotifier {
       // 보내는 사이에 다른 사람이 쓴 글이 있으면 다시 그린다
       final mine = timeline.items.whereType<UserMessage>().length;
       final stored = messages.where((m) => m['role'] == 'user').length;
-      if (stored != mine) {
+      // 첨부가 있으면 미리보기 주소 · 읽은 글자를 받으려고 다시 그린다
+      final hasImages = messages.any((m) => m['images'] != null) &&
+          timeline.items.whereType<UserMessage>().any((u) => u.images.any((i) => i['id'] == null));
+      if (stored != mine || hasImages) {
         _show(messages);
         notifyListeners();
       } else {

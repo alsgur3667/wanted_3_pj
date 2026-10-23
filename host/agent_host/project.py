@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 
+from agent_host.attachments import content_for_llm
 from agent_host.store import Store
 from agent_host.team import ROLES, TeamService
 from agent_host.trackers import KINDS, TARGET_HINTS, Http, TrackerError, make_tracker, urllib_http
@@ -91,8 +92,9 @@ class Workspace:
         out = []
         for m in messages:
             clean = {k: v for k, v in m.items() if k in LLM_KEYS}
+            clean["content"] = content_for_llm(m)
             if m.get("role") == "user" and m.get("author"):
-                clean["content"] = f"[{names.get(m['author'], m['author'])}] {m['content']}"
+                clean["content"] = f"[{names.get(m['author'], m['author'])}] {clean['content']}"
             out.append(clean)
         return out
 
