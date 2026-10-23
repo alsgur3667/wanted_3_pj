@@ -527,7 +527,7 @@ class _Bar extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           SizedBox(
-            width: 74,
+            width: 96,
             child: Text(
               text,
               textAlign: TextAlign.right,

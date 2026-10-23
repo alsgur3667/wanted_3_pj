@@ -435,7 +435,8 @@ class _SidebarState extends State<_Sidebar> {
           onTap: usable ? () => _addChannel(id) : null,
         ),
         _SidebarTile(
-          title: '💬 팀 채팅',
+          title: '팀 채팅',
+          icon: Icons.forum_outlined,
           selected:
               ctrl.view == Screen.chat &&
               p['team_chat_id'] == ctrl.conversationId,
@@ -559,12 +560,16 @@ class _SidebarTile extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.muted = false,
+    this.icon,
   });
 
   final String title;
   final bool selected;
   final bool muted;
   final VoidCallback? onTap;
+
+  /// 글자 앞 아이콘(팀 채팅). 이모지는 글꼴에 따라 네모로 보여서 아이콘을 쓴다
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -577,15 +582,22 @@ class _SidebarTile extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(28, 7, 10, 7),
-          child: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 14,
-              color: muted ? c.muted : c.text,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            ),
+          child: Row(
+            children: [
+              if (icon != null) ...[Icon(icon, size: 16, color: c.muted), const SizedBox(width: 6)],
+              Flexible(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: muted ? c.muted : c.text,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

@@ -42,7 +42,7 @@ void main() {
     expect(find.text('쇼핑앱'), findsWidgets);
     expect(find.text('사내 예약 시스템'), findsOneWidget);
     expect(find.text('# 개발'), findsOneWidget);
-    expect(find.text('💬 팀 채팅'), findsNWidgets(2));
+    expect(find.text('팀 채팅'), findsNWidgets(2));
     expect(find.text('+ 채널 추가'), findsNWidgets(2));
     await tester.dragUntilVisible(find.text('(나)'), find.byType(ListView).first, const Offset(0, -200));
     expect(find.text('(나)'), findsOneWidget);
@@ -63,10 +63,10 @@ void main() {
     final ctrl = await pump(tester, FakeHost());
     await ctrl.chooseAccount('jisoo');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('💬 팀 채팅'));
+    await tester.tap(find.text('팀 채팅').first);
     await tester.pumpAndSettle();
     expect(ctrl.inTeamChat, isTrue);
-    expect(find.text('팀 채팅'), findsOneWidget);
+    expect(find.text('팀 채팅'), findsNWidgets(2)); // 사이드바 + 위쪽 제목
     expect(find.text('팀원에게 메시지 보내기 · @매니저로 매니저 부르기'), findsOneWidget);
   });
 
