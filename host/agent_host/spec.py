@@ -30,10 +30,17 @@ class Setting:
 
 @dataclass
 class ToolContext:
-    """도구가 받는 실행 환경. `state`는 호스트가 살아 있는 동안 에이전트별로 유지된다."""
+    """도구가 받는 실행 환경. `state`는 호스트가 살아 있는 동안 에이전트별로 유지된다.
+
+    `project` · `author`는 지금 대화의 프로젝트와 말한 사람, `services`는 보관소 · 채널에 쓰는 창구다
+    (프로젝트 밖 대화와 시험에서는 비어 있다).
+    """
 
     settings: dict
     state: dict
+    project: dict | None = None
+    author: str | None = None
+    services: Any = None
 
 
 class ToolError(Exception):

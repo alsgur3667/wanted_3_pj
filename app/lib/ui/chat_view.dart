@@ -65,6 +65,25 @@ class _ChatViewState extends State<ChatView> {
     final c = context.colors;
     final ctrl = widget.controller;
     return switch (item) {
+      // 내 말은 오른쪽, 다른 사람 말은 이름과 함께 왼쪽(여러 사람이 같은 채널을 쓴다)
+      UserMessage(:final text, :final author) when author != null && author != ctrl.meId => Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 16, bottom: 8, right: 80),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 4),
+                child: Text(ctrl.accountName(author), style: TextStyle(fontSize: 12.5, color: c.muted, fontWeight: FontWeight.w700)),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                decoration: BoxDecoration(
+                    color: c.card, border: Border.all(color: c.border), borderRadius: BorderRadius.circular(18)),
+                child: SelectableText(text, style: TextStyle(fontSize: 15, color: c.text, height: 1.45)),
+              ),
+            ]),
+          ),
+        ),
       UserMessage(:final text) => Align(
           alignment: Alignment.centerRight,
           child: Container(
@@ -146,10 +165,14 @@ class _Empty extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         Text(
-          ctrl.channelName == null ? '무엇을 도와드릴까요?' : '# ${ctrl.channelName} 채널에서 매니저에게 말해 보세요',
+          ctrl.conversationId == null
+              ? '프로젝트를 만들거나 골라 주세요'
+              : ctrl.inTeamChat
+                  ? '팀원끼리 대화하는 방이에요. @매니저로 매니저를 부를 수 있어요'
+                  : '${ctrl.placeName} 채널에서 매니저에게 말해 보세요',
           style: TextStyle(fontSize: 18, color: c.muted),
         ),
-        if (names.isNotEmpty) ...[
+        if (names.isNotEmpty && !ctrl.inTeamChat) ...[
           const SizedBox(height: 6),
           Text('사용할 수 있는 에이전트: $names', style: TextStyle(fontSize: 13, color: c.muted)),
         ],

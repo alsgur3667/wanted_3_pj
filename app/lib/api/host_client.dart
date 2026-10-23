@@ -15,14 +15,18 @@ class HostException implements Exception {
 }
 
 /// localhost 에이전트 호스트 클라이언트. 모든 요청에 `X-Agent-Host: 1`을 붙인다
-/// (호스트가 다른 웹사이트의 요청을 막는 장치).
+/// (호스트가 다른 웹사이트의 요청을 막는 장치). 계정을 고른 뒤에는 `X-Agency-Account`로 «지금 누구인지»를 알린다.
 class HostClient {
   HostClient({this.baseUrl = 'http://127.0.0.1:8765', http.Client? client}) : _http = client ?? http.Client();
 
   final String baseUrl;
   final http.Client _http;
 
-  static const _headers = {'X-Agent-Host': '1', 'Content-Type': 'application/json'};
+  /// 지금 고른 데모 계정 id. 비밀번호는 없다(시연용).
+  String? account;
+
+  Map<String, String> get _headers =>
+      {'X-Agent-Host': '1', 'Content-Type': 'application/json', 'X-Agency-Account': ?account};
 
   Uri _u(String path, [Map<String, String>? query]) => Uri.parse('$baseUrl$path').replace(queryParameters: query);
 
@@ -64,16 +68,20 @@ class HostClient {
       await _json(_http.post(_u('/conversations'), headers: _headers, body: jsonEncode({'preset_id': presetId})))
           as Map<String, dynamic>;
 
-  Future<Map<String, dynamic>> team() async => await _json(_http.get(_u('/team'), headers: _headers)) as Map<String, dynamic>;
+  Future<List<dynamic>> accounts() async => await _json(_http.get(_u('/accounts'), headers: _headers)) as List;
 
-  Future<Map<String, dynamic>> saveTeamConfig({String? repo, String? me}) async => await _json(_http.put(_u('/team/config'),
-      headers: _headers, body: jsonEncode({'repo': ?repo, 'me': ?me}))) as Map<String, dynamic>;
+  Future<List<dynamic>> trackers() async => await _json(_http.get(_u('/trackers'), headers: _headers)) as List;
 
-  Future<List<dynamic>> channels() async => await _json(_http.get(_u('/channels'), headers: _headers)) as List;
+  Future<List<dynamic>> projects() async => await _json(_http.get(_u('/projects'), headers: _headers)) as List;
 
-  Future<Map<String, dynamic>> createChannel(String name) async =>
-      await _json(_http.post(_u('/channels'), headers: _headers, body: jsonEncode({'name': name})))
-          as Map<String, dynamic>;
+  /// 프로젝트 만들기(id 없음) · 고치기(id 있음). body: name · tracker · target · guide · members
+  Future<Map<String, dynamic>> saveProject(Map<String, dynamic> body, {String? id}) async => await _json(id == null
+      ? _http.post(_u('/projects'), headers: _headers, body: jsonEncode(body))
+      : _http.put(_u('/projects/$id'), headers: _headers, body: jsonEncode(body))) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> createChannel(String projectId, String name) async => await _json(
+          _http.post(_u('/projects/$projectId/channels'), headers: _headers, body: jsonEncode({'name': name})))
+      as Map<String, dynamic>;
 
   Stream<HostEvent> send(String conversationId, String text, String presetId) async* {
     final request = http.Request('POST', _u('/conversations/$conversationId/messages'))
