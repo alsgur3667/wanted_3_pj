@@ -2,7 +2,10 @@
 
 - 매니저 지시문에 붙일 프로젝트 맥락을 만든다.
 - 여러 사람이 같은 대화를 쓰므로, LLM에 보낼 때 사용자 말 앞에 «[이름]»을 붙인다.
-- 도구(작업 보관소 직원)가 보관소와 채널에 쓸 수 있게 창구를 준다.
+- 도구(작업 보관소 직원)가 각 사람의 작업 도구와 채널에 쓸 수 있게 창구를 준다.
+
+작업 도구(GitHub · Jira · Notion · Slack)는 프로젝트마다 사람마다 고른다. 개발자는 GitHub,
+기획자는 Notion처럼 같은 프로젝트에서 서로 다른 도구를 쓸 수 있다.
 """
 
 from __future__ import annotations
@@ -12,7 +15,7 @@ from collections.abc import Mapping
 
 from agent_host.store import Store
 from agent_host.team import ROLES, TeamService
-from agent_host.trackers import KINDS, TARGET_HINTS, Http, make_tracker, urllib_http
+from agent_host.trackers import KINDS, TARGET_HINTS, Http, TrackerError, make_tracker, urllib_http
 
 LLM_KEYS = ("role", "content", "tool_calls", "tool_call_id")
 MANAGER = "@매니저"
@@ -27,9 +30,10 @@ def member_label(account: dict) -> str:
     return f"{account['name']}({ROLES.get(account['role'], account['role'])}{title})"
 
 
-def tracker_label(project: dict) -> str:
-    kind, target = project["tracker"], project["target"]
-    if kind == "none":
+def tracker_label(connection: dict) -> str:
+    """구성원 한 명의 작업 도구 설명. connection은 tracker · target 칸이 있는 dict."""
+    kind, target = connection.get("tracker") or "none", connection.get("target") or ""
+    if kind == "none" or kind not in KINDS:
         return "연결 안 함"
     return f"{KINDS[kind]} {target}" if target else f"{KINDS[kind]}(대상 미설정: {TARGET_HINTS[kind]})"
 
@@ -46,7 +50,7 @@ def project_prompt(project: dict, speaker: dict | None, conversation: dict, extr
     elif conversation.get("channel"):
         lines.append(f"지금 있는 곳: #{conversation['channel']} 채널")
     lines.append("대화 기록에서 «[이름] 말»은 그 사람이 한 말이다.")
-    lines.append(f"작업 보관소: {tracker_label(project)}")
+    lines.append("작업 도구(사람마다): " + ", ".join(f"{m['name']} {tracker_label(m)}" for m in project["members"]))
     guide = [project["guide"].strip()] if project.get("guide", "").strip() else []
     guide += [f"{k}: {', '.join(map(str, v)) if isinstance(v, list) else v}" for k, v in (extra_guide or {}).items()]
     if guide:
@@ -75,10 +79,11 @@ class Workspace:
         return project_prompt(project, speaker, conversation, self._team_guide(project))
 
     def _team_guide(self, project: dict) -> dict:
-        """GitHub 프로젝트의 저장소에 .agency/team.yaml이 있으면 팀 지침만 덧붙인다(없으면 그냥 넘어간다)."""
-        if self.teams is None or project["tracker"] != "github" or not project["target"]:
+        """구성원이 고른 GitHub 저장소에 .agency/team.yaml이 있으면 팀 지침만 덧붙인다(없으면 그냥 넘어간다)."""
+        repos = {m["target"] for m in project["members"] if m.get("tracker") == "github" and m.get("target")}
+        if self.teams is None or not repos:
             return {}
-        team, _, _ = self.teams.team(project["target"])
+        team, _, _ = self.teams.team(sorted(repos)[0])
         return team.guide if team else {}
 
     def for_llm(self, messages: list[dict]) -> list[dict]:
@@ -93,8 +98,31 @@ class Workspace:
 
     # --- 도구(작업 보관소 직원)가 쓰는 것 ---
 
-    def tracker(self, project: dict):
-        return make_tracker(project["tracker"], project["target"], self.env, self.http)
+    def connection(self, project: dict, account_id: str | None) -> dict:
+        return next((m for m in project["members"] if m["id"] == account_id), {"tracker": "none", "target": ""})
+
+    def tracker(self, project: dict, account_id: str | None):
+        """이 사람이 이 프로젝트에서 고른 작업 도구. 쓸 수 없으면 TrackerError."""
+        member = self.connection(project, account_id)
+        try:
+            return make_tracker(member["tracker"], member["target"], self.env, self.http)
+        except TrackerError as e:
+            who = member.get("name") or "나"
+            raise TrackerError(f"{who}의 작업 도구: {e}") from e
+
+    def team_trackers(self, project: dict) -> list[tuple[dict, object]]:
+        """구성원들이 고른 작업 도구(같은 도구 · 대상은 한 번만). (구성원, 도구 또는 TrackerError)."""
+        seen, out = set(), []
+        for m in project["members"]:
+            key = (m.get("tracker"), m.get("target"))
+            if m.get("tracker", "none") == "none" or key in seen:
+                continue
+            seen.add(key)
+            try:
+                out.append((m, make_tracker(m["tracker"], m["target"], self.env, self.http)))
+            except TrackerError as e:
+                out.append((m, e))
+        return out
 
     def post_to_channel(self, project_id: str, channel: str, text: str, by: str | None = None) -> dict:
         """채널에 매니저 이름으로 글을 남긴다. 채널이 없으면 만든다."""
@@ -104,3 +132,22 @@ class Workspace:
             message["report_by"] = by
         self.store.add_message(found["id"], message)
         return found
+
+
+def restore_team_project(store: Store, teams: TeamService, preset_id: str = "non_dev") -> dict | None:
+    """10/22에 설정 화면에서 연결한 팀 저장소(.agency/team.yaml)를 프로젝트로 살린다(한 번만).
+    팀원은 계정으로 더하고, 모두의 작업 도구를 그 GitHub 저장소로 둔다. 읽지 못하면 다음에 다시 해 본다."""
+    repo = store.get_config("team_repo")
+    if not repo or store.get_config("team_restored"):
+        return None
+    team, _, _ = teams.team(repo)
+    if team is None:
+        return None
+    for m in team.members:
+        store.add_account(m.id, m.name, m.role)
+    ids = [m.id for m in team.members]
+    project = store.find_project(team.name) or store.create_project(team.name, "", ids, preset_id)
+    for account_id in ids:
+        store.set_connection(project["id"], account_id, "github", repo)
+    store.set_config("team_restored", "1")
+    return store.get_project(project["id"])

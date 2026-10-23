@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
@@ -24,9 +25,10 @@ from agent_host.approvals import ApprovalBroker
 from agent_host.llm import LLM
 from agent_host.orchestrator import Orchestrator
 from agent_host.presets import DEFAULT_PRESET, load_presets
-from agent_host.project import Workspace, mentions_manager
+from agent_host.project import Workspace, mentions_manager, restore_team_project
 from agent_host.registry import load_agents
 from agent_host.spec import Agent
+from agent_host.status import gpu_status, probe_model
 from agent_host.store import Store, effective_settings, missing_required, validate_settings
 from agent_host.team import TeamService, default_source
 from agent_host.trackers import KINDS, TARGET_HINTS, configured, urllib_http
@@ -61,14 +63,22 @@ class NewChannel(BaseModel):
 
 class ProjectBody(BaseModel):
     name: str
-    tracker: str = "none"
-    target: str = ""
     guide: str = ""
     members: list[str] = []
 
 
+class Login(BaseModel):
+    id: str
+    password: str
+
+
+class Connection(BaseModel):
+    tracker: str = "none"
+    target: str = ""
+
+
 def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracker_env=None,
-               tracker_http=urllib_http) -> FastAPI:
+               tracker_http=urllib_http, model_probe=None, gpu_probe=None) -> FastAPI:
     host_dir = Path(host_dir)
     if str(host_dir) not in sys.path:
         sys.path.insert(0, str(host_dir))  # 에이전트가 fileflow·agent_host를 import한다
@@ -79,7 +89,9 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     store.ensure_demo(DEFAULT_PRESET)
     approvals = ApprovalBroker()
     env = os.environ if tracker_env is None else tracker_env
-    workspace = Workspace(store, TeamService(team_source or default_source()), env=env, http=tracker_http)
+    teams = TeamService(team_source or default_source())
+    workspace = Workspace(store, teams, env=env, http=tracker_http)
+    restore_team_project(store, teams, DEFAULT_PRESET)
     orchestrator = Orchestrator(registry, presets, store, llm, approvals, workspace=workspace)
 
     app = FastAPI(title="Agent Host")
@@ -143,18 +155,12 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         name = body.name.strip()
         if not name or len(name) > 30:
             raise HTTPException(422, "프로젝트 이름은 1~30자여야 한다")
-        if body.tracker not in KINDS:
-            raise HTTPException(422, f"모르는 연결: {body.tracker}")
-        target = body.target.strip()
-        if body.tracker == "github" and target and not REPO_PATTERN.match(target):
-            raise HTTPException(422, "GitHub 저장소는 owner/name 형식이어야 한다")
         known = {a["id"] for a in store.list_accounts()}
         unknown = [m for m in body.members if m not in known]
         if unknown:
             raise HTTPException(422, f"모르는 계정: {', '.join(unknown)}")
         members = list(dict.fromkeys([*body.members, me]))  # 만든 · 고친 사람은 늘 구성원
-        return {"name": name, "tracker": body.tracker, "target": target, "guide": body.guide.strip(),
-                "members": members}
+        return {"name": name, "guide": body.guide.strip(), "members": members}
 
     def preset_or_422(preset_id: str) -> str:
         if preset_id not in presets:
@@ -189,12 +195,24 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         return [{"id": p.id, "name": p.name, "agents": p.agents} for p in presets.values()]
 
     @app.get("/conversations")
-    async def list_conversations():
-        return store.list_conversations()
+    async def list_conversations(request: Request):
+        """계정을 고른 앱에는 그 사람의 «내 대화»(프로젝트 밖)만 준다."""
+        return store.list_conversations(owner=account_of(request))
 
     @app.post("/conversations")
-    async def create_conversation(body: NewConversation):
-        return store.create_conversation(preset_or_422(body.preset_id))
+    async def create_conversation(body: NewConversation, request: Request):
+        return store.create_conversation(preset_or_422(body.preset_id), owner=account_of(request))
+
+    @app.get("/recent")
+    async def recent(request: Request):
+        return store.recent(account_or_401(request))
+
+    @app.get("/status")
+    async def status():
+        """홈 오른쪽 · 모델 관리 화면: 모델이 답하는지, 서버 GPU 숫자(연결 전이면 이유만)."""
+        model = await asyncio.to_thread(model_probe or (lambda: probe_model(llm)))
+        gpu = await asyncio.to_thread(gpu_probe or (lambda: gpu_status(env)))
+        return {"model": model, "gpu": gpu}
 
     @app.get("/conversations/{conversation_id}")
     async def get_conversation(conversation_id: str):
@@ -232,6 +250,14 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     async def accounts():
         return store.list_accounts()
 
+    @app.post("/login")
+    async def login(body: Login):
+        """데모 로그인. 맞으면 계정을 돌려주고, 앱은 그 id를 X-Agency-Account로 보낸다(세션 · 토큰은 없다)."""
+        account = store.check_login(body.id.strip(), body.password)
+        if account is None:
+            raise HTTPException(401, "아이디나 비밀번호가 틀렸다")
+        return account
+
     @app.get("/trackers")
     async def trackers():
         ready = configured(env)
@@ -251,6 +277,19 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     async def update_project(project_id: str, body: ProjectBody, request: Request):
         project_or_404(project_id)
         return store.update_project(project_id, **checked(body, account_or_401(request)))
+
+    @app.put("/projects/{project_id}/connection")
+    async def set_connection(project_id: str, body: Connection, request: Request):
+        """내가 이 프로젝트에서 쓰는 작업 도구(GitHub · Jira · Notion · Slack)를 고른다."""
+        project_or_404(project_id)
+        if body.tracker not in KINDS:
+            raise HTTPException(422, f"모르는 작업 도구: {body.tracker}")
+        target = "" if body.tracker == "none" else body.target.strip()
+        if body.tracker == "github" and target and not REPO_PATTERN.match(target):
+            raise HTTPException(422, "GitHub 저장소는 owner/name 형식이어야 한다")
+        if not store.set_connection(project_id, account_or_401(request), body.tracker, target):
+            raise HTTPException(403, "이 프로젝트의 구성원이 아니다")
+        return store.get_project(project_id)
 
     @app.post("/projects/{project_id}/channels", status_code=201)
     async def create_channel(project_id: str, body: NewChannel):

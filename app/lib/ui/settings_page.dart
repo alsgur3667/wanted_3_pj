@@ -1,15 +1,20 @@
 import 'package:flutter/material.dart';
 
 import '../api/host_client.dart';
+import '../state/chat_controller.dart';
 import 'theme.dart';
+import 'tools_section.dart';
 
 /// 에이전트 설정. 화면을 에이전트마다 만들지 않는다 — 에이전트가 선언한
 /// `settings` 스키마를 보고 폼을 그린다. 새 에이전트를 넣어도 이 파일은 그대로다.
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key, required this.client, required this.presetId});
+  const SettingsPage({super.key, required this.client, required this.presetId, this.ctrl});
 
   final HostClient client;
   final String presetId;
+
+  /// 로그인한 상태면 맨 위에 «내 작업 도구» 칸을 보인다
+  final ChatController? ctrl;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -38,6 +43,7 @@ class _SettingsPageState extends State<SettingsPage> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 720),
               child: ListView(padding: const EdgeInsets.all(24), children: [
+                if (widget.ctrl?.me != null) ToolsSection(ctrl: widget.ctrl!),
                 if (failures.isNotEmpty) _Failures(failures),
                 for (final agent in agents) _AgentSection(client: widget.client, agent: agent),
               ]),

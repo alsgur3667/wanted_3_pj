@@ -4,11 +4,17 @@ import '../state/chat_controller.dart';
 import 'account_page.dart';
 import 'chat_view.dart';
 import 'composer.dart';
+import 'home_view.dart';
 import 'project_dialog.dart';
 import 'theme.dart';
+import 'tool_dialog.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, required this.controller, required this.openSettings});
+  const HomePage({
+    super.key,
+    required this.controller,
+    required this.openSettings,
+  });
 
   final ChatController controller;
   final Future<void> Function(BuildContext context) openSettings;
@@ -37,41 +43,75 @@ class _HomePageState extends State<HomePage> {
       listenable: ctrl,
       builder: (context, _) {
         if (ctrl.me == null) {
-          return Scaffold(body: AccountPage(ctrl: ctrl));
+          return Scaffold(
+            body: Stack(
+              children: [
+                LoginPage(ctrl: ctrl),
+                Positioned(
+                  top: 12,
+                  right: 12,
+                  child: ThemeToggle(mode: ctrl.theme),
+                ),
+              ],
+            ),
+          );
         }
         return Scaffold(
-          body: Row(children: [
-            _Sidebar(ctrl: ctrl, onSettings: _settings),
-            VerticalDivider(width: 1, color: c.border),
-            Expanded(
-              child: Column(children: [
-                _TopBar(ctrl: ctrl),
-                if (!ctrl.connected) _ConnectionBanner(ctrl: ctrl),
-                Expanded(child: ChatView(controller: ctrl, onOpenSettings: _settings)),
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: maxContentWidth),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
-                      child: Composer(
-                        enabled: ctrl.canSend,
-                        hint: !ctrl.connected
-                            ? '호스트에 연결되지 않았어요'
-                            : ctrl.timeline.waitingApproval
-                                ? '위의 승인 요청에 먼저 답해 주세요'
-                                : ctrl.conversationId == null
-                                    ? '프로젝트를 만들거나 골라 주세요'
-                                    : ctrl.inTeamChat
-                                        ? '팀원에게 메시지 보내기 · @매니저로 매니저 부르기'
-                                        : '매니저에게 부탁하기',
-                        onSend: ctrl.send,
-                      ),
-                    ),
+          body: Row(
+            children: [
+              _Sidebar(ctrl: ctrl, onSettings: _settings),
+              VerticalDivider(width: 1, color: c.border),
+              Expanded(
+                child: switch (ctrl.view) {
+                  Screen.home => HomeView(ctrl: ctrl),
+                  Screen.agents => PanelPage(
+                    title: '에이전트',
+                    child: AgentListCard(ctrl: ctrl, onSettings: _settings),
                   ),
-                ),
-              ]),
-            ),
-          ]),
+                  Screen.models => PanelPage(
+                    title: '모델 관리',
+                    child: ModelStatusCard(ctrl: ctrl, detailed: true),
+                  ),
+                  Screen.chat => Column(
+                    children: [
+                      _TopBar(ctrl: ctrl),
+                      if (!ctrl.connected) _ConnectionBanner(ctrl: ctrl),
+                      Expanded(
+                        child: ChatView(
+                          controller: ctrl,
+                          onOpenSettings: _settings,
+                        ),
+                      ),
+                      Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            maxWidth: maxContentWidth,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
+                            child: Composer(
+                              enabled: ctrl.canSend,
+                              hint: !ctrl.connected
+                                  ? '호스트에 연결되지 않았어요'
+                                  : ctrl.timeline.waitingApproval
+                                  ? '위의 승인 요청에 먼저 답해 주세요'
+                                  : ctrl.conversationId == null
+                                  ? '프로젝트를 만들거나 골라 주세요'
+                                  : ctrl.composerHint ??
+                                        (ctrl.inTeamChat
+                                            ? '팀원에게 메시지 보내기 · @매니저로 매니저 부르기'
+                                            : '매니저에게 부탁하기'),
+                              onSend: ctrl.send,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                },
+              ),
+            ],
+          ),
         );
       },
     );
@@ -94,92 +134,216 @@ class _SidebarState extends State<_Sidebar> {
   ChatController get ctrl => widget.ctrl;
 
   Future<void> _addChannel(String projectId) async {
-    final name = await showDialog<String>(context: context, builder: (_) => const _NewChannelDialog());
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => const _NewChannelDialog(),
+    );
     if (name == null || name.trim().isEmpty) return;
     ctrl.projectId = projectId;
     final error = await ctrl.createChannel(name.trim());
     if (error != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error)));
     }
   }
 
-  Future<void> _project([Map<String, dynamic>? project]) =>
-      showDialog<bool>(context: context, builder: (_) => ProjectDialog(ctrl: ctrl, project: project));
+  Future<void> _project([Map<String, dynamic>? project]) => showDialog<bool>(
+    context: context,
+    builder: (_) => ProjectDialog(ctrl: ctrl, project: project),
+  );
+
+  Future<void> _tool(Map<String, dynamic> project) => showDialog<bool>(
+    context: context,
+    builder: (_) => ToolDialog(ctrl: ctrl, project: project),
+  );
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final label = TextStyle(fontSize: 12, color: c.muted, fontWeight: FontWeight.w600);
+    final label = TextStyle(
+      fontSize: 12,
+      color: c.muted,
+      fontWeight: FontWeight.w600,
+    );
     final me = ctrl.me!;
     final usable = ctrl.connected && !ctrl.busy;
     return Container(
       width: 270,
       color: c.sidebar,
       padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 8),
-          child: Text.rich(
-            TextSpan(children: [
-              TextSpan(text: 'AI ', style: TextStyle(color: c.text)),
-              TextSpan(text: 'Agency', style: TextStyle(color: c.accent)),
-            ]),
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 10, 0, 12),
-          child: Row(children: [
-            Text(me['name'] as String, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: c.text)),
-            const SizedBox(width: 8),
-            RoleBadge(role: me['role'] as String, title: me['title'] as String?),
-            const Spacer(),
-            IconButton(
-              tooltip: '계정 바꾸기',
-              visualDensity: VisualDensity.compact,
-              iconSize: 18,
-              onPressed: ctrl.busy ? null : ctrl.signOut,
-              icon: Icon(Icons.swap_horiz, color: c.muted),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: Row(
+              children: [
+                Image.asset('assets/logo.png', width: 26, height: 26),
+                const SizedBox(width: 8),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: 'AI ',
+                        style: TextStyle(color: c.text),
+                      ),
+                      TextSpan(
+                        text: 'Agency',
+                        style: TextStyle(color: c.accent),
+                      ),
+                    ],
+                  ),
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
             ),
-          ]),
-        ),
-        Row(children: [
-          Padding(padding: const EdgeInsets.only(left: 8), child: Text('프로젝트', style: label)),
-          const Spacer(),
-          IconButton(
-            tooltip: '프로젝트 만들기',
-            visualDensity: VisualDensity.compact,
-            iconSize: 18,
-            onPressed: usable ? () => _project() : null,
-            icon: Icon(Icons.create_new_folder_outlined, color: c.muted),
           ),
-        ]),
-        Expanded(
-          child: ListView(children: [
-            if (ctrl.projects.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(8),
-                child: Text('속한 프로젝트가 없어요. 위의 버튼으로 만들어 보세요', style: TextStyle(fontSize: 13, color: c.muted)),
-              ),
-            for (final p in ctrl.projects) ..._projectTiles(context, p, usable),
-            if (ctrl.members.isNotEmpty) ...[
-              Padding(padding: const EdgeInsets.fromLTRB(8, 20, 8, 6), child: Text('구성원 · ${ctrl.project?['name']}', style: label)),
-              for (final m in ctrl.members) _MemberTile(member: m, isMe: m['id'] == ctrl.meId),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 10, 0, 12),
+            child: Row(
+              children: [
+                Text(
+                  me['name'] as String,
+                  style: TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                    color: c.text,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                RoleBadge(
+                  role: me['role'] as String,
+                  title: me['title'] as String?,
+                ),
+                const Spacer(),
+                IconButton(
+                  tooltip: '로그아웃 · 계정 바꾸기',
+                  visualDensity: VisualDensity.compact,
+                  iconSize: 18,
+                  onPressed: ctrl.busy ? null : ctrl.signOut,
+                  icon: Icon(Icons.swap_horiz, color: c.muted),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              children: [
+                _NavTile(
+                  icon: Icons.home_outlined,
+                  label: '홈',
+                  selected: ctrl.view == Screen.home,
+                  onTap: ctrl.showHome,
+                ),
+                _NavTile(
+                  icon: Icons.smart_toy_outlined,
+                  label: '에이전트',
+                  selected: ctrl.view == Screen.agents,
+                  onTap: () => ctrl.show(Screen.agents),
+                ),
+                _NavTile(
+                  icon: Icons.tune,
+                  label: '모델 관리',
+                  selected: ctrl.view == Screen.models,
+                  onTap: () {
+                    ctrl.show(Screen.models);
+                    ctrl.refreshStatus();
+                  },
+                ),
+                _NavTile(
+                  icon: Icons.settings_outlined,
+                  label: '설정',
+                  selected: false,
+                  onTap: ctrl.connected ? widget.onSettings : null,
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: Text('내 대화', style: label),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      tooltip: '새 대화(프로젝트 밖)',
+                      visualDensity: VisualDensity.compact,
+                      iconSize: 18,
+                      onPressed: usable ? () => ctrl.newPersonal() : null,
+                      icon: Icon(Icons.add, color: c.muted),
+                    ),
+                  ],
+                ),
+                for (final conv in ctrl.personal.take(6))
+                  _SidebarTile(
+                    title: (conv['title'] as String?)?.isNotEmpty == true
+                        ? conv['title'] as String
+                        : '새 대화',
+                    selected:
+                        ctrl.view == Screen.chat &&
+                        conv['id'] == ctrl.conversationId,
+                    onTap: () => ctrl.open(conv['id'] as String),
+                  ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: Text('프로젝트', style: label),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      tooltip: '프로젝트 만들기',
+                      visualDensity: VisualDensity.compact,
+                      iconSize: 18,
+                      onPressed: usable ? () => _project() : null,
+                      icon: Icon(
+                        Icons.create_new_folder_outlined,
+                        color: c.muted,
+                      ),
+                    ),
+                  ],
+                ),
+                if (ctrl.projects.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text(
+                      '속한 프로젝트가 없어요. 위의 버튼으로 만들어 보세요',
+                      style: TextStyle(fontSize: 13, color: c.muted),
+                    ),
+                  ),
+                for (final p in ctrl.projects)
+                  ..._projectTiles(context, p, usable),
+                if (ctrl.members.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 20, 8, 6),
+                    child: Text('구성원 · ${ctrl.project?['name']}', style: label),
+                  ),
+                  for (final m in ctrl.members)
+                    _MemberTile(member: m, isMe: m['id'] == ctrl.meId),
+                ],
+              ],
+            ),
+          ),
+          Divider(color: c.border),
+          Row(
+            children: [
+              Expanded(child: _ModelMini(ctrl: ctrl)),
+              ThemeToggle(mode: ctrl.theme),
             ],
-          ]),
-        ),
-        Divider(color: c.border),
-        TextButton.icon(
-          style: TextButton.styleFrom(alignment: Alignment.centerLeft, foregroundColor: c.text),
-          onPressed: ctrl.connected ? widget.onSettings : null,
-          icon: const Icon(Icons.settings_outlined, size: 18),
-          label: const Text('설정'),
-        ),
-      ]),
+          ),
+        ],
+      ),
     );
   }
 
-  List<Widget> _projectTiles(BuildContext context, Map<String, dynamic> p, bool usable) {
+  List<Widget> _projectTiles(
+    BuildContext context,
+    Map<String, dynamic> p,
+    bool usable,
+  ) {
     final c = context.colors;
     final id = p['id'] as String;
     final open = !folded.contains(id);
@@ -187,41 +351,63 @@ class _SidebarState extends State<_Sidebar> {
     return [
       Padding(
         padding: const EdgeInsets.only(top: 6),
-        child: Row(children: [
-          Expanded(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: () => setState(() => open ? folded.add(id) : folded.remove(id)),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                child: Row(children: [
-                  Icon(open ? Icons.expand_more : Icons.chevron_right, size: 18, color: c.muted),
-                  const SizedBox(width: 2),
-                  Flexible(
-                    child: Text(p['name'] as String,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: c.text)),
+        child: Row(
+          children: [
+            Expanded(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () =>
+                    setState(() => open ? folded.add(id) : folded.remove(id)),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 6,
                   ),
-                  const SizedBox(width: 6),
-                  _TrackerChip(project: p),
-                ]),
+                  child: Row(
+                    children: [
+                      Icon(
+                        open ? Icons.expand_more : Icons.chevron_right,
+                        size: 18,
+                        color: c.muted,
+                      ),
+                      const SizedBox(width: 2),
+                      Flexible(
+                        child: Text(
+                          p['name'] as String,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: c.text,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      ToolChip(
+                        connection: ctrl.myConnection(p),
+                        onTap: usable ? () => _tool(p) : null,
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
-          ),
-          IconButton(
-            tooltip: '프로젝트 설정',
-            visualDensity: VisualDensity.compact,
-            iconSize: 16,
-            onPressed: usable ? () => _project(p) : null,
-            icon: Icon(Icons.tune, color: c.muted),
-          ),
-        ]),
+            IconButton(
+              tooltip: '프로젝트 설정',
+              visualDensity: VisualDensity.compact,
+              iconSize: 16,
+              onPressed: usable ? () => _project(p) : null,
+              icon: Icon(Icons.tune, color: c.muted),
+            ),
+          ],
+        ),
       ),
       if (open) ...[
         for (final ch in channels)
           _SidebarTile(
             title: '# ${ch['name']}',
-            selected: ch['id'] == ctrl.conversationId,
+            selected:
+                ctrl.view == Screen.chat && ch['id'] == ctrl.conversationId,
             onTap: () => ctrl.open(ch['id'] as String, inProject: id),
           ),
         _SidebarTile(
@@ -232,7 +418,9 @@ class _SidebarState extends State<_Sidebar> {
         ),
         _SidebarTile(
           title: '💬 팀 채팅',
-          selected: p['team_chat_id'] == ctrl.conversationId,
+          selected:
+              ctrl.view == Screen.chat &&
+              p['team_chat_id'] == ctrl.conversationId,
           onTap: () => ctrl.open(p['team_chat_id'] as String, inProject: id),
         ),
       ],
@@ -240,32 +428,120 @@ class _SidebarState extends State<_Sidebar> {
   }
 }
 
-class _TrackerChip extends StatelessWidget {
-  const _TrackerChip({required this.project});
-  final Map<String, dynamic> project;
+/// 왼쪽 위 메뉴(홈 · 에이전트 · 모델 관리 · 설정)
+class _NavTile extends StatelessWidget {
+  const _NavTile({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
 
-  static const names = {'github': 'GitHub', 'notion': 'Notion', 'jira': 'Jira'};
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final kind = project['tracker'] as String;
-    final ready = kind != 'none' && (project['target'] as String).isNotEmpty;
-    final text = kind == 'none' ? '연결 안 함' : ready ? names[kind]! : '${names[kind]} 설정 필요';
-    final tone = ready ? c.accent : c.muted;
-    return Tooltip(
-      message: ready ? '${names[kind]} ${project['target']}' : '프로젝트 설정에서 작업 보관소를 연결해요',
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-        decoration: BoxDecoration(border: Border.all(color: tone.withValues(alpha: 0.5)), borderRadius: BorderRadius.circular(6)),
-        child: Text(text, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: tone)),
+    return Material(
+      color: selected ? c.accent.withValues(alpha: 0.16) : Colors.transparent,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          child: Row(
+            children: [
+              Icon(icon, size: 19, color: selected ? c.accent : c.muted),
+              const SizedBox(width: 10),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  color: c.text,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 왼쪽 아래 «현재 모델 · 응답함/꺼짐». 누르면 모델 관리로
+class _ModelMini extends StatelessWidget {
+  const _ModelMini({required this.ctrl});
+
+  final ChatController ctrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final model = (ctrl.status?['model'] as Map?)?.cast<String, dynamic>();
+    final ok = model?['ok'] == true;
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () {
+        ctrl.show(Screen.models);
+        ctrl.refreshStatus();
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('현재 모델', style: TextStyle(fontSize: 11.5, color: c.muted)),
+            Text(
+              model?['name'] as String? ??
+                  (ctrl.checkingStatus ? '확인 중…' : '모델 없음'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: c.text,
+              ),
+            ),
+            if (model != null)
+              Row(
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: ok ? const Color(0xFF2BB673) : c.danger,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    ok ? '응답함' : '꺼짐',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: ok ? const Color(0xFF2BB673) : c.danger,
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }
 }
 
 class _SidebarTile extends StatelessWidget {
-  const _SidebarTile({required this.title, required this.selected, required this.onTap, this.muted = false});
+  const _SidebarTile({
+    required this.title,
+    required this.selected,
+    required this.onTap,
+    this.muted = false,
+  });
 
   final String title;
   final bool selected;
@@ -283,13 +559,16 @@ class _SidebarTile extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(28, 7, 10, 7),
-          child: Text(title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                  fontSize: 14,
-                  color: muted ? c.muted : c.text,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 14,
+              color: muted ? c.muted : c.text,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            ),
+          ),
         ),
       ),
     );
@@ -307,14 +586,33 @@ class _MemberTile extends StatelessWidget {
     final c = context.colors;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      child: Row(children: [
-        Icon(Icons.person_outline, size: 17, color: c.muted),
-        const SizedBox(width: 8),
-        Text(member['name'] as String, style: TextStyle(fontSize: 14, color: c.text)),
-        if (isMe) ...[const SizedBox(width: 4), Text('(나)', style: TextStyle(fontSize: 12, color: c.muted))],
-        const Spacer(),
-        RoleBadge(role: member['role'] as String),
-      ]),
+      child: Row(
+        children: [
+          Icon(Icons.person_outline, size: 17, color: c.muted),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              member['name'] as String,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 14, color: c.text),
+            ),
+          ),
+          if (isMe) ...[
+            const SizedBox(width: 4),
+            Text('(나)', style: TextStyle(fontSize: 12, color: c.muted)),
+          ],
+          const Spacer(),
+          if (member['tracker'] != null && member['tracker'] != 'none') ...[
+            Text(
+              toolNames[member['tracker']] ?? '',
+              style: TextStyle(fontSize: 11, color: c.muted),
+            ),
+            const SizedBox(width: 6),
+          ],
+          RoleBadge(role: member['role'] as String),
+        ],
+      ),
     );
   }
 }
@@ -337,19 +635,25 @@ class _NewChannelDialogState extends State<_NewChannelDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: const Text('채널 추가'),
-        content: TextField(
-          controller: text,
-          autofocus: true,
-          maxLength: 20,
-          decoration: const InputDecoration(prefixText: '# ', hintText: '예: 디자인'),
-          onSubmitted: (v) => Navigator.pop(context, v),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('취소')),
-          FilledButton(onPressed: () => Navigator.pop(context, text.text), child: const Text('만들기')),
-        ],
-      );
+    title: const Text('채널 추가'),
+    content: TextField(
+      controller: text,
+      autofocus: true,
+      maxLength: 20,
+      decoration: const InputDecoration(prefixText: '# ', hintText: '예: 디자인'),
+      onSubmitted: (v) => Navigator.pop(context, v),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('취소'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, text.text),
+        child: const Text('만들기'),
+      ),
+    ],
+  );
 }
 
 class _TopBar extends StatelessWidget {
@@ -363,29 +667,57 @@ class _TopBar extends StatelessWidget {
       height: 52,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       alignment: Alignment.centerLeft,
-      child: Row(children: [
-        if (ctrl.project != null)
-          Text('${ctrl.project!['name']}  ', style: TextStyle(fontSize: 14, color: c.muted, fontWeight: FontWeight.w600)),
-        if (ctrl.placeName != null)
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: Text(ctrl.placeName!, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: c.text)),
-          ),
-        if (ctrl.presets.isNotEmpty)
-          DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: ctrl.presets.any((p) => p['id'] == ctrl.currentPresetId) ? ctrl.currentPresetId : null,
-              borderRadius: BorderRadius.circular(10),
-              style: TextStyle(fontSize: 14, color: c.text, fontWeight: FontWeight.w600),
-              dropdownColor: c.card,
-              icon: Icon(Icons.expand_more, color: c.muted),
-              items: [
-                for (final p in ctrl.presets) DropdownMenuItem(value: p['id'] as String, child: Text('${p['name']} 모드')),
-              ],
-              onChanged: ctrl.busy ? null : (id) => id == null ? null : ctrl.setPreset(id),
+      child: Row(
+        children: [
+          if (ctrl.project != null && !ctrl.inPersonal)
+            Text(
+              '${ctrl.project!['name']}  ',
+              style: TextStyle(
+                fontSize: 14,
+                color: c.muted,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          ),
-      ]),
+          if (ctrl.placeName != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: Text(
+                ctrl.placeName!,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: c.text,
+                ),
+              ),
+            ),
+          if (ctrl.presets.isNotEmpty)
+            DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: ctrl.presets.any((p) => p['id'] == ctrl.currentPresetId)
+                    ? ctrl.currentPresetId
+                    : null,
+                borderRadius: BorderRadius.circular(10),
+                style: TextStyle(
+                  fontSize: 14,
+                  color: c.text,
+                  fontWeight: FontWeight.w600,
+                ),
+                dropdownColor: c.card,
+                icon: Icon(Icons.expand_more, color: c.muted),
+                items: [
+                  for (final p in ctrl.presets)
+                    DropdownMenuItem(
+                      value: p['id'] as String,
+                      child: Text('${p['name']} 모드'),
+                    ),
+                ],
+                onChanged: ctrl.busy
+                    ? null
+                    : (id) => id == null ? null : ctrl.setPreset(id),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -401,15 +733,22 @@ class _ConnectionBanner extends StatelessWidget {
       width: double.infinity,
       color: c.danger.withValues(alpha: 0.1),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Row(children: [
-        Icon(Icons.link_off, size: 16, color: c.danger),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text('호스트에 연결할 수 없음 — run_host.bat을 실행했는지 확인해 주세요',
-              style: TextStyle(color: c.text, fontSize: 13)),
-        ),
-        TextButton(onPressed: ctrl.checking ? null : ctrl.checkHost, child: Text(ctrl.checking ? '확인 중…' : '다시 시도')),
-      ]),
+      child: Row(
+        children: [
+          Icon(Icons.link_off, size: 16, color: c.danger),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '호스트에 연결할 수 없음 — run_host.bat을 실행했는지 확인해 주세요',
+              style: TextStyle(color: c.text, fontSize: 13),
+            ),
+          ),
+          TextButton(
+            onPressed: ctrl.checking ? null : ctrl.checkHost,
+            child: Text(ctrl.checking ? '확인 중…' : '다시 시도'),
+          ),
+        ],
+      ),
     );
   }
 }

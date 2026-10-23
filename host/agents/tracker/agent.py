@@ -1,7 +1,8 @@
-"""작업 보관소 담당 — 프로젝트에 연결된 GitHub · Notion · Jira에 할 일과 진행 보고를 남긴다.
+"""작업 도구 담당 — 사람마다 고른 GitHub · Jira · Notion · Slack에 할 일과 진행 보고를 남긴다.
 
-도구는 지금 대화의 프로젝트(`ctx.project`)에서만 동작한다. 보관소에 쓰는 일은 모두 사용자 승인을 거친다.
-진행 보고는 «통역»이다: 매니저가 개발자의 말을 비개발자가 읽을 쉬운 말로 바꿔 «진행» 채널에 남긴다.
+도구는 지금 대화의 프로젝트(`ctx.project`)와 말한 사람(`ctx.author`)을 기준으로 동작한다.
+할 일 보기 · 만들기는 «말한 사람이 고른 도구»에, 진행 보고는 «#진행 채널 + 구성원들이 고른 도구»에 쓴다.
+쓰는 일은 모두 사용자 승인을 거친다. 진행 보고는 «통역»이다: 개발자의 말을 쉬운 말로 바꿔 팀에 알린다.
 """
 
 from __future__ import annotations
@@ -24,9 +25,9 @@ def _project(ctx: ToolContext) -> dict:
 def _tracker(ctx: ToolContext):
     project = _project(ctx)
     try:
-        return ctx.services.tracker(project)
+        return ctx.services.tracker(project, ctx.author)
     except TrackerError as e:
-        raise ToolError(str(e)) from e
+        raise ToolError(f"{e} (프로젝트 이름 옆의 «내 작업 도구»에서 고른다)") from e
 
 
 def _author_name(ctx: ToolContext) -> str:
@@ -40,14 +41,14 @@ def _short(text: str) -> str:
 
 @tool
 def list_tasks(ctx: ToolContext, limit: int = 10) -> dict:
-    """이 프로젝트에 연결된 작업 보관소(GitHub 이슈 · Notion 데이터베이스 · Jira)의 최근 항목을 본다."""
+    """말한 사람이 이 프로젝트에서 고른 작업 도구(GitHub 이슈 · Jira · Notion 데이터베이스 · Slack 채널)의 최근 항목을 본다."""
     tracker = _tracker(ctx)
     try:
         items = tracker.list_items(max(1, min(limit, 30)))
     except TrackerError as e:
         raise ToolError(str(e)) from e
     if not items:
-        return {"summary": f"{tracker.where()}에 열린 항목이 없다", "table": None}
+        return {"summary": f"{tracker.where()}에 항목이 없다", "table": None}
     return {"summary": f"{tracker.where()}의 최근 항목 {len(items)}개",
             "table": {"columns": ["항목", "제목", "상태", "주소"], "rows": [[i.key, i.title, i.state, i.url] for i in items]}}
 
@@ -60,7 +61,7 @@ def preview_create(ctx: ToolContext, title: str, body: str) -> dict:
 
 @tool(requires_approval=True, preview=preview_create)
 def create_task(ctx: ToolContext, title: str, body: str) -> dict:
-    """연결된 작업 보관소에 할 일(이슈 · 페이지 · Jira 작업)을 만든다. title은 한 줄 요약,
+    """말한 사람이 고른 작업 도구에 할 일(이슈 · Jira 작업 · Notion 페이지 · Slack 메시지)을 만든다. title은 한 줄 요약,
     body는 무엇을 · 왜 · 확인 방법. 모르는 내용(환경 · 담당 · 기한)은 지어내지 말고 «확인 필요»로 적는다."""
     tracker = _tracker(ctx)
     try:
@@ -71,20 +72,26 @@ def create_task(ctx: ToolContext, title: str, body: str) -> dict:
             "table": {"columns": ["항목", "주소"], "rows": [[item.key, item.url]]}}
 
 
-def _report_where(ctx: ToolContext, ref: str) -> tuple[object | None, str]:
-    """(보관소 또는 None, 보관소에 어떻게 남기는지 설명)."""
+def _destinations(ctx: ToolContext, ref: str) -> list[tuple[str, object, str]]:
+    """진행 보고를 남길 구성원들의 작업 도구. (누구의 어디, 도구 또는 오류, 남기는 방법).
+    ref는 말한 사람의 도구 항목이라 그 도구에서만 댓글로 쓰고, 나머지는 새 항목으로 쓴다."""
     project = _project(ctx)
-    try:
-        tracker = ctx.services.tracker(project)
-    except TrackerError as e:
-        return None, f"보관소에는 남기지 않는다 — {e}"
-    return tracker, f"{tracker.where()} {ref} 댓글" if ref else f"{tracker.where()}에 새 항목"
+    mine = ctx.services.connection(project, ctx.author)
+    out = []
+    for member, tracker in ctx.services.team_trackers(project):
+        if isinstance(tracker, TrackerError):
+            out.append((f"{member['name']}의 도구", tracker, f"남기지 않음 — {tracker}"))
+            continue
+        same = (member["tracker"], member["target"]) == (mine.get("tracker"), mine.get("target"))
+        how = f"{ref} 댓글" if ref and same else "새 항목"
+        out.append((f"{member['name']}의 {tracker.where()}", tracker, how))
+    return out
 
 
 def preview_report(ctx: ToolContext, plain: str, detail: str = "", ref: str = "") -> dict:
     _project(ctx)
-    _, where = _report_where(ctx, ref)
-    rows = [["#진행 채널", _short(plain)], ["보관소", where]]
+    rows = [["#진행 채널", _short(plain)]]
+    rows += [[where, how] for where, _, how in _destinations(ctx, ref)] or [["작업 도구", "고른 사람이 없다 — 채널에만 남긴다"]]
     if detail:
         rows.append(["개발 메모", _short(detail)])
     return {"summary": f"{_author_name(ctx)} 님의 진행 보고를 팀에 알린다", "table": {"columns": ["어디에", "내용"], "rows": rows}}
@@ -96,32 +103,35 @@ def send_progress_report(ctx: ToolContext, plain: str, detail: str = "", ref: st
     plain: 비개발자가 읽을 쉬운 말 보고. 개발 용어를 풀어 쓰고, 무엇이 됐는지 · 남은 것 · 언제 · 누구에게 어떤 영향인지를
     3~5줄로. 대화에 없는 내용은 지어내지 않는다.
     detail: 개발자용 메모(바꾼 파일 · PR · 이슈 번호 등, 선택).
-    ref: 보관소 항목(GitHub #12 · Jira SHOP-3 · Notion 페이지 ID, 선택). 있으면 그 항목 댓글로, 없으면 새 항목으로 남긴다.
-    «진행» 채널에는 plain을, 보관소에는 plain과 detail을 남긴다."""
+    ref: 말한 사람의 작업 도구 항목(GitHub #12 · Jira SHOP-3 · Notion 페이지 ID · Slack 메시지 ts, 선택). 있으면 그 항목에 댓글로 단다.
+    «진행» 채널에는 plain을, 구성원들이 고른 작업 도구(같은 도구는 한 번)에는 plain과 detail을 남긴다."""
     project = _project(ctx)
     name = _author_name(ctx)
-    tracker, _ = _report_where(ctx, ref)
+    body = plain + (f"\n\n개발 메모:\n{detail}" if detail else "")
     rows = []
-    if tracker is not None:
-        body = plain + (f"\n\n개발 메모:\n{detail}" if detail else "")
+    for where, tracker, how in _destinations(ctx, ref):
+        if isinstance(tracker, TrackerError):
+            rows.append([where, how])
+            continue
         try:
-            if ref:
-                rows.append(["보관소", tracker.comment(ref, body)])
+            if how.endswith("댓글"):
+                rows.append([where, tracker.comment(ref, body) or "댓글 남김"])
             else:
                 item = tracker.create_item(f"진행 보고 — {name} {date.today():%m/%d}", body)
-                rows.append(["보관소", f"{item.key} {item.url}"])
+                rows.append([where, f"{item.key} {item.url}".strip()])
         except TrackerError as e:
-            rows.append(["보관소", f"남기지 못함 — {e}"])
-    else:
-        rows.append(["보관소", "연결 안 됨 — 채널에만 남김"])
+            rows.append([where, f"남기지 못함 — {e}"])
+    if not rows:
+        rows.append(["작업 도구", "고른 사람이 없다 — 채널에만 남김"])
     ctx.services.post_to_channel(project["id"], REPORT_CHANNEL, f"📣 {name} 님 진행 보고\n\n{plain}", by=ctx.author)
     rows.insert(0, ["#진행 채널", "남김"])
-    return {"summary": "진행 보고를 #진행 채널에 남겼다", "table": {"columns": ["어디에", "결과"], "rows": rows}}
+    return {"summary": "진행 보고를 #진행 채널과 팀원들의 작업 도구에 남겼다",
+            "table": {"columns": ["어디에", "결과"], "rows": rows}}
 
 
 AGENT = Agent(
     id="tracker",
-    name="작업 보관소 담당",
-    description="프로젝트에 연결된 GitHub · Notion · Jira에서 할 일을 보고 만들고, 개발 진행을 쉬운 말로 팀에 알린다.",
+    name="작업 도구 담당",
+    description="사람마다 고른 GitHub · Jira · Notion · Slack에서 할 일을 보고 만들고, 개발 진행을 쉬운 말로 팀에 알린다.",
     tools=[list_tasks, create_task, send_progress_report],
 )

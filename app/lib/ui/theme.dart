@@ -65,6 +65,25 @@ ThemeData buildTheme(Brightness brightness) {
   );
 }
 
+/// 다크 · 라이트 모드 전환 버튼. 처음에는 Windows 설정을 따르고, 누르면 지금과 반대 모드로 바꾼다.
+class ThemeToggle extends StatelessWidget {
+  const ThemeToggle({super.key, required this.mode});
+
+  final ValueNotifier<ThemeMode> mode;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return IconButton(
+      tooltip: dark ? '라이트 모드로' : '다크 모드로',
+      visualDensity: VisualDensity.compact,
+      iconSize: 18,
+      onPressed: () => mode.value = dark ? ThemeMode.light : ThemeMode.dark,
+      icon: Icon(dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined, color: context.colors.muted),
+    );
+  }
+}
+
 extension AppColorsX on BuildContext {
   AppColors get colors => Theme.of(this).extension<AppColors>()!;
 }

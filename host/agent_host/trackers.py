@@ -1,7 +1,7 @@
-"""작업 보관소 연결(어댑터): GitHub Issues · Notion 데이터베이스 · Jira Cloud.
+"""작업 도구 연결(어댑터): GitHub Issues · Jira Cloud · Notion 데이터베이스 · Slack 채널.
 
-매니저와 직원은 «항목 보기 · 만들기 · 댓글 달기» 세 동작만 안다. 어디에 쓰는지는 프로젝트의
-연결(tracker)이 정한다. 토큰은 host/.env에만 두고 DB · 화면에 내보내지 않는다.
+매니저와 직원은 «항목 보기 · 만들기 · 댓글 달기» 세 동작만 안다. 어디에 쓰는지는 사람마다 고른
+연결(tracker)이 정한다. Slack은 보관소가 아니라 대화 도구라서, 항목 = 채널 메시지, 댓글 = 스레드 답글이다. 토큰은 host/.env에만 두고 DB · 화면에 내보내지 않는다.
 HTTP는 함수 하나(`http`)로 모아 시험에서 가짜로 바꾼다.
 """
 
@@ -17,11 +17,12 @@ import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-KINDS = {"none": "연결 안 함", "github": "GitHub", "notion": "Notion", "jira": "Jira"}
+KINDS = {"none": "연결 안 함", "github": "GitHub", "jira": "Jira", "notion": "Notion", "slack": "Slack"}
 TARGET_HINTS = {
     "github": "저장소 owner/name",
-    "notion": "데이터베이스 ID(데이터베이스 주소의 32자리)",
     "jira": "프로젝트 키(예: SHOP)",
+    "notion": "데이터베이스 ID(데이터베이스 주소의 32자리)",
+    "slack": "채널 ID(예: C0123ABCD, 채널 정보 맨 아래)",
 }
 NOTION_VERSION = "2022-06-28"
 NOTION_TEXT_LIMIT = 2000  # Notion 글 조각 하나의 최대 길이
@@ -187,6 +188,53 @@ class JiraTracker(_Base):
         return f"{self.base}/browse/{key}"
 
 
+class SlackTracker(_Base):
+    """Slack 채널. 봇 토큰(chat:write, channels:history)으로 메시지를 쓰고 읽는다.
+    Slack API는 실패해도 HTTP 200에 {"ok": false, "error": ...}를 준다."""
+
+    name = "Slack"
+    API = "https://slack.com/api"
+
+    def __init__(self, channel: str, token: str, http: Http = urllib_http):
+        super().__init__(channel.strip().lstrip("#"), http)
+        self.token = token
+
+    def _headers(self) -> dict:
+        return {"Authorization": f"Bearer {self.token}"}
+
+    def _slack(self, method: str, http_method: str = "POST", body=None, query: str = "") -> dict:
+        data = self._call(http_method, f"{self.API}/{method}{query}", body)
+        if not data or not data.get("ok"):
+            error = (data or {}).get("error", "알 수 없는 오류")
+            reason = {"not_in_channel": "봇이 채널에 없다(채널에서 /invite로 봇을 초대한다)",
+                      "channel_not_found": f"채널을 찾지 못했다: {self.target}",
+                      "invalid_auth": "토큰이 틀렸거나 만료됐다", "missing_scope": "토큰 권한이 모자란다"}.get(error, error)
+            raise TrackerError(f"Slack: {reason}")
+        return data
+
+    def where(self) -> str:
+        return f"Slack 채널 {self.target}"
+
+    def _link(self, ts: str) -> str:
+        try:
+            return self._slack("chat.getPermalink", "GET", query=f"?channel={self.target}&message_ts={ts}")["permalink"]
+        except TrackerError:
+            return ""
+
+    def list_items(self, limit: int = 10) -> list[Item]:
+        data = self._slack("conversations.history", "GET", query=f"?channel={self.target}&limit={limit}")
+        return [Item(m["ts"], (m.get("text") or "").splitlines()[0][:80] if m.get("text") else "(첨부)", "")
+                for m in data.get("messages", [])]
+
+    def create_item(self, title: str, body: str) -> Item:
+        data = self._slack("chat.postMessage", body={"channel": self.target, "text": f"*{title}*\n{body}"})
+        return Item(data["ts"], title, self._link(data["ts"]))
+
+    def comment(self, ref: str, body: str) -> str:
+        data = self._slack("chat.postMessage", body={"channel": self.target, "thread_ts": ref.strip(), "text": body})
+        return self._link(data["ts"])
+
+
 def make_tracker(kind: str, target: str, env: Mapping[str, str] = os.environ, http: Http = urllib_http):
     """프로젝트의 연결로 어댑터를 만든다. 쓸 수 없으면 이유를 담아 TrackerError."""
     target = (target or "").strip()
@@ -201,6 +249,8 @@ def make_tracker(kind: str, target: str, env: Mapping[str, str] = os.environ, ht
         return GitHubTracker(target, env["GITHUB_TOKEN"], http)
     if kind == "notion":
         return NotionTracker(target, env["NOTION_TOKEN"], http)
+    if kind == "slack":
+        return SlackTracker(target, env["SLACK_BOT_TOKEN"], http)
     return JiraTracker(target, env["JIRA_BASE_URL"], env["JIRA_EMAIL"], env["JIRA_API_TOKEN"], http)
 
 
@@ -208,6 +258,7 @@ ENV_KEYS = {
     "github": ["GITHUB_TOKEN"],
     "notion": ["NOTION_TOKEN"],
     "jira": ["JIRA_BASE_URL", "JIRA_EMAIL", "JIRA_API_TOKEN"],
+    "slack": ["SLACK_BOT_TOKEN"],
 }
 
 

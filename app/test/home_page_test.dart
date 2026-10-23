@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:agent_desktop/api/host_client.dart';
 import 'package:agent_desktop/state/chat_controller.dart';
 import 'package:agent_desktop/ui/home_page.dart';
+import 'package:agent_desktop/ui/settings_page.dart';
 import 'package:agent_desktop/ui/theme.dart';
 
 import 'chat_controller_test.dart' show FakeHost;
@@ -22,17 +23,20 @@ Future<ChatController> pump(WidgetTester tester, FakeHost host) async {
 }
 
 void main() {
-  testWidgets('처음에는 데모 계정 고르기 화면이 나온다', (tester) async {
+  testWidgets('처음에는 로그인 창과 데모 계정 버튼이 나온다', (tester) async {
     await pump(tester, FakeHost());
-    expect(find.text('누구로 들어갈까요?'), findsOneWidget);
-    for (final name in ['지수', '현우', '서연']) {
-      expect(find.text(name), findsOneWidget);
+    expect(find.text('팀 전담 AI 매니저에 로그인'), findsOneWidget);
+    for (final label in ['기획자로 보기', '개발자로 보기', '디자이너로 보기']) {
+      expect(find.text(label), findsOneWidget);
     }
   });
 
-  testWidgets('계정을 고르면 프로젝트 · 채널 · 팀 채팅 · 구성원이 보인다', (tester) async {
+  testWidgets('데모 버튼을 누르면 아이디 · 비밀번호가 채워지고 로그인하면 프로젝트가 보인다', (tester) async {
     final ctrl = await pump(tester, FakeHost());
-    await tester.tap(find.text('현우'));
+    await tester.tap(find.text('개발자로 보기'));
+    await tester.pump();
+    expect(find.text('hyunwoo'), findsOneWidget); // 아이디 칸
+    await tester.tap(find.widgetWithText(FilledButton, '로그인'));
     await tester.pumpAndSettle();
     expect(ctrl.meId, 'hyunwoo');
     expect(find.text('쇼핑앱'), findsWidgets);
@@ -48,6 +52,8 @@ void main() {
     final ctrl = await pump(tester, FakeHost());
     await ctrl.chooseAccount('hyunwoo');
     await tester.pumpAndSettle();
+    await tester.tap(find.text('# 요청').first);
+    await tester.pumpAndSettle();
     expect(find.text('버튼이 안 눌려요'), findsOneWidget);
     expect(find.text('지수'), findsNWidgets(2)); // 구성원 목록 + 글쓴이
   });
@@ -61,5 +67,110 @@ void main() {
     expect(ctrl.inTeamChat, isTrue);
     expect(find.text('팀 채팅'), findsOneWidget);
     expect(find.text('팀원에게 메시지 보내기 · @매니저로 매니저 부르기'), findsOneWidget);
+  });
+
+  testWidgets('프로젝트 옆 표시를 누르면 내 작업 도구 고르기 창이 열린다', (tester) async {
+    final ctrl = await pump(tester, FakeHost());
+    await ctrl.chooseAccount('jisoo');
+    await tester.pumpAndSettle();
+    expect(find.text('Notion 설정 필요'), findsOneWidget);
+    await tester.tap(find.text('Notion 설정 필요'));
+    await tester.pumpAndSettle();
+    expect(find.text('내 작업 도구 · 쇼핑앱'), findsOneWidget);
+    for (final name in ['GitHub', 'Jira', 'Notion', 'Slack']) {
+      expect(find.text(name), findsWidgets);
+    }
+    await tester.tap(find.text('Slack'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), 'C123');
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+    expect(ctrl.myConnection(ctrl.projects.first)['tracker'], 'slack');
+    expect(find.text('Slack'), findsWidgets); // 사이드바 표시가 바뀐다
+  });
+
+  testWidgets('틀린 비밀번호면 로그인 창에 이유가 보인다', (tester) async {
+    final ctrl = await pump(tester, FakeHost());
+    await tester.enterText(find.widgetWithText(TextField, '아이디'), 'jisoo');
+    await tester.enterText(find.widgetWithText(TextField, '비밀번호'), 'x');
+    await tester.tap(find.widgetWithText(FilledButton, '로그인'));
+    await tester.pumpAndSettle();
+    expect(find.text('아이디나 비밀번호가 틀렸다'), findsOneWidget);
+    expect(ctrl.me, isNull);
+  });
+
+  testWidgets('설정 화면 맨 위에서 프로젝트마다 저장소(작업 도구)를 연결한다', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final host = FakeHost();
+    final ctrl = ChatController(HostClient(client: host.client), pollEvery: null);
+    await ctrl.checkHost();
+    await ctrl.chooseAccount('hyunwoo');
+    await tester.pumpWidget(MaterialApp(
+      theme: buildTheme(Brightness.light),
+      home: SettingsPage(client: ctrl.client, presetId: 'dev', ctrl: ctrl),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('내 작업 도구'), findsOneWidget);
+    expect(find.text('쇼핑앱'), findsOneWidget);
+    expect(find.text('사내 예약 시스템'), findsOneWidget);
+    expect(find.text('o/r'), findsOneWidget); // 쇼핑앱에서 현우가 고른 GitHub 저장소
+    await tester.enterText(find.widgetWithText(TextField, 'GitHub 연결 대상'), 'alsgur3667/wanted_3_pj');
+    await tester.tap(find.text('연결').first);
+    await tester.pumpAndSettle();
+    expect(ctrl.myConnection(ctrl.projects.first)['target'], 'alsgur3667/wanted_3_pj');
+    expect(find.textContaining('연결됨 · GitHub alsgur3667/wanted_3_pj'), findsOneWidget);
+  });
+
+  testWidgets('다크 · 라이트 모드 버튼은 로그인 창과 사이드바에 있다', (tester) async {
+    final ctrl = await pump(tester, FakeHost());
+    expect(ctrl.theme.value, ThemeMode.system);
+    await tester.tap(find.byTooltip('다크 모드로'));
+    await tester.pump();
+    expect(ctrl.theme.value, ThemeMode.dark);
+    await ctrl.chooseAccount('jisoo');
+    await tester.pumpAndSettle();
+    expect(find.byType(ThemeToggle), findsOneWidget);
+  });
+
+  testWidgets('로그인하면 홈: 인사 · 카드 · 최근 대화 · 모델 상태 · 에이전트, 왼쪽 메뉴', (tester) async {
+    final ctrl = await pump(tester, FakeHost());
+    await ctrl.chooseAccount('hyunwoo');
+    await tester.pumpAndSettle();
+    expect(find.text('일반 대화'), findsOneWidget);
+    expect(find.text('파일 정리 · 검색'), findsOneWidget);
+    expect(find.text('최근 대화'), findsOneWidget);
+    expect(find.text('모델 상태'), findsOneWidget);
+    expect(find.text('팀 전담 매니저'), findsOneWidget);
+    for (final menu in ['홈', '에이전트', '모델 관리', '설정', '내 대화']) {
+      expect(find.text(menu), findsWidgets);
+    }
+    await tester.tap(find.text('파일 정리 · 검색'));
+    await tester.pumpAndSettle();
+    expect(ctrl.inPersonal, isTrue);
+    expect(find.textContaining('다운로드 폴더'), findsOneWidget); // 입력칸 안내
+    await tester.tap(find.text('모델 관리'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Whisper 연결 전'), findsOneWidget);
+    expect(find.text('서버 감시 도구 연결 전'), findsOneWidget);
+  });
+
+  testWidgets('화면 배율이 큰 창(1280×720)에서도 모델 상태 · GPU · 에이전트가 보인다', (tester) async {
+    tester.view.physicalSize = const Size(2560, 1440);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final ctrl = ChatController(HostClient(client: FakeHost().client), pollEvery: null);
+    await tester.pumpWidget(MaterialApp(
+      theme: buildTheme(Brightness.dark),
+      home: HomePage(controller: ctrl, openSettings: (_) async {}),
+    ));
+    await tester.pumpAndSettle();
+    await ctrl.chooseAccount('hyunwoo');
+    await tester.pumpAndSettle();
+    expect(find.text('모델 상태'), findsOneWidget);
+    expect(find.text('서버 GPU'), findsOneWidget);
+    expect(find.text('VRAM'), findsOneWidget);
+    expect(find.text('회의 서기'), findsOneWidget);
   });
 }

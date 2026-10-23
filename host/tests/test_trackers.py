@@ -6,8 +6,8 @@ import base64
 
 import pytest
 
-from agent_host.trackers import (GitHubTracker, JiraTracker, NotionTracker, TrackerError, configured,
-                                 make_tracker)
+from agent_host.trackers import (GitHubTracker, JiraTracker, NotionTracker, SlackTracker, TrackerError,
+                                 configured, make_tracker)
 
 
 class FakeHttp:
@@ -109,7 +109,8 @@ def test_Jira는_Basic_인증과_ADF로_쓴다():
         jira.comment("12", "x")
 
 
-ENV = {"GITHUB_TOKEN": "g", "NOTION_TOKEN": "n", "JIRA_BASE_URL": JIRA, "JIRA_EMAIL": "e", "JIRA_API_TOKEN": "j"}
+ENV = {"GITHUB_TOKEN": "g", "NOTION_TOKEN": "n", "JIRA_BASE_URL": JIRA, "JIRA_EMAIL": "e", "JIRA_API_TOKEN": "j",
+       "SLACK_BOT_TOKEN": "s"}
 
 
 def test_연결을_만들_수_없으면_이유를_알려_준다():
@@ -122,8 +123,39 @@ def test_연결을_만들_수_없으면_이유를_알려_준다():
     assert isinstance(make_tracker("github", "o/r", ENV), GitHubTracker)
     assert isinstance(make_tracker("notion", "db", ENV), NotionTracker)
     assert isinstance(make_tracker("jira", "SHOP", ENV), JiraTracker)
+    assert isinstance(make_tracker("slack", "#C1", ENV), SlackTracker)
+    with pytest.raises(TrackerError, match="SLACK_BOT_TOKEN"):
+        make_tracker("slack", "C1", {})
 
 
 def test_토큰이_있는지만_알려_준다():
-    assert configured({"GITHUB_TOKEN": "g"}) == {"github": True, "notion": False, "jira": False}
-    assert configured(ENV) == {"github": True, "notion": True, "jira": True}
+    assert configured({"GITHUB_TOKEN": "g"}) == {"github": True, "notion": False, "jira": False, "slack": False}
+    assert configured(ENV) == {"github": True, "notion": True, "jira": True, "slack": True}
+
+
+SLACK = "https://slack.com/api"
+
+
+def test_Slack은_채널_메시지와_스레드_답글로_쓴다():
+    http = FakeHttp({
+        ("GET", f"{SLACK}/conversations.history"): (200, {"ok": True, "messages": [
+            {"ts": "1.1", "text": "배포 끝\n자세한 내용"}, {"ts": "1.2", "text": ""}]}),
+        ("POST", f"{SLACK}/chat.postMessage"): (200, {"ok": True, "ts": "2.0"}),
+        ("GET", f"{SLACK}/chat.getPermalink"): (200, {"ok": True, "permalink": "https://x.slack.com/p2"}),
+    })
+    slack = SlackTracker("#C1", "tok", http)  # 앞의 #은 뗀다
+    assert slack.where() == "Slack 채널 C1"
+    assert [(i.key, i.title) for i in slack.list_items()] == [("1.1", "배포 끝"), ("1.2", "(첨부)")]
+    made = slack.create_item("진행 보고", "로그인 고침")
+    assert (made.key, made.url) == ("2.0", "https://x.slack.com/p2")
+    posted = [c for c in http.calls if c[1].endswith("chat.postMessage")][-1][3]
+    assert posted == {"channel": "C1", "text": "*진행 보고*\n로그인 고침"}
+    slack.comment("1.1", "답글")
+    assert [c for c in http.calls if c[1].endswith("chat.postMessage")][-1][3]["thread_ts"] == "1.1"
+    assert http.calls[0][2]["Authorization"] == "Bearer tok"
+
+
+def test_Slack_오류는_200이어도_알아듣게():
+    slack = SlackTracker("C1", "tok", FakeHttp({("POST", f"{SLACK}/chat.postMessage"): (200, {"ok": False, "error": "not_in_channel"})}))
+    with pytest.raises(TrackerError, match="봇이 채널에 없다"):
+        slack.create_item("a", "b")

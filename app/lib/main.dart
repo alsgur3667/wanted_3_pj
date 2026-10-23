@@ -17,16 +17,26 @@ class AgentDesktopApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'AI Agency',
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(Brightness.light),
-      darkTheme: buildTheme(Brightness.dark),
-      home: HomePage(
-        controller: controller,
-        openSettings: (context) => Navigator.of(context).push(MaterialPageRoute<void>(
-          builder: (_) => SettingsPage(client: controller.client, presetId: controller.currentPresetId),
-        )),
+    return ValueListenableBuilder(
+      valueListenable: controller.theme,
+      builder: (context, mode, _) => MaterialApp(
+        title: 'AI Agency',
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(Brightness.light),
+        darkTheme: buildTheme(Brightness.dark),
+        themeMode: mode,
+        home: HomePage(
+          controller: controller,
+          openSettings: (context) => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => SettingsPage(
+                client: controller.client,
+                presetId: controller.currentPresetId,
+                ctrl: controller,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

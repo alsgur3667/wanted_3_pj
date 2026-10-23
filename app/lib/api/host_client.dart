@@ -68,16 +68,33 @@ class HostClient {
       await _json(_http.post(_u('/conversations'), headers: _headers, body: jsonEncode({'preset_id': presetId})))
           as Map<String, dynamic>;
 
+  /// 데모 로그인. 맞으면 계정, 틀리면 HostException(401)
+  Future<Map<String, dynamic>> login(String id, String password) async => await _json(
+          _http.post(_u('/login'), headers: _headers, body: jsonEncode({'id': id, 'password': password})))
+      as Map<String, dynamic>;
+
+  /// 홈의 최근 대화: 내 대화 + 내가 속한 프로젝트의 채널 · 팀 채팅
+  Future<List<dynamic>> recent() async => await _json(_http.get(_u('/recent'), headers: _headers)) as List;
+
+  /// 모델이 답하는지, 서버 GPU 숫자(연결 전이면 이유만)
+  Future<Map<String, dynamic>> status() async =>
+      await _json(_http.get(_u('/status'), headers: _headers)) as Map<String, dynamic>;
+
   Future<List<dynamic>> accounts() async => await _json(_http.get(_u('/accounts'), headers: _headers)) as List;
 
   Future<List<dynamic>> trackers() async => await _json(_http.get(_u('/trackers'), headers: _headers)) as List;
 
   Future<List<dynamic>> projects() async => await _json(_http.get(_u('/projects'), headers: _headers)) as List;
 
-  /// 프로젝트 만들기(id 없음) · 고치기(id 있음). body: name · tracker · target · guide · members
+  /// 프로젝트 만들기(id 없음) · 고치기(id 있음). body: name · guide · members
   Future<Map<String, dynamic>> saveProject(Map<String, dynamic> body, {String? id}) async => await _json(id == null
       ? _http.post(_u('/projects'), headers: _headers, body: jsonEncode(body))
       : _http.put(_u('/projects/$id'), headers: _headers, body: jsonEncode(body))) as Map<String, dynamic>;
+
+  /// 내가 이 프로젝트에서 쓰는 작업 도구(github · jira · notion · slack · none)와 연결 대상
+  Future<Map<String, dynamic>> saveConnection(String projectId, String tracker, String target) async => await _json(
+      _http.put(_u('/projects/$projectId/connection'),
+          headers: _headers, body: jsonEncode({'tracker': tracker, 'target': target}))) as Map<String, dynamic>;
 
   Future<Map<String, dynamic>> createChannel(String projectId, String name) async => await _json(
           _http.post(_u('/projects/$projectId/channels'), headers: _headers, body: jsonEncode({'name': name})))

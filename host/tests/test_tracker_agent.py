@@ -51,25 +51,34 @@ class FakeTracker:
 
 
 class FakeWorkspace(Workspace):
-    def __init__(self, store, tracker):
-        super().__init__(store)
-        self._tracker = tracker
+    """현우(말한 사람)와 지수가 같은 가짜 도구를 쓰는 것처럼, 서연은 토큰이 없는 것처럼 꾸민다."""
 
-    def tracker(self, project):
+    def __init__(self, store, tracker, others=()):
+        super().__init__(store)
+        self._tracker, self.others = tracker, list(others)
+
+    def tracker(self, project, account_id):
         if self._tracker is None:
-            raise TrackerError("이 프로젝트는 작업 보관소에 연결되지 않았다")
+            raise TrackerError("현우의 작업 도구: 이 프로젝트는 작업 보관소에 연결되지 않았다")
         return self._tracker
+
+    def connection(self, project, account_id):
+        return {"tracker": "github", "target": "o/r"} if self._tracker else {"tracker": "none", "target": ""}
+
+    def team_trackers(self, project):
+        mine = [({"name": "현우", "tracker": "github", "target": "o/r"}, self._tracker)] if self._tracker else []
+        return mine + self.others
 
 
 @pytest.fixture
 def setup(tmp_path):
     store = Store(tmp_path / "host.db")
     store.ensure_demo()
-    project = store.create_project("쇼핑앱", "github", "o/r", "", ["jisoo", "hyunwoo"], "non_dev")
+    project = store.create_project("쇼핑앱", "", ["jisoo", "hyunwoo"], "non_dev")
 
-    def ctx(tracker=FakeTracker(), project=project):
+    def ctx(tracker=FakeTracker(), project=project, others=()):
         return ToolContext(settings={}, state={}, project=project, author="hyunwoo",
-                           services=FakeWorkspace(store, tracker))
+                           services=FakeWorkspace(store, tracker, others))
     return store, project, ctx
 
 
@@ -109,7 +118,7 @@ def test_진행_보고는_진행_채널에_쉬운_말로_보관소에는_메모�
     tracker = FakeTracker()
     look = preview("send_progress_report", ctx(tracker), plain="로그인 문제를 고쳤어요", detail="PR #12")
     assert look["summary"] == "현우 님의 진행 보고를 팀에 알린다" and progress(store, project) == []
-    assert ["보관소", "GitHub 저장소 o/r에 새 항목"] in look["table"]["rows"]
+    assert ["현우의 GitHub 저장소 o/r", "새 항목"] in look["table"]["rows"]
 
     run("send_progress_report", ctx(tracker), plain="로그인 문제를 고쳤어요", detail="PR #12")
     [message] = progress(store, project)
@@ -123,13 +132,26 @@ def test_항목을_주면_그_항목에_댓글로(setup):
     _, _, ctx = setup
     tracker = FakeTracker()
     out = run("send_progress_report", ctx(tracker), plain="절반 했어요", ref="#3")
-    assert tracker.comments == [("#3", "절반 했어요")] and ["보관소", "c-#3"] in out["table"]["rows"]
+    assert tracker.comments == [("#3", "절반 했어요")] and ["현우의 GitHub 저장소 o/r", "c-#3"] in out["table"]["rows"]
 
 
 def test_보관소가_없거나_실패해도_채널에는_남긴다(setup):
     store, project, ctx = setup
     out = run("send_progress_report", ctx(tracker=None), plain="첫 보고")
-    assert ["보관소", "연결 안 됨 — 채널에만 남김"] in out["table"]["rows"]
+    assert ["작업 도구", "고른 사람이 없다 — 채널에만 남김"] in out["table"]["rows"]
     out = run("send_progress_report", ctx(tracker=FakeTracker(fail=True)), plain="둘째 보고")
     assert any("남기지 못함" in r[1] for r in out["table"]["rows"])
     assert len(progress(store, project)) == 2
+
+
+def test_진행_보고는_팀원들이_고른_다른_도구에도_새_항목으로(setup):
+    _, _, ctx = setup
+    mine, notion = FakeTracker(), FakeTracker()
+    notion.where = lambda: "Notion 데이터베이스 db…"
+    others = [({"name": "지수", "tracker": "notion", "target": "db"}, notion),
+              ({"name": "서연", "tracker": "slack", "target": "C1"}, TrackerError("Slack 토큰이 없다"))]
+    look = preview("send_progress_report", ctx(mine, others=others), plain="다 됐어요", ref="#3")
+    assert look["table"]["rows"][1:] == [["현우의 GitHub 저장소 o/r", "#3 댓글"], ["지수의 Notion 데이터베이스 db…", "새 항목"],
+                                         ["서연의 도구", "남기지 않음 — Slack 토큰이 없다"]]
+    run("send_progress_report", ctx(mine, others=others), plain="다 됐어요", ref="#3")
+    assert mine.comments == [("#3", "다 됐어요")] and len(notion.made) == 1 and mine.made == []

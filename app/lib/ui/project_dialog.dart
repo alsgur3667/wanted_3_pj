@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import '../state/chat_controller.dart';
 import 'theme.dart';
 
-/// 프로젝트 만들기 · 고치기. 이름, 작업 보관소(GitHub · Notion · Jira), 연결 대상, 구성원, 팀 지침.
-/// 토큰은 여기서 받지 않는다(host/.env에만 둔다).
+/// 프로젝트 만들기 · 고치기. 이름, 구성원, 팀 지침.
+/// 작업 도구(GitHub · Jira · Notion · Slack)는 사람마다 따로 고른다(ToolDialog).
 class ProjectDialog extends StatefulWidget {
   const ProjectDialog({super.key, required this.ctrl, this.project});
 
@@ -19,9 +19,7 @@ class ProjectDialog extends StatefulWidget {
 
 class _ProjectDialogState extends State<ProjectDialog> {
   late final name = TextEditingController(text: widget.project?['name'] as String? ?? '');
-  late final target = TextEditingController(text: widget.project?['target'] as String? ?? '');
   late final guide = TextEditingController(text: widget.project?['guide'] as String? ?? '');
-  late String tracker = widget.project?['tracker'] as String? ?? 'none';
   late final Set<String> members = {
     ...(((widget.project?['members'] as List?) ?? const []).map((m) => (m as Map)['id'] as String)),
     if (widget.ctrl.meId != null) widget.ctrl.meId!,
@@ -32,19 +30,14 @@ class _ProjectDialogState extends State<ProjectDialog> {
   @override
   void dispose() {
     name.dispose();
-    target.dispose();
     guide.dispose();
     super.dispose();
   }
-
-  Map<String, dynamic>? get _kind => widget.ctrl.trackers.where((t) => t['id'] == tracker).firstOrNull;
 
   Future<void> _save() async {
     setState(() => saving = true);
     final message = await widget.ctrl.saveProject({
       'name': name.text.trim(),
-      'tracker': tracker,
-      'target': tracker == 'none' ? '' : target.text.trim(),
       'guide': guide.text.trim(),
       'members': members.toList(),
     }, id: widget.project?['id'] as String?);
@@ -62,7 +55,6 @@ class _ProjectDialogState extends State<ProjectDialog> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final kind = _kind;
     final editing = widget.project != null;
     return AlertDialog(
       title: Text(editing ? '프로젝트 설정' : '프로젝트 만들기'),
@@ -77,32 +69,6 @@ class _ProjectDialogState extends State<ProjectDialog> {
               decoration: const InputDecoration(labelText: '프로젝트 이름', hintText: '예: 쇼핑앱'),
             ),
             const SizedBox(height: 8),
-            DropdownButtonFormField<String>(
-              initialValue: tracker,
-              decoration: const InputDecoration(labelText: '작업 보관소'),
-              items: [
-                for (final t in widget.ctrl.trackers)
-                  DropdownMenuItem(
-                    value: t['id'] as String,
-                    child: Text(t['ready'] == true ? t['name'] as String : '${t['name']} (토큰 없음)'),
-                  ),
-              ],
-              onChanged: (v) => setState(() => tracker = v ?? 'none'),
-            ),
-            if (tracker != 'none') ...[
-              const SizedBox(height: 8),
-              TextField(
-                controller: target,
-                decoration: InputDecoration(labelText: '연결 대상', hintText: kind?['hint'] as String? ?? ''),
-              ),
-              if (kind?['ready'] != true)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text('host/.env에 ${kind?['name']} 토큰을 넣어야 읽고 쓸 수 있어요',
-                      style: TextStyle(fontSize: 12.5, color: c.danger)),
-                ),
-            ],
-            const SizedBox(height: 16),
             Text('구성원', style: TextStyle(fontSize: 12.5, color: c.muted, fontWeight: FontWeight.w600)),
             const SizedBox(height: 6),
             Wrap(spacing: 8, runSpacing: 6, children: [
@@ -123,6 +89,9 @@ class _ProjectDialogState extends State<ProjectDialog> {
               maxLines: 4,
               decoration: const InputDecoration(labelText: '팀 지침 (선택)', hintText: '예: 답은 짧게, 이슈 제목은 [화면] 문제 형식'),
             ),
+            const SizedBox(height: 8),
+            Text('작업 도구(GitHub · Jira · Notion · Slack)는 사람마다 프로젝트 이름 옆 표시를 눌러 골라요',
+                style: TextStyle(fontSize: 12.5, color: c.muted)),
             if (error != null) ...[
               const SizedBox(height: 10),
               Text(error!, style: TextStyle(color: c.danger, fontSize: 13)),

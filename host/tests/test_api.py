@@ -213,18 +213,16 @@ def test_프로젝트는_계정을_골라야_보이고_내가_속한_것만_보�
 
 def test_프로젝트를_만들면_만든_사람도_구성원이다(tmp_path):
     client, _ = make_client(tmp_path)
-    made = client.post("/projects", headers=as_("seoyeon"),
-                       json={"name": "디자인 시스템", "tracker": "jira", "target": "DS", "members": ["jisoo"]})
+    made = client.post("/projects", headers=as_("seoyeon"), json={"name": "디자인 시스템", "members": ["jisoo"]})
     assert made.status_code == 201
     body = made.json()
-    assert [m["id"] for m in body["members"]] == ["jisoo", "seoyeon"] and body["tracker"] == "jira"
+    assert [m["id"] for m in body["members"]] == ["jisoo", "seoyeon"]
     assert "디자인 시스템" in [p["name"] for p in client.get("/projects", headers=as_("jisoo")).json()]
 
 
 def test_프로젝트_검사(tmp_path):
     client, _ = make_client(tmp_path)
-    bad = [{"name": " "}, {"name": "가" * 31}, {"name": "a", "tracker": "trello"},
-           {"name": "a", "tracker": "github", "target": "그냥이름"}, {"name": "a", "members": ["ghost"]}]
+    bad = [{"name": " "}, {"name": "가" * 31}, {"name": "a", "members": ["ghost"]}]
     for body in bad:
         assert client.post("/projects", headers=as_("jisoo"), json=body).status_code == 422, body
     assert client.post("/projects", headers=H, json={"name": "a"}).status_code == 401
@@ -234,9 +232,8 @@ def test_프로젝트를_고친다(tmp_path):
     client, _ = make_client(tmp_path)
     project = shop(client)
     changed = client.put(f"/projects/{project['id']}", headers=as_("hyunwoo"),
-                         json={"name": "쇼핑앱", "tracker": "github", "target": "o/r", "guide": "짧게",
-                               "members": ["jisoo"]}).json()
-    assert changed["target"] == "o/r" and [m["id"] for m in changed["members"]] == ["jisoo", "hyunwoo"]
+                         json={"name": "쇼핑앱", "guide": "짧게", "members": ["jisoo"]}).json()
+    assert changed["guide"] == "짧게" and [m["id"] for m in changed["members"]] == ["jisoo", "hyunwoo"]
     assert client.put("/projects/없음", headers=as_("hyunwoo"), json={"name": "a"}).status_code == 404
 
 
@@ -253,7 +250,7 @@ def test_프로젝트에_채널을_추가하고_중복은_거부한다(tmp_path)
 def test_보관소_종류와_토큰_준비_여부(tmp_path):
     client, _ = make_client(tmp_path, env={"NOTION_TOKEN": "n"})
     kinds = {k["id"]: k["ready"] for k in client.get("/trackers", headers=H).json()}
-    assert kinds == {"none": True, "github": False, "notion": True, "jira": False}
+    assert kinds == {"none": True, "github": False, "jira": False, "notion": True, "slack": False}
 
 
 def test_채널에_말하면_작성자가_남고_매니저가_답한다(tmp_path):
@@ -278,3 +275,63 @@ def test_팀_채팅은_저장만_하고_매니저는_불렀을_때만_답한다(
     assert llm.calls[0][0][1] == {"role": "user", "content": "[현우] 로그인 고쳤어요"}
     messages = client.get(f"/conversations/{team}", headers=H).json()["messages"]
     assert [(m["role"], m.get("author")) for m in messages] == [("user", "hyunwoo"), ("user", "jisoo"), ("assistant", None)]
+
+
+def test_내_작업_도구를_고른다(tmp_path):
+    client, _ = make_client(tmp_path)
+    project = shop(client)
+    url = f"/projects/{project['id']}/connection"
+    done = client.put(url, headers=as_("jisoo"), json={"tracker": "slack", "target": " C123 "})
+    assert done.status_code == 200
+    mine = next(m for m in done.json()["members"] if m["id"] == "jisoo")
+    assert (mine["tracker"], mine["target"]) == ("slack", "C123")
+    assert client.put(url, headers=as_("jisoo"), json={"tracker": "trello"}).status_code == 422
+    assert client.put(url, headers=as_("jisoo"), json={"tracker": "github", "target": "그냥이름"}).status_code == 422
+    booking = next(p for p in client.get("/projects", headers=as_("hyunwoo")).json() if p["name"] == "사내 예약 시스템")
+    assert client.put(f"/projects/{booking['id']}/connection", headers=as_("jisoo"),
+                      json={"tracker": "jira", "target": "X"}).status_code == 403  # 구성원이 아니다
+    assert client.put(url, headers=H, json={"tracker": "none"}).status_code == 401
+    off = client.put(url, headers=as_("jisoo"), json={"tracker": "none", "target": "남는 값"}).json()
+    assert next(m for m in off["members"] if m["id"] == "jisoo")["target"] == ""
+
+
+def test_예전에_연결한_팀_저장소는_켤_때_프로젝트로_살아난다(tmp_path):
+    from agent_host.store import Store
+
+    Store(tmp_path / "host.db").set_config("team_repo", "o/r")
+    client, _ = make_client(tmp_path)
+    names = [p["name"] for p in client.get("/projects", headers=as_("hyunwoo")).json()]
+    assert "쇼핑앱팀" in names  # FakeTeamSource의 팀 이름
+
+
+def test_로그인은_아이디_비밀번호가_맞아야_한다(tmp_path):
+    from agent_host.store import DEMO_PASSWORD
+
+    client, _ = make_client(tmp_path)
+    ok = client.post("/login", headers=H, json={"id": " jisoo ", "password": DEMO_PASSWORD})
+    assert ok.status_code == 200 and ok.json() == {"id": "jisoo", "name": "지수", "role": "non_dev", "title": "기획"}
+    assert client.post("/login", headers=H, json={"id": "jisoo", "password": "x"}).status_code == 401
+    assert client.post("/login", headers=H, json={"id": "ghost", "password": DEMO_PASSWORD}).status_code == 401
+
+
+def test_내_대화는_만든_사람에게만_보인다(tmp_path):
+    client, _ = make_client(tmp_path)
+    made = client.post("/conversations", headers=as_("hyunwoo"), json={"preset_id": "dev"}).json()
+    assert made["owner"] == "hyunwoo" and made["project_id"] is None
+    assert [c["id"] for c in client.get("/conversations", headers=as_("hyunwoo")).json()] == [made["id"]]
+    assert client.get("/conversations", headers=as_("jisoo")).json() == []
+
+
+def test_최근_대화는_계정이_필요하다(tmp_path):
+    client, _ = make_client(tmp_path, [TurnEnd("네", [])])
+    assert client.get("/recent", headers=H).status_code == 401
+    say(client, shop(client)["channels"][0]["id"], "안녕", "jisoo")
+    assert [r["place"] for r in client.get("/recent", headers=as_("hyunwoo")).json()] == ["쇼핑앱 · # 요청"]
+
+
+def test_상태는_모델과_GPU를_준다(tmp_path):
+    llm = FakeLLM([])
+    app = create_app(HOST, llm, tmp_path / "host.db", team_source=FakeTeamSource(), tracker_env={},
+                     model_probe=lambda: {"name": "qwen", "ok": True}, gpu_probe=lambda: {"available": False})
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+    assert client.get("/status", headers=H).json() == {"model": {"name": "qwen", "ok": True}, "gpu": {"available": False}}

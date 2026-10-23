@@ -22,14 +22,19 @@ class FakeHost {
   ];
   late final List<Map<String, dynamic>> projects = [
     {
-      'id': 'p1', 'name': '쇼핑앱', 'tracker': 'github', 'target': '', 'guide': '',
-      'members': [accounts[0], accounts[1]],
+      'id': 'p1', 'name': '쇼핑앱', 'guide': '',
+      'members': [
+        {...accounts[0], 'tracker': 'notion', 'target': ''},
+        {...accounts[1], 'tracker': 'github', 'target': 'o/r'},
+      ],
       'channels': [channel('c1', '요청'), channel('c2', '개발'), channel('c3', '진행')],
       'team_chat_id': 't1',
     },
     {
-      'id': 'p2', 'name': '사내 예약 시스템', 'tracker': 'notion', 'target': '', 'guide': '',
-      'members': [accounts[1]],
+      'id': 'p2', 'name': '사내 예약 시스템', 'guide': '',
+      'members': [
+        {...accounts[1], 'tracker': 'none', 'target': ''},
+      ],
       'channels': [channel('c9', '요청')],
       'team_chat_id': 't2',
     },
@@ -40,6 +45,11 @@ class FakeHost {
     ],
   };
   final List<String?> accountHeaders = [];
+  final List<Map<String, dynamic>> personal = [];
+  Map<String, dynamic> status = {
+    'model': {'name': 'qwen', 'where': '127.0.0.1:8210', 'ok': true, 'message': '응답함'},
+    'gpu': {'available': false, 'message': '서버 감시 도구 연결 전'},
+  };
   final List<Map<String, dynamic>> saved = [];
 
   http.Client get client => MockClient((req) async {
@@ -55,6 +65,24 @@ class FakeHost {
         }
         if (path == '/agents') return json({'agents': [], 'failures': {}});
         if (path == '/accounts') return json(accounts);
+        if (path == '/status') return json(status);
+        if (path == '/recent') {
+          return json([
+            {'id': 'c1', 'title': '요청', 'place': '쇼핑앱 · # 요청', 'project_id': 'p1', 'last': '버튼이 안 눌려요', 'at': '2026-10-23T00:00:00+00:00'},
+          ]);
+        }
+        if (path == '/conversations' && req.method == 'GET') return json(personal.where((c) => c['owner'] == who).toList());
+        if (path == '/conversations' && req.method == 'POST') {
+          final made = {'id': 'm${personal.length + 1}', 'title': '', 'owner': who, 'project_id': null};
+          personal.insert(0, made);
+          return json(made);
+        }
+        if (path == '/login') {
+          final body = jsonDecode(req.body) as Map<String, dynamic>;
+          final found = accounts.where((a) => a['id'] == body['id']).firstOrNull;
+          if (found == null || body['password'] != 'demo1234') return json({'detail': '아이디나 비밀번호가 틀렸다'}, 401);
+          return json(found);
+        }
         if (path == '/trackers') {
           return json([
             {'id': 'none', 'name': '연결 안 함', 'hint': '', 'ready': true},
@@ -69,13 +97,25 @@ class FakeHost {
           final body = jsonDecode(req.body) as Map<String, dynamic>;
           if ((body['name'] as String).isEmpty) return json({'detail': '프로젝트 이름은 1~30자여야 한다'}, 422);
           saved.add(body);
-          final made = {
-            'id': 'p3', 'name': body['name'], 'tracker': body['tracker'], 'target': body['target'], 'guide': '',
-            'members': accounts.where((a) => (body['members'] as List).contains(a['id'])).toList(),
+          final Map<String, dynamic> made = {
+            'id': 'p3', 'name': body['name'], 'guide': '',
+            'members': [
+              for (final a in accounts.where((a) => (body['members'] as List).contains(a['id'])))
+                {...a, 'tracker': 'none', 'target': ''},
+            ],
             'channels': [channel('c20', '요청')], 'team_chat_id': 't3',
           };
           projects.add(made);
           return json(made, 201);
+        }
+        if (path.endsWith('/connection') && req.method == 'PUT') {
+          final body = jsonDecode(req.body) as Map<String, dynamic>;
+          if (body['tracker'] == 'trello') return json({'detail': '모르는 작업 도구: trello'}, 422);
+          final project = projects.firstWhere((p) => path.contains(p['id'] as String));
+          final me = (project['members'] as List).cast<Map<String, dynamic>>().firstWhere((m) => m['id'] == who);
+          me['tracker'] = body['tracker'];
+          me['target'] = body['target'];
+          return json(project);
         }
         if (path.endsWith('/channels') && req.method == 'POST') {
           final name = (jsonDecode(req.body) as Map)['name'] as String;
@@ -183,11 +223,11 @@ void main() {
     final ctrl = await signedIn(host, 'seoyeon');
     expect(ctrl.projects, isEmpty);
     expect(ctrl.conversationId, isNull);
-    final error = await ctrl.saveProject({'name': '디자인 시스템', 'tracker': 'none', 'target': '', 'guide': '', 'members': ['seoyeon']});
+    final error = await ctrl.saveProject({'name': '디자인 시스템', 'guide': '', 'members': ['seoyeon']});
     expect(error, isNull);
     expect(ctrl.projectId, 'p3');
     expect(ctrl.conversationId, 'c20');
-    expect(await ctrl.saveProject({'name': '', 'tracker': 'none', 'target': '', 'guide': '', 'members': []}), contains('1~30자'));
+    expect(await ctrl.saveProject({'name': '', 'guide': '', 'members': []}), contains('1~30자'));
   });
 
   test('계정을 바꾸면 처음 화면으로 돌아간다', () async {
@@ -196,5 +236,57 @@ void main() {
     expect(ctrl.me, isNull);
     expect(ctrl.projects, isEmpty);
     expect(ctrl.client.account, isNull);
+  });
+
+  test('내 작업 도구는 프로젝트마다 사람마다 따로다', () async {
+    final host = FakeHost();
+    final ctrl = await signedIn(host, 'jisoo');
+    final shop = ctrl.projects.first;
+    expect(ctrl.myConnection(shop)['tracker'], 'notion');
+    expect(await ctrl.saveConnection('p1', 'slack', 'C123'), isNull);
+    expect(ctrl.myConnection(ctrl.projects.first), containsPair('target', 'C123'));
+    final hyunwoo = (ctrl.projects.first['members'] as List).firstWhere((m) => m['id'] == 'hyunwoo');
+    expect(hyunwoo['tracker'], 'github'); // 다른 사람 것은 그대로
+    expect(await ctrl.saveConnection('p1', 'trello', ''), contains('모르는 작업 도구'));
+  });
+
+  test('아이디 · 비밀번호로 로그인하고, 틀리면 메시지를 돌려준다', () async {
+    final ctrl = ChatController(HostClient(client: FakeHost().client), pollEvery: null);
+    await ctrl.checkHost();
+    expect(await ctrl.login('', ''), contains('넣어 주세요'));
+    expect(await ctrl.login('jisoo', '틀림'), contains('틀렸다'));
+    expect(ctrl.me, isNull);
+    expect(await ctrl.login('jisoo', 'demo1234'), isNull);
+    expect(ctrl.meId, 'jisoo');
+    expect(ctrl.client.account, 'jisoo');
+  });
+
+  test('로그인하면 홈이 열리고 최근 대화 · 모델 상태를 불러온다', () async {
+    final ctrl = await signedIn(FakeHost(), 'hyunwoo');
+    expect(ctrl.view, Screen.home);
+    expect(ctrl.recent.single['place'], '쇼핑앱 · # 요청');
+    await ctrl.refreshStatus();
+    expect((ctrl.status!['model'] as Map)['ok'], isTrue);
+    expect((ctrl.status!['gpu'] as Map)['available'], isFalse);
+  });
+
+  test('홈의 파일 정리 카드는 프로젝트 밖 내 대화를 연다', () async {
+    final host = FakeHost();
+    final ctrl = await signedIn(host, 'hyunwoo');
+    await ctrl.newPersonal(hint: '예: 다운로드 정리');
+    expect(ctrl.view, Screen.chat);
+    expect(ctrl.inPersonal, isTrue);
+    expect(ctrl.placeName, '새 대화');
+    expect(ctrl.composerHint, '예: 다운로드 정리');
+    expect(host.personal.single['owner'], 'hyunwoo');
+    expect(ctrl.projectId, 'p1'); // 프로젝트 선택은 그대로 둔다
+  });
+
+  test('홈 카드의 진행 보고 · 할 일은 프로젝트 채널로 간다', () async {
+    final ctrl = await signedIn(FakeHost(), 'hyunwoo');
+    expect(await ctrl.openChannelNamed('개발'), isTrue);
+    expect(ctrl.placeName, '# 개발');
+    expect(ctrl.view, Screen.chat);
+    expect(await ctrl.openChannelNamed('없는 채널'), isFalse);
   });
 }
