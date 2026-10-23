@@ -40,6 +40,7 @@ class Orchestrator:
         approvals: ApprovalBroker,
         max_tool_calls: int = 8,
         workspace=None,
+        client: str = "local-host",
     ):
         self.registry = registry
         self.presets = presets
@@ -48,6 +49,7 @@ class Orchestrator:
         self.approvals = approvals
         self.max_tool_calls = max_tool_calls
         self.workspace = workspace  # 프로젝트 맥락(구성원 · 말하는 사람 · 채널 · 보관소)과 도구 창구
+        self.client = client        # 모델 호출 기록에 남는 «보낸 쪽»(로컬 호스트 · 서버 호스트)
         self._states: dict[str, dict] = {}
 
     def state_for(self, agent_id: str) -> dict:
@@ -69,6 +71,10 @@ class Orchestrator:
         context = self.workspace.prompt(conv, author) if self.workspace else ""
         system = f"{preset.system_prompt}\n\n{context}" if context else preset.system_prompt
         place = {"project": project, "author": author}
+        account = self.store.get_account(author) if author else None
+        # 게이트웨이 기록용: 첫 호출은 «매니저/프리셋», 도구를 부른 뒤의 호출은 «after/직원.도구»
+        meta = {"client": self.client, "account": author, "role": account["role"] if account else None,
+                "task": f"manager/{preset.id}", "conversation": conversation_id}
 
         opened: list[str] = []
         unanswered: list[str] = []  # 이번 LLM 응답의 도구 호출
@@ -81,7 +87,7 @@ class Orchestrator:
                 messages += self._for_llm(self.store.messages(conversation_id))
                 end = None
                 try:
-                    async for part in self.llm.stream(messages, tools):
+                    async for part in self.llm.stream(messages, tools, meta=dict(meta)):
                         if isinstance(part, str):
                             yield {"type": "text_delta", "text": part}
                         else:
@@ -97,6 +103,7 @@ class Orchestrator:
                     return
 
                 unanswered = [c.id for c in end.tool_calls]
+                meta["task"] = "after/" + ",".join(c.name.replace(SEPARATOR, ".") for c in end.tool_calls)
                 for tool_call in end.tool_calls:
                     calls_made += 1
                     if calls_made > self.max_tool_calls:

@@ -37,16 +37,35 @@ x-hf-cache: &hf-cache
     - ../models:/root/.cache/huggingface
 
 services:
+  # 게이트웨이: 호스트가 붙는 자리(8210). 모델 호출을 logs/gateway.db 에 한 줄씩 남기고 llm 으로 넘긴다. GPU 를 쓰지 않는다
+  gateway:
+    <<: *common
+    profiles: [gateway]
+    build: ./gateway
+    image: oct3-gateway:local
+    container_name: oct3-gateway
+    ports: ["127.0.0.1:${OCT3_GATEWAY_PORT:-8210}:8000"]
+    volumes:
+      - ../logs:/logs
+    environment:
+      GATEWAY_UPSTREAM: http://llm:8000
+      GATEWAY_STORE_BODY: ${GATEWAY_STORE_BODY:-1}
+      GATEWAY_KEEP_DAYS: ${GATEWAY_KEEP_DAYS:-30}
+
+  # 직결 포트 8211 은 디버깅용. 평소에는 게이트웨이(8210)를 거친다.
+  # --enable-prefix-caching: 같은 지시문(프리셋 · 직원별) 재사용, --max-num-seqs: 동시 처리 상한(#79)
   llm:
     <<: [*common, *gpu, *hf-cache]
     profiles: [llm]
     image: ${VLLM_IMAGE:-vllm/vllm-openai@sha256:c1c9f6fd5c109ba7f0546a59f5b2f15fb87f64c77782e90a27b648b42a8e67c3}
     container_name: oct3-llm
-    ports: ["127.0.0.1:${OCT3_LLM_PORT:-8210}:8000"]
+    ports: ["127.0.0.1:${OCT3_LLM_PORT:-8211}:8000"]
     command: >-
       ${LLM_MODEL:-Qwen/Qwen3-8B}
       --gpu-memory-utilization ${LLM_GPU_UTIL:-0.35}
       --max-model-len ${LLM_MAX_LEN:-8192}
+      --max-num-seqs ${LLM_MAX_SEQS:-16}
+      --enable-prefix-caching
       --enable-auto-tool-choice --tool-call-parser hermes
 
   vision:

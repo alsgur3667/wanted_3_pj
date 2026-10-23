@@ -32,7 +32,20 @@ class LLMError(Exception):
 
 
 class LLM(Protocol):
-    def stream(self, messages: list[dict], tools: list[dict]) -> AsyncIterator[str | TurnEnd]: ...
+    # meta: 이 호출이 누구의 어떤 일인지(client · account · role · task · conversation). 서버 게이트웨이가 기록한다
+    def stream(self, messages: list[dict], tools: list[dict],
+               meta: dict | None = None) -> AsyncIterator[str | TurnEnd]: ...
+
+
+META_HEADERS = {"client": "X-Agency-Client", "account": "X-Agency-Account", "role": "X-Agency-Role",
+                "task": "X-Agency-Task", "conversation": "X-Agency-Conversation"}
+
+
+def agency_headers(meta: dict | None) -> dict[str, str]:
+    """meta → HTTP 헤더. 빈 값은 빼고, 헤더에 못 넣는 글자(한글 · /)는 퍼센트로 바꾼다(게이트웨이가 되돌림)."""
+    from urllib.parse import quote
+
+    return {h: quote(str(meta[k]), safe="-_.") for k, h in META_HEADERS.items() if meta and meta.get(k)}
 
 
 class FakeLLM:
@@ -41,9 +54,11 @@ class FakeLLM:
     def __init__(self, script: list[TurnEnd]):
         self.script = list(script)
         self.calls: list[tuple[list[dict], list[dict]]] = []
+        self.metas: list[dict | None] = []
 
-    async def stream(self, messages, tools):
+    async def stream(self, messages, tools, meta=None):
         self.calls.append((list(messages), list(tools)))
+        self.metas.append(meta)
         turn = self.script.pop(0)
         for i in range(0, len(turn.text), 2):
             yield turn.text[i : i + 2]
@@ -57,7 +72,7 @@ class OpenAILLM:
         self.base_url = base_url
         self._client = None
 
-    async def stream(self, messages, tools):
+    async def stream(self, messages, tools, meta=None):
         if not self.api_key or not self.model:
             raise LLMError("host/.env에 OPENAI_API_KEY와 OPENAI_MODEL을 넣어 주세요", retryable=False)
 
@@ -68,6 +83,8 @@ class OpenAILLM:
         kwargs = {"model": self.model, "messages": messages, "stream": True}
         if tools:
             kwargs["tools"] = tools
+        if headers := agency_headers(meta):
+            kwargs["extra_headers"] = headers
 
         text: list[str] = []
         calls: dict[int, dict] = {}
