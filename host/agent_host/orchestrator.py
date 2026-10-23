@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator
 
 from pydantic import ValidationError
 
@@ -39,7 +39,7 @@ class Orchestrator:
         llm: LLM,
         approvals: ApprovalBroker,
         max_tool_calls: int = 8,
-        context: Callable[[], str] | None = None,
+        workspace=None,
     ):
         self.registry = registry
         self.presets = presets
@@ -47,22 +47,28 @@ class Orchestrator:
         self.llm = llm
         self.approvals = approvals
         self.max_tool_calls = max_tool_calls
-        self.context = context or (lambda: "")  # 팀 맥락(팀 이름 · 팀원 · 지침 · 말하는 사람)
+        self.workspace = workspace  # 프로젝트 맥락(구성원 · 말하는 사람 · 채널 · 보관소)과 도구 창구
         self._states: dict[str, dict] = {}
 
     def state_for(self, agent_id: str) -> dict:
         return self._states.setdefault(agent_id, {})
 
-    async def run_turn(self, conversation_id: str, text: str, preset_id: str) -> AsyncIterator[dict]:
+    async def run_turn(self, conversation_id: str, text: str, preset_id: str,
+                       author: str | None = None) -> AsyncIterator[dict]:
         conv = self.store.get_conversation(conversation_id)
         if conv is not None and conv["preset_id"] != preset_id:
             self.store.set_preset(conversation_id, preset_id)
         preset = self.presets.get(preset_id) or self.presets[DEFAULT_PRESET]
-        self.store.add_message(conversation_id, {"role": "user", "content": text})
+        message = {"role": "user", "content": text}
+        if author:
+            message["author"] = author
+        self.store.add_message(conversation_id, message)
         self.store.set_title_if_empty(conversation_id, text.strip()[:30])
         tools = self._tools_for(preset)
-        team = self.context()
-        system = f"{preset.system_prompt}\n\n{team}" if team else preset.system_prompt
+        project = self.workspace.project_of(conv) if self.workspace else None
+        context = self.workspace.prompt(conv, author) if self.workspace else ""
+        system = f"{preset.system_prompt}\n\n{context}" if context else preset.system_prompt
+        place = {"project": project, "author": author}
 
         opened: list[str] = []
         unanswered: list[str] = []  # 이번 LLM 응답의 도구 호출
@@ -72,7 +78,7 @@ class Orchestrator:
         try:
             while True:
                 messages = [{"role": "system", "content": system}]
-                messages += self.store.messages(conversation_id)
+                messages += self._for_llm(self.store.messages(conversation_id))
                 end = None
                 try:
                     async for part in self.llm.stream(messages, tools):
@@ -97,7 +103,8 @@ class Orchestrator:
                         yield {"type": "error", "message": "도구 호출이 너무 많아 멈췄다", "retryable": False}
                         yield {"type": "done"}
                         return
-                    async for event in self._run_call(conversation_id, tool_call, preset, opened, started, answered):
+                    async for event in self._run_call(conversation_id, tool_call, preset, opened, started, answered,
+                                                      place):
                         yield event
         finally:
             # 연결이 끊기면 대기 중인 승인은 거절로 끝낸다. 실행되지 않는 쪽이 안전하다
@@ -113,6 +120,11 @@ class Orchestrator:
                     else "실행되지 않음 (중단됨)"
                 )
                 self._save_result(conversation_id, call_id, _fail(message))
+
+    def _for_llm(self, messages: list[dict]) -> list[dict]:
+        if self.workspace:
+            return self.workspace.for_llm(messages)
+        return [{k: v for k, v in m.items() if k in ("role", "content", "tool_calls", "tool_call_id")} for m in messages]
 
     def _tools_for(self, preset: Preset) -> list[dict]:
         tools = []
@@ -141,6 +153,7 @@ class Orchestrator:
         opened: list[str],
         started: set[str],
         answered: set[str],
+        place: dict | None = None,
     ):
         agent_id, _, tool_name = tool_call.name.partition(SEPARATOR)
         try:
@@ -177,7 +190,8 @@ class Orchestrator:
                     result = _fail(f"설정 필요: {', '.join(labels)}")
 
             if result is None:
-                ctx = ToolContext(settings=values, state=self.state_for(agent.id))
+                ctx = ToolContext(settings=values, state=self.state_for(agent.id), services=self.workspace,
+                                  **(place or {}))
                 if spec.requires_approval:
                     preview = await self._call(spec.preview, ctx, kwargs) if spec.preview else _result(
                         True, summary=f"{spec.name} 실행"

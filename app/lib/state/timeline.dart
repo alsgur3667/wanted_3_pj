@@ -6,8 +6,11 @@ import '../api/events.dart';
 sealed class TimelineItem {}
 
 class UserMessage extends TimelineItem {
-  UserMessage(this.text);
+  UserMessage(this.text, {this.author});
   final String text;
+
+  /// 쓴 사람(계정 id). 예전 대화에는 없다
+  final String? author;
 }
 
 class AssistantMessage extends TimelineItem {
@@ -62,7 +65,7 @@ class Timeline {
   bool _answered(String callId) =>
       items.whereType<ToolCard>().any((t) => t.callId == callId && t.status != ToolStatus.running);
 
-  void addUser(String text) => items.add(UserMessage(text));
+  void addUser(String text, {String? author}) => items.add(UserMessage(text, author: author));
 
   void markDecided(String approvalId, bool approve) {
     for (final c in items.whereType<ApprovalCard>()) {
@@ -115,7 +118,7 @@ class Timeline {
     for (final m in messages) {
       switch (m['role']) {
         case 'user':
-          t.addUser(m['content'] as String);
+          t.addUser(m['content'] as String, author: m['author'] as String?);
         case 'assistant':
           final content = m['content'] as String?;
           if (content != null && content.isNotEmpty) t.items.add(AssistantMessage(content));

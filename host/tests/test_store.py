@@ -94,43 +94,155 @@ def test_타입이_틀린_값은_거부():
         validate_settings(AGENT, {"roots": "C:/a"})
 
 
-# --- 채널 · 팀 설정 ---
+# --- 계정 · 프로젝트 · 사람마다 작업 도구 · 채널 · 팀 채팅 ---
 
 
-def test_기본_채널은_한_번만_만든다(tmp_path):
+def new_project(store, **kw):
+    store.ensure_demo()
+    args = {"name": "앱", "guide": "", "members": ["hyunwoo", "jisoo"]}
+    return store.create_project(**{**args, **kw}, preset_id="non_dev")
+
+
+def tools(project):
+    return {m["id"]: (m["tracker"], m["target"]) for m in project["members"]}
+
+
+def test_데모_계정과_예시_프로젝트는_처음_한_번만_넣는다(tmp_path):
     store = Store(tmp_path / "host.db")
-    first = store.ensure_channels(["요청", "회의"], "non_dev")
-    again = store.ensure_channels(["요청", "회의"], "non_dev")
-    assert [c["name"] for c in first] == ["요청", "회의"] == [c["name"] for c in again]
-    assert [c["id"] for c in first] == [c["id"] for c in again]
+    assert store.list_accounts() == []
+    store.ensure_demo()
+    store.ensure_demo()
+    accounts = store.list_accounts()
+    assert [(a["id"], a["role"]) for a in accounts] == [("jisoo", "non_dev"), ("hyunwoo", "dev"), ("seoyeon", "non_dev")]
+    shop, booking = store.list_projects("hyunwoo")
+    assert (shop["name"], booking["name"]) == ("쇼핑앱", "사내 예약 시스템")
+    assert tools(shop) == {"jisoo": ("notion", ""), "hyunwoo": ("github", ""), "seoyeon": ("slack", "")}
+    assert [p["name"] for p in store.list_projects("jisoo")] == ["쇼핑앱"]  # 속한 프로젝트만
+    assert store.get_account("ghost") is None
 
 
-def test_채널_추가와_중복(tmp_path):
+def test_프로젝트를_만들면_기본_채널과_팀_채팅이_생기고_작업_도구는_비어_있다(tmp_path):
     store = Store(tmp_path / "host.db")
-    store.ensure_channels(["요청"], "non_dev")
-    made = store.create_channel("디자인", "dev")
+    project = new_project(store)
+    assert [c["name"] for c in project["channels"]] == ["요청", "회의", "개발", "진행"]
+    assert all(c["kind"] == "manager" and c["builtin"] for c in project["channels"])
+    team = store.get_conversation(project["team_chat_id"])
+    assert team["kind"] == "team" and team["project_id"] == project["id"]
+    assert [m["id"] for m in project["members"]] == ["jisoo", "hyunwoo"]  # 계정 순서
+    assert tools(project) == {"jisoo": ("none", ""), "hyunwoo": ("none", "")}
+
+
+def test_작업_도구는_사람마다_고른다(tmp_path):
+    store = Store(tmp_path / "host.db")
+    project = new_project(store)
+    assert store.set_connection(project["id"], "hyunwoo", "github", "o/r")
+    assert store.set_connection(project["id"], "jisoo", "slack", "C1")
+    assert not store.set_connection(project["id"], "seoyeon", "jira", "X")  # 구성원이 아니다
+    assert tools(store.get_project(project["id"])) == {"jisoo": ("slack", "C1"), "hyunwoo": ("github", "o/r")}
+
+
+def test_프로젝트를_고쳐도_남는_구성원의_작업_도구는_그대로다(tmp_path):
+    store = Store(tmp_path / "host.db")
+    project = new_project(store)
+    store.set_connection(project["id"], "hyunwoo", "github", "o/r")
+    changed = store.update_project(project["id"], name="새 이름", guide="존댓말", members=["hyunwoo", "seoyeon"])
+    assert (changed["name"], changed["guide"]) == ("새 이름", "존댓말")
+    assert tools(changed) == {"hyunwoo": ("github", "o/r"), "seoyeon": ("none", "")}
+    assert store.update_project(project["id"], name="x", guide="", members=[])["members"] == []
+    assert store.get_project("없음") is None
+    assert store.find_project("x")["id"] == project["id"] and store.find_project("없음") is None
+
+
+def test_채널은_프로젝트_안에서만_이름이_겹치면_안_된다(tmp_path):
+    store = Store(tmp_path / "host.db")
+    a, b = new_project(store, name="A"), new_project(store, name="B")
+    made = store.create_channel(a["id"], "디자인", "dev")
     assert made["name"] == "디자인" and made["builtin"] is False
     with pytest.raises(ValueError):
-        store.create_channel("디자인", "dev")
-    assert [c["name"] for c in store.list_channels()] == ["요청", "디자인"]
+        store.create_channel(a["id"], "디자인", "dev")
+    store.create_channel(b["id"], "디자인", "dev")  # 다른 프로젝트는 괜찮다
+    assert [c["name"] for c in store.get_project(a["id"])["channels"]][-1] == "디자인"
+    assert store.find_channel(a["id"], "진행")["name"] == "진행"
+    assert store.find_channel(a["id"], "없음") is None
 
 
-def test_예전_DB에도_채널_칸을_더한다(tmp_path):
+def test_메시지에_작성자가_남는다(tmp_path):
+    store = Store(tmp_path / "host.db")
+    project = new_project(store)
+    store.add_message(project["team_chat_id"], {"role": "user", "content": "점심 뭐 먹지", "author": "jisoo"})
+    assert store.messages(project["team_chat_id"])[0]["author"] == "jisoo"
+
+
+def test_계정을_더하고_앱_설정을_읽고_쓴다(tmp_path):
+    store = Store(tmp_path / "host.db")
+    store.add_account("alsgur3667", "고민혁", "dev")
+    store.add_account("alsgur3667", "다른 이름", "dev")  # 이미 있으면 그대로
+    assert store.get_account("alsgur3667")["name"] == "고민혁"
+    assert store.get_config("team_repo") == ""
+    store.set_config("team_repo", "o/r")
+    assert Store(tmp_path / "host.db").get_config("team_repo") == "o/r"
+
+
+def test_예전_DB에도_새_칸을_더한다(tmp_path):
     import sqlite3
 
     db = tmp_path / "old.db"
     with sqlite3.connect(db) as raw:
         raw.execute("CREATE TABLE conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '', preset_id TEXT NOT NULL, created_at TEXT NOT NULL)")
         raw.execute("INSERT INTO conversations VALUES ('old', '예전 대화', 'general', '2026-10-19')")
+        # 10/23 오전 모양: 프로젝트에 연결 칸이 있고 구성원 표에는 없다
+        raw.execute("CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT NOT NULL, tracker TEXT NOT NULL DEFAULT 'none',"
+                    " target TEXT NOT NULL DEFAULT '', guide TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)")
+        raw.execute("CREATE TABLE project_members (project_id TEXT NOT NULL, account_id TEXT NOT NULL,"
+                    " PRIMARY KEY (project_id, account_id))")
     store = Store(db)
-    assert store.get_conversation("old")["title"] == "예전 대화"
-    assert store.list_channels() == []  # 예전 대화는 채널이 아니다
-    store.ensure_channels(["요청"], "non_dev")
-    assert [c["name"] for c in store.list_channels()] == ["요청"]
+    old = store.get_conversation("old")
+    assert old["title"] == "예전 대화" and old["project_id"] is None and old["kind"] == "manager"
+    project = new_project(store)
+    assert project["channels"] and tools(project)["hyunwoo"] == ("none", "")
 
 
-def test_앱_설정을_저장하고_읽는다(tmp_path):
+def test_데모_계정은_공용_데모_비밀번호로_로그인한다(tmp_path):
+    from agent_host.store import DEMO_PASSWORD
+
     store = Store(tmp_path / "host.db")
-    assert store.get_config("team_repo") == ""
-    store.set_config("team_repo", "o/r")
-    assert Store(tmp_path / "host.db").get_config("team_repo") == "o/r"
+    store.ensure_demo()
+    assert store.check_login("hyunwoo", DEMO_PASSWORD)["name"] == "현우"
+    assert store.check_login("hyunwoo", "틀림") is None
+    assert store.check_login("ghost", DEMO_PASSWORD) is None
+    assert "password_hash" not in store.list_accounts()[0]
+    store.add_account("alsgur3667", "고민혁", "dev")
+    assert store.check_login("alsgur3667", DEMO_PASSWORD)["role"] == "dev"
+
+
+def test_비밀번호_없던_예전_계정에도_데모_비밀번호를_준다(tmp_path):
+    import sqlite3
+
+    from agent_host.store import DEMO_PASSWORD
+
+    db = tmp_path / "old.db"
+    with sqlite3.connect(db) as raw:
+        raw.execute("CREATE TABLE accounts (id TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, title TEXT NOT NULL DEFAULT '')")
+        raw.execute("INSERT INTO accounts VALUES ('jisoo', '지수', 'non_dev', '기획')")
+    store = Store(db)
+    assert store.check_login("jisoo", DEMO_PASSWORD) is None
+    store.ensure_demo()
+    assert store.check_login("jisoo", DEMO_PASSWORD)["name"] == "지수"
+
+
+def test_내_대화와_최근_대화(tmp_path):
+    store = Store(tmp_path / "host.db")
+    project = new_project(store)
+    mine = store.create_conversation("non_dev", owner="hyunwoo")
+    store.create_conversation("non_dev", owner="jisoo")
+    assert [c["id"] for c in store.list_conversations(owner="hyunwoo")] == [mine["id"]]
+    store.set_title_if_empty(mine["id"], "다운로드 정리")
+    store.add_message(mine["id"], {"role": "user", "content": "다운로드 폴더 정리해 줘"})
+    channel = project["channels"][0]
+    store.add_message(channel["id"], {"role": "user", "content": "버튼이 안 눌려요", "author": "jisoo"})
+    store.add_message(project["team_chat_id"], {"role": "assistant", "content": None, "tool_calls": []})
+    recent = store.recent("hyunwoo")
+    assert [(r["place"], r["last"]) for r in recent] == [
+        ("앱 · 팀 채팅", "(도구 실행)"), ("앱 · # 요청", "버튼이 안 눌려요"), ("내 대화", "다운로드 폴더 정리해 줘")]
+    assert recent[2]["title"] == "다운로드 정리"
+    assert [r["place"] for r in store.recent("seoyeon")] == []  # 프로젝트에도 없고 내 대화도 없다

@@ -35,10 +35,16 @@ members:
 """
 
 
-def make_client(tmp_path, script=(), team_source=None):
+def make_client(tmp_path, script=(), team_source=None, env=None, http=None):
     llm = FakeLLM(list(script))
-    app = create_app(HOST, llm, tmp_path / "host.db", team_source=team_source or FakeTeamSource())
+    kwargs = {"tracker_http": http} if http else {}
+    app = create_app(HOST, llm, tmp_path / "host.db", team_source=team_source or FakeTeamSource(),
+                     tracker_env=env or {}, **kwargs)
     return TestClient(app, base_url="http://127.0.0.1:8765"), llm
+
+
+def as_(account: str) -> dict:
+    return {**H, "X-Agency-Account": account}
 
 
 def sse_events(response) -> list[tuple[str, dict]]:
@@ -175,62 +181,157 @@ def test_없는_대화와_프리셋은_거부(tmp_path):
     assert client.post("/conversations", headers=H, json={"preset_id": "ghost"}).status_code == 422
 
 
-# --- 팀 · 채널 ---
+# --- 계정 · 프로젝트 · 채널 · 팀 채팅 ---
 
 
-def test_팀_설정_전에는_설정_필요(tmp_path):
+def shop(client, account="hyunwoo") -> dict:
+    return next(p for p in client.get("/projects", headers=as_(account)).json() if p["name"] == "쇼핑앱")
+
+
+def say(client, conv_id, text, account, preset="non_dev"):
+    with client.stream("POST", f"/conversations/{conv_id}/messages", headers=as_(account),
+                       json={"text": text, "preset_id": preset}) as r:
+        return sse_events(r)
+
+
+def test_데모_계정_세_명이_있다(tmp_path):
     client, _ = make_client(tmp_path)
-    body = client.get("/team", headers=H).json()
-    assert body["ok"] is False and "저장소" in body["error"]
+    accounts = client.get("/accounts", headers=H).json()
+    assert [(a["name"], a["role"]) for a in accounts] == [("지수", "non_dev"), ("현우", "dev"), ("서연", "non_dev")]
 
 
-def test_팀_설정을_저장하면_팀과_나를_돌려준다(tmp_path):
+def test_프로젝트는_계정을_골라야_보이고_내가_속한_것만_보인다(tmp_path):
     client, _ = make_client(tmp_path)
-    body = client.put("/team/config", headers=H, json={"repo": "o/r", "me": "hyunwoo"}).json()
-    assert body["ok"] is True and body["team"]["name"] == "쇼핑앱팀"
-    assert body["me"]["role"] == "dev"
-    assert client.get("/team", headers=H).json()["me"]["id"] == "hyunwoo"
+    assert client.get("/projects", headers=H).status_code == 401
+    assert client.get("/projects", headers=as_("ghost")).status_code == 401
+    assert [p["name"] for p in client.get("/projects", headers=as_("hyunwoo")).json()] == ["쇼핑앱", "사내 예약 시스템"]
+    assert [p["name"] for p in client.get("/projects", headers=as_("jisoo")).json()] == ["쇼핑앱"]
+    project = shop(client)
+    assert [c["name"] for c in project["channels"]] == ["요청", "회의", "개발", "진행"]
+    assert project["team_chat_id"]
 
 
-def test_팀_설정의_저장소_형식을_검사한다(tmp_path):
+def test_프로젝트를_만들면_만든_사람도_구성원이다(tmp_path):
     client, _ = make_client(tmp_path)
-    assert client.put("/team/config", headers=H, json={"repo": "그냥이름"}).status_code == 422
+    made = client.post("/projects", headers=as_("seoyeon"), json={"name": "디자인 시스템", "members": ["jisoo"]})
+    assert made.status_code == 201
+    body = made.json()
+    assert [m["id"] for m in body["members"]] == ["jisoo", "seoyeon"]
+    assert "디자인 시스템" in [p["name"] for p in client.get("/projects", headers=as_("jisoo")).json()]
 
 
-def test_기본_채널_세_개가_생긴다(tmp_path):
+def test_프로젝트_검사(tmp_path):
     client, _ = make_client(tmp_path)
-    channels = client.get("/channels", headers=H).json()
-    assert [c["name"] for c in channels] == ["요청", "회의", "진행"]
-    assert all(c["builtin"] for c in channels)
-    assert client.get("/channels", headers=H).json() == channels  # 두 번 불러도 늘지 않는다
+    bad = [{"name": " "}, {"name": "가" * 31}, {"name": "a", "members": ["ghost"]}]
+    for body in bad:
+        assert client.post("/projects", headers=as_("jisoo"), json=body).status_code == 422, body
+    assert client.post("/projects", headers=H, json={"name": "a"}).status_code == 401
 
 
-def test_채널을_추가하고_중복은_거부한다(tmp_path):
+def test_프로젝트를_고친다(tmp_path):
     client, _ = make_client(tmp_path)
-    made = client.post("/channels", headers=H, json={"name": "디자인"})
-    assert made.status_code == 201 and made.json()["name"] == "디자인" and made.json()["builtin"] is False
-    assert [c["name"] for c in client.get("/channels", headers=H).json()][-1] == "디자인"
-    assert client.post("/channels", headers=H, json={"name": "디자인"}).status_code == 409
-    assert client.post("/channels", headers=H, json={"name": " "}).status_code == 422
-    assert client.post("/channels", headers=H, json={"name": "가" * 21}).status_code == 422
+    project = shop(client)
+    changed = client.put(f"/projects/{project['id']}", headers=as_("hyunwoo"),
+                         json={"name": "쇼핑앱", "guide": "짧게", "members": ["jisoo"]}).json()
+    assert changed["guide"] == "짧게" and [m["id"] for m in changed["members"]] == ["jisoo", "hyunwoo"]
+    assert client.put("/projects/없음", headers=as_("hyunwoo"), json={"name": "a"}).status_code == 404
 
 
-def test_채널은_대화처럼_메시지를_보낸다(tmp_path):
-    client, _ = make_client(tmp_path, [TurnEnd("접수했어요", [])])
-    channel = client.get("/channels", headers=H).json()[0]
-    with client.stream("POST", f"/conversations/{channel['id']}/messages", headers=H,
-                       json={"text": "버튼이 안 눌려요", "preset_id": "non_dev"}) as r:
-        sse_events(r)
-    detail = client.get(f"/conversations/{channel['id']}", headers=H).json()
-    assert [m["role"] for m in detail["messages"]] == ["user", "assistant"]
+def test_프로젝트에_채널을_추가하고_중복은_거부한다(tmp_path):
+    client, _ = make_client(tmp_path)
+    project = shop(client)
+    made = client.post(f"/projects/{project['id']}/channels", headers=H, json={"name": "#디자인"})
+    assert made.status_code == 201 and made.json()["name"] == "디자인"
+    assert client.post(f"/projects/{project['id']}/channels", headers=H, json={"name": "디자인"}).status_code == 409
+    assert client.post(f"/projects/{project['id']}/channels", headers=H, json={"name": " "}).status_code == 422
+    assert client.post("/projects/없음/channels", headers=H, json={"name": "a"}).status_code == 404
 
 
-def test_매니저_지시문에_팀_정보가_들어간다(tmp_path):
-    client, llm = make_client(tmp_path, [TurnEnd("네", [])])
-    client.put("/team/config", headers=H, json={"repo": "o/r", "me": "jisoo"})
-    channel = client.get("/channels", headers=H).json()[0]
-    with client.stream("POST", f"/conversations/{channel['id']}/messages", headers=H,
-                       json={"text": "안녕", "preset_id": "non_dev"}) as r:
-        sse_events(r)
-    system = llm.calls[0][0][0]["content"]
-    assert "쇼핑앱팀" in system and "지금 말하는 사람: 지수(비개발자)" in system
+def test_보관소_종류와_토큰_준비_여부(tmp_path):
+    client, _ = make_client(tmp_path, env={"NOTION_TOKEN": "n"})
+    kinds = {k["id"]: k["ready"] for k in client.get("/trackers", headers=H).json()}
+    assert kinds == {"none": True, "github": False, "jira": False, "notion": True, "slack": False}
+
+
+def test_채널에_말하면_작성자가_남고_매니저가_답한다(tmp_path):
+    client, llm = make_client(tmp_path, [TurnEnd("접수했어요", [])])
+    channel = shop(client)["channels"][0]
+    say(client, channel["id"], "버튼이 안 눌려요", "jisoo")
+    messages = client.get(f"/conversations/{channel['id']}", headers=H).json()["messages"]
+    assert messages[0] == {"role": "user", "content": "버튼이 안 눌려요", "author": "jisoo"}
+    assert messages[1]["role"] == "assistant"
+    system, user = llm.calls[0][0][0]["content"], llm.calls[0][0][1]
+    assert "«쇼핑앱» 프로젝트" in system and "지금 말하는 사람: 지수(비개발자 · 기획)" in system
+    assert user == {"role": "user", "content": "[지수] 버튼이 안 눌려요"}
+
+
+def test_팀_채팅은_저장만_하고_매니저는_불렀을_때만_답한다(tmp_path):
+    client, llm = make_client(tmp_path, [TurnEnd("정리했어요", [])])
+    team = shop(client)["team_chat_id"]
+    assert say(client, team, "로그인 고쳤어요", "hyunwoo") == [("done", {"type": "done"})]
+    assert llm.calls == []
+    say(client, team, "@매니저 지수 님께 쉽게 정리해 줘", "jisoo")
+    assert len(llm.calls) == 1
+    assert llm.calls[0][0][1] == {"role": "user", "content": "[현우] 로그인 고쳤어요"}
+    messages = client.get(f"/conversations/{team}", headers=H).json()["messages"]
+    assert [(m["role"], m.get("author")) for m in messages] == [("user", "hyunwoo"), ("user", "jisoo"), ("assistant", None)]
+
+
+def test_내_작업_도구를_고른다(tmp_path):
+    client, _ = make_client(tmp_path)
+    project = shop(client)
+    url = f"/projects/{project['id']}/connection"
+    done = client.put(url, headers=as_("jisoo"), json={"tracker": "slack", "target": " C123 "})
+    assert done.status_code == 200
+    mine = next(m for m in done.json()["members"] if m["id"] == "jisoo")
+    assert (mine["tracker"], mine["target"]) == ("slack", "C123")
+    assert client.put(url, headers=as_("jisoo"), json={"tracker": "trello"}).status_code == 422
+    assert client.put(url, headers=as_("jisoo"), json={"tracker": "github", "target": "그냥이름"}).status_code == 422
+    booking = next(p for p in client.get("/projects", headers=as_("hyunwoo")).json() if p["name"] == "사내 예약 시스템")
+    assert client.put(f"/projects/{booking['id']}/connection", headers=as_("jisoo"),
+                      json={"tracker": "jira", "target": "X"}).status_code == 403  # 구성원이 아니다
+    assert client.put(url, headers=H, json={"tracker": "none"}).status_code == 401
+    off = client.put(url, headers=as_("jisoo"), json={"tracker": "none", "target": "남는 값"}).json()
+    assert next(m for m in off["members"] if m["id"] == "jisoo")["target"] == ""
+
+
+def test_예전에_연결한_팀_저장소는_켤_때_프로젝트로_살아난다(tmp_path):
+    from agent_host.store import Store
+
+    Store(tmp_path / "host.db").set_config("team_repo", "o/r")
+    client, _ = make_client(tmp_path)
+    names = [p["name"] for p in client.get("/projects", headers=as_("hyunwoo")).json()]
+    assert "쇼핑앱팀" in names  # FakeTeamSource의 팀 이름
+
+
+def test_로그인은_아이디_비밀번호가_맞아야_한다(tmp_path):
+    from agent_host.store import DEMO_PASSWORD
+
+    client, _ = make_client(tmp_path)
+    ok = client.post("/login", headers=H, json={"id": " jisoo ", "password": DEMO_PASSWORD})
+    assert ok.status_code == 200 and ok.json() == {"id": "jisoo", "name": "지수", "role": "non_dev", "title": "기획"}
+    assert client.post("/login", headers=H, json={"id": "jisoo", "password": "x"}).status_code == 401
+    assert client.post("/login", headers=H, json={"id": "ghost", "password": DEMO_PASSWORD}).status_code == 401
+
+
+def test_내_대화는_만든_사람에게만_보인다(tmp_path):
+    client, _ = make_client(tmp_path)
+    made = client.post("/conversations", headers=as_("hyunwoo"), json={"preset_id": "dev"}).json()
+    assert made["owner"] == "hyunwoo" and made["project_id"] is None
+    assert [c["id"] for c in client.get("/conversations", headers=as_("hyunwoo")).json()] == [made["id"]]
+    assert client.get("/conversations", headers=as_("jisoo")).json() == []
+
+
+def test_최근_대화는_계정이_필요하다(tmp_path):
+    client, _ = make_client(tmp_path, [TurnEnd("네", [])])
+    assert client.get("/recent", headers=H).status_code == 401
+    say(client, shop(client)["channels"][0]["id"], "안녕", "jisoo")
+    assert [r["place"] for r in client.get("/recent", headers=as_("hyunwoo")).json()] == ["쇼핑앱 · # 요청"]
+
+
+def test_상태는_모델과_GPU를_준다(tmp_path):
+    llm = FakeLLM([])
+    app = create_app(HOST, llm, tmp_path / "host.db", team_source=FakeTeamSource(), tracker_env={},
+                     model_probe=lambda: {"name": "qwen", "ok": True}, gpu_probe=lambda: {"available": False})
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+    assert client.get("/status", headers=H).json() == {"model": {"name": "qwen", "ok": True}, "gpu": {"available": False}}

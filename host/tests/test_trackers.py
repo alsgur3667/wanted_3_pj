@@ -1,0 +1,161 @@
+"""작업 보관소 어댑터: GitHub · Notion · Jira. 가짜 HTTP로 요청 모양과 응답 해석을 본다."""
+
+from __future__ import annotations
+
+import base64
+
+import pytest
+
+from agent_host.trackers import (GitHubTracker, JiraTracker, NotionTracker, SlackTracker, TrackerError,
+                                 configured, make_tracker)
+
+
+class FakeHttp:
+    """(메서드, 주소 앞부분) → (상태, 응답). 받은 요청을 기록한다."""
+
+    def __init__(self, routes: dict):
+        self.routes, self.calls = routes, []
+
+    def __call__(self, method, url, headers, body):
+        self.calls.append((method, url, headers, body))
+        for (m, prefix), answer in self.routes.items():
+            if m == method and url.startswith(prefix):
+                return answer
+        return 404, None
+
+
+GH = "https://api.github.com/repos/o/r"
+
+
+def test_GitHub_목록은_PR을_빼고_만들기와_댓글은_이슈로():
+    http = FakeHttp({
+        ("GET", f"{GH}/issues"): (200, [
+            {"number": 3, "title": "로그인 버튼", "html_url": "u3"},
+            {"number": 4, "title": "PR", "html_url": "u4", "pull_request": {}},
+        ]),
+        ("POST", f"{GH}/issues/3/comments"): (201, {"html_url": "c1"}),
+        ("POST", f"{GH}/issues"): (201, {"number": 5, "title": "새 일", "html_url": "u5"}),
+    })
+    gh = GitHubTracker("o/r", "tok", http)
+    assert [(i.key, i.title) for i in gh.list_items()] == [("#3", "로그인 버튼")]
+    assert gh.create_item("새 일", "본문").key == "#5"
+    assert http.calls[-1][3] == {"title": "새 일", "body": "본문"}
+    assert gh.comment("#3", "진행 보고") == "c1"
+    assert http.calls[0][2]["Authorization"] == "Bearer tok"
+    with pytest.raises(TrackerError, match="이슈 번호"):
+        gh.comment("abc", "x")
+
+
+def test_GitHub_권한_오류는_알아듣게():
+    gh = GitHubTracker("o/r", "tok", FakeHttp({("POST", f"{GH}/issues"): (403, {"message": "no"})}))
+    with pytest.raises(TrackerError, match="GitHub: 토큰에 권한이 없다"):
+        gh.create_item("a", "b")
+
+
+NOTION = "https://api.notion.com/v1"
+
+
+def test_Notion은_제목_칸을_찾아_페이지를_만든다():
+    http = FakeHttp({
+        ("GET", f"{NOTION}/databases/db1"): (200, {"properties": {"상태": {"type": "status"}, "이름": {"type": "title"}}}),
+        ("POST", f"{NOTION}/databases/db1/query"): (200, {"results": [
+            {"id": "p1", "url": "n1", "properties": {"이름": {"title": [{"plain_text": "결제 "}, {"plain_text": "오류"}]}}},
+        ]}),
+        ("POST", f"{NOTION}/pages"): (200, {"id": "p2", "url": "n2"}),
+        ("POST", f"{NOTION}/comments"): (200, {"id": "c"}),
+    })
+    notion = NotionTracker("db-1", "tok", http)  # 하이픈은 떼고 쓴다
+    assert [(i.key, i.title) for i in notion.list_items()] == [("p1", "결제 오류")]
+    made = notion.create_item("진행 보고", "첫 줄\n둘째 줄")
+    assert made.url == "n2"
+    page = http.calls[-1][3]
+    assert page["properties"] == {"이름": {"title": [{"text": {"content": "진행 보고"}}]}}
+    assert [b["paragraph"]["rich_text"][0]["text"]["content"] for b in page["children"]] == ["첫 줄", "둘째 줄"]
+    assert http.calls[-1][2]["Notion-Version"] == "2022-06-28"
+    notion.comment("p1", "댓글")
+    assert http.calls[-1][3]["parent"] == {"page_id": "p1"}
+    assert sum(1 for c in http.calls if c[0] == "GET") == 1  # 제목 칸은 한 번만 찾는다
+
+
+def test_Notion_긴_글은_2000자씩_나눈다():
+    http = FakeHttp({("GET", f"{NOTION}/databases/db"): (200, {"properties": {"Name": {"type": "title"}}}),
+                     ("POST", f"{NOTION}/pages"): (200, {"id": "p", "url": "u"})})
+    NotionTracker("db", "tok", http).create_item("t", "가" * 4500)
+    assert [len(b["paragraph"]["rich_text"][0]["text"]["content"]) for b in http.calls[-1][3]["children"]] == [2000, 2000, 500]
+
+
+JIRA = "https://team.atlassian.net"
+
+
+def test_Jira는_Basic_인증과_ADF로_쓴다():
+    http = FakeHttp({
+        ("GET", f"{JIRA}/rest/api/3/search/jql"): (200, {"issues": [
+            {"key": "SHOP-1", "fields": {"summary": "장바구니", "status": {"name": "진행 중"}}}]}),
+        ("POST", f"{JIRA}/rest/api/3/issue/SHOP-1/comment"): (201, {}),
+        ("POST", f"{JIRA}/rest/api/3/issue"): (201, {"key": "SHOP-2"}),
+    })
+    jira = JiraTracker("shop", JIRA + "/", "a@b.c", "tok", http)
+    items = jira.list_items()
+    assert (items[0].key, items[0].state, items[0].url) == ("SHOP-1", "진행 중", f"{JIRA}/browse/SHOP-1")
+    assert "project%20%3D%20SHOP" in http.calls[0][1]
+    assert http.calls[0][2]["Authorization"] == "Basic " + base64.b64encode(b"a@b.c:tok").decode()
+    made = jira.create_item("새 일", "한 줄\n\n두 줄")
+    fields = http.calls[-1][3]["fields"]
+    assert made.key == "SHOP-2" and fields["project"] == {"key": "SHOP"} and fields["issuetype"] == {"name": "Task"}
+    assert [p["content"] for p in fields["description"]["content"]] == [
+        [{"type": "text", "text": "한 줄"}], [], [{"type": "text", "text": "두 줄"}]]
+    assert jira.comment("shop-1", "보고") == f"{JIRA}/browse/SHOP-1"
+    with pytest.raises(TrackerError, match="이슈 키"):
+        jira.comment("12", "x")
+
+
+ENV = {"GITHUB_TOKEN": "g", "NOTION_TOKEN": "n", "JIRA_BASE_URL": JIRA, "JIRA_EMAIL": "e", "JIRA_API_TOKEN": "j",
+       "SLACK_BOT_TOKEN": "s"}
+
+
+def test_연결을_만들_수_없으면_이유를_알려_준다():
+    with pytest.raises(TrackerError, match="연결되지 않았다"):
+        make_tracker("none", "x", ENV)
+    with pytest.raises(TrackerError, match="대상이 비어"):
+        make_tracker("github", " ", ENV)
+    with pytest.raises(TrackerError, match="JIRA_EMAIL"):
+        make_tracker("jira", "SHOP", {**ENV, "JIRA_EMAIL": ""})
+    assert isinstance(make_tracker("github", "o/r", ENV), GitHubTracker)
+    assert isinstance(make_tracker("notion", "db", ENV), NotionTracker)
+    assert isinstance(make_tracker("jira", "SHOP", ENV), JiraTracker)
+    assert isinstance(make_tracker("slack", "#C1", ENV), SlackTracker)
+    with pytest.raises(TrackerError, match="SLACK_BOT_TOKEN"):
+        make_tracker("slack", "C1", {})
+
+
+def test_토큰이_있는지만_알려_준다():
+    assert configured({"GITHUB_TOKEN": "g"}) == {"github": True, "notion": False, "jira": False, "slack": False}
+    assert configured(ENV) == {"github": True, "notion": True, "jira": True, "slack": True}
+
+
+SLACK = "https://slack.com/api"
+
+
+def test_Slack은_채널_메시지와_스레드_답글로_쓴다():
+    http = FakeHttp({
+        ("GET", f"{SLACK}/conversations.history"): (200, {"ok": True, "messages": [
+            {"ts": "1.1", "text": "배포 끝\n자세한 내용"}, {"ts": "1.2", "text": ""}]}),
+        ("POST", f"{SLACK}/chat.postMessage"): (200, {"ok": True, "ts": "2.0"}),
+        ("GET", f"{SLACK}/chat.getPermalink"): (200, {"ok": True, "permalink": "https://x.slack.com/p2"}),
+    })
+    slack = SlackTracker("#C1", "tok", http)  # 앞의 #은 뗀다
+    assert slack.where() == "Slack 채널 C1"
+    assert [(i.key, i.title) for i in slack.list_items()] == [("1.1", "배포 끝"), ("1.2", "(첨부)")]
+    made = slack.create_item("진행 보고", "로그인 고침")
+    assert (made.key, made.url) == ("2.0", "https://x.slack.com/p2")
+    posted = [c for c in http.calls if c[1].endswith("chat.postMessage")][-1][3]
+    assert posted == {"channel": "C1", "text": "*진행 보고*\n로그인 고침"}
+    slack.comment("1.1", "답글")
+    assert [c for c in http.calls if c[1].endswith("chat.postMessage")][-1][3]["thread_ts"] == "1.1"
+    assert http.calls[0][2]["Authorization"] == "Bearer tok"
+
+
+def test_Slack_오류는_200이어도_알아듣게():
+    slack = SlackTracker("C1", "tok", FakeHttp({("POST", f"{SLACK}/chat.postMessage"): (200, {"ok": False, "error": "not_in_channel"})}))
+    with pytest.raises(TrackerError, match="봇이 채널에 없다"):
+        slack.create_item("a", "b")

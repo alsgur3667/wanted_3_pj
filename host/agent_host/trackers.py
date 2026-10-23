@@ -1,0 +1,285 @@
+"""작업 도구 연결(어댑터): GitHub Issues · Jira Cloud · Notion 데이터베이스 · Slack 채널.
+
+매니저와 직원은 «항목 보기 · 만들기 · 댓글 달기» 세 동작만 안다. 어디에 쓰는지는 사람마다 고른
+연결(tracker)이 정한다. Slack은 보관소가 아니라 대화 도구라서, 항목 = 채널 메시지, 댓글 = 스레드 답글이다. 토큰은 host/.env에만 두고 DB · 화면에 내보내지 않는다.
+HTTP는 함수 하나(`http`)로 모아 시험에서 가짜로 바꾼다.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+
+KINDS = {"none": "연결 안 함", "github": "GitHub", "jira": "Jira", "notion": "Notion", "slack": "Slack"}
+TARGET_HINTS = {
+    "github": "저장소 owner/name",
+    "jira": "프로젝트 키(예: SHOP)",
+    "notion": "데이터베이스 ID(데이터베이스 주소의 32자리)",
+    "slack": "채널 ID(예: C0123ABCD, 채널 정보 맨 아래)",
+}
+NOTION_VERSION = "2022-06-28"
+NOTION_TEXT_LIMIT = 2000  # Notion 글 조각 하나의 최대 길이
+
+Http = Callable[[str, str, dict, object], tuple[int, object]]
+
+
+class TrackerError(Exception):
+    """보관소에 읽거나 쓰지 못했다. 메시지는 사용자에게 그대로 보인다."""
+
+
+@dataclass(frozen=True)
+class Item:
+    key: str  # GitHub #12 · Notion 페이지 ID · Jira SHOP-3
+    title: str
+    url: str
+    state: str = ""
+
+
+def urllib_http(method: str, url: str, headers: dict, body=None, timeout: float = 15) -> tuple[int, object]:
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    request = urllib.request.Request(url, data=data, method=method,
+                                     headers={**headers, **({"Content-Type": "application/json"} if data else {})})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            raw = response.read()
+            return response.status, json.loads(raw) if raw else None
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read() or b"null")
+        except ValueError:
+            return e.code, None
+    except (urllib.error.URLError, TimeoutError) as e:
+        raise TrackerError(f"연결하지 못했다: {e}") from e
+
+
+class _Base:
+    name = ""
+
+    def __init__(self, target: str, http: Http):
+        self.target, self.http = target, http
+
+    def _call(self, method: str, url: str, body=None) -> object:
+        status, data = self.http(method, url, self._headers(), body)
+        if status < 400:
+            return data
+        reason = {401: "토큰이 틀렸거나 만료됐다", 403: "토큰에 권한이 없다(읽기 · 쓰기 권한을 확인한다)",
+                  404: f"대상을 찾지 못했다: {self.target}"}.get(status, f"응답 {status}")
+        raise TrackerError(f"{self.name}: {reason}")
+
+    def _headers(self) -> dict:
+        raise NotImplementedError
+
+
+class GitHubTracker(_Base):
+    name = "GitHub"
+    API = "https://api.github.com"
+
+    def __init__(self, repo: str, token: str, http: Http = urllib_http):
+        super().__init__(repo, http)
+        self.token = token
+
+    def _headers(self) -> dict:
+        return {"Authorization": f"Bearer {self.token}", "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28"}
+
+    def where(self) -> str:
+        return f"GitHub 저장소 {self.target}"
+
+    def list_items(self, limit: int = 10) -> list[Item]:
+        data = self._call("GET", f"{self.API}/repos/{self.target}/issues?state=open&per_page={limit}")
+        return [Item(f"#{i['number']}", i["title"], i["html_url"], "열림") for i in data if "pull_request" not in i]
+
+    def create_item(self, title: str, body: str) -> Item:
+        i = self._call("POST", f"{self.API}/repos/{self.target}/issues", {"title": title, "body": body})
+        return Item(f"#{i['number']}", i["title"], i["html_url"], "열림")
+
+    def comment(self, ref: str, body: str) -> str:
+        number = ref.strip().lstrip("#")
+        if not number.isdigit():
+            raise TrackerError(f"GitHub 이슈 번호가 아니다: {ref}")
+        return self._call("POST", f"{self.API}/repos/{self.target}/issues/{number}/comments", {"body": body})["html_url"]
+
+
+class NotionTracker(_Base):
+    name = "Notion"
+    API = "https://api.notion.com/v1"
+
+    def __init__(self, database_id: str, token: str, http: Http = urllib_http):
+        super().__init__(database_id.replace("-", ""), http)
+        self.token = token
+        self._title_key: str | None = None
+
+    def _headers(self) -> dict:
+        return {"Authorization": f"Bearer {self.token}", "Notion-Version": NOTION_VERSION}
+
+    def where(self) -> str:
+        return f"Notion 데이터베이스 {self.target[:8]}…"
+
+    def _title_property(self) -> str:
+        """데이터베이스마다 제목 칸 이름이 다르다(«이름» · «Name» …). 구조에서 찾는다."""
+        if self._title_key is None:
+            props = self._call("GET", f"{self.API}/databases/{self.target}")["properties"]
+            self._title_key = next((k for k, v in props.items() if v.get("type") == "title"), None)
+            if self._title_key is None:
+                raise TrackerError("Notion: 데이터베이스에 제목 칸이 없다")
+        return self._title_key
+
+    def list_items(self, limit: int = 10) -> list[Item]:
+        key = self._title_property()
+        data = self._call("POST", f"{self.API}/databases/{self.target}/query",
+                          {"page_size": limit, "sorts": [{"timestamp": "created_time", "direction": "descending"}]})
+        return [Item(p["id"], _notion_title(p["properties"].get(key)), p["url"]) for p in data["results"]]
+
+    def create_item(self, title: str, body: str) -> Item:
+        key = self._title_property()
+        page = self._call("POST", f"{self.API}/pages", {
+            "parent": {"database_id": self.target},
+            "properties": {key: {"title": [{"text": {"content": title[:NOTION_TEXT_LIMIT]}}]}},
+            "children": [{"object": "block", "type": "paragraph", "paragraph": {"rich_text": [{"text": {"content": part}}]}}
+                         for part in _chunks(body)],
+        })
+        return Item(page["id"], title, page["url"])
+
+    def comment(self, ref: str, body: str) -> str:
+        self._call("POST", f"{self.API}/comments", {
+            "parent": {"page_id": ref.strip()},
+            "rich_text": [{"text": {"content": part}} for part in _chunks(body)],
+        })
+        return f"https://www.notion.so/{ref.strip().replace('-', '')}"
+
+
+class JiraTracker(_Base):
+    name = "Jira"
+
+    def __init__(self, project_key: str, base_url: str, email: str, token: str, http: Http = urllib_http):
+        super().__init__(project_key.strip().upper(), http)
+        self.base = base_url.rstrip("/")
+        self.auth = base64.b64encode(f"{email}:{token}".encode()).decode()
+
+    def _headers(self) -> dict:
+        return {"Authorization": f"Basic {self.auth}", "Accept": "application/json"}
+
+    def where(self) -> str:
+        return f"Jira 프로젝트 {self.target}"
+
+    def list_items(self, limit: int = 10) -> list[Item]:
+        jql = urllib.parse.quote(f"project = {self.target} ORDER BY created DESC")
+        data = self._call("GET", f"{self.base}/rest/api/3/search/jql?jql={jql}&maxResults={limit}&fields=summary,status")
+        return [Item(i["key"], i["fields"]["summary"], f"{self.base}/browse/{i['key']}",
+                     (i["fields"].get("status") or {}).get("name", "")) for i in data["issues"]]
+
+    def create_item(self, title: str, body: str) -> Item:
+        made = self._call("POST", f"{self.base}/rest/api/3/issue", {"fields": {
+            "project": {"key": self.target}, "summary": title, "issuetype": {"name": "Task"}, "description": _adf(body)}})
+        return Item(made["key"], title, f"{self.base}/browse/{made['key']}")
+
+    def comment(self, ref: str, body: str) -> str:
+        key = ref.strip().upper()
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]*-\d+", key):
+            raise TrackerError(f"Jira 이슈 키가 아니다: {ref}")
+        self._call("POST", f"{self.base}/rest/api/3/issue/{key}/comment", {"body": _adf(body)})
+        return f"{self.base}/browse/{key}"
+
+
+class SlackTracker(_Base):
+    """Slack 채널. 봇 토큰(chat:write, channels:history)으로 메시지를 쓰고 읽는다.
+    Slack API는 실패해도 HTTP 200에 {"ok": false, "error": ...}를 준다."""
+
+    name = "Slack"
+    API = "https://slack.com/api"
+
+    def __init__(self, channel: str, token: str, http: Http = urllib_http):
+        super().__init__(channel.strip().lstrip("#"), http)
+        self.token = token
+
+    def _headers(self) -> dict:
+        return {"Authorization": f"Bearer {self.token}"}
+
+    def _slack(self, method: str, http_method: str = "POST", body=None, query: str = "") -> dict:
+        data = self._call(http_method, f"{self.API}/{method}{query}", body)
+        if not data or not data.get("ok"):
+            error = (data or {}).get("error", "알 수 없는 오류")
+            reason = {"not_in_channel": "봇이 채널에 없다(채널에서 /invite로 봇을 초대한다)",
+                      "channel_not_found": f"채널을 찾지 못했다: {self.target}",
+                      "invalid_auth": "토큰이 틀렸거나 만료됐다", "missing_scope": "토큰 권한이 모자란다"}.get(error, error)
+            raise TrackerError(f"Slack: {reason}")
+        return data
+
+    def where(self) -> str:
+        return f"Slack 채널 {self.target}"
+
+    def _link(self, ts: str) -> str:
+        try:
+            return self._slack("chat.getPermalink", "GET", query=f"?channel={self.target}&message_ts={ts}")["permalink"]
+        except TrackerError:
+            return ""
+
+    def list_items(self, limit: int = 10) -> list[Item]:
+        data = self._slack("conversations.history", "GET", query=f"?channel={self.target}&limit={limit}")
+        return [Item(m["ts"], (m.get("text") or "").splitlines()[0][:80] if m.get("text") else "(첨부)", "")
+                for m in data.get("messages", [])]
+
+    def create_item(self, title: str, body: str) -> Item:
+        data = self._slack("chat.postMessage", body={"channel": self.target, "text": f"*{title}*\n{body}"})
+        return Item(data["ts"], title, self._link(data["ts"]))
+
+    def comment(self, ref: str, body: str) -> str:
+        data = self._slack("chat.postMessage", body={"channel": self.target, "thread_ts": ref.strip(), "text": body})
+        return self._link(data["ts"])
+
+
+def make_tracker(kind: str, target: str, env: Mapping[str, str] = os.environ, http: Http = urllib_http):
+    """프로젝트의 연결로 어댑터를 만든다. 쓸 수 없으면 이유를 담아 TrackerError."""
+    target = (target or "").strip()
+    if kind == "none" or kind not in KINDS:
+        raise TrackerError("이 프로젝트는 작업 보관소에 연결되지 않았다")
+    if not target:
+        raise TrackerError(f"{KINDS[kind]} 연결 대상이 비어 있다: 프로젝트 설정에서 {TARGET_HINTS[kind]}를 넣는다")
+    missing = [k for k in ENV_KEYS[kind] if not env.get(k)]
+    if missing:
+        raise TrackerError(f"{KINDS[kind]} 토큰이 없다: host/.env에 {', '.join(missing)}를 넣는다")
+    if kind == "github":
+        return GitHubTracker(target, env["GITHUB_TOKEN"], http)
+    if kind == "notion":
+        return NotionTracker(target, env["NOTION_TOKEN"], http)
+    if kind == "slack":
+        return SlackTracker(target, env["SLACK_BOT_TOKEN"], http)
+    return JiraTracker(target, env["JIRA_BASE_URL"], env["JIRA_EMAIL"], env["JIRA_API_TOKEN"], http)
+
+
+ENV_KEYS = {
+    "github": ["GITHUB_TOKEN"],
+    "notion": ["NOTION_TOKEN"],
+    "jira": ["JIRA_BASE_URL", "JIRA_EMAIL", "JIRA_API_TOKEN"],
+    "slack": ["SLACK_BOT_TOKEN"],
+}
+
+
+def configured(env: Mapping[str, str] = os.environ) -> dict[str, bool]:
+    """종류별로 .env에 필요한 값이 다 있는지(값은 내보내지 않는다)."""
+    return {kind: all(env.get(k) for k in keys) for kind, keys in ENV_KEYS.items()}
+
+
+def _chunks(text: str) -> list[str]:
+    parts = []
+    for line in (text or "").splitlines() or [""]:
+        parts += [line[i:i + NOTION_TEXT_LIMIT] for i in range(0, max(len(line), 1), NOTION_TEXT_LIMIT)]
+    return parts
+
+
+def _notion_title(prop) -> str:
+    return "".join(t.get("plain_text", "") for t in (prop or {}).get("title", []))
+
+
+def _adf(text: str) -> dict:
+    """Jira 설명 · 댓글 형식(Atlassian Document Format): 줄마다 문단 하나."""
+    return {"type": "doc", "version": 1, "content": [
+        {"type": "paragraph", "content": [{"type": "text", "text": line}] if line else []}
+        for line in (text or "").splitlines() or [""]]}

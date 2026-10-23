@@ -1,41 +1,94 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart' show ThemeMode, ValueNotifier;
 import 'package:flutter/foundation.dart';
 
 import '../api/host_client.dart';
 import 'timeline.dart';
 
+/// 가운데에 무엇을 보이는지: 홈 · 대화 · 에이전트 목록 · 모델 관리
+enum Screen { home, chat, agents, models }
+
 /// 화면 전체 상태. 화면은 이 객체만 보고 그린다.
 ///
-/// 팀 하나에 전담 매니저가 붙는다. 사이드바의 채널 하나가 매니저와의 대화 하나다.
+/// 데모 계정으로 로그인하면 내가 속한 프로젝트가 보인다. 프로젝트 하나에 매니저와 대화하는
+/// 채널 여러 개와 팀원끼리 대화하는 팀 채팅 하나가 있다. 세 계정이 호스트 하나를 같이 쓰므로,
+/// 열린 대화를 주기적으로 다시 불러 다른 사람이 쓴 글을 반영한다.
 class ChatController extends ChangeNotifier {
-  ChatController(this.client);
+  ChatController(this.client, {this.pollEvery = const Duration(seconds: 3)});
 
   final HostClient client;
+
+  /// 열린 대화를 다시 불러오는 간격. null이면 하지 않는다(시험용).
+  final Duration? pollEvery;
+  Timer? _poll;
+
+  /// 다크 · 라이트 모드. 처음에는 시스템 설정을 따른다
+  final theme = ValueNotifier(ThemeMode.system);
+
+  Screen view = Screen.home;
+
+  /// 홈 · 모델 관리: 모델 상태와 서버 GPU(연결 전이면 available=false)
+  Map<String, dynamic>? status;
+  bool checkingStatus = false;
+
+  /// 홈의 최근 대화와 왼쪽 «내 대화»(프로젝트 밖 대화)
+  List<Map<String, dynamic>> recent = [];
+  List<Map<String, dynamic>> personal = [];
+
+  /// 에이전트(직원) 목록: 이름 · 설명 · 빠진 설정
+  List<Map<String, dynamic>> agents = [];
+
+  /// 입력칸 안내를 잠깐 바꾼다(예: 홈의 «파일 정리» 카드)
+  String? composerHint;
 
   bool connected = false;
   bool checking = false;
   bool busy = false;
-  List<Map<String, dynamic>> channels = [];
   List<Map<String, dynamic>> presets = [];
   Map<String, String> agentNames = {};
   String currentPresetId = 'non_dev';
-  String? channelId;
   Timeline timeline = Timeline();
   String? _lastText;
-  bool _presetChosen = false; // 사용자가 모드를 직접 바꿨으면 내 직군으로 덮어쓰지 않는다
+  int _seen = 0; // 지금 타임라인이 반영한 저장 메시지 수
 
-  // 팀(.agency/team.yaml)
-  String? teamName;
-  String? teamError;
-  String? teamWarning;
-  List<Map<String, dynamic>> members = [];
-  String? meId;
-  String teamRepo = '';
+  // 계정 · 프로젝트
+  List<Map<String, dynamic>> accounts = [];
+  Map<String, dynamic>? me;
+  List<Map<String, dynamic>> projects = [];
+  List<Map<String, dynamic>> trackers = [];
+  String? projectId;
+  String? conversationId;
 
-  bool get canSend => connected && !busy && channelId != null && !timeline.waitingApproval;
+  String? get meId => me?['id'] as String?;
+
+  Map<String, dynamic>? get project => projects.where((p) => p['id'] == projectId).firstOrNull;
+
+  List<Map<String, dynamic>> get members => ((project?['members'] as List?) ?? const []).cast<Map<String, dynamic>>();
+
+  bool get inTeamChat => conversationId != null && project?['team_chat_id'] == conversationId;
+
+  /// 위쪽 제목: «# 개발» 또는 «팀 채팅»
+  bool get inPersonal => personal.any((c) => c['id'] == conversationId);
+
+  String? get placeName {
+    if (inTeamChat) return '팀 채팅';
+    for (final c in personal) {
+      if (c['id'] == conversationId) return (c['title'] as String?)?.isNotEmpty == true ? c['title'] as String : '새 대화';
+    }
+    for (final p in projects) {
+      for (final c in (p['channels'] as List).cast<Map<String, dynamic>>()) {
+        if (c['id'] == conversationId) return '# ${c['name']}';
+      }
+    }
+    return null;
+  }
+
+  bool get canSend => connected && me != null && !busy && conversationId != null && !timeline.waitingApproval;
 
   String agentName(String id) => agentNames[id] ?? id;
 
-  String? get channelName => channels.where((c) => c['id'] == channelId).map((c) => c['name'] as String).firstOrNull;
+  String accountName(String id) => accounts.where((a) => a['id'] == id).map((a) => a['name'] as String).firstOrNull ?? id;
 
   Future<void> checkHost() async {
     checking = true;
@@ -43,8 +96,8 @@ class ChatController extends ChangeNotifier {
     connected = await client.health();
     if (connected) {
       try {
-        await Future.wait([_loadPresets(), refreshTeam(), refreshAgents()]);
-        await _loadChannels();
+        await Future.wait([_loadPresets(), refreshAgents(), _loadAccounts(), _loadTrackers()]);
+        if (me != null) await _loadProjects();
       } on Exception {
         connected = false;
       }
@@ -57,62 +110,232 @@ class ChatController extends ChangeNotifier {
     presets = (await client.presets()).cast<Map<String, dynamic>>();
   }
 
-  Future<void> refreshTeam() async {
-    _applyTeam(await client.team());
-    notifyListeners();
+  Future<void> _loadAccounts() async {
+    accounts = (await client.accounts()).cast<Map<String, dynamic>>();
   }
 
-  Future<void> saveTeamConfig({String? repo, String? me}) async {
-    _applyTeam(await client.saveTeamConfig(repo: repo, me: me));
-    notifyListeners();
-  }
-
-  void _applyTeam(Map<String, dynamic> status) {
-    teamRepo = (status['repo'] as String?) ?? '';
-    if (status['ok'] != true) {
-      teamName = null;
-      members = [];
-      meId = null;
-      teamError = status['error'] as String?;
-      teamWarning = null;
-      return;
-    }
-    final team = status['team'] as Map<String, dynamic>;
-    teamName = team['name'] as String;
-    members = (team['members'] as List).cast<Map<String, dynamic>>();
-    teamError = null;
-    teamWarning = status['warning'] as String?;
-    final me = status['me'] as Map<String, dynamic>?;
-    meId = me?['id'] as String?;
-    if (me != null && !_presetChosen) currentPresetId = me['role'] as String;
-  }
-
-  Future<void> _loadChannels() async {
-    channels = (await client.channels()).cast<Map<String, dynamic>>();
-    final keep = channels.any((c) => c['id'] == channelId);
-    if (!keep && channels.isNotEmpty) await openChannel(channels.first['id'] as String);
+  Future<void> _loadTrackers() async {
+    trackers = (await client.trackers()).cast<Map<String, dynamic>>();
   }
 
   Future<void> refreshAgents() async {
     final body = await client.agents(currentPresetId);
-    agentNames = {for (final a in (body['agents'] as List).cast<Map<String, dynamic>>()) a['id'] as String: a['name'] as String};
+    agents = (body['agents'] as List).cast<Map<String, dynamic>>();
+    agentNames = {for (final a in agents) a['id'] as String: a['name'] as String};
     notifyListeners();
   }
 
-  Future<void> openChannel(String id) async {
-    if (busy) return;
-    final body = await client.conversation(id);
-    channelId = id;
-    timeline = Timeline.fromHistory((body['messages'] as List).cast<Map<String, dynamic>>());
+  // --- 계정 ---
+
+  /// 아이디 · 비밀번호로 로그인한다. 실패하면 사용자에게 보일 메시지를 돌려준다.
+  Future<String?> login(String id, String password) async {
+    if (id.isEmpty || password.isEmpty) return '아이디와 비밀번호를 넣어 주세요';
+    try {
+      final account = await client.login(id, password);
+      await chooseAccount(account['id'] as String);
+      return null;
+    } on HostException catch (e) {
+      return e.message;
+    }
+  }
+
+  /// 로그인한 계정으로 들어간다. 모드는 그 사람의 직군으로 정한다.
+  Future<void> chooseAccount(String id) async {
+    me = accounts.firstWhere((a) => a['id'] == id);
+    client.account = id;
+    currentPresetId = me!['role'] as String;
+    projectId = null;
+    conversationId = null;
+    timeline = Timeline();
+    await _loadProjects();
+    view = Screen.home;
+    await Future.wait([_loadPersonal(), _loadRecent()]);
+    _startPolling();
     notifyListeners();
+    unawaited(refreshStatus()); // 모델 서버가 꺼져 있으면 몇 초 걸린다. 기다리지 않는다
+  }
+
+  // --- 홈 · 에이전트 · 모델 관리 ---
+
+  Future<void> _loadPersonal() async {
+    personal = (await client.conversations()).cast<Map<String, dynamic>>();
+  }
+
+  Future<void> _loadRecent() async {
+    recent = (await client.recent()).cast<Map<String, dynamic>>();
+  }
+
+  Future<void> showHome() async {
+    view = Screen.home;
+    composerHint = null;
+    notifyListeners();
+    try {
+      await _loadRecent();
+    } on Exception {
+      // 다음에 다시 불러온다
+    }
+    notifyListeners();
+  }
+
+  void show(Screen next) {
+    view = next;
+    notifyListeners();
+  }
+
+  Future<void> refreshStatus() async {
+    checkingStatus = true;
+    notifyListeners();
+    try {
+      status = await client.status();
+    } on Exception catch (e) {
+      status = {
+        'model': {'ok': false, 'message': '호스트에서 상태를 읽지 못했다: $e'},
+        'gpu': {'available': false, 'message': ''},
+      };
+    }
+    checkingStatus = false;
+    notifyListeners();
+  }
+
+  /// 프로젝트 밖의 «내 대화»를 새로 열어 바로 쓴다. hint는 입력칸 안내(예: 파일 정리 예시).
+  Future<void> newPersonal({String? hint}) async {
+    final made = await client.createConversation(currentPresetId);
+    personal = [made, ...personal];
+    await open(made['id'] as String);
+    composerHint = hint;
+    notifyListeners();
+  }
+
+  /// 프로젝트의 이름으로 채널을 찾아 연다(홈 카드: 진행 보고 → #개발, 할 일 → #요청)
+  Future<bool> openChannelNamed(String name) async {
+    final p = project ?? projects.firstOrNull;
+    final channel = ((p?['channels'] as List?) ?? const []).cast<Map<String, dynamic>>().where((c) => c['name'] == name).firstOrNull;
+    if (p == null || channel == null) return false;
+    await open(channel['id'] as String, inProject: p['id'] as String);
+    return true;
+  }
+
+  void signOut() {
+    _poll?.cancel();
+    me = null;
+    client.account = null;
+    projects = [];
+    projectId = null;
+    conversationId = null;
+    timeline = Timeline();
+    notifyListeners();
+  }
+
+  void _startPolling() {
+    _poll?.cancel();
+    final every = pollEvery;
+    if (every != null) _poll = Timer.periodic(every, (_) => refreshOpen());
+  }
+
+  @override
+  void dispose() {
+    theme.dispose();
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  // --- 프로젝트 · 채널 ---
+
+  Future<void> _loadProjects() async {
+    projects = (await client.projects()).cast<Map<String, dynamic>>();
+    if (project == null) {
+      final first = projects.firstOrNull;
+      projectId = first?['id'] as String?;
+      final channel = ((first?['channels'] as List?) ?? const []).firstOrNull as Map?;
+      if (channel != null) {
+        await open(channel['id'] as String);
+        return;
+      }
+      conversationId = null;
+      timeline = Timeline();
+    }
+  }
+
+  /// 채널이나 팀 채팅을 연다.
+  Future<void> open(String conversationId, {String? inProject}) async {
+    if (busy) return;
+    final body = await client.conversation(conversationId);
+    final inPersonal = personal.any((c) => c['id'] == conversationId);
+    projectId = inPersonal ? projectId : inProject ?? _projectOf(conversationId) ?? projectId;
+    this.conversationId = conversationId;
+    view = Screen.chat;
+    composerHint = null;
+    _show((body['messages'] as List).cast<Map<String, dynamic>>());
+    notifyListeners();
+  }
+
+  String? _projectOf(String conversationId) => projects
+      .where((p) =>
+          p['team_chat_id'] == conversationId ||
+          (p['channels'] as List).any((c) => (c as Map)['id'] == conversationId))
+      .map((p) => p['id'] as String)
+      .firstOrNull;
+
+  void _show(List<Map<String, dynamic>> messages) {
+    timeline = Timeline.fromHistory(messages);
+    _seen = messages.length;
+  }
+
+  /// 열린 대화를 다시 불러, 다른 사람이 쓴 글이 있으면 반영한다. 보내는 중 · 승인 대기 중에는 쉰다.
+  Future<void> refreshOpen() async {
+    final id = conversationId;
+    if (id == null || view != Screen.chat || busy || timeline.waitingApproval || !connected) return;
+    try {
+      final messages = ((await client.conversation(id))['messages'] as List).cast<Map<String, dynamic>>();
+      if (id != conversationId || busy || messages.length == _seen) return;
+      _show(messages);
+      notifyListeners();
+    } on Exception {
+      // 잠깐 끊긴 것은 다음 확인에서 다시 본다
+    }
   }
 
   /// 채널을 만들고 연다. 실패하면 사용자에게 보일 메시지를 돌려준다.
   Future<String?> createChannel(String name) async {
+    final pid = projectId;
+    if (pid == null) return '프로젝트를 먼저 고른다';
     try {
-      final made = await client.createChannel(name);
-      channels = [...channels, made];
-      await openChannel(made['id'] as String);
+      final made = await client.createChannel(pid, name);
+      await _loadProjects();
+      await open(made['id'] as String, inProject: pid);
+      return null;
+    } on HostException catch (e) {
+      return e.message;
+    }
+  }
+
+  /// 프로젝트를 만들거나(id 없음) 고친다. 실패하면 메시지를 돌려준다.
+  Future<String?> saveProject(Map<String, dynamic> body, {String? id}) async {
+    try {
+      final saved = await client.saveProject(body, id: id);
+      await _loadProjects();
+      if (id == null) {
+        projectId = saved['id'] as String;
+        await open(((saved['channels'] as List).first as Map)['id'] as String, inProject: projectId);
+      }
+      notifyListeners();
+      return null;
+    } on HostException catch (e) {
+      return e.message;
+    }
+  }
+
+  /// 이 프로젝트에서 내가 고른 작업 도구(구성원 정보의 tracker · target)
+  Map<String, dynamic> myConnection(Map<String, dynamic> project) =>
+      ((project['members'] as List).cast<Map<String, dynamic>>()).where((m) => m['id'] == meId).firstOrNull ??
+      const {'tracker': 'none', 'target': ''};
+
+  /// 내 작업 도구를 고른다. 실패하면 메시지를 돌려준다.
+  Future<String?> saveConnection(String projectId, String tracker, String target) async {
+    try {
+      await client.saveConnection(projectId, tracker, target);
+      await _loadProjects();
+      notifyListeners();
       return null;
     } on HostException catch (e) {
       return e.message;
@@ -121,7 +344,6 @@ class ChatController extends ChangeNotifier {
 
   void setPreset(String id) {
     currentPresetId = id;
-    _presetChosen = true;
     notifyListeners();
   }
 
@@ -130,10 +352,11 @@ class ChatController extends ChangeNotifier {
     if (trimmed.isEmpty || !canSend) return;
     _lastText = trimmed;
     busy = true;
-    timeline.addUser(trimmed);
+    timeline.addUser(trimmed, author: meId);
     notifyListeners();
+    final id = conversationId!;
     try {
-      await for (final event in client.send(channelId!, trimmed, currentPresetId)) {
+      await for (final event in client.send(id, trimmed, currentPresetId)) {
         timeline.apply(event);
         notifyListeners();
       }
@@ -143,6 +366,34 @@ class ChatController extends ChangeNotifier {
     } finally {
       busy = false;
       notifyListeners();
+    }
+    await _syncSeen(id);
+    if (personal.any((c) => c['id'] == id)) {
+      try {
+        await _loadPersonal(); // 첫 말이 대화 제목이 된다
+        notifyListeners();
+      } on Exception {
+        // 다음에 다시 불러온다
+      }
+    }
+  }
+
+  /// 보낸 뒤 저장된 메시지 수를 맞춘다. 다음 확인에서 내 글을 «새 글»로 착각하지 않게.
+  Future<void> _syncSeen(String id) async {
+    try {
+      final messages = ((await client.conversation(id))['messages'] as List).cast<Map<String, dynamic>>();
+      if (id != conversationId || busy) return;
+      // 보내는 사이에 다른 사람이 쓴 글이 있으면 다시 그린다
+      final mine = timeline.items.whereType<UserMessage>().length;
+      final stored = messages.where((m) => m['role'] == 'user').length;
+      if (stored != mine) {
+        _show(messages);
+        notifyListeners();
+      } else {
+        _seen = messages.length;
+      }
+    } on Exception {
+      // 다음 확인에서 맞춘다
     }
   }
 

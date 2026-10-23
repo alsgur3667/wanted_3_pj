@@ -64,7 +64,14 @@ class _ComposerState extends State<Composer> {
             decoration: InputDecoration.collapsed(hintText: widget.hint, hintStyle: TextStyle(color: c.muted)),
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 4),
+        // 음성 입력 자리: 회의 서기(STT)가 붙으면 켠다
+        IconButton(
+          tooltip: '음성 입력 — STT 연결 전',
+          onPressed: null,
+          icon: Icon(Icons.mic_none, size: 20, color: c.muted),
+        ),
+        const SizedBox(width: 4),
         ListenableBuilder(
           listenable: text,
           builder: (context, _) {
