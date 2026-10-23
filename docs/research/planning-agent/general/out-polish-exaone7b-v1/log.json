@@ -1,0 +1,69 @@
+[
+ {
+  "case": "agency-아이디어",
+  "model": "LGAI-EXAONE/EXAONE-3.5-7.8B-Instruct-AWQ",
+  "sec": 4.8,
+  "accepted": 40,
+  "of": 44,
+  "unchanged": 0,
+  "rejected": [
+   "stories.0.story: 길이가 크게 바뀜",
+   "stories.1.story: 길이가 크게 바뀜",
+   "stories.2.story: 길이가 크게 바뀜",
+   "proposals.2.text: 길이가 크게 바뀜"
+  ]
+ },
+ {
+  "case": "agency-자료",
+  "model": "LGAI-EXAONE/EXAONE-3.5-7.8B-Instruct-AWQ",
+  "sec": 6.2,
+  "accepted": 46,
+  "of": 46,
+  "unchanged": 0,
+  "rejected": []
+ },
+ {
+  "case": "mochi-아이디어",
+  "model": "LGAI-EXAONE/EXAONE-3.5-7.8B-Instruct-AWQ",
+  "sec": 8.9,
+  "accepted": 39,
+  "of": 40,
+  "unchanged": 0,
+  "rejected": [
+   "stories.2.story: 길이가 크게 바뀜"
+  ]
+ },
+ {
+  "case": "mochi-자료",
+  "model": "LGAI-EXAONE/EXAONE-3.5-7.8B-Instruct-AWQ",
+  "sec": 6.8,
+  "accepted": 45,
+  "of": 48,
+  "unchanged": 3,
+  "rejected": []
+ },
+ {
+  "case": "musinsa-아이디어",
+  "model": "LGAI-EXAONE/EXAONE-3.5-7.8B-Instruct-AWQ",
+  "sec": 4.1,
+  "accepted": 34,
+  "of": 37,
+  "unchanged": 2,
+  "rejected": [
+   "proposals.3.text: 길이가 크게 바뀜"
+  ]
+ },
+ {
+  "case": "musinsa-자료",
+  "model": "LGAI-EXAONE/EXAONE-3.5-7.8B-Instruct-AWQ",
+  "sec": 5.9,
+  "accepted": 36,
+  "of": 39,
+  "unchanged": 0,
+  "rejected": [
+   "problems.1.detail: 숫자 · 카드 번호가 바뀜",
+   "proposals.0.text: 숫자 · 카드 번호가 바뀜",
+   "risks.1.risk: 숫자 · 카드 번호가 바뀜"
+  ]
+ }
+]

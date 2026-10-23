@@ -1,0 +1,75 @@
+{
+ "best": 2,
+ "candidates": [
+  {
+   "repairs": {
+    "mermaid": 0,
+    "lead": 1,
+    "fact_lines": 1,
+    "stories": 1
+   },
+   "model": "stelterlab/Qwen3-30B-A3B-Instruct-2507-AWQ",
+   "issues_before": [
+    "자료에 없는 숫자 ['3개'] — 자료에 있는 표현으로 바꾸거나 숫자를 뺀다"
+   ],
+   "mermaid_errors_final": 0,
+   "diagrams_ok": 8,
+   "stories": 3,
+   "lead_ratio": 1.0,
+   "chars": 5766,
+   "issues_after": [],
+   "score": 7.8,
+   "sec": 46.0,
+   "calls": 4
+  },
+  {
+   "repairs": {
+    "mermaid": 1,
+    "lead": 1,
+    "fact_lines": 3,
+    "stories": 1
+   },
+   "model": "stelterlab/Qwen3-30B-A3B-Instruct-2507-AWQ",
+   "issues_before": [
+    "통역은 S3 · S4만이다(S1 · S2는 문서화)",
+    "문서화는 S1 · S2만이다(S3 · S4는 통역)",
+    "자료에 없는 숫자 ['2 회'] — 자료에 있는 표현으로 바꾸거나 숫자를 뺀다"
+   ],
+   "mermaid_errors_final": 0,
+   "diagrams_ok": 8,
+   "stories": 4,
+   "lead_ratio": 1.0,
+   "chars": 5845,
+   "issues_after": [],
+   "score": 8.4,
+   "sec": 52.6,
+   "calls": 7
+  },
+  {
+   "repairs": {
+    "mermaid": 0,
+    "lead": 1,
+    "fact_lines": 1,
+    "stories": 1
+   },
+   "model": "stelterlab/Qwen3-30B-A3B-Instruct-2507-AWQ",
+   "issues_before": [
+    "자료에 없는 숫자 ['2 회'] — 자료에 있는 표현으로 바꾸거나 숫자를 뺀다"
+   ],
+   "mermaid_errors_final": 0,
+   "diagrams_ok": 8,
+   "stories": 0,
+   "lead_ratio": 1.0,
+   "chars": 5804,
+   "issues_after": [],
+   "score": 6.0,
+   "sec": 42.7,
+   "calls": 4
+  }
+ ],
+ "total": {
+  "calls": 15,
+  "sec": 128.32120929998928,
+  "completion_tokens": 18793
+ }
+}

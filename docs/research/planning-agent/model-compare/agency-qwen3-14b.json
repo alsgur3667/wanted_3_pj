@@ -1,0 +1,16 @@
+{
+ "no-skill": {
+  "model": "Qwen/Qwen3-14B-AWQ",
+  "sec": 33.5,
+  "prompt_tokens": 10227,
+  "completion_tokens": 2515,
+  "finish": "stop"
+ },
+ "skill": {
+  "model": "Qwen/Qwen3-14B-AWQ",
+  "sec": 30.3,
+  "prompt_tokens": 12563,
+  "completion_tokens": 2151,
+  "finish": "stop"
+ }
+}

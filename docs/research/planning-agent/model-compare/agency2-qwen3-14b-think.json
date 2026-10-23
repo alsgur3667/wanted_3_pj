@@ -1,0 +1,16 @@
+{
+ "model": "Qwen/Qwen3-14B-AWQ",
+ "think": true,
+ "first_finish": "stop",
+ "repairs": {
+  "mermaid": 0,
+  "lead": 4
+ },
+ "mermaid_errors_per_round": [
+  0
+ ],
+ "mermaid_errors_final": 0,
+ "calls": 5,
+ "sec": 41.7,
+ "completion_tokens": 3498
+}

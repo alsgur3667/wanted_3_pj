@@ -1,0 +1,240 @@
+[
+ {
+  "case": "agency-자료",
+  "sec": 62.5,
+  "calls": 7,
+  "cards": 19,
+  "rejected": 28,
+  "plan_fix": {
+   "issues_before": [],
+   "fixed": 2,
+   "judge": [
+    "features[0] 어긋남 F10: F10은 승인 카드의 내용을 '회의록 미리보기, 할 일 → 이슈 초안 N개'로 정의하고 있으나, featur",
+    "features[1] 어긋남 F10: F10은 승인 카드의 기능을 '회의록 미리보기, 할 일 → 이슈 초안 N개'로 명시하고 있으나, featur",
+    "features[2] 근거 틀림 F11: F11은 '근거와 선택지를 보여 주는 것'을 위해 '된다·안 된다 대신 근거와 선택지를 보여 준다'고 명시하",
+    "priorities[0] 근거 틀림 F16: F16은 '회의록 정확도'를 측정하는 수치(틀린 항목 수)를 정의하고 있으나, priorities[0]의 근",
+    "priorities[2] 근거 틀림 F13: F13은 근거 자료의 문제(편차, 가이드 부재 등)를 수치로 제시하고 있으나, 이는 AI 불신의 원인을 설명"
+   ],
+   "dropped": [],
+   "issues_after": [],
+   "polish": {
+    "accepted": 2,
+    "rejected": []
+   }
+  },
+  "open_questions": 7,
+  "assumptions": 3,
+  "proposals": 3,
+  "issues": [],
+  "diagrams": "5/5",
+  "cited_ratio": 0.56,
+  "chars": 4165,
+  "appendix_rows": 13
+ },
+ {
+  "case": "musinsa-자료",
+  "sec": 225.0,
+  "calls": 19,
+  "cards": 36,
+  "rejected": 20,
+  "plan_fix": {
+   "issues_before": [
+    [
+     "카드에 없는 숫자 ['11', '15']: «2026-11-15»",
+     "한 줄 소개에 해결할 문제가 드러나지 않는다"
+    ],
+    [
+     "카드에 없는 숫자 ['11', '15']: «2026-11-15»",
+     "한 줄 소개에 해결할 문제가 드러나지 않는다"
+    ]
+   ],
+   "fixed": 4,
+   "judge": [
+    "features[0] 어긋남 F20: 기획 항목의 features[0]은 '이미지 1장 + 상품 정보'를 입력으로 하며, 이는 리뷰 개수나 평점을",
+    "features[2] 어긋남 F20: features[2]는 리뷰 분포 데이터를 입력으로 사용하며, 이는 리뷰 수나 평점의 정보를 포함할 수 있다",
+    "stories[2] 어긋남 F20: stories[2]는 '리뷰 분포'를 기반으로 수요 패턴을 분석한다고 하지만, F20은 리뷰 수나 평점은 피",
+    "priorities[2] 어긋남 F20: priorities[2]는 반응 곡선 분석을 3순위로 설정하고 있으나, F20은 리뷰 수나 평점은 피처로 사",
+    "risks[2] 어긋남 F17: risks[2]는 B2가 B1을 유의미하게 넘지 못해 성능 저하가 발생할 수 있다고 언급하고 있으나, F17"
+   ],
+   "dropped": [
+    "schedule: ['11', '15'] «파이프라인 개발 완료 2026-09-07 2026-11-15»"
+   ],
+   "issues_after": [
+    "한 줄 소개에 해결할 문제가 드러나지 않는다"
+   ],
+   "polish": {
+    "accepted": 1,
+    "rejected": []
+   }
+  },
+  "open_questions": 7,
+  "assumptions": 3,
+  "proposals": 3,
+  "issues": [],
+  "diagrams": "4/4",
+  "cited_ratio": 0.57,
+  "chars": 4461,
+  "appendix_rows": 22
+ },
+ {
+  "case": "mochi-자료",
+  "sec": 100.9,
+  "calls": 11,
+  "cards": 49,
+  "rejected": 72,
+  "plan_fix": {
+   "issues_before": [
+    [
+     "한 줄 소개에 해결할 문제가 드러나지 않는다"
+    ],
+    [
+     "한 줄 소개에 해결할 문제가 드러나지 않는다"
+    ]
+   ],
+   "fixed": 2,
+   "judge": [],
+   "dropped": [],
+   "issues_after": [
+    "한 줄 소개에 해결할 문제가 드러나지 않는다"
+   ],
+   "polish": {
+    "accepted": 2,
+    "rejected": []
+   }
+  },
+  "open_questions": 7,
+  "assumptions": 3,
+  "proposals": 4,
+  "issues": [],
+  "diagrams": "5/5",
+  "cited_ratio": 0.59,
+  "chars": 5722,
+  "appendix_rows": 24
+ },
+ {
+  "case": "agency-아이디어",
+  "sec": 109.6,
+  "calls": 9,
+  "cards": 0,
+  "rejected": 0,
+  "plan_fix": {
+   "issues_before": [
+    [
+     "한자 · 중국어 문장부호: «공유 링크가 유출되어 기밀 요청이 � � 泄露됨»",
+     "한 줄 소개에 해결할 문제가 드러나지 않는다"
+    ],
+    [
+     "한자 · 중국어 문장부호: «공유 링크가 유출되어 기밀 요청이 � � 泄露됨»",
+     "한 줄 소개에 해결할 문제가 드러나지 않는다"
+    ]
+   ],
+   "fixed": 2,
+   "judge": [],
+   "dropped": [],
+   "issues_after": [
+    "한자 · 중국어 문장부호: «공유 링크가 유출되어 기밀 요청이 � � 泄露됨»",
+    "한 줄 소개에 해결할 문제가 드러나지 않는다"
+   ],
+   "polish": {
+    "accepted": 2,
+    "rejected": [
+     "risks.0.risk: 다른 문자 · 줄바꿈"
+    ]
+   }
+  },
+  "open_questions": 7,
+  "assumptions": 3,
+  "proposals": 4,
+  "issues": [
+   "한자: | 공유 링크가 유출되어 기밀 요청이 � � 泄露됨 | 접근 권한을 세분"
+  ],
+  "diagrams": "4/4",
+  "cited_ratio": 0.49,
+  "chars": 4206,
+  "appendix_rows": 0
+ },
+ {
+  "case": "musinsa-아이디어",
+  "sec": 305.3,
+  "calls": 20,
+  "cards": 0,
+  "rejected": 0,
+  "plan_fix": {
+   "issues_before": [
+    [
+     "카드에 없는 숫자 ['24']: «출시 후 24시간 내 데이터»",
+     "카드에 없는 숫자 ['80']: «예측 결과가 실제 판매와 80% 이상 유사할 것»",
+     "카드에 없는 숫자 ['24']: «24시간 이내로 격차 알림이 도착할 것»",
+     "카드에 없는 숫자 ['24']: «실시간 데이터 수집 기능을 통해 24시간 이내로 예측 보정을 수행할 것»",
+     "카드에 없는 숫자 ['24']: «예측 후 24시간 이내 수동으로 데이터 입력을 허용할 것»",
+     "한 줄 소개에 해결할 문제가 드러나지 않는다"
+    ],
+    [
+     "카드에 없는 숫자 ['24']: «출시 후 24시간 내 데이터»",
+     "카드에 없는 숫자 ['80']: «예측 결과가 실제 판매와 80% 이상 유사할 것»",
+     "카드에 없는 숫자 ['24']: «24시간 이내로 격차 알림이 도착할 것»",
+     "카드에 없는 숫자 ['24']: «실시간 데이터 수집 기능을 통해 24시간 이내로 예측 보정을 수행할 것»",
+     "한 줄 소개에 해결할 문제가 드러나지 않는다"
+    ]
+   ],
+   "fixed": 1,
+   "judge": [],
+   "dropped": [
+    "features: ['24'] «실시간 추적 출시 후 24시간 내 데이터 예측과 실제 성과 비교 및 보정 알림 지연된 피드백에서 즉각 보정으»",
+    "stories: ['80'] «예측 모델 무신사 마케팅 팀은 신상품 출시 전 사진과 정보를 입력하면, 출시 후 1주일 내 예상 판매 수량과»",
+    "stories: ['24'] «실시간 추적 출시 1일 후 실시간 데이터를 입력하면, 예측과 실제의 격차를 확인하고 즉각 대응할 수 있다. »",
+    "proposals: ['24'] «실시간 데이터 수집 기능을 통해 24시간 이내로 예측 보정을 수행할 것»"
+   ],
+   "issues_after": [
+    "한 줄 소개에 해결할 문제가 드러나지 않는다"
+   ],
+   "polish": {
+    "accepted": 16,
+    "rejected": []
+   }
+  },
+  "open_questions": 7,
+  "assumptions": 3,
+  "proposals": 3,
+  "issues": [],
+  "diagrams": "4/4",
+  "cited_ratio": 0.48,
+  "chars": 3808,
+  "appendix_rows": 0
+ },
+ {
+  "case": "mochi-아이디어",
+  "sec": 106.4,
+  "calls": 7,
+  "cards": 0,
+  "rejected": 0,
+  "plan_fix": {
+   "issues_before": [
+    [
+     "카드에 없는 숫자 ['10']: ««오전 10시에 열어요?»라고 질문함»",
+     "한 줄 소개에 해결할 문제가 드러나지 않는다"
+    ],
+    [
+     "카드에 없는 숫자 ['10']: ««오전 10시에 열어요?»라고 질문함»",
+     "한 줄 소개에 해결할 문제가 드러나지 않는다"
+    ]
+   ],
+   "fixed": 3,
+   "judge": [],
+   "dropped": [],
+   "issues_after": [],
+   "polish": {
+    "accepted": 1,
+    "rejected": []
+   }
+  },
+  "open_questions": 7,
+  "assumptions": 3,
+  "proposals": 4,
+  "issues": [],
+  "diagrams": "4/4",
+  "cited_ratio": 0.53,
+  "chars": 4393,
+  "appendix_rows": 0
+ }
+]

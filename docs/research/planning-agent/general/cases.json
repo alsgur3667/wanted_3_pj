@@ -1,0 +1,13 @@
+[
+ {"name": "agency-자료", "files": ["08.Team_Projects/06.10월 팀 프로젝트/project/docs/PRD.md"]},
+ {"name": "musinsa-자료", "files": ["08.Team_Projects/05.9월 팀 프로젝트/project/README.md",
+                                     "08.Team_Projects/05.9월 팀 프로젝트/project/01.기획/01.기획회의_통합.md",
+                                     "08.Team_Projects/05.9월 팀 프로젝트/project/01.기획/02.실행계획.md"]},
+ {"name": "mochi-자료", "files": ["97.Side_Projects/03.Mochi_Cafe_Chatbot/README.md",
+                                   "97.Side_Projects/03.Mochi_Cafe_Chatbot/PRODUCT.md",
+                                   "97.Side_Projects/03.Mochi_Cafe_Chatbot/PLAN.md",
+                                   "97.Side_Projects/03.Mochi_Cafe_Chatbot/docs/specs/2026-10-14-mochi-cafe-chatbot-design.md"]},
+ {"name": "agency-아이디어", "idea": "비개발자의 요청을 개발자의 할 일로, 개발자의 작업을 비개발자의 언어로 바꿔 주는 AI 플랫폼"},
+ {"name": "musinsa-아이디어", "idea": "무신사 신상품(사진 + 출시 전 정보)이 등록 뒤 얼마나 팔릴지 · 리뷰가 얼마나 달릴지 예측한다"},
+ {"name": "mochi-아이디어", "idea": "가상 매장 «모찌 카페»의 안내 자료만 근거로 답하는 챗봇"}
+]

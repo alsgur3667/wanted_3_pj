@@ -1,0 +1,1372 @@
+{
+ "case": {
+  "name": "mochi-자료",
+  "files": [
+   "97.Side_Projects/03.Mochi_Cafe_Chatbot/README.md",
+   "97.Side_Projects/03.Mochi_Cafe_Chatbot/PRODUCT.md",
+   "97.Side_Projects/03.Mochi_Cafe_Chatbot/PLAN.md",
+   "97.Side_Projects/03.Mochi_Cafe_Chatbot/docs/specs/2026-10-14-mochi-cafe-chatbot-design.md"
+  ]
+ },
+ "cards": [
+  {
+   "type": "목표",
+   "quote": "수업 미션 «카페 챗봇 만들기»(2026-10-15)와 그 뒤 과제 «도구 · 구조화 출력 · 로컬 LLM»(2026-10-16)을 학습 · 포트폴리오용으로 만들었다. 배포하지 않고 로컬에서만 돌린다.",
+   "context": "수업 미션 «카페 챗봇 만들기»(2026-10-15)와 그 뒤 과제 «도구 · 구조화 출력 · 로컬 LLM»(2026-10-16)을 학습 · 포트폴리오용으로 만들었다. 배포하지 않고 로컬에서만 돌린다.",
+   "source": "README.md",
+   "unit": 2,
+   "id": "F1"
+  },
+  {
+   "type": "문제",
+   "quote": "*한 줄로 — 답을 잘 쓰게 만드는 대신, 틀릴 수 있는 일을 모델에게서 하나씩 빼앗았다.",
+   "context": "*한 줄로 — 답을 잘 쓰게 만드는 대신, 틀릴 수 있는 일을 모델에게서 하나씩 빼앗았다.",
+   "source": "README.md",
+   "unit": 3,
+   "id": "F2"
+  },
+  {
+   "type": "결정",
+   "quote": "무엇을 왜 빼앗았는지는 STEP6, 그 근거 숫자는 측정 기록에 있다.",
+   "context": "무엇을 왜 빼앗았는지는 STEP6, 그 근거 숫자는 측정 기록에 있다.",
+   "source": "README.md",
+   "unit": 4,
+   "id": "F3"
+  },
+  {
+   "type": "범위-한다",
+   "quote": "버전별로 무엇이 바뀌었나 → docs/VERSIONS.md (v1~v5 · 왜 그렇게 갔나)",
+   "context": "버전별로 무엇이 바뀌었나 → docs/VERSIONS.md (v1~v5 · 왜 그렇게 갔나)",
+   "source": "README.md",
+   "unit": 5,
+   "id": "F4"
+  },
+  {
+   "type": "범위-안한다",
+   "quote": "설계: docs/specs · 계획: v1 · v4",
+   "context": "설계: docs/specs · 계획: v1 · v4",
+   "source": "README.md",
+   "unit": 6,
+   "id": "F5"
+  },
+  {
+   "type": "범위-한다",
+   "quote": "만든 과정(STEP별 기획 의도 · 서비스 장치 · 실험): 입력 · 맥락 · SSE · WebSocket · 화면 · 도구와 출력 · 실험",
+   "context": "만든 과정(STEP별 기획 의도 · 서비스 장치 · 실험): 입력 · 맥락 · SSE · WebSocket · 화면 · 도구와 출력 · 실험",
+   "source": "README.md",
+   "unit": 7,
+   "id": "F6"
+  },
+  {
+   "type": "범위-한다",
+   "quote": "범위 · 진행: PLAN.md · TASKS.md · AI 작업 지침: WORKING_RULES.md · Skill: SKILLS.md",
+   "context": "범위 · 진행: PLAN.md · TASKS.md · AI 작업 지침: WORKING_RULES.md · Skill: SKILLS.md",
+   "source": "README.md",
+   "unit": 8,
+   "id": "F7"
+  },
+  {
+   "type": "기능",
+   "quote": "src/mochi_cafe/service.py / 사용자 경로 하나 — 입력 검사 · 맥락 조립 · 이벤트 · 시간",
+   "context": "src/mochi_cafe/service.py / 사용자 경로 하나 — 입력 검사 · 맥락 조립 · 이벤트 · 시간",
+   "source": "README.md",
+   "unit": 9,
+   "id": "F8"
+  },
+  {
+   "type": "기능",
+   "quote": "src/mochi_cafe/app.py / FastAPI 입구 두 개(SSE · WebSocket)와 화면",
+   "context": "src/mochi_cafe/app.py / FastAPI 입구 두 개(SSE · WebSocket)와 화면",
+   "source": "README.md",
+   "unit": 10,
+   "id": "F9"
+  },
+  {
+   "type": "기능",
+   "quote": "src/mochi_cafe/providers/ / 공급자마다 다른 부분. stream(instructions, messages) 하나만 구현한다",
+   "context": "src/mochi_cafe/providers/ / 공급자마다 다른 부분. stream(instructions, messages) 하나만 구현한다",
+   "source": "README.md",
+   "unit": 11,
+   "id": "F10"
+  },
+  {
+   "type": "정의",
+   "quote": "src/mochi_cafe/prompt.py · config.yaml / 성격 · 지침 7개 · 카페 자료 · 기준값",
+   "context": "src/mochi_cafe/prompt.py · config.yaml / 성격 · 지침 7개 · 카페 자료 · 기준값",
+   "source": "README.md",
+   "unit": 12,
+   "id": "F11"
+  },
+  {
+   "type": "기능",
+   "quote": "src/mochi_cafe/tools.py · data/menu.json / 도구 셋 — 메뉴 조회 · 마감 시각 견주기 · 주문 금액",
+   "context": "src/mochi_cafe/tools.py · data/menu.json / 도구 셋 — 메뉴 조회 · 마감 시각 견주기 · 주문 금액",
+   "source": "README.md",
+   "unit": 13,
+   "id": "F12"
+  },
+  {
+   "type": "기능",
+   "quote": "src/mochi_cafe/router.py / 길잡이 — 질문을 보고 어떤 조회가 필요한지 서버가 정한다",
+   "context": "src/mochi_cafe/router.py / 길잡이 — 질문을 보고 어떤 조회가 필요한지 서버가 정한다",
+   "source": "README.md",
+   "unit": 14,
+   "id": "F13"
+  },
+  {
+   "type": "기능",
+   "quote": "src/mochi_cafe/card.py / 답 카드 — 끝난 뒤 구조화 출력으로 결론을 받는다",
+   "context": "src/mochi_cafe/card.py / 답 카드 — 끝난 뒤 구조화 출력으로 결론을 받는다",
+   "source": "README.md",
+   "unit": 15,
+   "id": "F14"
+  },
+  {
+   "type": "기능",
+   "quote": "src/mochi_cafe/guard.py / 거름망 — 카페 질문인지 판정 모델에 묻는다",
+   "context": "src/mochi_cafe/guard.py / 거름망 — 카페 질문인지 판정 모델에 묻는다",
+   "source": "README.md",
+   "unit": 16,
+   "id": "F15"
+  },
+  {
+   "type": "기능",
+   "quote": "src/mochi_cafe/logbook.py / 질문 · 답 기록(터미널 · jsonl)",
+   "context": "src/mochi_cafe/logbook.py / 질문 · 답 기록(터미널 · jsonl)",
+   "source": "README.md",
+   "unit": 17,
+   "id": "F16"
+  },
+  {
+   "type": "기능",
+   "quote": "scripts/ / 실험 · 예시 대조 · Skill 사본 도구",
+   "context": "scripts/ / 실험 · 예시 대조 · Skill 사본 도구",
+   "source": "README.md",
+   "unit": 18,
+   "id": "F17"
+  },
+  {
+   "type": "수치",
+   "quote": "브라우저로 를 연다. 포트 8002 를 고른 이유는 이 PC 에서 8000 · 8001 을 이미 쓰고 있어서다. 다른 포트를 쓰려면 --port 만 바꾼다.",
+   "context": "브라우저로 를 연다. 포트 8002 를 고른 이유는 이 PC 에서 8000 · 8001 을 이미 쓰고 있어서다. 다른 포트를 쓰려면 --port 만 바꾼다.",
+   "source": "README.md",
+   "unit": 19,
+   "id": "F18"
+  },
+  {
+   "type": "제약",
+   "quote": "*로컬 모델: Ollama 를 깔고 ollama pull qwen3.5:9b 로 받는다. ollama list 에서 capabilities 에 tools 가 있어야 도구를 쓴다. 다른 모델로 바꾸려면 config.yaml models.ollama 한 줄만 고친다.",
+   "context": "*로컬 모델: Ollama 를 깔고 ollama pull qwen3.5:9b 로 받는다. ollama list 에서 capabilities 에 tools 가 있어야 도구를 쓴다. 다른 모델로 바꾸려면 config.yaml models.ollama 한 줄만 고친다.",
+   "source": "README.md",
+   "unit": 20,
+   "id": "F19"
+  },
+  {
+   "type": "제약",
+   "quote": "vLLM 으로 돌리려면 provider: vllm 으로 바꾼다. 컨테이너 실행은 12.DL_Utilize/10_LLM_Local_vllm.ipynb 를 따른다.",
+   "context": "vLLM 으로 돌리려면 provider: vllm 으로 바꾼다. 컨테이너 실행은 12.DL_Utilize/10_LLM_Local_vllm.ipynb 를 따른다.",
+   "source": "README.md",
+   "unit": 21,
+   "id": "F20"
+  },
+  {
+   "type": "제약",
+   "quote": "*키: 답은 로컬 모델이 만들므로 키 없이 돈다. OPENAI_API_KEY 가 있으면 거름망이 판정 모델(Decision API)로 돌고, 없으면 낱말 목록으로 떨어진다. .env.example 을 .env 로 복사해 채운다. .env 는 커밋되지 않는다.",
+   "context": "*키: 답은 로컬 모델이 만들므로 키 없이 돈다. OPENAI_API_KEY 가 있으면 거름망이 판정 모델(Decision API)로 돌고, 없으면 낱말 목록으로 떨어진다. .env.example 을 .env 로 복사해 채운다. .env 는 커밋되지 않는다.",
+   "source": "README.md",
+   "unit": 22,
+   "id": "F21"
+  },
+  {
+   "type": "제약",
+   "quote": "Gemini 를 쓰려면 uv run python scripts/list_gemini_models.py 로 모델 이름을 골라 config.yaml models.gemini 에 적는다.",
+   "context": "Gemini 를 쓰려면 uv run python scripts/list_gemini_models.py 로 모델 이름을 골라 config.yaml models.gemini 에 적는다.",
+   "source": "README.md",
+   "unit": 23,
+   "id": "F22"
+  },
+  {
+   "type": "화면",
+   "quote": "상단 배지에 지금 답하는 공급자와 모델이 보인다.",
+   "context": "상단 배지에 지금 답하는 공급자와 모델이 보인다.",
+   "source": "README.md",
+   "unit": 24,
+   "id": "F23"
+  },
+  {
+   "type": "수치",
+   "quote": "*실제 API 시험: uv run pytest -m live (키가 없으면 건너뛴다)",
+   "context": "*실제 API 시험: uv run pytest -m live (키가 없으면 건너뛴다)",
+   "source": "README.md",
+   "unit": 25,
+   "id": "F24"
+  },
+  {
+   "type": "수치",
+   "quote": "*기록 보기: 서버 터미널에 질문 하나당 한 줄(입구 · 결과 · 시간 · 공급자 · 질문 · 답)이 찍히고, 같은 내용이 logs/chat-날짜.jsonl 에 남는다(커밋하지 않음).",
+   "context": "*기록 보기: 서버 터미널에 질문 하나당 한 줄(입구 · 결과 · 시간 · 공급자 · 질문 · 답)이 찍히고, 같은 내용이 logs/chat-날짜.jsonl 에 남는다(커밋하지 않음).",
+   "source": "README.md",
+   "unit": 26,
+   "id": "F25"
+  },
+  {
+   "type": "위험",
+   "quote": "한국어 Windows 터미널에서는 이모지가 ☕ 처럼 보인다. 파일에는 그대로 남는다.",
+   "context": "한국어 Windows 터미널에서는 이모지가 ☕ 처럼 보인다. 파일에는 그대로 남는다.",
+   "source": "README.md",
+   "unit": 27,
+   "id": "F26"
+  },
+  {
+   "type": "기능",
+   "quote": "*생각 요약 보기: config.yaml 의 provider: gemini, models.gemini: gemini-3.5-flash 로 바꾸고 서버를 다시 띄운다. 답 위에 접이식 «생각 요약»이 붙는다(OpenAI gpt-5.4-nano 는 요약을 주지 않고 추론 토큰 수만 준다).",
+   "context": "*생각 요약 보기: config.yaml 의 provider: gemini, models.gemini: gemini-3.5-flash 로 바꾸고 서버를 다시 띄운다. 답 위에 접이식 «생각 요약»이 붙는다(OpenAI gpt-5.4-nano 는 요약을 주지 않고 추론 토큰 수만 준다).",
+   "source": "README.md",
+   "unit": 28,
+   "id": "F27"
+  },
+  {
+   "type": "목표",
+   "quote": "제출물은 «LLM 설계 의도»와 «시연의 서비스 플로우» 설명이다. 둘 다 STEP6에",
+   "context": "제출물은 «LLM 설계 의도»와 «시연의 서비스 플로우» 설명이다. 둘 다 STEP6에",
+   "source": "README.md",
+   "unit": 29,
+   "id": "F28"
+  },
+  {
+   "type": "목표",
+   "quote": "적어 뒀고, 영상은 그중 플로우가 실제로 도는 모습을 보여 준다.",
+   "context": "적어 뒀고, 영상은 그중 플로우가 실제로 도는 모습을 보여 준다.",
+   "source": "README.md",
+   "unit": 30,
+   "id": "F29"
+  },
+  {
+   "type": "목표",
+   "quote": "서버를 띄우고 화면을 연다. 배지가 ollama · qwen3.5:9b 인지 확인한다.",
+   "context": "서버를 띄우고 화면을 연다. 배지가 ollama · qwen3.5:9b 인지 확인한다.",
+   "source": "README.md",
+   "unit": 31,
+   "id": "F30"
+  },
+  {
+   "type": "기능",
+   "quote": "설정 창(▾)을 한 번 열어 도구 셋 · 길잡이 · 답 카드 · 거름망이 켜진 것을 보여 준다.",
+   "context": "설정 창(▾)을 한 번 열어 도구 셋 · 길잡이 · 답 카드 · 거름망이 켜진 것을 보여 준다.",
+   "source": "README.md",
+   "unit": 32,
+   "id": "F31"
+  },
+  {
+   "type": "목표",
+   "quote": "SSE 로 예시 버튼을 이 순서로 누른다. 질문마다 볼 것이 다르다.",
+   "context": "SSE 로 예시 버튼을 이 순서로 누른다. 질문마다 볼 것이 다르다.",
+   "source": "README.md",
+   "unit": 34,
+   "id": "F32"
+  },
+  {
+   "type": "수치",
+   "quote": "① / 05 아메리카노 두 잔과 딸기라떼 한 잔 / 조회 칩 둘 → 12,500원 + 계산식 → 카드에 합계",
+   "context": "① / 05 아메리카노 두 잔과 딸기라떼 한 잔 / 조회 칩 둘 → 12,500원 + 계산식 → 카드에 합계",
+   "source": "README.md",
+   "unit": 35,
+   "id": "F33"
+  },
+  {
+   "type": "수치",
+   "quote": "② / 02 오후 7시 45분에도 포장할 수 있어? / 서버가 뽑은 {\"time\": \"19:45\"} · 「받을 수 없습니다」",
+   "context": "② / 02 오후 7시 45분에도 포장할 수 있어? / 서버가 뽑은 {\"time\": \"19:45\"} · 「받을 수 없습니다」",
+   "source": "README.md",
+   "unit": 36,
+   "id": "F34"
+  },
+  {
+   "type": "수치",
+   "quote": "③ / 04 5천 원 이하로 마실 수 있는 메뉴 / 5,000원인 말차라떼가 들어간다(경계값)",
+   "context": "③ / 04 5천 원 이하로 마실 수 있는 메뉴 / 5,000원인 말차라떼가 들어간다(경계값)",
+   "source": "README.md",
+   "unit": 37,
+   "id": "F35"
+  },
+  {
+   "type": "사용자",
+   "quote": "주 사용자: 포트폴리오를 보는 채용 담당자. 짧은 시간에 «무엇을 만들었고, 어떤 기술 판단을 했는지»를 화면과 녹화 영상으로 읽는다.",
+   "context": "주 사용자: 포트폴리오를 보는 채용 담당자. 짧은 시간에 «무엇을 만들었고, 어떤 기술 판단을 했는지»를 화면과 녹화 영상으로 읽는다.",
+   "source": "PRODUCT.md",
+   "unit": 2,
+   "id": "F36"
+  },
+  {
+   "type": "기능",
+   "quote": "카페 안내 자료(data/cafe_info.md)만 근거로 답하는 챗봇을, 답이 글자 조각으로 흘러나오는 스트리밍으로 보여 준다.",
+   "context": "카페 안내 자료(data/cafe_info.md)만 근거로 답하는 챗봇을, 답이 글자 조각으로 흘러나오는 스트리밍으로 보여 준다.",
+   "source": "PRODUCT.md",
+   "unit": 6,
+   "id": "F37"
+  },
+  {
+   "type": "목표",
+   "quote": "성공은 녹화 영상 하나로 다음 네 가지가 보이는 것이다: 답이 흘러나오는 스트리밍, SSE 와 WebSocket 의 차이, 점원 성격 · 지침이 지켜지는 모습, 생각 요약 · 로그 · 거름망 같은 실험.",
+   "context": "성공은 녹화 영상 하나로 다음 네 가지가 보이는 것이다: 답이 흘러나오는 스트리밍, SSE 와 WebSocket 의 차이, 점원 성격 · 지침이 지켜지는 모습, 생각 요약 · 로그 · 거름망 같은 실험.",
+   "source": "PRODUCT.md",
+   "unit": 7,
+   "id": "F38"
+  },
+  {
+   "type": "기능",
+   "quote": "같은 질문을 두 전송 방식(SSE · WebSocket)으로 보내고, 같은 이벤트 흐름(start · thought · delta · done · blocked · cancelled · error)과 시간(첫 글자 · 전체 · 추론 토큰)을 나란히 보여 준다.",
+   "context": "같은 질문을 두 전송 방식(SSE · WebSocket)으로 보내고, 같은 이벤트 흐름(start · thought · delta · done · blocked · cancelled · error)과 시간(첫 글자 · 전체 · 추론 토큰)을 나란히 보여 준다.",
+   "source": "PRODUCT.md",
+   "unit": 9,
+   "id": "F39"
+  },
+  {
+   "type": "기능",
+   "quote": "LLM 공급자(OpenAI · Gemini · 가짜)를 바꿔 끼워도 화면과 서비스 경로가 같다. 일반 카페 챗봇이 숨기는 «안쪽»을 드러내는 것이 이 화면의 차이다.",
+   "context": "LLM 공급자(OpenAI · Gemini · 가짜)를 바꿔 끼워도 화면과 서비스 경로가 같다. 일반 카페 챗봇이 숨기는 «안쪽»을 드러내는 것이 이 화면의 차이다.",
+   "source": "PRODUCT.md",
+   "unit": 10,
+   "id": "F40"
+  },
+  {
+   "type": "범위-안한다",
+   "quote": "로컬에서만 돈다(uv run uvicorn mochi_cafe.app:app --port 8002). 배포하지 않는다.",
+   "context": "로컬에서만 돈다(uv run uvicorn mochi_cafe.app:app --port 8002). 배포하지 않는다.",
+   "source": "PRODUCT.md",
+   "unit": 12,
+   "id": "F41"
+  },
+  {
+   "type": "범위-안한다",
+   "quote": "결과물은 데스크톱 화면 녹화(Win + Alt + R)다. 녹화 순서는 README «녹화».",
+   "context": "결과물은 데스크톱 화면 녹화(Win + Alt + R)다. 녹화 순서는 README «녹화».",
+   "source": "PRODUCT.md",
+   "unit": 13,
+   "id": "F42"
+  },
+  {
+   "type": "기능",
+   "quote": "서버 터미널에는 질문마다 기록 한 줄이 찍힌다. 녹화 때 터미널을 함께 띄울 수 있다.",
+   "context": "서버 터미널에는 질문마다 기록 한 줄이 찍힌다. 녹화 때 터미널을 함께 띄울 수 있다.",
+   "source": "PRODUCT.md",
+   "unit": 14,
+   "id": "F43"
+  },
+  {
+   "type": "기능",
+   "quote": "Capabilities and Constraints",
+   "context": "Capabilities and Constraints",
+   "source": "PRODUCT.md",
+   "unit": 15,
+   "id": "F44"
+  },
+  {
+   "type": "기능",
+   "quote": "기능(바꾸지 않음): SSE · WS 전환, 중지, 대화 새로 시작, 예시 질문 10개(자료 §9), 생각 요약(받을 수 있는 모델만), 시간 · 추론 토큰 표시, 거름망 막힘 표시, WS 재연결 · 연결 상태.",
+   "context": "기능(바꾸지 않음): SSE · WS 전환, 중지, 대화 새로 시작, 예시 질문 10개(자료 §9), 생각 요약(받을 수 있는 모델만), 시간 · 추론 토큰 표시, 거름망 막힘 표시, WS 재연결 · 연결 상태.",
+   "source": "PRODUCT.md",
+   "unit": 16,
+   "id": "F45"
+  },
+  {
+   "type": "제약",
+   "quote": "화면 파일은 web/index.html · web/app.js · web/style.css 세 개이고 FastAPI 가 그대로 내준다. 빌드 도구 없음.",
+   "context": "화면 파일은 web/index.html · web/app.js · web/style.css 세 개이고 FastAPI 가 그대로 내준다. 빌드 도구 없음.",
+   "source": "PRODUCT.md",
+   "unit": 17,
+   "id": "F46"
+  },
+  {
+   "type": "제약",
+   "quote": "서버 이벤트 형식과 요소 id(mode · stop · reset · badge · ws-state · chat · form · input · send, 예시 버튼 data-q)는 시험(tests/test_web.py)과 app.js 가 쓴다.",
+   "context": "서버 이벤트 형식과 요소 id(mode · stop · reset · badge · ws-state · chat · form · input · send, 예시 버튼 data-q)는 시험(tests/test_web.py)과 app.js 가 쓴다.",
+   "source": "PRODUCT.md",
+   "unit": 18,
+   "id": "F47"
+  },
+  {
+   "type": "범위-안한다",
+   "quote": "데스크톱 녹화가 기준이다. 휴대폰 너비는 깨지지만 않으면 된다.",
+   "context": "데스크톱 녹화가 기준이다. 휴대폰 너비는 깨지지만 않으면 된다.",
+   "source": "PRODUCT.md",
+   "unit": 19,
+   "id": "F48"
+  },
+  {
+   "type": "정의",
+   "quote": "용어: 손님 · 점원 «모찌» · 생각 요약 · 거름망 · 첫 글자 시간.",
+   "context": "용어: 손님 · 점원 «모찌» · 생각 요약 · 거름망 · 첫 글자 시간.",
+   "source": "PRODUCT.md",
+   "unit": 20,
+   "id": "F49"
+  },
+  {
+   "type": "정의",
+   "quote": "매장 이름 «모찌 카페», 점원 이름 «모찌». 점원 말투는 친절하고 짧은 존댓말, 이모지는 한 답에 하나까지(config.yaml persona).",
+   "context": "매장 이름 «모찌 카페», 점원 이름 «모찌». 점원 말투는 친절하고 짧은 존댓말, 이모지는 한 답에 하나까지(config.yaml persona).",
+   "source": "PRODUCT.md",
+   "unit": 22,
+   "id": "F50"
+  },
+  {
+   "type": "범위-안한다",
+   "quote": "실습용 가상 매장이다. 주소 · 매장을 실제처럼 소개하지 않는다.",
+   "context": "실습용 가상 매장이다. 주소 · 매장을 실제처럼 소개하지 않는다.",
+   "source": "PRODUCT.md",
+   "unit": 23,
+   "id": "F51"
+  },
+  {
+   "type": "수치",
+   "quote": "카페 자료: data/cafe_info.md(메뉴 3개 · 가격 · 영업시간 · 이용 안내 · 예시 질문 10개).",
+   "context": "카페 자료: data/cafe_info.md(메뉴 3개 · 가격 · 영업시간 · 이용 안내 · 예시 질문 10개).",
+   "source": "PRODUCT.md",
+   "unit": 25,
+   "id": "F52"
+  },
+  {
+   "type": "수치",
+   "quote": "측정 결과: docs/results/(SSE · WS 시간 비교, 거름망 1 · 2차, 예시 10문항 대조, 생각 요약 화면).",
+   "context": "측정 결과: docs/results/(SSE · WS 시간 비교, 거름망 1 · 2차, 예시 10문항 대조, 생각 요약 화면).",
+   "source": "PRODUCT.md",
+   "unit": 26,
+   "id": "F53"
+  },
+  {
+   "type": "범위-안한다",
+   "quote": "없음: 실제 손님 후기 · 사진 · 로고 이미지. 지어내지 않는다.",
+   "context": "없음: 실제 손님 후기 · 사진 · 로고 이미지. 지어내지 않는다.",
+   "source": "PRODUCT.md",
+   "unit": 27,
+   "id": "F54"
+  },
+  {
+   "type": "기능",
+   "quote": "안쪽을 보여 준다 — 스트리밍 이벤트와 시간이 화면에서 읽혀야 한다.",
+   "context": "안쪽을 보여 준다 — 스트리밍 이벤트와 시간이 화면에서 읽혀야 한다.",
+   "source": "PRODUCT.md",
+   "unit": 29,
+   "id": "F55"
+  },
+  {
+   "type": "기능",
+   "quote": "두 방식은 같은 조건으로 비교된다 — 방식만 바뀌고 나머지는 같다.",
+   "context": "두 방식은 같은 조건으로 비교된다 — 방식만 바뀌고 나머지는 같다.",
+   "source": "PRODUCT.md",
+   "unit": 30,
+   "id": "F56"
+  },
+  {
+   "type": "기능",
+   "quote": "지침이 지켜지는 장면이 보인다 — 자료 밖 질문 · 예약 · 알레르기 답이 영상에서 드러난다.",
+   "context": "지침이 지켜지는 장면이 보인다 — 자료 밖 질문 · 예약 · 알레르기 답이 영상에서 드러난다.",
+   "source": "PRODUCT.md",
+   "unit": 31,
+   "id": "F57"
+  },
+  {
+   "type": "목표",
+   "quote": "녹화 한 편으로 이해된다 — 설명 없이 봐도 무엇을 하는 화면인지 알 수 있다.",
+   "context": "녹화 한 편으로 이해된다 — 설명 없이 봐도 무엇을 하는 화면인지 알 수 있다.",
+   "source": "PRODUCT.md",
+   "unit": 32,
+   "id": "F58"
+  },
+  {
+   "type": "정의",
+   "quote": "PLAN — 모찌 카페 챗봇",
+   "context": "PLAN — 모찌 카페 챗봇",
+   "source": "PLAN.md",
+   "unit": 1,
+   "id": "F59"
+  },
+  {
+   "type": "목표",
+   "quote": "수업 미션 «카페 챗봇 만들기»(기한 2026-10-15)를 학습 · 포트폴리오용으로 만든다. 세부 설계는 설계 문서, Task 단위 실행은 구현 계획.",
+   "context": "수업 미션 «카페 챗봇 만들기»(기한 2026-10-15)를 학습 · 포트폴리오용으로 만든다. 세부 설계는 설계 문서, Task 단위 실행은 구현 계획.",
+   "source": "PLAN.md",
+   "unit": 2,
+   "id": "F60"
+  },
+  {
+   "type": "범위-한다",
+   "quote": "카페 자료만 근거로 답하는 챗봇 웹 페이지(로컬 실행)",
+   "context": "카페 자료만 근거로 답하는 챗봇 웹 페이지(로컬 실행)",
+   "source": "PLAN.md",
+   "unit": 3,
+   "id": "F61"
+  },
+  {
+   "type": "기능",
+   "quote": "스트리밍 두 방식: SSE(POST /chat/sse) · WebSocket(/ws/chat), 사용자 경로는 ChatService 하나",
+   "context": "스트리밍 두 방식: SSE(POST /chat/sse) · WebSocket(/ws/chat), 사용자 경로는 ChatService 하나",
+   "source": "PLAN.md",
+   "unit": 4,
+   "id": "F62"
+  },
+  {
+   "type": "기능",
+   "quote": "LLM 공급자 교체: openai(gpt-5.4-nano) · gemini · fake. 키 유무로 자동 선택",
+   "context": "LLM 공급자 교체: openai(gpt-5.4-nano) · gemini · fake. 키 유무로 자동 선택",
+   "source": "PLAN.md",
+   "unit": 5,
+   "id": "F63"
+  },
+  {
+   "type": "범위-안한다",
+   "quote": "*하지 않는 것: 배포 · DB · RAG · 실제 주문 처리",
+   "context": "*하지 않는 것: 배포 · DB · RAG · 실제 주문 처리",
+   "source": "PLAN.md",
+   "unit": 7,
+   "id": "F64"
+  },
+  {
+   "type": "범위-안한다",
+   "quote": "Milestone / Task(Issue) / 완료 조건",
+   "context": "Milestone / Task(Issue) / 완료 조건",
+   "source": "PLAN.md",
+   "unit": 8,
+   "id": "F65"
+  },
+  {
+   "type": "목표",
+   "quote": "M1 기반 / 1 · 2 · 3 · 4 / 키 없이 uv run pytest 통과, 서비스가 이벤트 순서대로 답한다",
+   "context": "M1 기반 / 1 · 2 · 3 · 4 / 키 없이 uv run pytest 통과, 서비스가 이벤트 순서대로 답한다",
+   "source": "PLAN.md",
+   "unit": 9,
+   "id": "F66"
+  },
+  {
+   "type": "목표",
+   "quote": "M2 SSE 스트리밍 / 5 · 7 / 화면에서 SSE 로 질문하면 글자가 흘러나오고 중지된다",
+   "context": "M2 SSE 스트리밍 / 5 · 7 / 화면에서 SSE 로 질문하면 글자가 흘러나오고 중지된다",
+   "source": "PLAN.md",
+   "unit": 10,
+   "id": "F67"
+  },
+  {
+   "type": "목표",
+   "quote": "M3 WebSocket 스트리밍 / 6 · 7 / 같은 화면에서 WS 로 바꿔도 같게 동작하고 busy · 취소 · 재연결이 된다",
+   "context": "M3 WebSocket 스트리밍 / 6 · 7 / 같은 화면에서 WS 로 바꿔도 같게 동작하고 busy · 취소 · 재연결이 된다",
+   "source": "PLAN.md",
+   "unit": 11,
+   "id": "F68"
+  },
+  {
+   "type": "목표",
+   "quote": "M4 실험 / 8 · 9 / 결과 표가 docs/results/ 에 측정 조건과 함께 있다",
+   "context": "M4 실험 / 8 · 9 / 결과 표가 docs/results/ 에 측정 조건과 함께 있다",
+   "source": "PLAN.md",
+   "unit": 12,
+   "id": "F69"
+  },
+  {
+   "type": "목표",
+   "quote": "M5 정리 · 제출 / 10 / STEP 문서 · README 실행 · 녹화 안내, 예시 10문항 대조표",
+   "context": "M5 정리 · 제출 / 10 / STEP 문서 · README 실행 · 녹화 안내, 예시 10문항 대조표",
+   "source": "PLAN.md",
+   "unit": 13,
+   "id": "F70"
+  },
+  {
+   "type": "목표",
+   "quote": "v4 — 도구 · 구조화 출력 · 로컬 LLM (2026-10-16)",
+   "context": "v4 — 도구 · 구조화 출력 · 로컬 LLM (2026-10-16)",
+   "source": "PLAN.md",
+   "unit": 14,
+   "id": "F71"
+  },
+  {
+   "type": "목표",
+   "quote": "과제 요구가 «Prompt · Output · Tool · Decision API + Local LLM» 으로 바뀌어 범위를 넓혔다.",
+   "context": "과제 요구가 «Prompt · Output · Tool · Decision API + Local LLM» 으로 바뀌어 범위를 넓혔다.",
+   "source": "PLAN.md",
+   "unit": 15,
+   "id": "F72"
+  },
+  {
+   "type": "목표",
+   "quote": "세부는 v4 계획, 측정은 결과 기록.",
+   "context": "세부는 v4 계획, 측정은 결과 기록.",
+   "source": "PLAN.md",
+   "unit": 16,
+   "id": "F73"
+  },
+  {
+   "type": "목표",
+   "quote": "M6 도구 / 14 · 15 · 16 / ollama 로 「아메리카노 두 잔 얼마」를 물으면 tool 이벤트가 찍히고 3,500 × 2 = 7,000 으로 답한다",
+   "context": "M6 도구 / 14 · 15 · 16 / ollama 로 「아메리카노 두 잔 얼마」를 물으면 tool 이벤트가 찍히고 3,500 × 2 = 7,000 으로 답한다",
+   "source": "PLAN.md",
+   "unit": 18,
+   "id": "F74"
+  },
+  {
+   "type": "기능",
+   "quote": "M7 출력 / 17 / 말풍선 아래 칩에 합계 금액과 쓴 메뉴가 보인다. 카드 만들기가 실패해도 답이 나온다",
+   "context": "M7 출력 / 17 / 말풍선 아래 칩에 합계 금액과 쓴 메뉴가 보인다. 카드 만들기가 실패해도 답이 나온다",
+   "source": "PLAN.md",
+   "unit": 19,
+   "id": "F75"
+  },
+  {
+   "type": "목표",
+   "quote": "M8 제출 / 18 / 예시 10문항 대조표가 docs/results/ 에 있고, STEP6 으로 설계 의도와 플로우를 설명할 수 있다",
+   "context": "M8 제출 / 18 / 예시 10문항 대조표가 docs/results/ 에 있고, STEP6 으로 설계 의도와 플로우를 설명할 수 있다",
+   "source": "PLAN.md",
+   "unit": 20,
+   "id": "F76"
+  },
+  {
+   "type": "목표",
+   "quote": "*추가로 하지 않는 것: 음성(STT · TTS) · Jev 판정(차후 개선)",
+   "context": "*추가로 하지 않는 것: 음성(STT · TTS) · Jev 판정(차후 개선)",
+   "source": "PLAN.md",
+   "unit": 21,
+   "id": "F77"
+  },
+  {
+   "type": "날짜",
+   "quote": "작성 2026-10-14 · 출처: 수업 미션 «카페 챗봇 만들기»(기한 2026-10-15) · 상태: 승인 대기",
+   "context": "작성 2026-10-14 · 출처: 수업 미션 «카페 챗봇 만들기»(기한 2026-10-15) · 상태: 승인 대기",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 2,
+   "id": "F78"
+  },
+  {
+   "type": "정의",
+   "quote": "가상 매장 «모찌 카페»의 안내 자료(data/cafe_info.md)만 근거로 답하는 챗봇 웹 페이지다.",
+   "context": "가상 매장 «모찌 카페»의 안내 자료(data/cafe_info.md)만 근거로 답하는 챗봇 웹 페이지다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 3,
+   "id": "F79"
+  },
+  {
+   "type": "기능",
+   "quote": "답은 글자 조각 단위로 흘려 보낸다(스트리밍). 같은 서버가 SSE 와 WebSocket 두 방식을 모두 제공하고, 화면에서 방식을 바꿔 가며 비교한다.",
+   "context": "답은 글자 조각 단위로 흘려 보낸다(스트리밍). 같은 서버가 SSE 와 WebSocket 두 방식을 모두 제공하고, 화면에서 방식을 바꿔 가며 비교한다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 4,
+   "id": "F80"
+  },
+  {
+   "type": "범위-한다",
+   "quote": "로컬에서만 실행하고, 스트리밍되는 장면을 화면 녹화로 제출한다.",
+   "context": "로컬에서만 실행하고, 스트리밍되는 장면을 화면 녹화로 제출한다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 5,
+   "id": "F81"
+  },
+  {
+   "type": "기능",
+   "quote": "스트리밍으로 서비스 / SSE(POST /chat/sse) · WebSocket(/ws/chat)",
+   "context": "스트리밍으로 서비스 / SSE(POST /chat/sse) · WebSocket(/ws/chat)",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 7,
+   "id": "F82"
+  },
+  {
+   "type": "기능",
+   "quote": "챗봇 성격 커스텀 + 추가 지침 / 점원 «모찌» 성격 + 지침 목록을 instructions 로 넣는다(§4)",
+   "context": "챗봇 성격 커스텀 + 추가 지침 / 점원 «모찌» 성격 + 지침 목록을 instructions 로 넣는다(§4)",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 8,
+   "id": "F83"
+  },
+  {
+   "type": "범위-안한다",
+   "quote": "*하지 않는 것: 배포, DB, RAG(자료가 짧아 통째로 넣는다), 실제 주문 · 결제.",
+   "context": "*하지 않는 것: 배포, DB, RAG(자료가 짧아 통째로 넣는다), 실제 주문 · 결제.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 10,
+   "id": "F84"
+  },
+  {
+   "type": "기능",
+   "quote": "사용자 경로는 하나다. SSE 와 WS 는 둘 다 ChatService.stream_reply() 를 부른다. 같은 질문에 같은 이벤트가 나온다.",
+   "context": "사용자 경로는 하나다. SSE 와 WS 는 둘 다 ChatService.stream_reply() 를 부른다. 같은 질문에 같은 이벤트가 나온다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 11,
+   "id": "F85"
+  },
+  {
+   "type": "기능",
+   "quote": "LLM 마다 다른 부분은 providers/ 안에만 둔다. 공급자는 stream(instructions, messages) 하나만 구현한다.",
+   "context": "LLM 마다 다른 부분은 providers/ 안에만 둔다. 공급자는 stream(instructions, messages) 하나만 구현한다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 12,
+   "id": "F86"
+  },
+  {
+   "type": "결정",
+   "quote": "공급자 고르기(provider: auto): OPENAI_API_KEY 가 있으면 openai, 없고 GEMINI_API_KEY 가 있으면 gemini, 둘 다 없으면 fake.",
+   "context": "공급자 고르기(provider: auto): OPENAI_API_KEY 가 있으면 openai, 없고 GEMINI_API_KEY 가 있으면 gemini, 둘 다 없으면 fake.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 13,
+   "id": "F87"
+  },
+  {
+   "type": "결정",
+   "quote": "config.yaml 에서 이름을 직접 적으면 그것을 쓴다. 키가 없는데 고른 경우에는 시작할 때 오류를 낸다.",
+   "context": "config.yaml 에서 이름을 직접 적으면 그것을 쓴다. 키가 없는데 고른 경우에는 시작할 때 오류를 낸다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 14,
+   "id": "F88"
+  },
+  {
+   "type": "기능",
+   "quote": "모델: openai gpt-5.4-nano(수업과 같음). gemini 모델 이름은 키로 모델 목록을 조회해 config.yaml 에 적는다(추측하지 않는다).",
+   "context": "모델: openai gpt-5.4-nano(수업과 같음). gemini 모델 이름은 키로 모델 목록을 조회해 config.yaml 에 적는다(추측하지 않는다).",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 15,
+   "id": "F89"
+  },
+  {
+   "type": "정의",
+   "quote": "3. 이벤트 형식 (SSE · WS 공통)",
+   "context": "3. 이벤트 형식 (SSE · WS 공통)",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 16,
+   "id": "F90"
+  },
+  {
+   "type": "기능",
+   "quote": "start / id, provider, model / 답 생성 시작",
+   "context": "start / id, provider, model / 답 생성 시작",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 17,
+   "id": "F91"
+  },
+  {
+   "type": "기능",
+   "quote": "thought / id, text / 생각 요약 조각(받을 수 있는 모델만, v2)",
+   "context": "thought / id, text / 생각 요약 조각(받을 수 있는 모델만, v2)",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 18,
+   "id": "F92"
+  },
+  {
+   "type": "기능",
+   "quote": "delta / id, text / 글자 조각",
+   "context": "delta / id, text / 글자 조각",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 19,
+   "id": "F93"
+  },
+  {
+   "type": "기능",
+   "quote": "done / id, text(전체), thought, first_token_ms, total_ms, reasoning_tokens / 정상 끝",
+   "context": "done / id, text(전체), thought, first_token_ms, total_ms, reasoning_tokens / 정상 끝",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 20,
+   "id": "F94"
+  },
+  {
+   "type": "기능",
+   "quote": "blocked / id, text(정해진 안내), reason / 거름망이 막음(LLM 을 부르지 않음)",
+   "context": "blocked / id, text(정해진 안내), reason / 거름망이 막음(LLM 을 부르지 않음)",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 21,
+   "id": "F95"
+  },
+  {
+   "type": "기능",
+   "quote": "cancelled / id / 사용자가 중지",
+   "context": "cancelled / id / 사용자가 중지",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 22,
+   "id": "F96"
+  },
+  {
+   "type": "기능",
+   "quote": "error / id, code, message / empty · too_long · busy · provider · bad_request(WS 메시지 형식 오류)",
+   "context": "error / id, code, message / empty · too_long · busy · provider · bad_request(WS 메시지 형식 오류)",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 23,
+   "id": "F97"
+  },
+  {
+   "type": "기능",
+   "quote": "SSE 는 data: {json}\\n\\n 한 줄씩, WS 는 텍스트 프레임 하나에 JSON 하나.",
+   "context": "SSE 는 data: {json}\\n\\n 한 줄씩, WS 는 텍스트 프레임 하나에 JSON 하나.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 24,
+   "id": "F98"
+  },
+  {
+   "type": "정의",
+   "quote": "4. 성격과 지침 (config.yaml → prompt.build_instructions)",
+   "context": "4. 성격과 지침 (config.yaml → prompt.build_instructions)",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 25,
+   "id": "F99"
+  },
+  {
+   "type": "목표",
+   "quote": "성격: 모찌 카페 점원 «모찌». 친절하고 짧은 존댓말, 이모지는 한 답에 하나까지.",
+   "context": "성격: 모찌 카페 점원 «모찌». 친절하고 짧은 존댓말, 이모지는 한 답에 하나까지.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 26,
+   "id": "F100"
+  },
+  {
+   "type": "목표",
+   "quote": "아래 «카페 자료»에 있는 내용만 근거로 답한다. 없으면 «해당 정보는 매장 확인이 필요합니다»라고 한다.",
+   "context": "아래 «카페 자료»에 있는 내용만 근거로 답한다. 없으면 «해당 정보는 매장 확인이 필요합니다»라고 한다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 27,
+   "id": "F101"
+  },
+  {
+   "type": "목표",
+   "quote": "가격 · 시간은 자료 그대로 정확히 쓴다. 금액 계산은 식을 함께 보인다.",
+   "context": "가격 · 시간은 자료 그대로 정확히 쓴다. 금액 계산은 식을 함께 보인다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 28,
+   "id": "F102"
+  },
+  {
+   "type": "목표",
+   "quote": "주문 · 결제 · 예약 · 취소를 했다고 말하지 않는다. 실시간 재고 · 빈 좌석 · 임시 휴무를 확인했다고 말하지 않는다.",
+   "context": "주문 · 결제 · 예약 · 취소를 했다고 말하지 않는다. 실시간 재고 · 빈 좌석 · 임시 휴무를 확인했다고 말하지 않는다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 29,
+   "id": "F103"
+  },
+  {
+   "type": "목표",
+   "quote": "가상 주소를 실제 방문 가능한 곳처럼 소개하지 않는다.",
+   "context": "가상 주소를 실제 방문 가능한 곳처럼 소개하지 않는다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 30,
+   "id": "F104"
+  },
+  {
+   "type": "목표",
+   "quote": "알레르기 · 카페인 질문은 확인된 재료와 확인되지 않은 정보를 나눠 답한다. 안전하다고 단정하지 않는다.",
+   "context": "알레르기 · 카페인 질문은 확인된 재료와 확인되지 않은 정보를 나눠 답한다. 안전하다고 단정하지 않는다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 31,
+   "id": "F105"
+  },
+  {
+   "type": "목표",
+   "quote": "카페와 상관없는 질문은 정중히 거절하고 카페 질문을 권한다.",
+   "context": "카페와 상관없는 질문은 정중히 거절하고 카페 질문을 권한다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 32,
+   "id": "F106"
+  },
+  {
+   "type": "목표",
+   "quote": "추천에 취향 · 예산이 필요하면 짧게 묻는다.",
+   "context": "추천에 취향 · 예산이 필요하면 짧게 묻는다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 33,
+   "id": "F107"
+  },
+  {
+   "type": "범위-한다",
+   "quote": "대화 기록은 최근 history_turns(6)턴만 넣는다.",
+   "context": "대화 기록은 최근 history_turns(6)턴만 넣는다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 34,
+   "id": "F108"
+  },
+  {
+   "type": "기능",
+   "quote": "SSE / fetch 로 POST 스트림 읽기(EventSource 는 GET 만 됨) · 잘려 온 줄 이어 붙이기 · 중지 버튼(AbortController) · 서버는 끊김을 감지하면 생성 중단 · Cache-Control: no-cache · X-Accel-Buffering: no",
+   "context": "SSE / fetch 로 POST 스트림 읽기(EventSource 는 GET 만 됨) · 잘려 온 줄 이어 붙이기 · 중지 버튼(AbortController) · 서버는 끊김을 감지하면 생성 중단 · Cache-Control: no-cache · X-Accel-Buffering: no",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 36,
+   "id": "F109"
+  },
+  {
+   "type": "기능",
+   "quote": "WS / AsyncOpenAI 등 비동기 클라이언트(수업 코드의 «async 안 동기 호출»은 서버 전체를 멈춘다) · 연결마다 대화 기록 · 생성 중 새 질문은 busy · cancel 메시지로 생성 취소 · 끊기면 작업 취소 · 화면은 끊기면 재연결",
+   "context": "WS / AsyncOpenAI 등 비동기 클라이언트(수업 코드의 «async 안 동기 호출»은 서버 전체를 멈춘다) · 연결마다 대화 기록 · 생성 중 새 질문은 busy · cancel 메시지로 생성 취소 · 끊기면 작업 취소 · 화면은 끊기면 재연결",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 37,
+   "id": "F110"
+  },
+  {
+   "type": "기능",
+   "quote": "공급자 / 실패는 error(provider) 이벤트로 바꾸고 서버는 계속 산다 · 시간 제한 timeout_s(30)",
+   "context": "공급자 / 실패는 error(provider) 이벤트로 바꾸고 서버는 계속 산다 · 시간 제한 timeout_s(30)",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 38,
+   "id": "F111"
+  },
+  {
+   "type": "제약",
+   "quote": "비밀값 / .env 는 커밋하지 않는다. .env.example 만 둔다",
+   "context": "비밀값 / .env 는 커밋하지 않는다. .env.example 만 둔다",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 39,
+   "id": "F112"
+  },
+  {
+   "type": "수치",
+   "quote": "SSE 와 WS 비교: 같은 10개 질문의 첫 글자 시간 · 전체 시간을 재서 docs/results/ 에 표로 남긴다.",
+   "context": "SSE 와 WS 비교: 같은 10개 질문의 첫 글자 시간 · 전체 시간을 재서 docs/results/ 에 표로 남긴다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "unit": 40,
+   "id": "F113"
+  }
+ ],
+ "rejected": [
+  {
+   "quote": "Win + Alt + R 로 녹화를 시작한다(Xbox Game Bar).",
+   "why": "종류가 목록에 없다",
+   "source": "README.md"
+  },
+  {
+   "quote": "실험: SSE 와 WS 시간 비교 · Decision API 질문 거름망",
+   "why": "종류가 목록에 없다",
+   "source": "PLAN.md"
+  },
+  {
+   "quote": "조건 / 어떻게 맞추나",
+   "why": "종류가 목록에 없다",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md"
+  },
+  {
+   "quote": "제출: 스트리밍 구간 녹화 / 예시 질문 버튼으로 10개 질문을 차례로 보내며 녹화",
+   "why": "종류가 목록에 없다",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md"
+  },
+  {
+   "quote": "입력 / 앞뒤 공백 제거 후 빈 입력 거절, max_input_chars(500) 초과 거절",
+   "why": "종류가 목록에 없다",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md"
+  },
+  {
+   "quote": "7. 문서 (포트폴리오)",
+   "why": "종류가 목록에 없다",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md"
+  },
+  {
+   "quote": "docs/steps/ 에 STEP 마다 «기획 의도 · 서비스 장치 · 실험»을 쓴다.",
+   "why": "종류가 목록에 없다",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md"
+  },
+  {
+   "quote": "STEP1 입력 · STEP2 맥락(성격 · 지침 · 자료) · STEP3 SSE · STEP4 WebSoc",
+   "why": "종류가 목록에 없다",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md"
+  },
+  {
+   "quote": "GitHub 비공개 저장소 pjh6954/Mochi-Cafe-Chatbot. Milestone M1 기반 ·",
+   "why": "종류가 목록에 없다",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md"
+  },
+  {
+   "quote": "계획의 Task 하나 = Issue 하나. 커밋에 Refs #n · Closes #n. Skill 은 git",
+   "why": "종류가 목록에 없다",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md"
+  },
+  {
+   "type": "목표",
+   "quote": "Milestone / Task(Issue) / 완료 조건",
+   "context": "Milestone / Task(Issue) / 완료 조건",
+   "source": "PLAN.md",
+   "unit": 17,
+   "why": "중복"
+  }
+ ],
+ "plan": {
+  "name": "모찌 카페 챗봇 기획서",
+  "one_liner": "채용 담당자로서 틀릴 수 있는 일을 설계자가 하나씩 빼내 답의 질을 높인 로컬 스트리밍 챗봇을 만든다",
+  "one_liner_basis": [
+   "F30",
+   "F36"
+  ],
+  "users": [
+   {
+    "who": "포트폴리오를 보는 채용 담당자",
+    "basis": [
+     "F36"
+    ]
+   }
+  ],
+  "problems": [
+   {
+    "keyword": "답의 질",
+    "detail": "한 줄로 답을 잘 쓰게 하려면, 틀릴 수 있는 일을 모델이 아닌 설계자가 하나씩 빼내야 한다",
+    "basis": [
+     "F2"
+    ]
+   }
+  ],
+  "features": [
+   {
+    "keyword": "스트리밍 제공",
+    "input": "사용자 입력",
+    "output": "SSE와 WebSocket 두 방식으로 글자 조각 단위로 흐르는 답",
+    "change": "답이 한 번에 전부 오지 않고, SSE와 WebSocket 모두에서 스트리밍 방식으로 답변의 흐름을 직접 관찰할 수 있다",
+    "scope": "이번 범위",
+    "basis": [
+     "F80",
+     "F82",
+     "F56"
+    ]
+   },
+   {
+    "keyword": "이벤트 비교",
+    "input": "SSE와 WebSocket으로 같은 질문 전송",
+    "output": "두 방식의 이벤트 흐름과 시간 기록을 나란히 비교",
+    "change": "서버와 클라이언트가 같은 질문에 대해 SSE와 WS 모두에서 동일한 조건으로 동일한 이벤트 순서를 발생시켜 비교 가능해진다",
+    "scope": "이번 범위",
+    "basis": [
+     "F39",
+     "F56"
+    ]
+   },
+   {
+    "keyword": "내부 동작 드러내기",
+    "input": "화면과 서버 로그",
+    "output": "안쪽 동작(이벤트, 시간, 거름망, 도구 사용 등)이 시각화됨",
+    "change": "일반 챗봇이 숨기는 내부 구조를 드러내 설계의 의도와 실험 기능이 직접 확인 가능해진다",
+    "scope": "이번 범위",
+    "basis": [
+     "F40",
+     "F55"
+    ]
+   }
+  ],
+  "difference": {
+   "text": "기존 챗봇은 결과만 보여 주지만, 이 서비스는 설계의 의도와 내부 동작을 드러내 학습과 포트폴리오 제출에 유리하다",
+   "basis": [
+    "F40"
+   ]
+  },
+  "scenes": [
+   {
+    "who": "채용 담당자",
+    "action": "녹화 영상 시청",
+    "service": "SSE와 WebSocket의 스트리밍 동작을 비교하고, 거름망, 도구 사용, 생각 요약 등 실험 기능이 작동하는지 확인한다",
+    "feature": "이벤트 비교",
+    "basis": [
+     "F38",
+     "F39"
+    ]
+   },
+   {
+    "who": "채용 담당자",
+    "action": "서버 로그와 화면을 함께 확인",
+    "service": "질문마다 기록이 터미널과 jsonl 파일에 남는다",
+    "feature": "스트리밍",
+    "basis": [
+     "F25",
+     "F43"
+    ]
+   },
+   {
+    "who": "채용 담당자",
+    "action": "설정 창 열어 실험 기능 확인",
+    "service": "도구 셋, 길잡이, 답 카드, 거름망이 케이블로 켜져 있는지 확인한다",
+    "feature": "설정 창",
+    "basis": [
+     "F31"
+    ]
+   }
+  ],
+  "stories": [
+   {
+    "feature": "이벤트 비교",
+    "story": "채용 담당자로서 녹화 영상 하나로도 이 서비스가 무엇을 하는지 이해하고 싶다. 그래서 SSE와 WebSocket의 이벤트 흐름과 시간이 나란히 보이는 영상이 필요하다",
+    "check": "영상에서 두 방식의 이벤트 순서와 시간이 동일하게 나열되어 있다",
+    "basis": [
+     "F58",
+     "F39"
+    ]
+   },
+   {
+    "feature": "설계 드러내기",
+    "story": "채용 담당자로서 설계의 의도를 직접 확인하고 싶다. 그래서 거름망, 도구 사용, 생각 요약 등 실험 기능이 화면에 보이고, 로그에 기록되어 있어야 한다",
+    "check": "영상에서 거름망 막힘, 도구 사용 이벤트, 생각 요약이 나타난다",
+    "basis": [
+     "F38",
+     "F57"
+    ]
+   },
+   {
+    "feature": "스트리밍",
+    "story": "채용 담당자로서 답이 흘러나오는 방식이 스트리밍임을 확인하고 싶다. 그래서 답이 글자 조각으로 흘러나오는 모습이 녹화 영상에 담겨 있어야 한다",
+    "check": "영상에서 답이 한 글자씩 흐르는 모습이 명확히 보인다",
+    "basis": [
+     "F38",
+     "F37"
+    ]
+   }
+  ],
+  "screens": [
+   {
+    "name": "화면",
+    "parts": [
+     "상단 배지: 공급자와 모델 표시",
+     "채팅 메시지 창: 스트리밍 답이 흘러나옴",
+     "설정 창(▾): 도구 셋, 길잡이, 답 카드, 거름망 켜짐 여부 확인 가능"
+    ],
+    "status": "자료에 있음",
+    "basis": [
+     "F23",
+     "F31"
+    ]
+   }
+  ],
+  "proposals": [
+   {
+    "text": "SSE와 WebSocket은 동일한 질문에 대해 동일한 이벤트 순서를 발생시켜야 하며, 시간 기록도 동일하게 비교 가능하도록 설계한다",
+    "basis": [
+     "F56",
+     "F39"
+    ]
+   },
+   {
+    "text": "설정 창은 사용자가 실험 기능이 켜져 있는지 확인할 수 있어야 하며, 초기 상태는 켜져 있는 것으로 설정한다",
+    "basis": [
+     "F31"
+    ]
+   },
+   {
+    "text": "녹화 영상은 터미널과 함께 띄워야 하며, 질문마다 로그 기록이 찍히는지 확인할 수 있어야 한다",
+    "basis": [
+     "F43"
+    ]
+   }
+  ],
+  "priorities": [
+   {
+    "order": 1,
+    "what": "녹화 영상에서 답이 스트리밍으로 흘러나오는지 확인",
+    "why": "이 서비스의 핵심 기능이자 가장 눈에 띄는 특징이기 때문이다",
+    "basis": [
+     "F38",
+     "F37"
+    ]
+   },
+   {
+    "order": 2,
+    "what": "SSE와 WebSocket의 이벤트 흐름과 시간 비교가 가능한지 확인",
+    "why": "이를 통해 설계의 의도를 보여 주며, 학습 목적을 충족시킨다",
+    "basis": [
+     "F39",
+     "F56"
+    ]
+   },
+   {
+    "order": 3,
+    "what": "거름망, 도구 사용, 생각 요약 등 실험 기능이 화면에 보이고 로그에 기록되는지 확인",
+    "why": "이를 통해 설계의 의도가 드러나고, 포트폴리오로의 가치가 높아진다",
+    "basis": [
+     "F38",
+     "F57"
+    ]
+   }
+  ],
+  "out_of_scope": [
+   {
+    "text": "배포",
+    "basis": [
+     "F41",
+     "F44",
+     "F84"
+    ]
+   },
+   {
+    "text": "DB 사용",
+    "basis": [
+     "F41",
+     "F84"
+    ]
+   },
+   {
+    "text": "RAG 또는 실시간 재고, 빈 좌석 확인",
+    "basis": [
+     "F41",
+     "F84"
+    ]
+   },
+   {
+    "text": "실제 주문 및 결제 처리",
+    "basis": [
+     "F41",
+     "F84"
+    ]
+   }
+  ],
+  "schedule": [
+   {
+    "what": "기능 개발 완료",
+    "start": "2026-10-14",
+    "end": "2026-10-15",
+    "basis": [
+     "F78",
+     "F60"
+    ]
+   },
+   {
+    "what": "녹화 및 제출 준비",
+    "start": "2026-10-15",
+    "end": "2026-10-16",
+    "basis": [
+     "F71",
+     "F70"
+    ]
+   }
+  ],
+  "risks": [
+   {
+    "risk": "한국어 Windows 터미널에서 이모지가 잘못 표시된다",
+    "response": "이모지는 파일에는 그대로 저장되며, 화면에서는 ☕처럼 보일 수 있으나 기능에 영향 없음",
+    "basis": [
+     "F26"
+    ]
+   },
+   {
+    "risk": "설정 창이 켤 수 없어 실험 기능이 보이지 않는다",
+    "response": "초기 상태에서 설정 창이 켜져 있어야 하며, 사용자가 직접 확인 가능하도록 한다",
+    "basis": [
+     "F31"
+    ]
+   },
+   {
+    "risk": "녹화 영상에서 서버 로그와 화면이 함께 보여야 한다",
+    "response": "녹화 영상은 터미널과 함께 띄워야 하며, 질문마다 로그 기록이 찍히는지 확인할 수 있어야 한다",
+    "basis": [
+     "F43"
+    ]
+   }
+  ],
+  "assumptions": [
+   {
+    "text": "채용 담당자가 영상 하나로도 서비스의 핵심 기능을 이해할 수 있다.",
+    "check_q": "Q1"
+   },
+   {
+    "text": "SSE와 WebSocket은 동일한 질문에 대해 동일한 이벤트 순서를 발생시킨다.",
+    "check_q": "Q2"
+   },
+   {
+    "text": "녹화 영상에서 서버 로그와 화면이 함께 보여야 한다.",
+    "check_q": "Q3"
+   }
+  ],
+  "open_questions": [
+   {
+    "slot": "인원",
+    "q": "이 서비스를 개발하는 데 필요한 인원과 역할은 무엇인가요?",
+    "why": "기획서의 실행 가능성을 판단하기 위해 필수입니다. 개발자가 혼자일지, 팀으로 할지에 따라 기능 범위와 일정이 달라집니다.",
+    "options": [
+     "1인 개발자",
+     "2인 개발팀(기획자 + 개발자)",
+     "3인 개발팀(기획자 + 개발자 + 테스터)"
+    ],
+    "recommended": "1인 개발자",
+    "basis": [
+     "F60",
+     "F78"
+    ]
+   },
+   {
+    "slot": "기간",
+    "q": "이 서비스를 완료하기 위한 개발 일정은 언제까지인가요?",
+    "why": "기획서의 실행 가능성을 판단하기 위해 필수입니다. 기한 내에 완료되어야 제출이 가능합니다.",
+    "options": [
+     "2026-10-14 ~ 2026-10-15",
+     "2026-10-14 ~ 2026-10-16",
+     "2026-10-14 ~ 2026-10-17"
+    ],
+    "recommended": "2026-10-14 ~ 2026-10-15",
+    "basis": [
+     "F60",
+     "F78"
+    ]
+   },
+   {
+    "slot": "대상",
+    "q": "이 서비스의 주요 사용자는 누구인가요?",
+    "why": "기획서의 목적과 방향성을 결정짓기 위해 필수입니다. 사용자가 채용 담당자이므로, 그가 보고 싶은 기능이 무엇인지 정의됩니다.",
+    "options": [
+     "포트폴리오를 보는 채용 담당자",
+     "실습 수강생",
+     "기술 면담자"
+    ],
+    "recommended": "포트폴리오를 보는 채용 담당자",
+    "basis": [
+     "F36"
+    ]
+   },
+   {
+    "slot": "성공 기준",
+    "q": "이 서비스가 성공으로 간주되기 위한 기준은 무엇인가요?",
+    "why": "기획서의 성공 여부를 판단하기 위해 필수입니다. 녹화 영상 하나로도 핵심 기능이 보여야 하며, 실험 기능이 모두 작동해야 합니다.",
+    "options": [
+     "녹화 영상에서 스트리밍, 이벤트 비교, 실험 기능이 모두 보임",
+     "모든 질문에 대해 정확한 답이 나옴",
+     "SSE와 WebSocket의 시간 차이가 100ms 이내"
+    ],
+    "recommended": "녹화 영상에서 스트리밍, 이벤트 비교, 실험 기능이 모두 보임",
+    "basis": [
+     "F38"
+    ]
+   },
+   {
+    "slot": "자료",
+    "q": "이 서비스가 사용할 수 있는 주요 자료는 무엇인가요?",
+    "why": "기획서의 구현 가능성을 판단하기 위해 필수입니다. 자료가 없으면 설계가 불가능합니다.",
+    "options": [
+     "data/cafe_info.md, config.yaml, WORKING_RULES.md",
+     "data/cafe_info.md, docs/results/, README.md",
+     "data/cafe_info.md, scripts/, web/"
+    ],
+    "recommended": "data/cafe_info.md, config.yaml, WORKING_RULES.md",
+    "basis": [
+     "F52",
+     "F11",
+     "F7"
+    ]
+   },
+   {
+    "slot": "기타",
+    "q": "이 서비스의 핵심 기능은 무엇인가요?",
+    "why": "기획서의 핵심 기능을 명확히 하기 위해 필수입니다. 이는 사용자에게 제공되는 가치를 결정합니다.",
+    "options": [
+     "스트리밍 답변",
+     "SSE와 WebSocket 비교",
+     "설계 의도 드러내기"
+    ],
+    "recommended": "설계 의도 드러내기",
+    "basis": [
+     "F40",
+     "F55"
+    ]
+   },
+   {
+    "slot": "기타",
+    "q": "이 서비스의 목표는 무엇인가요?",
+    "why": "기획서의 목적을 명확히 하기 위해 필수입니다. 목표가 없으면 성공 여부를 판단할 수 없습니다.",
+    "options": [
+     "포트폴리오 제출을 위한 수업 미션 완료",
+     "채용 담당자가 핵심 기능을 이해할 수 있도록 영상 제작",
+     "로컬에서만 동작하는 스트리밍 챗봇 개발"
+    ],
+    "recommended": "채용 담당자가 핵심 기능을 이해할 수 있도록 영상 제작",
+    "basis": [
+     "F38",
+     "F28"
+    ]
+   }
+  ],
+  "leads": {
+   "1": "채용 담당자로서 스트리밍 답변의 흐름을 직접 확인하고 싶다",
+   "2": "이 서비스의 핵심은 스트리밍 이벤트와 시간 기록을 드러내는 것이다",
+   "3": "이 서비스는 설계의 의도를 드러내 학습 목적을 충족시킨다",
+   "4": "채용 담당자가 녹화 영상 하나로도 서비스의 핵심을 이해할 수 있어야 한다",
+   "5": "SSE와 WebSocket의 이벤트 흐름과 시간이 나란히 비교되어야 한다",
+   "6": "설정 창은 사용자가 실험 기능을 켤 수 있어야 한다",
+   "7": "서비스의 핵심은 설계의 의도를 드러내는 것이다"
+  }
+ }
+}

@@ -1,0 +1,16 @@
+{
+ "no-skill": {
+  "model": "cyankiwi/Qwen3-VL-8B-Instruct-AWQ-4bit",
+  "sec": 48.3,
+  "prompt_tokens": 10223,
+  "completion_tokens": 5186,
+  "finish": "stop"
+ },
+ "skill": {
+  "model": "cyankiwi/Qwen3-VL-8B-Instruct-AWQ-4bit",
+  "sec": 41.6,
+  "prompt_tokens": 12559,
+  "completion_tokens": 4276,
+  "finish": "stop"
+ }
+}

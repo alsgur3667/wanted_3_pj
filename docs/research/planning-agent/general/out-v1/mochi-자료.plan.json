@@ -1,0 +1,1479 @@
+{
+ "cards": [
+  {
+   "type": "목표",
+   "text": "녹화 영상 하나로 답이 흘러나오는 스트리밍, SSE와 WebSocket의 차이, 점원 성격·지침이 지켜지는 모습, 생각 요약·로그·거름망 같은 실험을 보여 주는 것",
+   "quote": "성공은 녹화 영상 하나로 다음 네 가지가 보이는 것이다: 답이 흘러나오는 스트리밍, SSE 와 WebSocket 의 차이, 점원 성격 · 지침이 지켜지는 모습, 생각 요약 · 로그 · 거름망 같은 실험.",
+   "source": "PRODUCT.md",
+   "id": "F1"
+  },
+  {
+   "type": "사용자",
+   "text": "포트폴리오를 보는 채용 담당자. 짧은 시간에 «무엇을 만들었고, 어떤 기술 판단을 했는지»를 화면과 녹화 영상으로 읽는다.",
+   "quote": "주 사용자: 포트폴리오를 보는 채용 담당자. 짧은 시간에 «무엇을 만들었고, 어떤 기술 판단을 했는지»를 화면과 녹화 영상으로 읽는다.",
+   "source": "PRODUCT.md",
+   "id": "F2"
+  },
+  {
+   "type": "사용자",
+   "text": "수업 강사 · 동기(미션 제출물인 녹화 영상을 본다).",
+   "quote": "함께 보는 사람: 수업 강사 · 동기(미션 제출물인 녹화 영상을 본다).",
+   "source": "PRODUCT.md",
+   "id": "F3"
+  },
+  {
+   "type": "문제",
+   "text": "일반 카페 챗봇이 숨기는 «안쪽»을 드러내는 것이 이 화면의 차이다.",
+   "quote": "일반 카페 챗봇이 숨기는 «안쪽»을 드러내는 것이 이 화면의 차이다.",
+   "source": "PRODUCT.md",
+   "id": "F4"
+  },
+  {
+   "type": "기능",
+   "text": "SSE · WS 전환 기능이 있다.",
+   "quote": "기능(바꾸지 않음): SSE · WS 전환, 중지, 대화 새로 시작, 예시 질문 10개(자료 §9), 생각 요약(받을 수 있는 모델만), 시간 · 추론 토큰 표시, 거름망 막힘 표시, WS 재연결 · 연결 상태.",
+   "source": "PRODUCT.md",
+   "id": "F5"
+  },
+  {
+   "type": "기능",
+   "text": "중지 기능이 있다.",
+   "quote": "기능(바꾸지 않음): SSE · WS 전환, 중지, 대화 새로 시작, 예시 질문 10개(자료 §9), 생각 요약(받을 수 있는 모델만), 시간 · 추론 토큰 표시, 거름망 막힘 표시, WS 재연결 · 연결 상태.",
+   "source": "PRODUCT.md",
+   "id": "F6"
+  },
+  {
+   "type": "기능",
+   "text": "대화 새로 시작 기능이 있다.",
+   "quote": "기능(바꾸지 않음): SSE · WS 전환, 중지, 대화 새로 시작, 예시 질문 10개(자료 §9), 생각 요약(받을 수 있는 모델만), 시간 · 추론 토큰 표시, 거름망 막힘 표시, WS 재연결 · 연결 상태.",
+   "source": "PRODUCT.md",
+   "id": "F7"
+  },
+  {
+   "type": "기능",
+   "text": "예시 질문 10개를 제공하는 기능이 있다.",
+   "quote": "기능(바꾸지 않음): SSE · WS 전환, 중지, 대화 새로 시작, 예시 질문 10개(자료 §9), 생각 요약(받을 수 있는 모델만), 시간 · 추론 토큰 표시, 거름망 막힘 표시, WS 재연결 · 연결 상태.",
+   "source": "PRODUCT.md",
+   "id": "F8"
+  },
+  {
+   "type": "기능",
+   "text": "생성된 생각 요약을 표시하는 기능이 있다.",
+   "quote": "기능(바꾸지 않음): SSE · WS 전환, 중지, 대화 새로 시작, 예시 질문 10개(자료 §9), 생각 요약(받을 수 있는 모델만), 시간 · 추론 토큰 표시, 거름망 막힘 표시, WS 재연결 · 연결 상태.",
+   "source": "PRODUCT.md",
+   "id": "F9"
+  },
+  {
+   "type": "기능",
+   "text": "첫 글자 시간과 전체 시간, 추론 토큰 수를 표시하는 기능이 있다.",
+   "quote": "기능(바꾸지 않음): SSE · WS 전환, 중지, 대화 새로 시작, 예시 질문 10개(자료 §9), 생각 요약(받을 수 있는 모델만), 시간 · 추론 토큰 표시, 거름망 막힘 표시, WS 재연결 · 연결 상태.",
+   "source": "PRODUCT.md",
+   "id": "F10"
+  },
+  {
+   "type": "기능",
+   "text": "거름망 막힘 여부를 표시하는 기능이 있다.",
+   "quote": "기능(바꾸지 않음): SSE · WS 전환, 중지, 대화 새로 시작, 예시 질문 10개(자료 §9), 생각 요약(받을 수 있는 모델만), 시간 · 추론 토큰 표시, 거름망 막힘 표시, WS 재연결 · 연결 상태.",
+   "source": "PRODUCT.md",
+   "id": "F11"
+  },
+  {
+   "type": "기능",
+   "text": "WebSocket 재연결 및 연결 상태를 표시하는 기능이 있다.",
+   "quote": "기능(바꾸지 않음): SSE · WS 전환, 중지, 대화 새로 시작, 예시 질문 10개(자료 §9), 생각 요약(받을 수 있는 모델만), 시간 · 추론 토큰 표시, 거름망 막힘 표시, WS 재연결 · 연결 상태.",
+   "source": "PRODUCT.md",
+   "id": "F12"
+  },
+  {
+   "type": "정의",
+   "text": "화면 파일은 `web/index.html`, `web/app.js`, `web/style.css` 세 개이며, FastAPI가 그대로 내린다.",
+   "quote": "화면 파일은 `web/index.html` · `web/app.js` · `web/style.css` 세 개이고 FastAPI 가 그대로 내준다. 빌드 도구 없음.",
+   "source": "PRODUCT.md",
+   "id": "F13"
+  },
+  {
+   "type": "수치",
+   "text": "예시 질문은 10개가 있다.",
+   "quote": "예시 질문 10개(자료 §9)",
+   "source": "PRODUCT.md",
+   "id": "F14"
+  },
+  {
+   "type": "수치",
+   "text": "SSE와 WebSocket의 시간 비교 결과는 `docs/results/`에 있다.",
+   "quote": "측정 결과: `docs/results/`(SSE · WS 시간 비교, 거름망 1 · 2차, 예시 10문항 대조, 생각 요약 화면).",
+   "source": "PRODUCT.md",
+   "id": "F15"
+  },
+  {
+   "type": "수치",
+   "text": "거름망 실험은 1차와 2차로 진행되었다.",
+   "quote": "측정 결과: `docs/results/`(SSE · WS 시간 비교, 거름망 1 · 2차, 예시 10문항 대조, 생각 요약 화면).",
+   "source": "PRODUCT.md",
+   "id": "F16"
+  },
+  {
+   "type": "수치",
+   "text": "예시 질문 10문항에 대한 대조 결과는 `docs/results/`에 있다.",
+   "quote": "측정 결과: `docs/results/`(SSE · WS 시간 비교, 거름망 1 · 2차, 예시 10문항 대조, 생각 요약 화면).",
+   "source": "PRODUCT.md",
+   "id": "F17"
+  },
+  {
+   "type": "수치",
+   "text": "생성된 생각 요약 화면 결과는 `docs/results/`에 있다.",
+   "quote": "측정 결과: `docs/results/`(SSE · WS 시간 비교, 거름망 1 · 2차, 예시 10문항 대조, 생각 요약 화면).",
+   "source": "PRODUCT.md",
+   "id": "F18"
+  },
+  {
+   "type": "날짜",
+   "text": "녹화 순서는 README «녹화»에 따라 진행된다.",
+   "quote": "녹화 순서는 README «녹화».",
+   "source": "PRODUCT.md",
+   "id": "F19"
+  },
+  {
+   "type": "범위-한다",
+   "text": "SSE와 WebSocket 전송 방식을 모두 구현한다.",
+   "quote": "같은 질문을 두 전송 방식(SSE · WebSocket)으로 보내고, 같은 이벤트 흐름(start · thought · delta · done · blocked · cancelled · error)과 시간(첫 글자 · 전체 · 추론 토큰)을 나란히 보여 준다.",
+   "source": "PRODUCT.md",
+   "id": "F20"
+  },
+  {
+   "type": "범위-한다",
+   "text": "LLM 공급자(OpenAI · Gemini · 가짜)를 바꿔 끼워도 화면과 서비스 경로가 같다.",
+   "quote": "LLM 공급자(OpenAI · Gemini · 가짜)를 바꿔 끼워도 화면과 서비스 경로가 같다. 일반 카페 챗봇이 숨기는 «안쪽»을 드러내는 것이 이 화면의 차이다.",
+   "source": "PRODUCT.md",
+   "id": "F21"
+  },
+  {
+   "type": "범위-안한다",
+   "text": "실제 손님 후기, 사진, 로고 이미지를 사용하지 않는다.",
+   "quote": "없음: 실제 손님 후기 · 사진 · 로고 이미지. 지어내지 않는다.",
+   "source": "PRODUCT.md",
+   "id": "F22"
+  },
+  {
+   "type": "결정",
+   "text": "서버는 로컬에서만 동작한다.",
+   "quote": "로컬에서만 돈다(`uv run uvicorn mochi_cafe.app:app --port 8002`). 배포하지 않는다.",
+   "source": "PRODUCT.md",
+   "id": "F23"
+  },
+  {
+   "type": "결정",
+   "text": "결과물은 데스크톱 화면 녹화로 제출한다.",
+   "quote": "결과물은 데스크톱 화면 녹화(Win + Alt + R)다. 녹화 순서는 README «녹화».",
+   "source": "PRODUCT.md",
+   "id": "F24"
+  },
+  {
+   "type": "결정",
+   "text": "서버 터미널에는 질문마다 기록 한 줄이 찍힌다.",
+   "quote": "서버 터미널에는 질문마다 기록 한 줄이 찍힌다. 녹화 때 터미널을 함께 띄울 수 있다.",
+   "source": "PRODUCT.md",
+   "id": "F25"
+  },
+  {
+   "type": "미정",
+   "text": "휴대폰 너비에서 화면이 깨지 않으면 된다.",
+   "quote": "데스크톱 녹화가 기준이다. 휴대폰 너비는 깨지지만 않으면 된다.",
+   "source": "PRODUCT.md",
+   "id": "F26"
+  },
+  {
+   "type": "화면",
+   "text": "화면은 `web/index.html`, `web/app.js`, `web/style.css`로 구성된다.",
+   "quote": "화면 파일은 `web/index.html` · `web/app.js` · `web/style.css` 세 개이고 FastAPI 가 그대로 내준다. 빌드 도구 없음.",
+   "source": "PRODUCT.md",
+   "id": "F27"
+  },
+  {
+   "type": "위험",
+   "text": "휴대폰 너비에서 화면이 깨질 수 있다.",
+   "quote": "데스크톱 녹화가 기준이다. 휴대폰 너비는 깨지지만 않으면 된다.",
+   "source": "PRODUCT.md",
+   "id": "F28"
+  },
+  {
+   "type": "위험",
+   "text": "실제 손님 후기나 사진, 로고 이미지가 없어 인상이 덜할 수 있다.",
+   "quote": "없음: 실제 손님 후기 · 사진 · 로고 이미지. 지어내지 않는다.",
+   "source": "PRODUCT.md",
+   "id": "F29"
+  },
+  {
+   "type": "제약",
+   "text": "화면 파일은 `web/index.html`, `web/app.js`, `web/style.css` 세 개뿐이며, 빌드 도구 없이 FastAPI가 그대로 내린다.",
+   "quote": "화면 파일은 `web/index.html` · `web/app.js` · `web/style.css` 세 개이고 FastAPI 가 그대로 내준다. 빌드 도구 없음.",
+   "source": "PRODUCT.md",
+   "id": "F30"
+  },
+  {
+   "type": "제약",
+   "text": "서버 이벤트 형식과 요소 ID는 시험(`tests/test_web.py`)과 `app.js` 가 쓴다.",
+   "quote": "서버 이벤트 형식과 요소 id(`mode` · `stop` · `reset` · `badge` · `ws-state` · `chat` · `form` · `input` · `send`, 예시 버튼 `data-q`)는 시험(`tests/test_web.py`)과 `app.js` 가 쓴다.",
+   "source": "PRODUCT.md",
+   "id": "F31"
+  },
+  {
+   "type": "제약",
+   "text": "데스크톱 녹화가 기준이며, 휴대폰 너비는 깨지 않으면 된다.",
+   "quote": "데스크톱 녹화가 기준이다. 휴대폰 너비는 깨지지만 않으면 된다.",
+   "source": "PRODUCT.md",
+   "id": "F32"
+  },
+  {
+   "type": "제약",
+   "text": "실습용 가상 매장이므로 주소나 매장을 실제처럼 소개하지 않는다.",
+   "quote": "실습용 가상 매장이다. 주소 · 매장을 실제처럼 소개하지 않는다.",
+   "source": "PRODUCT.md",
+   "id": "F33"
+  },
+  {
+   "type": "제약",
+   "text": "점원 말투는 친절하고 짧은 존댓말이며, 이모지는 한 답에 하나까지 허용된다.",
+   "quote": "매장 이름 «모찌 카페», 점원 이름 «모찌». 점원 말투는 친절하고 짧은 존댓말, 이모지는 한 답에 하나까지(`config.yaml` persona).",
+   "source": "PRODUCT.md",
+   "id": "F34"
+  },
+  {
+   "type": "제약",
+   "text": "LLM 공급자로 OpenAI, Gemini, 가짜를 사용할 수 있다.",
+   "quote": "LLM 공급자(OpenAI · Gemini · 가짜)를 바꿔 끼워도 화면과 서비스 경로가 같다.",
+   "source": "PRODUCT.md",
+   "id": "F35"
+  },
+  {
+   "type": "제약",
+   "text": "SSE와 WebSocket의 이벤트 흐름은 동일하게 유지된다.",
+   "quote": "같은 질문을 두 전송 방식(SSE · WebSocket)으로 보내고, 같은 이벤트 흐름(start · thought · delta · done · blocked · cancelled · error)과 시간(첫 글자 · 전체 · 추론 토큰)을 나란히 보여 준다.",
+   "source": "PRODUCT.md",
+   "id": "F36"
+  },
+  {
+   "type": "제약",
+   "text": "모든 기능은 바꾸지 않는다.",
+   "quote": "기능(바꾸지 않음): SSE · WS 전환, 중지, 대화 새로 시작, 예시 질문 10개(자료 §9), 생각 요약(받을 수 있는 모델만), 시간 · 추론 토큰 표시, 거름망 막힘 표시, WS 재연결 · 연결 상태.",
+   "source": "PRODUCT.md",
+   "id": "F37"
+  },
+  {
+   "type": "목표",
+   "text": "수업 미션 «카페 챗봇 만들기»를 학습 및 포트폴리오용으로 만든다.",
+   "quote": "수업 미션 «카페 챗봇 만들기»(기한 2026-10-15)를 학습 · 포트폴리오용으로 만든다.",
+   "source": "PLAN.md",
+   "id": "F38"
+  },
+  {
+   "type": "사용자",
+   "text": "카페 챗봇을 사용하는 사용자로, 질문을 하고 응답을 받는다.",
+   "quote": "카페 자료만 근거로 답하는 챗봇 웹 페이지(로컬 실행)",
+   "source": "PLAN.md",
+   "id": "F39"
+  },
+  {
+   "type": "문제",
+   "text": "사용자가 질문한 내용에 대해 정확하고 실시간으로 응답이 이루어지지 않을 수 있다.",
+   "quote": "서비스가 이벤트 순서대로 답한다",
+   "source": "PLAN.md",
+   "id": "F40"
+  },
+  {
+   "type": "기능",
+   "text": "SSE와 WebSocket 두 방식으로 스트리밍을 제공한다.",
+   "quote": "스트리밍 두 방식: SSE(`POST /chat/sse`) · WebSocket(`/ws/chat`), 사용자 경로는 `ChatService` 하나",
+   "source": "PLAN.md",
+   "id": "F41"
+  },
+  {
+   "type": "정의",
+   "text": "LLM 공급자로 openai(`gpt-5.4-nano`), gemini, fake를 사용하며 키 유무로 자동 선택한다.",
+   "quote": "LLM 공급자 교체: openai(`gpt-5.4-nano`) · gemini · fake. 키 유무로 자동 선택",
+   "source": "PLAN.md",
+   "id": "F42"
+  },
+  {
+   "type": "날짜",
+   "text": "과제 기한은 2026년 10월 15일이다.",
+   "quote": "수업 미션 «카페 챗봇 만들기»(기한 2026-10-15)를 학습 · 포트폴리오용으로 만든다.",
+   "source": "PLAN.md",
+   "id": "F43"
+  },
+  {
+   "type": "범위-한다",
+   "text": "SSE와 WebSocket을 사용한 스트리밍 구현이 포함된다.",
+   "quote": "스트리밍 두 방식: SSE(`POST /chat/sse`) · WebSocket(`/ws/chat`), 사용자 경로는 `ChatService` 하나",
+   "source": "PLAN.md",
+   "id": "F44"
+  },
+  {
+   "type": "범위-안한다",
+   "text": "배포, DB, RAG, 실제 주문 처리는 포함되지 않는다.",
+   "quote": "**하지 않는 것**: 배포 · DB · RAG · 실제 주문 처리",
+   "source": "PLAN.md",
+   "id": "F45"
+  },
+  {
+   "type": "결정",
+   "text": "LLM 공급자 선택은 키 유무에 따라 자동으로 결정된다.",
+   "quote": "키 유무로 자동 선택",
+   "source": "PLAN.md",
+   "id": "F46"
+  },
+  {
+   "type": "미정",
+   "text": "LLM 공급자 중 어떤 것이 가장 성능이 좋을지 아직 결정되지 않았다.",
+   "quote": "LLM 공급자 교체: openai(`gpt-5.4-nano`) · gemini · fake. 키 유무로 자동 선택",
+   "source": "PLAN.md",
+   "id": "F47"
+  },
+  {
+   "type": "화면",
+   "text": "화면에서 SSE로 질문하면 글자가 흘러나오고 중지된다.",
+   "quote": "화면에서 SSE 로 질문하면 글자가 흘러나오고 중지된다",
+   "source": "PLAN.md",
+   "id": "F48"
+  },
+  {
+   "type": "위험",
+   "text": "SSE와 WebSocket의 성능 차이를 정확히 측정하기 어려울 수 있다.",
+   "quote": "실험: SSE 와 WS 시간 비교 · Decision API 질문 거름망",
+   "source": "PLAN.md",
+   "id": "F49"
+  },
+  {
+   "type": "제약",
+   "text": "음성(STT · TTS) 및 Jev 판정은 추가로 하지 않는다.",
+   "quote": "추가로 하지 않는 것**: 음성(STT · TTS) · Jev 판정(차후 개선)",
+   "source": "PLAN.md",
+   "id": "F50"
+  },
+  {
+   "type": "사용자",
+   "text": "v4 계획에서는 로컬 LLM을 사용하는 사용자가 포함된다.",
+   "quote": "v4 — 도구 · 구조화 출력 · 로컬 LLM (2026-10-16)",
+   "source": "PLAN.md",
+   "id": "F51"
+  },
+  {
+   "type": "기능",
+   "text": "말풍선 아래 칩에 합계 금액과 쓴 메뉴가 보인다.",
+   "quote": "말풍선 아래 칩에 합계 금액과 쓴 메뉴가 보인다. 카드 만들기가 실패해도 답이 나온다",
+   "source": "PLAN.md",
+   "id": "F52"
+  },
+  {
+   "type": "수치",
+   "text": "결과 기록 파일은 `docs/results/2026-10-16-local-llm-and-tools.md`에 저장된다.",
+   "quote": "측정은 [결과 기록](docs/results/2026-10-16-local-llm-and-tools.md).",
+   "source": "PLAN.md",
+   "id": "F53"
+  },
+  {
+   "type": "날짜",
+   "text": "v4 계획의 날짜는 2026년 10월 16일이다.",
+   "quote": "v4 — 도구 · 구조화 출력 · 로컬 LLM (2026-10-16)",
+   "source": "PLAN.md",
+   "id": "F54"
+  },
+  {
+   "type": "범위-한다",
+   "text": "v4 계획에서는 도구 호출 기능이 포함된다.",
+   "quote": "M6 도구 | 14 · 15 · 16 | ollama 로 「아메리카노 두 잔 얼마」를 물으면 `tool` 이벤트가 찍히고 3,500 × 2 = 7,000 으로 답한다",
+   "source": "PLAN.md",
+   "id": "F55"
+  },
+  {
+   "type": "위험",
+   "text": "로컬 LLM에서 도구 호출이 실패할 경우 사용자 경험에 영향을 줄 수 있다.",
+   "quote": "카드 만들기가 실패해도 답이 나온다",
+   "source": "PLAN.md",
+   "id": "F56"
+  },
+  {
+   "type": "목표",
+   "text": "M5 정리 · 제출 단계에서 STEP 문서, README 실행, 녹화 안내, 예시 10문항 대조표를 제출한다.",
+   "quote": "M5 정리 · 제출 | 10 | STEP 문서 · README 실행 · 녹화 안내, 예시 10문항 대조표",
+   "source": "PLAN.md",
+   "id": "F57"
+  },
+  {
+   "type": "사용자",
+   "text": "M5 단계에서는 제출 대상 사용자가 포함된다.",
+   "quote": "M5 정리 · 제출 | 10 | STEP 문서 · README 실행 · 녹화 안내, 예시 10문항 대조표",
+   "source": "PLAN.md",
+   "id": "F58"
+  },
+  {
+   "type": "문제",
+   "text": "예시 10문항의 대조표를 정확히 작성하지 못할 경우 제출이 어려워질 수 있다.",
+   "quote": "예시 10문항 대조표가 `docs/results/` 에 있고, STEP6 으로 설계 의도와 플로우를 설명할 수 있다",
+   "source": "PLAN.md",
+   "id": "F59"
+  },
+  {
+   "type": "기능",
+   "text": "M5 단계에서는 STEP 문서를 작성하고 README를 실행한다.",
+   "quote": "M5 정리 · 제출 | 10 | STEP 문서 · README 실행 · 녹화 안내, 예시 10문항 대조표",
+   "source": "PLAN.md",
+   "id": "F60"
+  },
+  {
+   "type": "정의",
+   "text": "예시 10문항 대조표는 `docs/results/` 폴더에 저장된다.",
+   "quote": "예시 10문항 대조표가 `docs/results/` 에 있고, STEP6 으로 설계 의도와 플로우를 설명할 수 있다",
+   "source": "PLAN.md",
+   "id": "F61"
+  },
+  {
+   "type": "수치",
+   "text": "예시 10문항 대조표는 10개의 질문에 대해 비교된다.",
+   "quote": "예시 10문항 대조표가 `docs/results/` 에 있고, STEP6 으로 설계 의도와 플로우를 설명할 수 있다",
+   "source": "PLAN.md",
+   "id": "F62"
+  },
+  {
+   "type": "날짜",
+   "text": "M5 단계의 완료 조건은 2026년 10월 15일 이전에 완료되어야 한다.",
+   "quote": "수업 미션 «카페 챗봇 만들기»(기한 2026-10-15)를 학습 · 포트폴리오용으로 만든다.",
+   "source": "PLAN.md",
+   "id": "F63"
+  },
+  {
+   "type": "범위-한다",
+   "text": "M5 단계에서는 STEP 문서, README 실행, 녹화 안내, 예시 10문항 대조표 제출이 포함된다.",
+   "quote": "M5 정리 · 제출 | 10 | STEP 문서 · README 실행 · 녹화 안내, 예시 10문항 대조표",
+   "source": "PLAN.md",
+   "id": "F64"
+  },
+  {
+   "type": "미정",
+   "text": "M5 단계에서 녹화 안내의 형식은 아직 결정되지 않았다.",
+   "quote": "M5 정리 · 제출 | 10 | STEP 문서 · README 실행 · 녹화 안내, 예시 10문항 대조표",
+   "source": "PLAN.md",
+   "id": "F65"
+  },
+  {
+   "type": "위험",
+   "text": "예시 10문항 대조표를 잘못 작성할 경우 제출이 불가능할 수 있다.",
+   "quote": "예시 10문항 대조표가 `docs/results/` 에 있고, STEP6 으로 설계 의도와 플로우를 설명할 수 있다",
+   "source": "PLAN.md",
+   "id": "F66"
+  },
+  {
+   "type": "목표",
+   "text": "가상 매장 «모찌 카페»의 안내 자료(`data/cafe_info.md`)만 근거로 답하는 챗봇 웹 페이지를 만든다.",
+   "quote": "가상 매장 «모찌 카페»의 안내 자료(`data/cafe_info.md`)만 근거로 답하는 챗봇 웹 페이지다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F67"
+  },
+  {
+   "type": "사용자",
+   "text": "모찌 카페를 이용하고자 하는 사람으로, 질문을 통해 정보를 얻고자 한다.",
+   "quote": "가상 매장 «모찌 카페»의 안내 자료(`data/cafe_info.md`)만 근거로 답하는 챗봇 웹 페이지다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F68"
+  },
+  {
+   "type": "문제",
+   "text": "사용자가 모찌 카페의 정보를 정확히 얻지 못할 수 있으며, 질문에 대한 응답이 즉각적이지 않거나 스트리밍되지 않을 수 있다.",
+   "quote": "스트리밍으로 서비스 | SSE(`POST /chat/sse`) · WebSocket(`/ws/chat`)",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F69"
+  },
+  {
+   "type": "기능",
+   "text": "SSE와 WebSocket을 모두 지원하여 스트리밍된 답변을 실시간으로 제공한다.",
+   "quote": "스트리밍으로 서비스 | SSE(`POST /chat/sse`) · WebSocket(`/ws/chat`)",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F70"
+  },
+  {
+   "type": "정의",
+   "text": "SSE는 서버가 클라이언트로 이벤트를 스트리밍하는 방식으로, `data: {json}\\n\\n` 형식의 메시지를 사용한다.",
+   "quote": "SSE 는 `data: {json}\\n\\n` 한 줄씩, WS 는 텍스트 프레임 하나에 JSON 하나.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F71"
+  },
+  {
+   "type": "수치",
+   "text": "입력 최대 길이 제한은 500자이다.",
+   "quote": "입력 | 앞뒤 공백 제거 후 빈 입력 거절, `max_input_chars`(500) 초과 거절",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F72"
+  },
+  {
+   "type": "날짜",
+   "text": "기획서는 2026년 10월 14일에 작성되었다.",
+   "quote": "작성 2026-10-14 · 출처: 수업 미션 «카페 챗봇 만들기»(기한 2026-10-15) · 상태: 승인 대기",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F73"
+  },
+  {
+   "type": "범위-한다",
+   "text": "SSE와 WebSocket 양방향 스트리밍을 제공하고, 스트리밍된 답변을 실시간으로 보여준다.",
+   "quote": "스트리밍으로 서비스 | SSE(`POST /chat/sse`) · WebSocket(`/ws/chat`)",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F74"
+  },
+  {
+   "type": "범위-안한다",
+   "text": "배포, DB, RAG, 실제 주문, 결제, 예약, 취소 기능을 포함하지 않는다.",
+   "quote": "하지 않는 것: 배포, DB, RAG(자료가 짧아 통째로 넣는다), 실제 주문 · 결제.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F75"
+  },
+  {
+   "type": "결정",
+   "text": "공급자 선택은 `OPENAI_API_KEY` 유무에 따라 자동 결정되며, 둘 다 없으면 fake를 사용한다.",
+   "quote": "공급자 고르기(`provider: auto`): `OPENAI_API_KEY` 가 있으면 openai, 없고 `GEMINI_API_KEY` 가 있으면 gemini, 둘 다 없으면 fake.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F76"
+  },
+  {
+   "type": "제약",
+   "text": "모델은 openai `gpt-5.4-nano`로 고정되어 있으며, gemini는 키로 모델 목록을 조회해 `config.yaml`에 기입한다.",
+   "quote": "모델: openai `gpt-5.4-nano`(수업과 같음). gemini 모델 이름은 키로 모델 목록을 조회해 `config.yaml` 에 적는다(추측하지 않는다).",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F77"
+  },
+  {
+   "type": "화면",
+   "text": "SSE와 WebSocket을 비교하기 위해 둘 다 화면에서 사용 가능한 방식으로 스트리밍을 시각화한다.",
+   "quote": "로컬에서만 실행하고, 스트리밍되는 장면을 화면 녹화로 제출한다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F78"
+  },
+  {
+   "type": "위험",
+   "text": "서버가 끊어지면 생성 중인 응답이 중단될 수 있으며, 클라이언트는 재연결이 필요하다.",
+   "quote": "끊기면 작업 취소 · 화면은 끊기면 재연결",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F79"
+  },
+  {
+   "type": "제약",
+   "text": "`.env` 파일은 커밋하지 않으며, `.env.example`만 저장한다.",
+   "quote": ".env 는 커밋하지 않는다. `.env.example` 만 둔다",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F80"
+  },
+  {
+   "type": "수치",
+   "text": "응답 생성 시간 제한은 30초이다.",
+   "quote": "시간 제한 `timeout_s`(30) ",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F81"
+  },
+  {
+   "type": "정의",
+   "text": "SSE는 서버가 클라이언트로 이벤트를 스트리밍하는 방식으로, `data: {json}\\n\\n` 형식의 메시지를 사용한다.",
+   "quote": "SSE 는 `data: {json}\\n\\n` 한 줄씩, WS 는 텍스트 프레임 하나에 JSON 하나.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F82"
+  },
+  {
+   "type": "기능",
+   "text": "질문 거름망을 통해 모찌 카페와 관련된 질문인지 판단하고, 관련이 없으면 `blocked` 이벤트로 안내를 보낸다.",
+   "quote": "질문 거름망: OpenAI Decision API(`gpt-6-luna`, 수업 08_3) predicate «모찌 카페 이용 · 메뉴 · 매장 정보에 관한 질문인가»로 판정한다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F83"
+  },
+  {
+   "type": "수치",
+   "text": "질문 거름망의 임계값은 0.5이다.",
+   "quote": "확률이 `guard.threshold`(0.5) 미만이면 LLM 을 부르지 않고 정해진 안내를 `blocked` 로 보낸다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F84"
+  },
+  {
+   "type": "문제",
+   "text": "사용자가 중지하면 생성이 취소되며, 이에 따라 `cancelled` 이벤트가 발생한다.",
+   "quote": "생성 중 새 질문은 `busy` · `cancel` 메시지로 생성 취소",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F85"
+  },
+  {
+   "type": "정의",
+   "text": "LLM 공급자는 `stream(instructions, messages)` 메서드 하나만 구현한다.",
+   "quote": "LLM 마다 다른 부분은 `providers/` 안에만 둔다. 공급자는 `stream(instructions, messages)` 하나만 구현한다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F86"
+  },
+  {
+   "type": "수치",
+   "text": "대화 기록은 최근 6턴만 유지한다.",
+   "quote": "대화 기록은 최근 `history_turns`(6)턴만 넣는다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F87"
+  },
+  {
+   "type": "기능",
+   "text": "SSE와 WebSocket을 모두 지원하며, 둘 다 같은 질문에 대해 동일한 이벤트를 발생시킨다.",
+   "quote": "사용자 경로는 하나다. SSE 와 WS 는 둘 다 `ChatService.stream_reply()` 를 부른다. 같은 질문에 같은 이벤트가 나온다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F88"
+  },
+  {
+   "type": "정의",
+   "text": "SSE는 `POST /chat/sse`로 스트리밍을 시작한다.",
+   "quote": "SSE(`POST /chat/sse`) · WebSocket(`/ws/chat`)",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F89"
+  },
+  {
+   "type": "기능",
+   "text": "SSE와 WebSocket의 스트리밍 시간을 비교하기 위해 10개의 질문을 동일하게 보내고, 첫 글자 시간과 총 시간을 측정한다.",
+   "quote": "1. **SSE 와 WS 비교**: 같은 10개 질문의 첫 글자 시간 · 전체 시간을 재서 `docs/results/` 에 표로 남긴다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F90"
+  },
+  {
+   "type": "수치",
+   "text": "SSE는 `Cache-Control: no-cache`와 `X-Accel-Buffering: no`를 사용한다.",
+   "quote": "`Cache-Control: no-cache` · `X-Accel-Buffering: no`",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F91"
+  },
+  {
+   "type": "제약",
+   "text": "WebSocket 연결마다 별도의 대화 기록이 유지된다.",
+   "quote": "연결마다 대화 기록 · 생성 중 새 질문은 `busy` · `cancel` 메시지로 생성 취소",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F92"
+  },
+  {
+   "type": "결정",
+   "text": "모든 응답은 글자 조각 단위로 스트리밍된다.",
+   "quote": "답은 글자 조각 단위로 흘려 보낸다(스트리밍).",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F93"
+  },
+  {
+   "type": "정의",
+   "text": "WebSocket은 `/ws/chat` 경로를 통해 연결된다.",
+   "quote": "SSE(`POST /chat/sse`) · WebSocket(`/ws/chat`)",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F94"
+  },
+  {
+   "type": "범위-안한다",
+   "text": "RAG 기반 검색이나 대용량 자료 처리를 하지 않는다.",
+   "quote": "RAG(자료가 짧아 통째로 넣는다)",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F95"
+  },
+  {
+   "type": "기능",
+   "text": "LLM의 응답을 생성할 때, `instructions`에 정의된 지침에 따라 행동한다.",
+   "quote": "챗봇 성격 커스텀 + 추가 지침 | 점원 «모찌» 성격 + 지침 목록을 `instructions` 로 넣는다(§4)",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F96"
+  },
+  {
+   "type": "수치",
+   "text": "SSE와 WebSocket의 응답 이벤트는 `data: {json}\\n\\n` 형식으로 전송된다.",
+   "quote": "SSE 는 `data: {json}\\n\\n` 한 줄씩, WS 는 텍스트 프레임 하나에 JSON 하나.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F97"
+  },
+  {
+   "type": "결정",
+   "text": "모든 응답 이벤트는 `id` 필드를 포함한다.",
+   "quote": "| type | 필드 | 뜻 |",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F98"
+  },
+  {
+   "type": "수치",
+   "text": "SSE와 WebSocket의 응답에서 `done` 이벤트는 총 응답 시간을 포함한다.",
+   "quote": "`done` | `id`, `text`(전체), `thought`, `first_token_ms`, `total_ms`, `reasoning_tokens` | 정상 끝",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F99"
+  },
+  {
+   "type": "기능",
+   "text": "응답 생성 중에 사용자가 중지하면 `cancelled` 이벤트를 발생시킨다.",
+   "quote": "생성 중 새 질문은 `busy` · `cancel` 메시지로 생성 취소",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F100"
+  },
+  {
+   "type": "정의",
+   "text": "SSE와 WebSocket의 `error` 이벤트는 `code`와 `message` 필드를 포함한다.",
+   "quote": "`error` | `id`, `code`, `message` | `empty` · `too_long` · `busy` · `provider` · `bad_request`(WS 메시지 형식 오류) ",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F101"
+  },
+  {
+   "type": "범위-한다",
+   "text": "SSE와 WebSocket을 통해 스트리밍된 응답을 화면 녹화로 제출한다.",
+   "quote": "로컬에서만 실행하고, 스트리밍되는 장면을 화면 녹화로 제출한다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F102"
+  },
+  {
+   "type": "수치",
+   "text": "SSE는 `no-cache`와 `X-Accel-Buffering: no`를 사용한다.",
+   "quote": "`Cache-Control: no-cache` · `X-Accel-Buffering: no`",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F103"
+  },
+  {
+   "type": "결정",
+   "text": "모든 응답은 `ChatProvider`를 통해 생성되며, `Guard`를 거친다.",
+   "quote": "ChatService.stream_reply() ─▶ Guard(선택) ─▶ ChatProvider",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F104"
+  },
+  {
+   "type": "제약",
+   "text": "SSE와 WebSocket은 동일한 `ChatService.stream_reply()`를 공유한다.",
+   "quote": "사용자 경로는 하나다. SSE 와 WS 는 둘 다 `ChatService.stream_reply()` 를 부른다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F105"
+  },
+  {
+   "type": "정의",
+   "text": "SSE의 이벤트는 `data: {json}\\n\\n` 형식으로 전송된다.",
+   "quote": "SSE 는 `data: {json}\\n\\n` 한 줄씩, WS 는 텍스트 프레임 하나에 JSON 하나.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F106"
+  },
+  {
+   "type": "기능",
+   "text": "SSE와 WebSocket은 `start`, `thought`, `delta`, `done`, `blocked`, `cancelled`, `error` 이벤트를 지원한다.",
+   "quote": "| type | 필드 | 뜻 |",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F107"
+  },
+  {
+   "type": "수치",
+   "text": "SSE와 WebSocket의 `blocked` 이벤트는 정해진 안내 메시지를 포함한다.",
+   "quote": "`blocked` | `id`, `text`(정해진 안내), `reason` | 거름망이 막음(LLM 을 부르지 않음) ",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F108"
+  },
+  {
+   "type": "정의",
+   "text": "SSE는 서버가 끊어지면 생성 중단을 감지한다.",
+   "quote": "서버는 끊김을 감지하면 생성 중단",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F109"
+  },
+  {
+   "type": "결정",
+   "text": "SSE와 WebSocket의 응답은 동일한 질문에 대해 동일한 이벤트를 발생시킨다.",
+   "quote": "같은 질문에 같은 이벤트가 나온다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F110"
+  },
+  {
+   "type": "수치",
+   "text": "SSE의 `start` 이벤트는 `id`, `provider`, `model` 필드를 포함한다.",
+   "quote": "`start` | `id`, `provider`, `model` | 답 생성 시작",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F111"
+  },
+  {
+   "type": "정의",
+   "text": "WebSocket은 `AsyncOpenAI` 등의 비동기 클라이언트를 사용한다.",
+   "quote": "WS | `AsyncOpenAI` 등 비동기 클라이언트(수업 코드의 «async 안 동기 호출»은 서버 전체를 멈춘다)",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F112"
+  },
+  {
+   "type": "수치",
+   "text": "SSE는 `no-cache`와 `X-Accel-Buffering: no`를 사용한다.",
+   "quote": "`Cache-Control: no-cache` · `X-Accel-Buffering: no`",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F113"
+  },
+  {
+   "type": "기능",
+   "text": "SSE와 WebSocket은 `Cache-Control: no-cache`를 사용하여 캐시 방지한다.",
+   "quote": "`Cache-Control: no-cache` · `X-Accel-Buffering: no`",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F114"
+  },
+  {
+   "type": "수치",
+   "text": "SSE의 `done` 이벤트는 `total_ms` 필드를 포함한다.",
+   "quote": "`done` | `id`, `text`(전체), `thought`, `first_token_ms`, `total_ms`, `reasoning_tokens` | 정상 끝",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F115"
+  },
+  {
+   "type": "범위-한다",
+   "text": "SSE와 WebSocket을 통해 스트리밍된 응답을 화면 녹화로 제출한다.",
+   "quote": "로컬에서만 실행하고, 스트리밍되는 장면을 화면 녹화로 제출한다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F116"
+  },
+  {
+   "type": "결정",
+   "text": "SSE와 WebSocket은 동일한 `ChatService.stream_reply()`를 사용한다.",
+   "quote": "사용자 경로는 하나다. SSE 와 WS 는 둘 다 `ChatService.stream_reply()` 를 부른다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "id": "F117"
+  }
+ ],
+ "rejected": [
+  {
+   "type": "제약",
+   "text": "손님은 실제 사용자가 아니라 시연 속 인물이다.",
+   "quote": "화면 속 역할: 가상 매장 «모찌 카페»의 손님이 점원 «모찌»에게 묻는다. 손님은 실제 사용자가 아니라 시범 속 인물이다.",
+   "source": "PRODUCT.md",
+   "why": "인용이 원문에 없다"
+  },
+  {
+   "type": "수치",
+   "text": "아메리카노 두 잔의 가격은 3,500 × 2 = 7,000원이다.",
+   "quote": "oollama 로 「아메리카노 두 잔 얼마」를 물으면 `tool` 이벤트가 찍히고 3,500 × 2 = 7,000 으로 답한다",
+   "source": "PLAN.md",
+   "why": "인용이 원문에 없다"
+  },
+  {
+   "type": "목표",
+   "text": "v4 계획에서 도구, 출력, 로컬 LLM을 통합하여 기능을 확장한다.",
+   "quote": "과제 요구가 «Prompt · Output · Tool · Decision API + Local LLM» 으로 바뀌어 범위를 넓혔다.",
+   "source": "PLAN.md",
+   "why": "내용의 숫자가 인용에 없다"
+  },
+  {
+   "type": "문제",
+   "text": "로컬 LLM을 사용할 경우 도구 호출의 정확도가 떨어질 수 있다.",
+   "quote": "oollama 로 「아메리카노 두 잔 얼마」를 물으면 `tool` 이벤트가 찍히고 3,500 × 2 = 7,000 으로 답한다",
+   "source": "PLAN.md",
+   "why": "인용이 원문에 없다"
+  },
+  {
+   "type": "정의",
+   "text": "v4 계획에서 도구 호출은 ollama를 통해 실행된다.",
+   "quote": "oollama 로 「아메리카노 두 잔 얼마」를 물으면 `tool` 이벤트가 찍히고 3,500 × 2 = 7,000 으로 답한다",
+   "source": "PLAN.md",
+   "why": "인용이 원문에 없다"
+  },
+  {
+   "type": "범위-안한다",
+   "text": "음성 처리 및 Jev 판정은 v4 계획에서 포함되지 않는다.",
+   "quote": "추가로 하지 않는 것**: 음성(STT · TTS) · Jev 판정(차후 개선)",
+   "source": "PLAN.md",
+   "why": "내용의 숫자가 인용에 없다"
+  },
+  {
+   "type": "결정",
+   "text": "v4 계획에서 출력은 말풍선 아래 칩에 합계 금액과 메뉴가 표시된다.",
+   "quote": "말풍선 아래 칩에 합계 금액과 쓴 메뉴가 보인다. 카드 만들기가 실패해도 답이 나온다",
+   "source": "PLAN.md",
+   "why": "내용의 숫자가 인용에 없다"
+  },
+  {
+   "type": "미정",
+   "text": "v4 계획에서 도구 호출의 정확도가 높은지 여부는 아직 결정되지 않았다.",
+   "quote": "oollama 로 「아메리카노 두 잔 얼마」를 물으면 `tool` 이벤트가 찍히고 3,500 × 2 = 7,000 으로 답한다",
+   "source": "PLAN.md",
+   "why": "인용이 원문에 없다"
+  },
+  {
+   "type": "화면",
+   "text": "v4 계획에서 말풍선 아래 칩에 합계 금액과 쓴 메뉴가 보인다.",
+   "quote": "말풍선 아래 칩에 합계 금액과 쓴 메뉴가 보인다. 카드 만들기가 실패해도 답이 나온다",
+   "source": "PLAN.md",
+   "why": "내용의 숫자가 인용에 없다"
+  },
+  {
+   "type": "제약",
+   "text": "v4 계획에서 음성 처리나 Jev 판정은 포함되지 않는다.",
+   "quote": "추가로 하지 않는 것**: 음성(STT · TTS) · Jev 판정(차후 개선)",
+   "source": "PLAN.md",
+   "why": "내용의 숫자가 인용에 없다"
+  },
+  {
+   "type": "범위-안한다",
+   "text": "M5 단계에서는 배포, DB, RAG, 실제 주문 처리가 포함되지 않는다.",
+   "quote": "**하지 않는 것**: 배포 · DB · RAG · 실제 주문 처리",
+   "source": "PLAN.md",
+   "why": "내용의 숫자가 인용에 없다"
+  },
+  {
+   "type": "결정",
+   "text": "M5 단계에서 예시 10문항 대조표는 `docs/results/` 폴더에 저장된다.",
+   "quote": "예시 10문항 대조표가 `docs/results/` 에 있고, STEP6 으로 설계 의도와 플로우를 설명할 수 있다",
+   "source": "PLAN.md",
+   "why": "내용의 숫자가 인용에 없다"
+  },
+  {
+   "type": "화면",
+   "text": "M5 단계에서는 예시 10문항 대조표가 화면에 표시된다.",
+   "quote": "예시 10문항 대조표가 `docs/results/` 에 있고, STEP6 으로 설계 의도와 플로우를 설명할 수 있다",
+   "source": "PLAN.md",
+   "why": "내용의 숫자가 인용에 없다"
+  },
+  {
+   "type": "제약",
+   "text": "M5 단계에서는 음성 처리나 Jev 판정이 포함되지 않는다.",
+   "quote": "추가로 하지 않는 것**: 음성(STT · TTS) · Jev 판정(차후 개선)",
+   "source": "PLAN.md",
+   "why": "내용의 숫자가 인용에 없다"
+  },
+  {
+   "type": "결정",
+   "text": "모든 질문에 대해 동일한 응답을 제공하기 위해 `ChatService.stream_reply()`를 공통으로 사용한다.",
+   "quote": "사용자 경로는 하나다. SSE 와 WS 는 둘 다 `ChatService.stream_reply()` 를 부른다. 같은 질문에 같은 이브트가 나온다.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "why": "인용이 원문에 없다"
+  },
+  {
+   "type": "범위-안한다",
+   "text": "실제 주문, 결제, 예약, 취소 기능은 포함하지 않는다.",
+   "quote": "실제 주문 · 결제. 둘 다 없으면 fake.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "why": "인용이 원문에 없다"
+  },
+  {
+   "type": "정의",
+   "text": "SSE는 `EventSource`를 사용할 수 없으며, `fetch`로 POST로 스트림을 읽는다.",
+   "quote": "SSE 는 `fetch` 로 POST 스트림 읽기(EventSource 는 GET 만 됨)",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "why": "인용이 원문에 없다"
+  },
+  {
+   "type": "범위-안한다",
+   "text": "실제 주문, 결제, 예약, 취소 기능은 포함하지 않는다.",
+   "quote": "실제 주문 · 결제. 둘 다 없으면 fake.",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "why": "인용이 원문에 없다"
+  },
+  {
+   "type": "정의",
+   "text": "SSE는 `fetch`로 POST 방식으로 스트림을 읽는다.",
+   "quote": "SSE 는 `fetch` 로 POST 스트림 읽기(EventSource 는 GET 만 됨)",
+   "source": "2026-10-14-mochi-cafe-chatbot-design.md",
+   "why": "인용이 원문에 없다"
+  }
+ ],
+ "plan": {
+  "name": "카페 챗봇 스트리밍 비교 서비스",
+  "one_liner": "채용 담당자 및 수업 강사가 녹화 영상으로 스트리밍 방식의 성능 차이와 기능 정합성을 실시간으로 확인할 수 있도록 한다.",
+  "one_liner_basis": [
+   "F1",
+   "F2",
+   "F3",
+   "F38"
+  ],
+  "users": [
+   {
+    "who": "채용 담당자",
+    "basis": [
+     "F2"
+    ]
+   },
+   {
+    "who": "수업 강사 및 동기",
+    "basis": [
+     "F3"
+    ]
+   },
+   {
+    "who": "카페 챗봇 사용자",
+    "basis": [
+     "F39"
+    ]
+   },
+   {
+    "who": "M5 제출 대상 사용자",
+    "basis": [
+     "F58"
+    ]
+   }
+  ],
+  "problems": [
+   {
+    "keyword": "실시간 응답 미확보",
+    "detail": "사용자가 질문한 내용에 대해 정확하고 실시간으로 응답이 이루어지지 않을 수 있다.",
+    "basis": [
+     "F40"
+    ]
+   },
+   {
+    "keyword": "안쪽 숨김 정보",
+    "detail": "일반 카페 챗봇이 숨기는 «안쪽»을 드러내는 것이 이 화면의 핵심이다.",
+    "basis": [
+     "F4"
+    ]
+   },
+   {
+    "keyword": "응답 지연",
+    "detail": "스트리밍된 답변이 즉각적이지 않거나 스트리밍되지 않을 수 있다.",
+    "basis": [
+     "F69"
+    ]
+   }
+  ],
+  "features": [
+   {
+    "keyword": "SSE·WS 전환",
+    "input": "사용자가 선택한 스트리밍 방식",
+    "output": "SSE 또는 WebSocket으로 스트리밍 시작",
+    "change": "서버가 두 방식 모두 처리 가능해짐",
+    "scope": "이번 범위",
+    "basis": [
+     "F5",
+     "F20",
+     "F44",
+     "F74",
+     "F117"
+    ]
+   },
+   {
+    "keyword": "중지 기능",
+    "input": "사용자가 중지 버튼 클릭",
+    "output": "응답 생성 취소 및 `cancelled` 이벤트 발생",
+    "change": "사용자 요청에 따라 스트리밍 중단 가능해짐",
+    "scope": "이번 범위",
+    "basis": [
+     "F6",
+     "F100"
+    ]
+   },
+   {
+    "keyword": "새로 시작",
+    "input": "새로운 대화 시작 요청",
+    "output": "기존 대화 기록 초기화 및 새로운 대화 세션 생성",
+    "change": "다른 질문을 시도할 수 있는 환경 제공",
+    "scope": "이번 범위",
+    "basis": [
+     "F7"
+    ]
+   },
+   {
+    "keyword": "예시 질문",
+    "input": "10개의 예시 질문 목록 요청",
+    "output": "화면에 10개 질문 표시",
+    "change": "사용자가 질문을 고르는 데 도움이 됨",
+    "scope": "이번 범위",
+    "basis": [
+     "F8",
+     "F14"
+    ]
+   },
+   {
+    "keyword": "생성 요약",
+    "input": "응답 생성 완료 후",
+    "output": "생성된 생각 요약 표시",
+    "change": "응답의 핵심을 요약해 시각화함",
+    "scope": "이번 범위",
+    "basis": [
+     "F9",
+     "F18"
+    ]
+   },
+   {
+    "keyword": "시간 및 토큰 표시",
+    "input": "응답 생성 중",
+    "output": "첫 글자 시간, 총 시간, 추론 토큰 수 표시",
+    "change": "성능 측정 기준이 명확해짐",
+    "scope": "이번 범위",
+    "basis": [
+     "F10",
+     "F90"
+    ]
+   },
+   {
+    "keyword": "거름망",
+    "input": "사용자 질문",
+    "output": "`blocked` 이벤트로 관련 없음 안내",
+    "change": "비관련 질문에 대한 처리 기준 마련",
+    "scope": "이번 범위",
+    "basis": [
+     "F11",
+     "F83",
+     "F84"
+    ]
+   },
+   {
+    "keyword": "재연결 상태",
+    "input": "WebSocket 연결 끊김 감지",
+    "output": "재연결 시도 및 연결 상태 표시",
+    "change": "서버 장애 이후 복구 가능해짐",
+    "scope": "이번 범위",
+    "basis": [
+     "F12",
+     "F79"
+    ]
+   },
+   {
+    "keyword": "LLM 공급자 자동 선택",
+    "input": "환경 변수 확인",
+    "output": "OpenAI, Gemini, fake 중 자동 선택",
+    "change": "환경 설정에 따라 공급자 전환 가능",
+    "scope": "이번 범위",
+    "basis": [
+     "F42",
+     "F46",
+     "F76"
+    ]
+   },
+   {
+    "keyword": "이벤트 형식 동일",
+    "input": "SSE와 WebSocket 요청",
+    "output": "동일한 이벤트 시리즈 발생",
+    "change": "두 방식이 동일한 이벤트를 생성함으로 성능 비교 가능",
+    "scope": "이번 범위",
+    "basis": [
+     "F88",
+     "F110",
+     "F105",
+     "F117"
+    ]
+   }
+  ],
+  "difference": {
+   "text": "일반 챗봇이 숨기는 안쪽을 드러내는 것이 핵심이며, 스트리밍 방식의 성능 차이를 녹화 영상으로 시각화함으로써 기술적 판단 근거를 제시한다.",
+   "basis": [
+    "F4",
+    "F1",
+    "F38"
+   ]
+  },
+  "scenes": [
+   {
+    "who": "채용 담당자",
+    "action": "녹화 영상에서 스트리밍 방식의 응답 속도와 안정성 확인",
+    "service": "SSE와 WebSocket의 응답 시간, 중지 및 재연결 처리를 시각화하여 비교",
+    "feature": "SSE·WS 전환",
+    "basis": [
+     "F1",
+     "F2",
+     "F20",
+     "F44",
+     "F74"
+    ]
+   },
+   {
+    "who": "수업 강사",
+    "action": "수업자료로 사용자 제출 영상 분석",
+    "service": "SSE와 WebSocket의 스트리밍 이벤트 흐름을 비교 분석",
+    "feature": "응답 이벤트 비교",
+    "basis": [
+     "F3",
+     "F15",
+     "F17",
+     "F90"
+    ]
+   },
+   {
+    "who": "M5 제출 대상 사용자",
+    "action": "녹화 영상으로 스트리밍 기능과 실험 결과 제출",
+    "service": "SSE와 WebSocket의 응답 시간, 거름망, 중지 기능 등이 정확히 표시됨",
+    "feature": "시간 및 토큰 표시",
+    "basis": [
+     "F58",
+     "F63",
+     "F10",
+     "F53",
+     "F61"
+    ]
+   }
+  ],
+  "stories": [
+   {
+    "feature": "SSE·WS 전환",
+    "story": "채용 담당자로서 SSE와 WebSocket 방식의 응답 속도 차이를 녹화 영상으로 확인하고 싶다. 그래야 기술 선택에 대한 근거를 제시할 수 있다.",
+    "check": "SSE와 WebSocket이 동일한 질문에 대해 동일한 이벤트를 발생시키며, 시간 측정이 가능해야 한다.",
+    "basis": [
+     "F1",
+     "F20",
+     "F44",
+     "F88",
+     "F117"
+    ]
+   },
+   {
+    "feature": "중지 기능",
+    "story": "수업 강사로서 사용자가 중지하면 응답이 취소됨을 확인하고 싶다. 그래야 실시간 제어 기능이 제대로 작동함을 증명할 수 있다.",
+    "check": "`cancelled` 이벤트가 정확히 발생하고, 응답 생성이 중단되어야 한다.",
+    "basis": [
+     "F6",
+     "F100",
+     "F85"
+    ]
+   },
+   {
+    "feature": "예시 질문",
+    "story": "M5 제출 대상 사용자로서 10개의 예시 질문을 바탕으로 실험을 반복하고 싶다. 그래야 대조표를 정확히 작성할 수 있다.",
+    "check": "10개의 질문이 모두 화면에 표시되고, 각각의 응답 시간이 기록되어야 한다.",
+    "basis": [
+     "F8",
+     "F14",
+     "F62",
+     "F17"
+    ]
+   }
+  ],
+  "screens": [
+   {
+    "name": "index.html",
+    "parts": [
+     "SSE 및 WebSocket 스트리밍 화면",
+     "예시 질문 목록",
+     "생성 요약 표시",
+     "시간 및 토큰 표시",
+     "중지 버튼",
+     "새로 시작 버튼",
+     "거름망 상태 표시"
+    ],
+    "status": "자료에 있음",
+    "basis": [
+     "F13",
+     "F27",
+     "F30",
+     "F78"
+    ]
+   },
+   {
+    "name": "app.js",
+    "parts": [
+     "SSE와 WebSocket 연결 로직",
+     "이벤트 처리 함수",
+     "중지 및 새로 시작 기능",
+     "LLM 공급자 자동 선택 로직"
+    ],
+    "status": "자료에 있음",
+    "basis": [
+     "F31",
+     "F51",
+     "F76"
+    ]
+   },
+   {
+    "name": "style.css",
+    "parts": [
+     "화면 레이아웃",
+     "말풍선 스타일",
+     "칩 스타일",
+     "버튼 스타일",
+     "반응형 스타일"
+    ],
+    "status": "자료에 있음",
+    "basis": [
+     "F30",
+     "F32",
+     "F33"
+    ]
+   }
+  ],
+  "proposals": [
+   {
+    "text": "SSE와 WebSocket의 스트리밍 이벤트 흐름을 동일하게 유지함으로써 비교의 정합성을 확보한다.",
+    "basis": [
+     "F36",
+     "F88",
+     "F110",
+     "F117"
+    ]
+   },
+   {
+    "text": "녹화 영상에서 응답 생성 시간, 거름망, 중지 기능 등 핵심 요소를 명확히 표시하여 기술적 판단 근거를 제시한다.",
+    "basis": [
+     "F1",
+     "F10",
+     "F11",
+     "F6",
+     "F100"
+    ]
+   },
+   {
+    "text": "모든 기능은 `ChatService.stream_reply()`를 공유함으로써 유지보수성과 일관성을 확보한다.",
+    "basis": [
+     "F105",
+     "F117"
+    ]
+   }
+  ],
+  "priorities": [
+   {
+    "order": 1,
+    "what": "SSE와 WebSocket의 스트리밍 이벤트 동일성 확보",
+    "why": "성능 비교의 기초가 되며, 이벤트가 다를 경우 실험 결과가 무의미해진다.",
+    "basis": [
+     "F88",
+     "F110",
+     "F117"
+    ]
+   },
+   {
+    "order": 2,
+    "what": "중지 기능과 `cancelled` 이벤트 처리",
+    "why": "사용자 제어 기능의 핵심이며, 실험에서의 정합성을 높인다.",
+    "basis": [
+     "F6",
+     "F100",
+     "F85"
+    ]
+   },
+   {
+    "order": 3,
+    "what": "예시 10문항 대조표 작성 및 기록",
+    "why": "M5 제출 조건이며, 실험 결과의 정당성을 뒷받침한다.",
+    "basis": [
+     "F61",
+     "F62",
+     "F17",
+     "F53"
+    ]
+   }
+  ],
+  "out_of_scope": [
+   {
+    "text": "배포, DB, RAG, 실제 주문 처리 기능",
+    "basis": [
+     "F45",
+     "F75",
+     "F55"
+    ]
+   },
+   {
+    "text": "음성(STT · TTS), Jev 판정 기능",
+    "basis": [
+     "F50"
+    ]
+   },
+   {
+    "text": "실제 손님 후기, 사진, 로고 이미지 사용",
+    "basis": [
+     "F22",
+     "F29"
+    ]
+   }
+  ],
+  "schedule": [
+   {
+    "what": "기능 설계 및 기능 정의 완료",
+    "start": "2026-10-14",
+    "end": "2026-10-14",
+    "basis": [
+     "F73"
+    ]
+   },
+   {
+    "what": "SSE와 WebSocket 스트리밍 기능 개발",
+    "start": "2026-10-14",
+    "end": "2026-10-15",
+    "basis": [
+     "F20",
+     "F44",
+     "F74"
+    ]
+   },
+   {
+    "what": "녹화 및 실험 기록 제출 준비",
+    "start": "2026-10-15",
+    "end": "2026-10-15",
+    "basis": [
+     "F63",
+     "F38",
+     "F57"
+    ]
+   }
+  ],
+  "risks": [
+   {
+    "risk": "SSE와 WebSocket의 성능 차이를 정확히 측정하기 어려울 수 있다.",
+    "response": "10개의 동일한 질문을 대상으로 첫 글자 시간과 총 시간을 측정하고, 결과를 `docs/results/`에 기록한다.",
+    "basis": [
+     "F49",
+     "F90",
+     "F15"
+    ]
+   },
+   {
+    "risk": "휴대폰 너비에서 화면이 깨질 수 있다.",
+    "response": "반응형 스타일을 적용하고, 최소한의 브라우저에서 테스트를 수행한다.",
+    "basis": [
+     "F28",
+     "F32"
+    ]
+   },
+   {
+    "risk": "로컬 LLM에서 도구 호출이 실패할 경우 사용자 경험에 영향을 줄 수 있다.",
+    "response": "v4 계획에서 도구 호출 기능을 포함하되, 실패 시 `fake` 공급자로 대체하도록 설계한다.",
+    "basis": [
+     "F56",
+     "F55",
+     "F42"
+    ]
+   }
+  ],
+  "assumptions": [
+   {
+    "text": "SSE와 WebSocket의 스트리밍 이벤트가 동일하게 동작할 것이라 가정한다.",
+    "check_q": "Q1"
+   },
+   {
+    "text": "예시 10문항 대조표 작성은 정확한 측정 기준이 존재할 것이라 가정한다.",
+    "check_q": "Q2"
+   },
+   {
+    "text": "모든 기능은 `ChatService.stream_reply()`를 공유할 수 있을 것이라 가정한다.",
+    "check_q": "Q3"
+   }
+  ],
+  "open_questions": [
+   {
+    "q": "M5 단계에서 녹화 안내의 형식은 어떻게 정할 것인가?",
+    "why": "녹화 영상의 기준이 되며, 제출 성패에 영향을 준다.",
+    "options": [
+     "영상 내에 텍스트 안내 포함",
+     "README에 설명 기재",
+     "화면에 타이머 또는 안내 문구 표시"
+    ],
+    "recommended": "화면에 타이머 또는 안내 문구 표시",
+    "basis": [
+     "F65"
+    ]
+   },
+   {
+    "q": "SSE와 WebSocket의 응답 이벤트 형식이 동일하게 유지될 수 있는가?",
+    "why": "성능 비교의 핵심이므로 이벤트 형식이 다를 경우 실험 결과가 무효가 된다.",
+    "options": [
+     "`data: {json}\\n\\n` 형식 동일 유지",
+     "SSE는 `data:` 형식, WebSocket은 객체 형식",
+     "양쪽 모두 `json` 형식으로 통일"
+    ],
+    "recommended": "`data: {json}\\n\\n` 형식 동일 유지",
+    "basis": [
+     "F71",
+     "F81",
+     "F97",
+     "F106"
+    ]
+   },
+   {
+    "q": "LLM 공급자 중 어떤 것이 가장 성능이 좋은지 어떻게 결정할 것인가?",
+    "why": "성능 비교 기준이 되며, 실험 결과의 신뢰성을 높이기 위해 필요하다.",
+    "options": [
+     "모든 공급자로 실험 후 평균 비교",
+     "사전에 성능이 높은 공급자 선택",
+     "모든 실험에서 `fake` 공급자 사용"
+    ],
+    "recommended": "사전에 성능이 높은 공급자 선택",
+    "basis": [
+     "F47"
+    ]
+   }
+  ],
+  "leads": {
+   "1": "SSE와 WebSocket의 스트리밍 성능을 녹화 영상으로 비교하여 기술적 판단 근거를 제시한다.",
+   "2": "핵심 기능은 스트리밍 방식 비교 및 중지 기능으로 구성된다.",
+   "3": "채용 담당자와 수업 강사가 실험 결과를 실시간으로 확인할 수 있도록 설계된다.",
+   "4": "사용자는 질문을 하고 응답을 실시간으로 받으며, 중지 기능을 통해 제어할 수 있다.",
+   "5": "화면은 예시 질문, 응답 시간, 요약, 거름망 상태를 포함한 다층적 구성이다.",
+   "6": "개발 계획은 기능 설계, 구현, 녹화 제출 순서로 진행된다.",
+   "7": "SSE와 WebSocket의 응답 이벤트 형식이 동일하게 유지되는 것이 핵심이다."
+  }
+ }
+}

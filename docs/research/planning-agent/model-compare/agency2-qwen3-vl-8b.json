@@ -1,0 +1,16 @@
+{
+ "model": "cyankiwi/Qwen3-VL-8B-Instruct-AWQ-4bit",
+ "think": false,
+ "first_finish": "stop",
+ "repairs": {
+  "mermaid": 0,
+  "lead": 5
+ },
+ "mermaid_errors_per_round": [
+  0
+ ],
+ "mermaid_errors_final": 0,
+ "calls": 6,
+ "sec": 20.0,
+ "completion_tokens": 2048
+}
