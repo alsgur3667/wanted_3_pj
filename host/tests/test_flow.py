@@ -223,4 +223,9 @@ async def test_분류에_관련_항목을_함께_준다():
 
 def test_관련_항목은_참고일_뿐_조언_신고를_change로_바꾸지_않는다():
     """C-pm-advice-01(C5 10/26 4차): 관련 쿠폰 항목을 함께 주자 조언 질문이 change 로 갔다."""
-    assert "참고" in CLASSIFY_PROMPT and "바꾸자고 할 때만" in CLASSIFY_PROMPT
+    assert "참고" in CLASSIFY_PROMPT and "조언 질문은 관련 항목이 있어도 change 가 아니다" in CLASSIFY_PROMPT
+
+
+def test_설명해_달라는_부탁은_change로_고르라고_알려_준다():
+    """S4-biz-schedule-02(C5 3회 0/3): «왜 일정이 늘어나는지 설명해 달라»가 «결정을 바꿀 때만 change» 규칙 뒤 chat 으로 갔다."""
+    assert "왜 일정이 늘어나는지" in CLASSIFY_PROMPT and "설명해 달라" in CLASSIFY_PROMPT
