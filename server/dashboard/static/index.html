@@ -39,7 +39,9 @@
     </section>
 
     <section data-page="scenarios" hidden>
-      <div class="toolbar"><label>실행 <select id="run-select"></select></label><span class="hint" id="run-meta"></span></div>
+      <article class="card"><h2>실행 비교</h2><p class="hint">모델별 통과 수 흐름(점 하나가 실행 하나). 아래 표는 같은 판을 여러 번 돌린 묶음(라벨 끝 -r1 · -r2 …)의 평균 · 범위다.</p>
+        <div class="chart"><canvas id="ch-runs"></canvas></div><div id="sc-compare" style="margin-top:12px"></div></article>
+      <div class="toolbar" style="margin-top:16px"><label>실행 <select id="run-select"></select></label><span class="hint" id="run-meta"></span></div>
       <div class="grid two"><article class="card" id="sc-nodes"></article><article class="card" id="sc-checks"></article></div>
       <article class="card"><h2>시나리오별 경로</h2><p class="hint">칩은 «기대 의도 → 기대 노드», 아래 줄은 실제 경로다. 줄을 누르면 답과 사람이 볼 것이 열린다.</p><div id="sc-list"></div></article>
     </section>
