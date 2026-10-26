@@ -287,6 +287,10 @@ void main() {
     expect(host.authHeaders.last, isNull);
   });
 
+  test('새 글은 1초마다 물어본다(다른 PC 의 글이 늦게 보이지 않게, 실시간 구독은 이슈로)', () {
+    expect(ChatController(HostClient(client: FakeHost().client)).pollEvery, const Duration(seconds: 1));
+  });
+
   test('호스트 주소는 실행할 때 정한다(기본은 내 PC 127.0.0.1:8765)', () {
     expect(HostClient.defaultUrl, 'http://127.0.0.1:8765');
     expect(HostClient().baseUrl, HostClient.defaultUrl);

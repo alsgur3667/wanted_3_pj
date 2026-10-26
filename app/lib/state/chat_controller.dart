@@ -15,11 +15,12 @@ enum Screen { home, chat, files, agents, models }
 /// 채널 여러 개와 팀원끼리 대화하는 팀 채팅 하나가 있다. 세 계정이 호스트 하나를 같이 쓰므로,
 /// 열린 대화를 주기적으로 다시 불러 다른 사람이 쓴 글을 반영한다.
 class ChatController extends ChangeNotifier {
-  ChatController(this.client, {this.pollEvery = const Duration(seconds: 3)});
+  ChatController(this.client, {this.pollEvery = const Duration(seconds: 1)});
 
   final HostClient client;
 
   /// 열린 대화를 다시 불러오는 간격. null이면 하지 않는다(시험용).
+  /// 서버 호스트로 여러 PC 가 같은 팀 채팅을 볼 때 3초는 늦게 느껴져 1초로 줄였다. 서버가 새 글을 밀어 주는 구독은 이슈로 남김
   final Duration? pollEvery;
   Timer? _poll;
 
