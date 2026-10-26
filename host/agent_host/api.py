@@ -13,6 +13,8 @@ import json
 import os
 import re
 import sys
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -140,6 +142,28 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         if require_token and request.method != "OPTIONS" and not before_login and token_account(request) is None:
             return JSONResponse({"detail": "로그인이 필요하다(토큰이 없거나 기한이 지났거나 계정이 다르다)"}, status_code=401)
         return await call_next(request)
+
+    # 요청 기록(작업 11): 서버 호스트는 기본으로, 로컬 호스트는 AGENT_HOST_REQUEST_LOG 를 줄 때만 남긴다.
+    # 한 줄 = 시각 · 누가 · 메서드 · 경로 · 상태 · 걸린 ms(스트리밍은 첫 응답까지). 토큰 · 본문은 남기지 않는다
+    request_log = os.environ.get("AGENT_HOST_REQUEST_LOG") or (Path(db_path).parent / "requests.jsonl" if require_token else None)
+
+    @app.middleware("http")
+    async def log_request(request: Request, call_next):
+        if request_log is None or request.method == "OPTIONS":
+            return await call_next(request)
+        started = time.perf_counter()
+        response = await call_next(request)
+        who = token_account(request) if require_token else request.headers.get(ACCOUNT)
+        row = {"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"), "account": who,
+               "method": request.method, "path": request.url.path, "status": response.status_code,
+               "ms": round((time.perf_counter() - started) * 1000, 1)}
+        try:
+            Path(request_log).parent.mkdir(parents=True, exist_ok=True)
+            with open(request_log, "a", encoding="utf-8") as f:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        except OSError as e:   # 기록을 못 남겨도 요청은 그대로 처리한다
+            print(f"요청 기록 실패: {e}", file=sys.stderr)
+        return response
 
     # DNS 리바인딩 막기: 공격자 도메인이 127.0.0.1을 가리키게 바뀌면 그 페이지는 같은 출처라
     # 헤더를 붙일 수 있다. 하지만 Host 헤더는 공격자 도메인 그대로라 여기서 걸린다
