@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from agent_host.flow import (FIELDS, INTENTS, NODES, QUESTIONS, Route, allowed, already_asked, ask_missing,
-                             check_missing, classify, parse_missing, parse_route)
+from agent_host.flow import (CLASSIFY_PROMPT, FIELDS, INTENTS, NODES, QUESTIONS, Route, allowed, already_asked,
+                             ask_missing, check_missing, classify, parse_missing, parse_route)
 from agent_host.llm import FakeLLM, LLMError, TurnEnd
 
 pytestmark = pytest.mark.anyio
@@ -13,8 +13,23 @@ pytestmark = pytest.mark.anyio
 
 # ---------- 의도 분류 ----------
 
-def test_의도는_정확히_일곱_가지():
-    assert set(INTENTS) == {"request", "status", "change", "report", "files", "chat", "unclear"}
+def test_의도는_정확히_아홉_가지():
+    """10/26 합침: 팀원 일곱 가지 + 회의 정리(meeting, PRD S2) · 범위 밖(out_of_scope)."""
+    assert set(INTENTS) == {"request", "status", "change", "report", "files", "meeting", "out_of_scope", "chat",
+                            "unclear"}
+
+
+def test_기술_설명_요청은_통역으로_간다():
+    assert "기술 설명" in INTENTS["change"]
+
+
+def test_확신도가_낮으면_되묻는다():
+    """U-1(10/26 시험): «이거 좀 봐 주세요»가 chat 으로 갔다. 모델이 자신 없다고 하면 unclear 로 되묻는다."""
+    low = parse_route('{"intent": "chat", "confidence": 0.4, "reason": "애매"}')
+    assert low.intent == "unclear" and "확신도" in low.reason
+    assert parse_route('{"intent": "chat", "confidence": 0.9, "reason": "인사"}').intent == "chat"
+    assert parse_route('{"intent": "chat", "confidence": "높음", "reason": "x"}').intent == "chat"  # 숫자가 아니면 보지 않는다
+    assert "confidence" in CLASSIFY_PROMPT
 
 
 def test_정상_JSON():
@@ -111,3 +126,23 @@ def test_모든_노드는_근거_없는_일정을_쓰지_않게_한다():
 
 def test_되묻기_노드는_원하는_일을_묻는다():
     assert "무엇" in NODES["unclear"].prompt
+
+
+def test_회의_정리_노드는_결정_보류_할_일로_나누고_이슈는_승인으로():
+    node = NODES["meeting"]
+    assert all(w in node.prompt for w in ("결정", "보류", "할 일"))
+    assert allowed(node, "tracker__create_task") and not allowed(node, "tracker__send_progress_report")
+
+
+def test_범위_밖_노드는_도구_없이_할_수_있는_일을_알린다():
+    assert NODES["out_of_scope"].tools == () and "할 수 있는 일" in NODES["out_of_scope"].prompt
+
+
+def test_모든_노드에_사실_규칙과_결과_보고_규칙():
+    """10/23 · 10/26 시험의 첫째 실패(근거 없는 담당 · 날짜 · 관계를 덧붙임, 하지 않은 일을 했다고 함)를 겨냥."""
+    assert all("사실 규칙" in node.prompt and "결과 보고 규칙" in node.prompt for node in NODES.values())
+
+
+def test_노드_지시문에는_판_번호가_있다():
+    """고치기 전 · 뒤를 시나리오 결과로 비교하려면 어느 판으로 돌았는지 남아야 한다."""
+    assert all(node.version >= 1 and node.label == f"{node.id}@{node.version}" for node in NODES.values())
