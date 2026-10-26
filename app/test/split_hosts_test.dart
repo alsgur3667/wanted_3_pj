@@ -1,0 +1,93 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:agent_desktop/api/host_client.dart';
+import 'package:agent_desktop/state/chat_controller.dart';
+import 'package:agent_desktop/ui/settings_page.dart';
+import 'package:agent_desktop/ui/theme.dart';
+
+import 'chat_controller_test.dart' show FakeHost;
+
+/// 주소 둘(계획 13b): 팀 기능은 팀 서버 호스트, 파일 정리 · 내 대화는 내 PC 호스트.
+Future<(ChatController, FakeHost, FakeHost)> split() async {
+  final team = FakeHost(), local = FakeHost();
+  final ctrl = ChatController(HostClient(baseUrl: 'http://127.0.0.1:8766', client: team.client),
+      local: HostClient(client: local.client), pollEvery: null);
+  await ctrl.checkHost();
+  expect(await ctrl.login('jisoo', 'demo1234'), isNull);
+  return (ctrl, team, local);
+}
+
+void main() {
+  test('주소를 하나만 주면 지금처럼 한 호스트를 쓴다', () {
+    final ctrl = ChatController(HostClient(client: FakeHost().client), pollEvery: null);
+    expect(identical(ctrl.local, ctrl.client), isTrue);
+    expect(ctrl.split, isFalse);
+  });
+
+  test('로그인 · 프로젝트 · 채널은 팀 서버, 내 대화 · 직원 목록은 내 PC', () async {
+    final (ctrl, team, local) = await split();
+    expect(ctrl.split, isTrue);
+    expect(team.calls, containsAll(['POST /login', 'GET /projects', 'GET /recent']));
+    expect(local.calls, containsAll(['GET /agents', 'GET /conversations']));
+    expect(local.calls, isNot(contains('POST /login')));
+    expect(ctrl.local.account, 'jisoo'); // 내 PC 호스트도 같은 사람으로 부른다(토큰은 팀 서버에만)
+    expect(ctrl.local.token, isNull);
+
+    team.calls.clear();
+    local.calls.clear();
+    await ctrl.newPersonal();
+    await ctrl.send('정리해 줘');
+    expect(local.calls, containsAll(['POST /conversations', 'POST /conversations/m1/messages']));
+    expect(team.calls.where((c) => c.contains('/conversations')), isEmpty);
+  });
+
+  test('팀 채널에 이미지를 붙이면 내 PC 가 읽고, 앱이 내용을 팀 서버에 올려 id 로 보낸다', () async {
+    final (ctrl, team, local) = await split();
+    await ctrl.open('c1', inProject: 'p1');
+    await ctrl.attachImages();
+    expect(local.calls, contains('POST /pick'));
+    await ctrl.send('이거 봐 주세요');
+    expect(local.calls, containsAll(['POST /attachments/prepare', 'GET /uploads/loc1.png']));
+    final upload = team.bodies.firstWhere((b) => b.containsKey('data'));
+    expect(upload['name'], '오류 화면.png');
+    expect(upload['text'], '오류 500');
+    final message = team.bodies.lastWhere((b) => b.containsKey('text') && b.containsKey('preset_id'));
+    expect(message['image_ids'], ['srv1.png']);
+    expect(message['images'], isEmpty); // 경로는 팀 서버로 보내지 않는다
+    expect(ctrl.uploadUrl('srv1.png'), 'http://127.0.0.1:8766/uploads/srv1.png');
+  });
+
+  test('로그인하면 정리 요약을 팀 서버에 올리고, 끄면 올리지 않는다', () async {
+    final (ctrl, team, local) = await split();
+    await ctrl.sendLocalSummary();
+    expect(team.calls, contains('POST /reports/local-summary'));
+    expect(team.bodies.last['turns'], 2);
+
+    await ctrl.setLocalSummary(false);
+    expect(ctrl.localSummaryOn, isFalse);
+    team.calls.clear();
+    await ctrl.sendLocalSummary();
+    expect(team.calls, isNot(contains('POST /reports/local-summary')));
+  });
+
+  testWidgets('설정 화면에서 정리 요약 보내기를 끈다(주소가 둘일 때만 보인다)', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final (ctrl, _, local) = await tester.runAsync(split) ?? (throw StateError('split'));
+    await tester.pumpWidget(MaterialApp(
+      theme: buildTheme(Brightness.light),
+      home: SettingsPage(client: ctrl.local, presetId: 'non_dev', ctrl: ctrl),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('정리 요약 보내기'), findsOneWidget);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('정리 요약 보내기'));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pumpAndSettle();
+    expect(local.summaryOn, isFalse);
+    expect(ctrl.localSummaryOn, isFalse);
+  });
+}

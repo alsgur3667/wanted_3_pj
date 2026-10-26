@@ -13,6 +13,7 @@ import pytest
 import ops
 
 SERVER_DIR = Path(__file__).resolve().parent.parent
+REPO = SERVER_DIR.parent
 
 
 # ---------- 서비스 이름 · 보호 규칙 ----------
@@ -171,6 +172,18 @@ def test_gateway_keeps_the_old_llm_port_and_llm_moves_behind_it():
     assert "*gpu" not in gateway                                # GPU를 잡지 않는다
 
 
+def test_dashboard_reads_logs_and_gateway_without_gpu():
+    """대시보드(8240)는 앱과 따로 뜨고, 기록 폴더와 게이트웨이만 본다. GPU · 서버 .env 를 받지 않는다."""
+    assert ops.SERVICES["dashboard"] == 8240
+    text = (SERVER_DIR / "compose.yml").read_text(encoding="utf-8")
+    dash = text.split("\n  dashboard:\n", 1)[1].split("\n\n", 1)[0]
+    assert "build: ./dashboard" in dash and "../logs:/logs" in dash
+    assert "DASH_GATEWAY: http://gateway:8000" in dash and "env_file: []" in dash
+    assert "*gpu" not in dash and 'user: "${OCT3_UID:-1000}' in dash
+    assert (SERVER_DIR / "dashboard" / "Dockerfile").exists()
+    assert ops.tunnel_args("dashboard", host="wanted-server")[3] == "8240:127.0.0.1:8240"
+
+
 def test_gateway_up_does_not_check_gpu():
     cmd = ops.compose_cmd("up", "gateway")
     assert "nvidia-smi" not in cmd and "--profile gateway up -d gateway" in cmd
@@ -214,3 +227,38 @@ def test_push_places_notice_in_team_folder():
     assert (SERVER_DIR / "NOTICE.txt").is_file()
     script = ops.push_script("abc1234", "Junho Park", "2026-10-19T12:00:00+09:00")
     assert f"cp {ops.REMOTE_ROOT}/server/NOTICE.txt {ops.REMOTE_ROOT}/NOTICE.txt" in script
+
+
+# ---------- 서버 호스트(계획 2026-10-23 작업 12) ----------
+
+def test_bundle_carries_host_code_under_host_without_secrets_or_tests(tmp_path):
+    """서버 호스트 컨테이너가 빌드할 수 있게 host/ 를 묶음 안 host/ 로 함께 보낸다(.env · tests · 캐시는 뺀다)."""
+    srv, host = tmp_path / "server", tmp_path / "host"
+    for d in (srv, host / "agent_host", host / "tests"):
+        d.mkdir(parents=True)
+    (srv / "compose.yml").write_text("services: {}\n")
+    (host / "Dockerfile").write_text("FROM x\n")
+    (host / "agent_host" / "api.py").write_text("")
+    (host / ".env").write_text("OPENAI_API_KEY=secret\n")
+    (host / "tests" / "test_api.py").write_text("")
+    names = _names(ops.build_bundle(srv, extra={"host": host}))
+    assert {"compose.yml", "host/Dockerfile", "host/agent_host/api.py"} <= names
+    assert "host/.env" not in names and not any(n.startswith("host/tests") for n in names)
+
+
+def test_host_service_is_the_shared_team_host_behind_a_token():
+    """서버 호스트(8766): 팀 채팅 · 작업 도구만 켜고(파일 정리 끔), 게이트웨이로 모델을 부르고, DB 는 팀 폴더 hostdata/."""
+    assert ops.SERVICES["host"] == 8766
+    text = (SERVER_DIR / "compose.yml").read_text(encoding="utf-8")
+    host = text.split("\n  host:\n", 1)[1].split("\n\n", 1)[0]
+    assert "build: ./host" in host and "env_file: []" in host and "*gpu" not in host
+    assert 'user: "${OCT3_UID:-1000}' in host
+    assert "../hostdata:/data" in host and "../logs:/logs" in host
+    for line in ("AGENT_HOST_BIND: 0.0.0.0", "AGENT_HOST_PORT: 8000", "AGENT_HOST_DB: /data/host.db",
+                 "AGENT_HOST_AGENTS: tracker", "AGENT_HOST_CLIENT: server-host",
+                 "AGENT_HOST_REQUEST_LOG: /logs/host-requests.jsonl", "AGENT_HOST_SUMMARY_LOG: /logs/local-summaries.jsonl",
+                 "AGENT_HOST_FLOW: ${HOST_FLOW:-1}",   # 팀원 흐름(main): 0 일 때만 끔
+                 "http://gateway:8000/v1"):
+        assert line in host, line
+    assert (REPO / "host" / "Dockerfile").exists()
+    assert f"mkdir -p {ops.REMOTE_ROOT}/models {ops.REMOTE_ROOT}/logs {ops.REMOTE_ROOT}/hostdata" in ops.push_script("a", "b", "c")

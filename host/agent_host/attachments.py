@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import uuid
@@ -47,7 +48,30 @@ class Attachments:
         stored = f"{uuid.uuid4().hex}{path.suffix.lower()}"
         shutil.copyfile(path, self.folder / stored)
         text, error = self._read(self.folder / stored)
-        return {"id": stored, "name": path.name, "text": text, "error": error}
+        return self._remember({"id": stored, "name": path.name, "text": text, "error": error})
+
+    def add_bytes(self, name: str, data: bytes, text: str = "", error: str | None = None) -> dict:
+        """앱이 올린 이미지 내용을 저장한다(서버 호스트). 글자는 로컬 호스트가 이미 읽어 함께 보낸다."""
+        name = re.split(r"[\\/]", name or "")[-1].strip() or "image"   # 경로가 붙어 오면 마지막 이름만
+        suffix = Path(name).suffix.lower()
+        if suffix not in IMAGE_EXT:
+            raise AttachmentError(f"이미지만 첨부할 수 있다: {name}")
+        if len(data) > MAX_BYTES:
+            raise AttachmentError(f"이미지가 너무 크다(15MB까지): {name}")
+        stored = f"{uuid.uuid4().hex}{suffix}"
+        (self.folder / stored).write_bytes(data)
+        return self._remember({"id": stored, "name": name, "text": (text or "")[:20000], "error": error})
+
+    def get(self, attachment_id: str) -> dict | None:
+        """저장해 둔 첨부의 이름 · 글자. 없거나 모양이 틀리면 None."""
+        if self.path(attachment_id) is None:
+            return None
+        meta = self.folder / f"{attachment_id}.json"
+        return json.loads(meta.read_text(encoding="utf-8")) if meta.is_file() else None
+
+    def _remember(self, info: dict) -> dict:
+        (self.folder / f"{info['id']}.json").write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
+        return info
 
     def _read(self, path: Path) -> tuple[str, str | None]:
         from fileflow.ocr import OCRUnavailable

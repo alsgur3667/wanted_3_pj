@@ -16,8 +16,15 @@ class HostException implements Exception {
 
 /// localhost 에이전트 호스트 클라이언트. 모든 요청에 `X-Agent-Host: 1`을 붙인다
 /// (호스트가 다른 웹사이트의 요청을 막는 장치). 계정을 고른 뒤에는 `X-Agency-Account`로 «지금 누구인지»를 알린다.
+/// 서버 호스트(팀 채팅)는 로그인 토큰을 요구하므로, 로그인 뒤에는 `Authorization: Bearer <토큰>`도 붙인다.
 class HostClient {
-  HostClient({this.baseUrl = 'http://127.0.0.1:8765', http.Client? client}) : _http = client ?? http.Client();
+  HostClient({this.baseUrl = defaultUrl, http.Client? client}) : _http = client ?? http.Client();
+
+  /// 실행할 때 `--dart-define=HOST_URL=http://127.0.0.1:8766` 으로 바꾼다(서버 호스트 터널). 없으면 내 PC 호스트
+  static const defaultUrl = String.fromEnvironment('HOST_URL', defaultValue: 'http://127.0.0.1:8765');
+
+  /// 파일 정리 · 내 대화를 맡는 내 PC 호스트. `--dart-define=LOCAL_HOST_URL=...` 로 바꾼다
+  static const localUrl = String.fromEnvironment('LOCAL_HOST_URL', defaultValue: 'http://127.0.0.1:8765');
 
   final String baseUrl;
   final http.Client _http;
@@ -25,8 +32,15 @@ class HostClient {
   /// 지금 고른 데모 계정 id. 비밀번호는 없다(시연용).
   String? account;
 
-  Map<String, String> get _headers =>
-      {'X-Agent-Host': '1', 'Content-Type': 'application/json', 'X-Agency-Account': ?account};
+  /// 로그인 세션 토큰. 로컬 호스트는 확인하지 않고, 서버 호스트는 이것으로 사람을 정한다. 메모리에만 둔다
+  String? token;
+
+  Map<String, String> get _headers => {
+        'X-Agent-Host': '1',
+        'Content-Type': 'application/json',
+        'X-Agency-Account': ?account,
+        'Authorization': ?(token == null ? null : 'Bearer $token'),
+      };
 
   Uri _u(String path, [Map<String, String>? query]) => Uri.parse('$baseUrl$path').replace(queryParameters: query);
 
@@ -114,10 +128,42 @@ class HostClient {
   /// 첨부 이미지 미리보기 주소(헤더 없이 연다)
   String uploadUrl(String id) => '$baseUrl/uploads/$id';
 
-  Stream<HostEvent> send(String conversationId, String text, String presetId, {List<String> images = const []}) async* {
+  /// 내 PC 호스트: 이미지를 복사하고 글자(OCR)를 읽는다 → {id, name, text, error}
+  Future<Map<String, dynamic>> prepareImage(String path) async =>
+      await _json(_http.post(_u('/attachments/prepare'), headers: _headers, body: jsonEncode({'path': path})))
+          as Map<String, dynamic>;
+
+  /// 저장된 첨부의 내용(바이트)
+  Future<List<int>> download(String id) async {
+    final r = await _http.get(_u('/uploads/$id'));
+    if (r.statusCode >= 400) throw HostException('첨부를 읽지 못했다 (HTTP ${r.statusCode})', r.statusCode);
+    return r.bodyBytes;
+  }
+
+  /// 팀 서버 호스트: 이미지 내용과 읽은 글자를 올린다 → {id, name, text, error}
+  Future<Map<String, dynamic>> uploadImage(String name, List<int> bytes, String text, String? error) async =>
+      await _json(_http.post(_u('/uploads'),
+          headers: _headers,
+          body: jsonEncode({'name': name, 'data': base64Encode(bytes), 'text': text, 'error': error}))) as Map<String, dynamic>;
+
+  /// 내 PC 호스트의 정리 요약(숫자만). 꺼져 있으면 summary 가 null
+  Future<Map<String, dynamic>> localSummary() async =>
+      await _json(_http.get(_u('/local-summary'), headers: _headers)) as Map<String, dynamic>;
+
+  Future<void> setLocalSummary(bool enabled) async {
+    await _json(_http.put(_u('/local-summary/setting'), headers: _headers, body: jsonEncode({'enabled': enabled})));
+  }
+
+  /// 팀 서버 호스트에 요약을 올린다(로그인 토큰 필요)
+  Future<void> reportSummary(Map<String, dynamic> summary) async {
+    await _json(_http.post(_u('/reports/local-summary'), headers: _headers, body: jsonEncode(summary)));
+  }
+
+  Stream<HostEvent> send(String conversationId, String text, String presetId,
+      {List<String> images = const [], List<String> imageIds = const []}) async* {
     final request = http.Request('POST', _u('/conversations/$conversationId/messages'))
       ..headers.addAll(_headers)
-      ..body = jsonEncode({'text': text, 'preset_id': presetId, 'images': images});
+      ..body = jsonEncode({'text': text, 'preset_id': presetId, 'images': images, 'image_ids': imageIds});
     final response = await _http.send(request);
     if (response.statusCode >= 400) {
       throw HostException('메시지를 보내지 못했다 (HTTP ${response.statusCode})', response.statusCode);

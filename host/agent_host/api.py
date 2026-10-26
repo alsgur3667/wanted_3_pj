@@ -9,10 +9,14 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import json
 import os
 import re
 import sys
+import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -32,13 +36,19 @@ from agent_host.registry import load_agents
 from agent_host.spec import Agent, ToolContext, ToolError
 from agent_host.status import gpu_status, probe_model
 from agent_host.store import Store, effective_settings, missing_required, validate_settings
+from agent_host.summary import build_summary, validate_summary
 from agent_host.team import TeamService, default_source
+from agent_host.trace import TraceLog
 from agent_host.trackers import KINDS, TARGET_HINTS, configured, urllib_http
 
 HEADER = "X-Agent-Host"
 ACCOUNT = "X-Agency-Account"  # 지금 앱을 쓰는 사람(데모 계정 id). 비밀번호 없이 고르기만 한다
 LOCAL_ORIGIN = r"^http://(localhost|127\.0\.0\.1)(:\d+)?$"
 REPO_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+
+
+class SummarySetting(BaseModel):
+    enabled: bool
 
 
 class SettingsBody(BaseModel):
@@ -53,6 +63,18 @@ class NewMessage(BaseModel):
     text: str
     preset_id: str = DEFAULT_PRESET
     images: list[str] = []  # 첨부 이미지 경로(같은 PC). 호스트가 복사하고 OCR로 글자를 읽는다
+    image_ids: list[str] = []  # 이미 올린 첨부(POST /uploads). 서버 호스트는 이것만 받는다
+
+
+class PrepareBody(BaseModel):
+    path: str  # 같은 PC 의 이미지 경로
+
+
+class UploadBody(BaseModel):
+    name: str
+    data: str  # base64
+    text: str = ""  # 로컬 호스트가 읽은 이미지 속 글자
+    error: str | None = None
 
 
 class PickBody(BaseModel):
@@ -95,12 +117,13 @@ class Connection(BaseModel):
 
 def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracker_env=None,
                tracker_http=urllib_http, model_probe=None, gpu_probe=None, ocr=None, picker=pick,
-               flow: bool = False) -> FastAPI:
+               flow: bool = False, require_token: bool | None = None) -> FastAPI:
     host_dir = Path(host_dir)
     if str(host_dir) not in sys.path:
         sys.path.insert(0, str(host_dir))  # 에이전트가 fileflow·agent_host를 import한다
 
-    registry = load_agents(host_dir / "agents")
+    only = {a.strip() for a in os.environ.get("AGENT_HOST_AGENTS", "").split(",") if a.strip()} or None
+    registry = load_agents(host_dir / "agents", only=only)
     presets = load_presets(host_dir / "presets", known_agents=registry.agents.keys())
     store = Store(db_path)
     store.ensure_demo(DEFAULT_PRESET)
@@ -110,9 +133,23 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     teams = TeamService(team_source or default_source())
     workspace = Workspace(store, teams, env=env, http=tracker_http)
     restore_team_project(store, teams, DEFAULT_PRESET)
-    orchestrator = Orchestrator(registry, presets, store, llm, approvals, workspace=workspace, flow=flow)
+    # 경로 기록(턴마다 한 줄): DB 옆 trace.jsonl. 시나리오 채점 · 대시보드가 읽는다(설계 2026-10-26 5절)
+    tracer = TraceLog(os.environ.get("AGENT_HOST_TRACE") or Path(db_path).parent / "trace.jsonl")
+    orchestrator = Orchestrator(registry, presets, store, llm, approvals, workspace=workspace, flow=flow,
+                                tracer=tracer, client=os.environ.get("AGENT_HOST_CLIENT") or "local-host")
+
+    # 서버 호스트(바인딩이 127.0.0.1 밖)는 로그인 토큰으로 사람을 정한다. 로컬 호스트는 지금처럼 계정 헤더만 본다
+    if require_token is None:
+        require_token = os.environ.get("AGENT_HOST_BIND", "127.0.0.1") not in ("127.0.0.1", "localhost")
 
     app = FastAPI(title="Agent Host")
+
+    def token_account(request: Request) -> str | None:
+        """토큰의 계정. 토큰이 없거나 틀렸거나, 계정 헤더가 토큰의 계정과 다르면 None."""
+        auth = request.headers.get("Authorization", "")
+        owner = store.session_account(auth[7:]) if auth.startswith("Bearer ") and len(auth) > 7 else None
+        claimed = request.headers.get(ACCOUNT)
+        return None if owner is None or (claimed and claimed != owner) else owner
 
     @app.middleware("http")
     async def require_header(request: Request, call_next):
@@ -120,7 +157,34 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         public = request.url.path == "/health" or (request.method == "GET" and request.url.path.startswith("/uploads/"))
         if request.method != "OPTIONS" and not public and request.headers.get(HEADER) != "1":
             return JSONResponse({"detail": f"{HEADER} 헤더가 필요하다"}, status_code=403)
+        # 로그인 화면이 먼저 부르는 목록(프리셋 · 직원 · 작업 도구 종류 · 계정)은 조회만 토큰 없이 연다
+        before_login = public or request.url.path == "/login" or (
+            request.method == "GET" and request.url.path in ("/accounts", "/presets", "/agents", "/trackers"))
+        if require_token and request.method != "OPTIONS" and not before_login and token_account(request) is None:
+            return JSONResponse({"detail": "로그인이 필요하다(토큰이 없거나 기한이 지났거나 계정이 다르다)"}, status_code=401)
         return await call_next(request)
+
+    # 요청 기록(작업 11): 서버 호스트는 기본으로, 로컬 호스트는 AGENT_HOST_REQUEST_LOG 를 줄 때만 남긴다.
+    # 한 줄 = 시각 · 누가 · 메서드 · 경로 · 상태 · 걸린 ms(스트리밍은 첫 응답까지). 토큰 · 본문은 남기지 않는다
+    request_log = os.environ.get("AGENT_HOST_REQUEST_LOG") or (Path(db_path).parent / "requests.jsonl" if require_token else None)
+
+    @app.middleware("http")
+    async def log_request(request: Request, call_next):
+        if request_log is None or request.method == "OPTIONS":
+            return await call_next(request)
+        started = time.perf_counter()
+        response = await call_next(request)
+        who = token_account(request) if require_token else request.headers.get(ACCOUNT)
+        row = {"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"), "account": who,
+               "method": request.method, "path": request.url.path, "status": response.status_code,
+               "ms": round((time.perf_counter() - started) * 1000, 1)}
+        try:
+            Path(request_log).parent.mkdir(parents=True, exist_ok=True)
+            with open(request_log, "a", encoding="utf-8") as f:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        except OSError as e:   # 기록을 못 남겨도 요청은 그대로 처리한다
+            print(f"요청 기록 실패: {e}", file=sys.stderr)
+        return response
 
     # DNS 리바인딩 막기: 공격자 도메인이 127.0.0.1을 가리키게 바뀌면 그 페이지는 같은 출처라
     # 헤더를 붙일 수 있다. 하지만 Host 헤더는 공격자 도메인 그대로라 여기서 걸린다
@@ -130,7 +194,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         CORSMiddleware,
         allow_origin_regex=LOCAL_ORIGIN,
         allow_methods=["GET", "POST", "PUT"],
-        allow_headers=[HEADER, ACCOUNT, "Content-Type"],
+        allow_headers=[HEADER, ACCOUNT, "Authorization", "Content-Type"],
     )
 
     def agent_view(agent: Agent, preset_id: str) -> dict:
@@ -156,6 +220,8 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         return conv
 
     def account_of(request: Request) -> str | None:
+        if require_token:
+            return token_account(request)
         account = request.headers.get(ACCOUNT)
         return account if account and store.get_account(account) else None
 
@@ -243,12 +309,19 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         conv = conversation_or_404(conversation_id)
         preset_or_422(body.preset_id)
         author = account_of(request)
-        if len(body.images) > MAX_IMAGES:
+        if body.images and require_token:
+            raise HTTPException(403, "서버 호스트는 경로로 첨부하지 않는다. 이미지를 먼저 올린다(POST /uploads)")
+        if len(body.images) + len(body.image_ids) > MAX_IMAGES:
             raise HTTPException(422, f"이미지는 한 번에 {MAX_IMAGES}장까지 첨부한다")
         try:
             images = [await asyncio.to_thread(attachments.add, p) for p in body.images]
         except AttachmentError as e:
             raise HTTPException(422, str(e)) from e
+        for attachment_id in body.image_ids:
+            found = attachments.get(attachment_id)
+            if found is None:
+                raise HTTPException(422, f"올리지 않은 첨부다: {attachment_id[:40]}")
+            images.append(found)
 
         if conv["kind"] == "team" and not mentions_manager(body.text):
             # 팀 채팅은 사람끼리 대화한다. @매니저로 부를 때만 매니저가 답한다
@@ -273,6 +346,26 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
                 await turn.aclose()  # 연결이 끊겨도 대기 중 승인을 거절로 정리한다
 
         return StreamingResponse(frames(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+
+    @app.post("/attachments/prepare")
+    async def prepare_attachment(body: PrepareBody):
+        """로컬 호스트: 이 PC 의 이미지를 복사하고 글자를 읽는다. 앱은 그 내용 · 글자를 서버 호스트에 올린다."""
+        if require_token:
+            raise HTTPException(403, "서버 호스트는 경로로 파일을 열지 않는다")
+        try:
+            return await asyncio.to_thread(attachments.add, body.path)
+        except AttachmentError as e:
+            raise HTTPException(422, str(e)) from e
+
+    @app.post("/uploads", status_code=201)
+    async def upload_image(body: UploadBody):
+        try:
+            data = base64.b64decode(body.data, validate=True)
+            return await asyncio.to_thread(attachments.add_bytes, body.name, data, body.text, body.error)
+        except (binascii.Error, ValueError) as e:
+            raise HTTPException(422, "이미지 내용(base64)을 읽지 못했다") from e
+        except AttachmentError as e:
+            raise HTTPException(422, str(e)) from e
 
     @app.get("/uploads/{attachment_id}")
     async def upload(attachment_id: str):
@@ -322,11 +415,57 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
 
     @app.post("/login")
     async def login(body: Login):
-        """데모 로그인. 맞으면 계정을 돌려주고, 앱은 그 id를 X-Agency-Account로 보낸다(세션 · 토큰은 없다)."""
+        """데모 로그인. 맞으면 계정과 세션 토큰을 돌려준다. 앱은 id 를 X-Agency-Account 로, 토큰을
+        Authorization: Bearer 로 보낸다. 로컬 호스트는 토큰을 요구하지 않고, 서버 호스트는 요구한다."""
         account = store.check_login(body.id.strip(), body.password)
         if account is None:
             raise HTTPException(401, "아이디나 비밀번호가 틀렸다")
-        return account
+        return {**account, "token": store.new_session(account["id"])}
+
+    # --- 로컬 정리 요약(작업 14): 로컬 호스트가 숫자만 만들고, 앱이 로그인 토큰으로 서버 호스트에 올린다 ---
+
+    summary_log = os.environ.get("AGENT_HOST_SUMMARY_LOG") or Path(db_path).parent / "local-summaries.jsonl"
+
+    def summary_enabled() -> bool:
+        return store.get_config("local_summary") != "off"     # 기본은 켬. 설정에서 끈다
+
+    @app.get("/local-summary")
+    async def local_summary(since: str | None = None):
+        if not summary_enabled():
+            return {"enabled": False, "summary": None}
+        from fileflow.journal import read_batches   # 파일 정리기 기록(이 PC 의 것)
+        rows = []
+        if tracer.path.exists():
+            for line in tracer.path.read_text(encoding="utf-8").splitlines():
+                try:
+                    rows.append(json.loads(line))
+                except json.JSONDecodeError:
+                    continue
+        batches = [{"at": b.at.isoformat(), "moves": list(b.moves)} for b in read_batches()]
+        start = since or (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+        try:
+            return {"enabled": True, "summary": build_summary(rows, batches, since=start)}
+        except ValueError as e:
+            raise HTTPException(422, f"since 가 ISO 시각이 아니다: {e}") from e
+
+    @app.put("/local-summary/setting")
+    async def local_summary_setting(body: SummarySetting):
+        store.set_config("local_summary", "on" if body.enabled else "off")
+        return {"enabled": body.enabled}
+
+    @app.post("/reports/local-summary", status_code=201)
+    async def receive_summary(request: Request):
+        """서버 호스트가 받는다. 정해진 모양(숫자만)이 아니면 422. 한 줄 = 받은 시각 · 누가 · 요약."""
+        me = account_or_401(request)
+        try:
+            summary = validate_summary(await request.json())
+        except (ValueError, json.JSONDecodeError) as e:
+            raise HTTPException(422, str(e)) from e
+        row = {"received": datetime.now(timezone.utc).isoformat(timespec="seconds"), "account": me, "summary": summary}
+        Path(summary_log).parent.mkdir(parents=True, exist_ok=True)
+        with open(summary_log, "a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + chr(10))
+        return {"ok": True}
 
     @app.get("/trackers")
     async def trackers():

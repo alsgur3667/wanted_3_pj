@@ -31,10 +31,13 @@ class Registry:
         return None
 
 
-def load_agents(agents_dir: Path) -> Registry:
+def load_agents(agents_dir: Path, only: set[str] | None = None) -> Registry:
+    """only 를 주면 그 이름의 직원만 켠다(서버 호스트는 PC 파일을 다루는 직원을 켜지 않는다)."""
     registry = Registry()
     for folder in sorted(p for p in Path(agents_dir).iterdir() if p.is_dir()):
         if folder.name.startswith("_") or not (folder / "agent.py").is_file():
+            continue
+        if only is not None and folder.name not in only:
             continue
         try:
             registry.agents[folder.name] = _load(folder)

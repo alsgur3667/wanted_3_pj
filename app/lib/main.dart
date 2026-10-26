@@ -7,7 +7,10 @@ import 'ui/settings_page.dart';
 import 'ui/theme.dart';
 
 void main() {
-  runApp(AgentDesktopApp(controller: ChatController(HostClient())));
+  // 팀 호스트(HOST_URL)와 내 PC 호스트(LOCAL_HOST_URL)가 다르면 둘을 나눠 쓴다. 기본은 둘 다 127.0.0.1:8765
+  final team = HostClient();
+  final local = HostClient.localUrl == HostClient.defaultUrl ? team : HostClient(baseUrl: HostClient.localUrl);
+  runApp(AgentDesktopApp(controller: ChatController(team, local: local)));
 }
 
 class AgentDesktopApp extends StatelessWidget {
@@ -30,7 +33,7 @@ class AgentDesktopApp extends StatelessWidget {
           openSettings: (context) => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => SettingsPage(
-                client: controller.client,
+                client: controller.local, // 직원 설정(파일 정리 폴더 등)은 내 PC 호스트
                 presetId: controller.currentPresetId,
                 ctrl: controller,
               ),

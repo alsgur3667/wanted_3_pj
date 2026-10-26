@@ -45,6 +45,10 @@ class FakeHost {
     ],
   };
   final List<String?> accountHeaders = [];
+  final List<String?> authHeaders = [];
+  final List<String> calls = []; // «메서드 경로» 순서대로(주소 둘 시험용)
+  final List<Map<String, dynamic>> bodies = []; // 메시지 · 올리기 · 요약 본문
+  bool summaryOn = true;
   final List<Map<String, dynamic>> personal = [];
   Map<String, dynamic> status = {
     'model': {'name': 'qwen', 'where': '127.0.0.1:8210', 'ok': true, 'message': '응답함'},
@@ -56,6 +60,29 @@ class FakeHost {
         final path = req.url.path;
         final who = req.headers['X-Agency-Account'];
         accountHeaders.add(who);
+        authHeaders.add(req.headers['Authorization']);
+        calls.add('${req.method} $path');
+        if (path == '/attachments/prepare') {
+          final p = (jsonDecode(req.body) as Map)['path'] as String;
+          return json({'id': 'loc1.png', 'name': p.split(r'\').last, 'text': '오류 500', 'error': null});
+        }
+        if (path == '/uploads/loc1.png' && req.method == 'GET') return http.Response.bytes([1, 2, 3], 200);
+        if (path == '/uploads' && req.method == 'POST') {
+          final b = jsonDecode(req.body) as Map<String, dynamic>;
+          bodies.add(b);
+          return json({'id': 'srv1.png', 'name': b['name'], 'text': b['text'], 'error': null}, 201);
+        }
+        if (path == '/local-summary') {
+          return json({'enabled': summaryOn, 'summary': summaryOn ? {'version': 1, 'turns': 2} : null});
+        }
+        if (path == '/local-summary/setting') {
+          summaryOn = (jsonDecode(req.body) as Map)['enabled'] as bool;
+          return json({'enabled': summaryOn});
+        }
+        if (path == '/reports/local-summary') {
+          bodies.add(jsonDecode(req.body) as Map<String, dynamic>);
+          return json({'ok': true}, 201);
+        }
         if (path == '/health') return json({'ok': true});
         if (path == '/presets') {
           return json([
@@ -82,7 +109,7 @@ class FakeHost {
           final body = jsonDecode(req.body) as Map<String, dynamic>;
           final found = accounts.where((a) => a['id'] == body['id']).firstOrNull;
           if (found == null || body['password'] != 'demo1234') return json({'detail': '아이디나 비밀번호가 틀렸다'}, 401);
-          return json(found);
+          return json({...found, 'token': 'tok-${found['id']}'});
         }
         if (path == '/trackers') {
           return json([
@@ -134,6 +161,7 @@ class FakeHost {
         if (path.endsWith('/messages') && req.method == 'POST') {
           final id = path.split('/')[2];
           final body = jsonDecode(req.body) as Map;
+          bodies.add(body.cast<String, dynamic>());
           final images = [
             for (final p in body['images'] as List? ?? const [])
               {'id': 'abc.png', 'name': (p as String).split(r'\').last, 'text': '로그인 버튼\n오류 500'},
@@ -267,6 +295,31 @@ void main() {
     expect(await ctrl.login('jisoo', 'demo1234'), isNull);
     expect(ctrl.meId, 'jisoo');
     expect(ctrl.client.account, 'jisoo');
+  });
+
+  test('로그인 토큰을 받아 두었다가 요청마다 붙이고, 로그아웃하면 지운다(서버 호스트용)', () async {
+    final host = FakeHost();
+    final ctrl = ChatController(HostClient(client: host.client), pollEvery: null);
+    await ctrl.checkHost();
+    expect(host.authHeaders.whereType<String>(), isEmpty);
+    expect(await ctrl.login('jisoo', 'demo1234'), isNull);
+    expect(ctrl.client.token, 'tok-jisoo');
+    host.authHeaders.clear();
+    await ctrl.client.projects();
+    expect(host.authHeaders.last, 'Bearer tok-jisoo');
+    ctrl.signOut();
+    expect(ctrl.client.token, isNull);
+    await ctrl.client.accounts();
+    expect(host.authHeaders.last, isNull);
+  });
+
+  test('새 글은 1초마다 물어본다(다른 PC 의 글이 늦게 보이지 않게, 실시간 구독은 이슈로)', () {
+    expect(ChatController(HostClient(client: FakeHost().client)).pollEvery, const Duration(seconds: 1));
+  });
+
+  test('호스트 주소는 실행할 때 정한다(기본은 내 PC 127.0.0.1:8765)', () {
+    expect(HostClient.defaultUrl, 'http://127.0.0.1:8765');
+    expect(HostClient().baseUrl, HostClient.defaultUrl);
   });
 
   test('로그인하면 홈이 열리고 최근 대화 · 모델 상태를 불러온다', () async {

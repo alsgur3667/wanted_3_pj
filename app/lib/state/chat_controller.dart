@@ -15,11 +15,22 @@ enum Screen { home, chat, files, agents, models }
 /// 채널 여러 개와 팀원끼리 대화하는 팀 채팅 하나가 있다. 세 계정이 호스트 하나를 같이 쓰므로,
 /// 열린 대화를 주기적으로 다시 불러 다른 사람이 쓴 글을 반영한다.
 class ChatController extends ChangeNotifier {
-  ChatController(this.client, {this.pollEvery = const Duration(seconds: 3)});
+  ChatController(this.client, {HostClient? local, this.pollEvery = const Duration(seconds: 1)}) : local = local ?? client;
 
+  /// 팀 호스트: 로그인 · 프로젝트 · 채널 · 팀 채팅 · 매니저 · 모델 상태. 서버 호스트에 붙이면 여러 PC 가 같은 팀 채팅을 본다
   final HostClient client;
 
+  /// 내 PC 호스트: 파일 정리 · 내 대화 · Windows 고르기 창 · 직원 설정. 주소를 따로 주지 않으면 client 와 같다
+  final HostClient local;
+
+  /// 팀 호스트와 내 PC 호스트가 다른가(계획 13b). 같으면 지금처럼 한 곳만 쓴다
+  bool get split => !identical(local, client);
+
+  /// 정리 요약을 팀 서버에 올리는지(내 PC 호스트의 설정)
+  bool localSummaryOn = true;
+
   /// 열린 대화를 다시 불러오는 간격. null이면 하지 않는다(시험용).
+  /// 서버 호스트로 여러 PC 가 같은 팀 채팅을 볼 때 3초는 늦게 느껴져 1초로 줄였다. 서버가 새 글을 밀어 주는 구독은 이슈로 남김
   final Duration? pollEvery;
   Timer? _poll;
 
@@ -75,6 +86,12 @@ class ChatController extends ChangeNotifier {
   /// 위쪽 제목: «# 개발» 또는 «팀 채팅»
   bool get inPersonal => personal.any((c) => c['id'] == conversationId);
 
+  /// 이 대화를 맡은 호스트: 내 대화는 내 PC, 프로젝트 채널 · 팀 채팅은 팀 호스트
+  HostClient _hostFor(String id) => personal.any((c) => c['id'] == id) ? local : client;
+
+  /// 첨부 미리보기 주소(지금 연 대화를 맡은 호스트)
+  String uploadUrl(String id) => (conversationId == null ? client : _hostFor(conversationId!)).uploadUrl(id);
+
   String? get placeName {
     if (inTeamChat) return '팀 채팅';
     for (final c in personal) {
@@ -97,7 +114,7 @@ class ChatController extends ChangeNotifier {
   Future<void> checkHost() async {
     checking = true;
     notifyListeners();
-    connected = await client.health();
+    connected = await client.health() && (!split || await local.health());
     if (connected) {
       try {
         await Future.wait([_loadPresets(), refreshAgents(), _loadAccounts(), _loadTrackers()]);
@@ -123,7 +140,7 @@ class ChatController extends ChangeNotifier {
   }
 
   Future<void> refreshAgents() async {
-    final body = await client.agents(currentPresetId);
+    final body = await local.agents(currentPresetId);
     agents = (body['agents'] as List).cast<Map<String, dynamic>>();
     agentNames = {for (final a in agents) a['id'] as String: a['name'] as String};
     notifyListeners();
@@ -136,6 +153,7 @@ class ChatController extends ChangeNotifier {
     if (id.isEmpty || password.isEmpty) return '아이디와 비밀번호를 넣어 주세요';
     try {
       final account = await client.login(id, password);
+      client.token = account['token'] as String?; // 서버 호스트가 요구한다(로컬 호스트는 무시)
       await chooseAccount(account['id'] as String);
       return null;
     } on HostException catch (e) {
@@ -147,6 +165,7 @@ class ChatController extends ChangeNotifier {
   Future<void> chooseAccount(String id) async {
     me = accounts.firstWhere((a) => a['id'] == id);
     client.account = id;
+    local.account = id; // 내 PC 호스트는 토큰을 요구하지 않는다(같은 사람으로 부를 뿐)
     currentPresetId = me!['role'] as String;
     projectId = null;
     conversationId = null;
@@ -157,12 +176,33 @@ class ChatController extends ChangeNotifier {
     _startPolling();
     notifyListeners();
     unawaited(refreshStatus()); // 모델 서버가 꺼져 있으면 몇 초 걸린다. 기다리지 않는다
+    unawaited(sendLocalSummary());
+  }
+
+  /// 내 PC 호스트의 정리 요약(숫자만)을 팀 서버에 올린다. 주소가 하나면 할 일이 없다. 실패해도 조용히 넘어간다
+  Future<void> sendLocalSummary() async {
+    if (!split || me == null) return;
+    try {
+      final r = await local.localSummary();
+      localSummaryOn = r['enabled'] as bool? ?? false;
+      final summary = r['summary'];
+      if (summary is Map<String, dynamic>) await client.reportSummary(summary);
+    } on Exception {
+      // 다음 로그인 때 다시 올린다
+    }
+  }
+
+  /// 설정 화면의 «정리 요약 보내기» 켜고 끄기
+  Future<void> setLocalSummary(bool on) async {
+    await local.setLocalSummary(on);
+    localSummaryOn = on;
+    notifyListeners();
   }
 
   // --- 홈 · 에이전트 · 모델 관리 ---
 
   Future<void> _loadPersonal() async {
-    personal = (await client.conversations()).cast<Map<String, dynamic>>();
+    personal = (await local.conversations()).cast<Map<String, dynamic>>();
   }
 
   Future<void> _loadRecent() async {
@@ -203,7 +243,7 @@ class ChatController extends ChangeNotifier {
 
   /// 프로젝트 밖의 «내 대화»를 새로 열어 바로 쓴다. hint는 입력칸 안내(예: 파일 정리 예시).
   Future<void> newPersonal({String? hint}) async {
-    final made = await client.createConversation(currentPresetId);
+    final made = await local.createConversation(currentPresetId);
     personal = [made, ...personal];
     await open(made['id'] as String);
     composerHint = hint;
@@ -223,6 +263,8 @@ class ChatController extends ChangeNotifier {
     _poll?.cancel();
     me = null;
     client.account = null;
+    client.token = null;
+    local.account = null;
     projects = [];
     projectId = null;
     conversationId = null;
@@ -263,7 +305,7 @@ class ChatController extends ChangeNotifier {
   /// 채널이나 팀 채팅을 연다.
   Future<void> open(String conversationId, {String? inProject}) async {
     if (busy) return;
-    final body = await client.conversation(conversationId);
+    final body = await _hostFor(conversationId).conversation(conversationId);
     final inPersonal = personal.any((c) => c['id'] == conversationId);
     projectId = inPersonal ? projectId : inProject ?? _projectOf(conversationId) ?? projectId;
     this.conversationId = conversationId;
@@ -290,7 +332,7 @@ class ChatController extends ChangeNotifier {
     final id = conversationId;
     if (id == null || view != Screen.chat || busy || timeline.waitingApproval || !connected) return;
     try {
-      final messages = ((await client.conversation(id))['messages'] as List).cast<Map<String, dynamic>>();
+      final messages = ((await _hostFor(id).conversation(id))['messages'] as List).cast<Map<String, dynamic>>();
       if (id != conversationId || busy || messages.length == _seen) return;
       _show(messages);
       notifyListeners();
@@ -349,7 +391,7 @@ class ChatController extends ChangeNotifier {
   /// 고르기 창으로 이미지를 붙인다(최대 4장). 실패하면 메시지를 돌려준다.
   Future<String?> attachImages() async {
     try {
-      final picked = await client.pick('images');
+      final picked = await local.pick('images'); // 고르기 창은 내 PC 에 뜬다
       pendingImages = [...pendingImages, ...picked].take(maxImages).toList();
       notifyListeners();
       return null;
@@ -380,14 +422,19 @@ class ChatController extends ChangeNotifier {
     ]);
     notifyListeners();
     final id = conversationId!;
+    final host = _hostFor(id);
     try {
-      await for (final event in client.send(id, trimmed, currentPresetId, images: images)) {
+      // 팀 호스트가 따로 있으면 경로를 보낼 수 없다: 내 PC 가 읽고(OCR) 앱이 내용을 올린 뒤 id 로 보낸다
+      final upload = split && identical(host, client) && images.isNotEmpty;
+      final ids = upload ? await _uploadToTeam(images) : const <String>[];
+      await for (final event
+          in host.send(id, trimmed, currentPresetId, images: upload ? const [] : images, imageIds: ids)) {
         timeline.apply(event);
         notifyListeners();
       }
     } on Exception catch (e) {
       timeline.items.add(ErrorItem('호스트와 통신하지 못했다: $e', true));
-      connected = await client.health();
+      connected = await host.health();
     } finally {
       busy = false;
       notifyListeners();
@@ -403,10 +450,21 @@ class ChatController extends ChangeNotifier {
     }
   }
 
+  Future<List<String>> _uploadToTeam(List<String> paths) async {
+    final ids = <String>[];
+    for (final path in paths) {
+      final ready = await local.prepareImage(path);
+      final bytes = await local.download(ready['id'] as String);
+      final up = await client.uploadImage(ready['name'] as String, bytes, ready['text'] as String? ?? '', ready['error'] as String?);
+      ids.add(up['id'] as String);
+    }
+    return ids;
+  }
+
   /// 보낸 뒤 저장된 메시지 수를 맞춘다. 다음 확인에서 내 글을 «새 글»로 착각하지 않게.
   Future<void> _syncSeen(String id) async {
     try {
-      final messages = ((await client.conversation(id))['messages'] as List).cast<Map<String, dynamic>>();
+      final messages = ((await _hostFor(id).conversation(id))['messages'] as List).cast<Map<String, dynamic>>();
       if (id != conversationId || busy) return;
       // 보내는 사이에 다른 사람이 쓴 글이 있으면 다시 그린다
       final mine = timeline.items.whereType<UserMessage>().length;
@@ -434,7 +492,7 @@ class ChatController extends ChangeNotifier {
     timeline.markDecided(approvalId, approve);
     notifyListeners();
     try {
-      await client.approve(approvalId, approve);
+      await (conversationId == null ? client : _hostFor(conversationId!)).approve(approvalId, approve);
     } on Exception catch (e) {
       timeline.items.add(ErrorItem('결정을 전달하지 못했다: $e', false));
       notifyListeners();

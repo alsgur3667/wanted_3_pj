@@ -45,8 +45,8 @@ REPO_DIR = SERVER_DIR.parent
 
 REMOTE_ROOT = "~/WantedPotenUp/team/Oct-Proj-minhyuk-junho"   # 팀 폴더(서버)
 PROJECT = "oct3"                                              # compose 프로젝트 이름 = 컨테이너 접두사
-# 서비스 → 예약 포트. 호스트는 8210(게이트웨이)에 붙고, 게이트웨이가 호출을 기록하며 llm(8211)으로 넘긴다
-SERVICES = {"gateway": 8210, "llm": 8211, "vision": 8215, "embed": 8220, "stt": 8230}
+# 서비스 → 예약 포트. 호스트는 8210(게이트웨이)에 붙고, 게이트웨이가 호출을 기록하며 llm(8211)으로 넘긴다. 대시보드는 8240, 서버 호스트(팀 채팅)는 8766
+SERVICES = {"gateway": 8210, "llm": 8211, "vision": 8215, "embed": 8220, "stt": 8230, "dashboard": 8240, "host": 8766}
 VLLM_IMAGE = "vllm/vllm-openai@sha256:c1c9f6fd5c109ba7f0546a59f5b2f15fb87f64c77782e90a27b648b42a8e67c3"  # compose 기본값과 같게(#11)
 WATCHDOG_MARK = "# oct3-watchdog"                                     # crontab 에서 우리 줄을 찾는 표식
 MONITOR_MARK = "# oct3-monitor"                                       # 기록(monitor.sh) cron 줄 표식
@@ -153,32 +153,34 @@ def status_script(show_all: bool) -> str:
     ])
 
 
-def build_bundle(src: Path) -> bytes:
-    """src 폴더를 tar.gz 바이트로 묶는다. .env · __pycache__ · tests 는 뺀다(비밀값 · 캐시가 서버로 가지 않게)."""
+def build_bundle(src: Path, extra: dict[str, Path] | None = None) -> bytes:
+    """src 폴더를 tar.gz 바이트로 묶는다. .env · __pycache__ · tests 는 뺀다(비밀값 · 캐시가 서버로 가지 않게).
+    extra {이름: 폴더} 는 묶음 안 <이름>/ 아래로 함께 넣는다(서버 호스트가 빌드할 host/ 코드)."""
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tf:
-        for p in sorted(src.rglob("*")):
-            rel = p.relative_to(src)
-            if any(part in _EXCLUDE_DIRS for part in rel.parts) or rel.name in _EXCLUDE_FILES:
-                continue
-            if p.is_file():
-                tf.add(p, arcname=rel.as_posix())
+        for prefix, root in [("", src), *((f"{k}/", Path(v)) for k, v in (extra or {}).items())]:
+            for p in sorted(root.rglob("*")):
+                rel = p.relative_to(root)
+                if any(part in _EXCLUDE_DIRS for part in rel.parts) or rel.name in _EXCLUDE_FILES:
+                    continue
+                if p.is_file():
+                    tf.add(p, arcname=prefix + rel.as_posix())
     return buf.getvalue()
 
 
 def push_script(commit: str, who: str, when: str) -> str:
     """서버에서 배포 묶음을 받아 바꿔 끼우는 스크립트. 표준입력으로 tar.gz 를 받는다.
 
-    동작: ① models/ · logs/ 를 만든다(이미 있으면 그대로)
+    동작: ① models/ · logs/ · hostdata/(서버 호스트 DB) 를 만든다(이미 있으면 그대로)
           ② server.new/ 에 풀고, 기존 server/.env 를 옮겨 담는다(없으면 .env.example 을 복사)
           ③ server/ → server.prev/, server.new/ → server/ 로 바꿔 끼운다(직전 판 하나를 남김)
           ④ DEPLOYED 에 커밋 · 보낸 사람 · 시각을 쓴다
-    models/ · logs/ 는 지우지 않는다."""
+    models/ · logs/ · hostdata/ 는 지우지 않는다."""
     r = REMOTE_ROOT
     record = f"commit={commit}\\nby={who}\\nat={when}\\n"
     return " && ".join([
         "set -e",
-        f"mkdir -p {r}/models {r}/logs",
+        f"mkdir -p {r}/models {r}/logs {r}/hostdata",
         f"rm -rf {r}/server.new && mkdir -p {r}/server.new",
         f"tar xzf - -C {r}/server.new",
         f"if [ -f {r}/server/.env ]; then cp -p {r}/server/.env {r}/server.new/.env; "
@@ -405,11 +407,11 @@ def cmd_push(allow_unmerged: bool, dry: bool) -> None:
     subprocess.run(["git", "fetch", "-q", "origin", "main"], cwd=REPO_DIR, check=False)
     head = _git("rev-parse", "HEAD")
     main = _git("rev-parse", "origin/main")
-    dirty = bool(_git("status", "--porcelain", "--", "server"))
+    dirty = bool(_git("status", "--porcelain", "--", "server", "host"))
     check_deployable(head, main, dirty, allow_unmerged)
     who = _git("config", "user.name") or os.environ.get("USERNAME", "unknown")
     when = datetime.now().astimezone().isoformat(timespec="seconds")
-    bundle = build_bundle(SERVER_DIR)
+    bundle = build_bundle(SERVER_DIR, extra={"host": REPO_DIR / "host"})   # 서버 호스트가 빌드할 코드
     print(f"배포: {head[:7]} · {who} · 묶음 {len(bundle) // 1024}KB")
     _ssh(push_script(head[:7], who, when), dry, stdin=bundle)
 

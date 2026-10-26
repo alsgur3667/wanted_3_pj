@@ -21,6 +21,7 @@ from agent_host.llm import LLM, LLMError, ToolCall
 from agent_host.presets import DEFAULT_PRESET, Preset
 from agent_host.registry import SEPARATOR, Registry
 from agent_host.spec import ToolContext, ToolError
+from agent_host.trace import TraceLog, TurnTrace
 from agent_host.store import Store, effective_settings, missing_required
 
 
@@ -44,6 +45,7 @@ class Orchestrator:
         workspace=None,
         client: str = "local-host",
         flow: bool = False,
+        tracer: TraceLog | None = None,
     ):
         self.registry = registry
         self.presets = presets
@@ -54,6 +56,7 @@ class Orchestrator:
         self.workspace = workspace  # 프로젝트 맥락(구성원 · 말하는 사람 · 채널 · 보관소)과 도구 창구
         self.client = client        # 모델 호출 기록에 남는 «보낸 쪽»(로컬 호스트 · 서버 호스트)
         self.flow = flow  # 켜면 한 턴을 의도 분류 → 작업 노드로 나눈다(docs/superpowers/specs/2026-10-26-core-flow-design.md)
+        self.tracer = tracer        # 경로 기록(턴마다 한 줄). 없으면 남기지 않는다
         self._states: dict[str, dict] = {}
 
     def state_for(self, agent_id: str) -> dict:
@@ -81,6 +84,8 @@ class Orchestrator:
         # 게이트웨이 기록용: 첫 호출은 «매니저/프리셋», 도구를 부른 뒤의 호출은 «after/직원.도구»
         meta = {"client": self.client, "account": author, "role": account["role"] if account else None,
                 "task": f"manager/{preset.id}", "conversation": conversation_id}
+        trace = TurnTrace(conversation_id, author, meta["role"], account.get("title") if account else None, text,
+                          node=meta["task"])
 
         node = None
         if self.flow:
@@ -118,6 +123,7 @@ class Orchestrator:
                 messages = [{"role": "system", "content": system}]
                 messages += self._for_llm(self.store.messages(conversation_id))
                 end = None
+                trace.llm_calls += 1
                 try:
                     async for part in self.llm.stream(messages, tools, meta=dict(meta)):
                         if isinstance(part, str):
@@ -125,7 +131,9 @@ class Orchestrator:
                         else:
                             end = part
                 except LLMError as e:
-                    yield {"type": "error", "message": str(e), "retryable": e.retryable}
+                    error = {"type": "error", "message": str(e), "retryable": e.retryable}
+                    trace.see(error)
+                    yield error
                     yield {"type": "done"}
                     return
 
@@ -139,13 +147,18 @@ class Orchestrator:
                 for tool_call in end.tool_calls:
                     calls_made += 1
                     if calls_made > self.max_tool_calls:
-                        yield {"type": "error", "message": "도구 호출이 너무 많아 멈췄다", "retryable": False}
+                        error = {"type": "error", "message": "도구 호출이 너무 많아 멈췄다", "retryable": False}
+                        trace.see(error)
+                        yield error
                         yield {"type": "done"}
                         return
                     async for event in self._run_call(conversation_id, tool_call, preset, opened, started, answered,
                                                       place, node):
+                        trace.see(event)
                         yield event
         finally:
+            if self.tracer is not None:
+                self.tracer.safe_write(trace.finish())
             # 연결이 끊기면 대기 중인 승인은 거절로 끝낸다. 실행되지 않는 쪽이 안전하다
             self.approvals.deny_all(opened)
             # 결과 없는 도구 호출이 기록에 남으면 다음 턴에 LLM이 요청을 거부한다

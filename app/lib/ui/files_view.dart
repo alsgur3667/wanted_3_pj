@@ -28,7 +28,7 @@ class _FilesViewState extends State<FilesView> {
   String? error;
   bool working = false;
 
-  HostClient get client => widget.ctrl.client;
+  HostClient get client => widget.ctrl.local; // 파일 정리는 내 PC 호스트
 
   List<String> get roots {
     final agent = widget.ctrl.agents

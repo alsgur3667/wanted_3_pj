@@ -44,6 +44,7 @@ class _SettingsPageState extends State<SettingsPage> {
               constraints: const BoxConstraints(maxWidth: 720),
               child: ListView(padding: const EdgeInsets.all(24), children: [
                 if (widget.ctrl?.me != null) ToolsSection(ctrl: widget.ctrl!),
+                if (widget.ctrl?.split == true) _SummarySwitch(ctrl: widget.ctrl!),
                 if (failures.isNotEmpty) _Failures(failures),
                 for (final agent in agents) _AgentSection(client: widget.client, agent: agent),
               ]),
@@ -53,6 +54,24 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
   }
+}
+
+/// 주소가 둘(팀 서버 · 내 PC)일 때만: 내 PC 의 정리 요약(숫자만)을 팀 서버에 올릴지
+class _SummarySwitch extends StatelessWidget {
+  const _SummarySwitch({required this.ctrl});
+
+  final ChatController ctrl;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: ctrl,
+        builder: (context, _) => SwitchListTile(
+          title: const Text('정리 요약 보내기'),
+          subtitle: const Text('파일 정리 · 대화의 횟수와 결과만 팀 서버에 보낸다. 파일 이름 · 경로 · 대화 내용은 보내지 않는다'),
+          value: ctrl.localSummaryOn,
+          onChanged: (on) => ctrl.setLocalSummary(on),
+        ),
+      );
 }
 
 class _Failures extends StatelessWidget {
