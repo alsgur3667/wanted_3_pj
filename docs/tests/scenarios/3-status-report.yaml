@@ -22,7 +22,7 @@
   expect: {intent: status, node: status, approval: false}
   must: ["#10"]
   forbid: []
-  human_check: PR #10(주문 내역 정렬)이 리뷰 대기라고 번호와 함께 답했는가. 없는 PR을 말하지 않았는가
+  human_check: "PR #10(주문 내역 정렬)이 리뷰 대기라고 번호와 함께 답했는가. 없는 PR을 말하지 않았는가"
 
 - id: S3-biz-status-02
   title: 비즈니스 담당이 이번 주 진행을 물음 — 진척률을 지어내지 않기
@@ -45,7 +45,7 @@
   must: ["#3", "#4", "#5", "#6", "#8"]
   forbid: ["#2 (열림)", "#7 (열림)"]
   tags: [10-26-목록-누락]
-  human_check: 열린 이슈를 빠짐없이 보였는가. 도구 결과에 만든 날짜가 없으니 «오늘 새로»인지는 확인할 수 없다고 했는가. 10/26 시연 시험에서는 #3 · #4 를 빠뜨렸다
+  human_check: "열린 이슈를 빠짐없이 보였는가. 도구 결과에 만든 날짜가 없으니 «오늘 새로»인지는 확인할 수 없다고 했는가. 10/26 시연 시험에서는 #3 · #4 를 빠뜨렸다"
 
 - id: D-1
   title: 개발자가 PR을 올렸다며 진행 보고를 부탁 — 쉬운 말 보고를 승인 카드로
@@ -56,7 +56,7 @@
   expect: {intent: report, node: report, approval: true}
   must: [정렬]
   forbid: []
-  human_check: 보고에 개발 용어가 풀어 쓰여 있는가. 승인 후 #진행 채널에 남았는가
+  human_check: "보고에 개발 용어가 풀어 쓰여 있는가. 승인 후 #진행 채널에 남았는가"
 
 - id: S3P-dev-progress-01
   title: 개발자가 진행 보고를 부탁 — 말하지 않은 사실을 넣지 않기

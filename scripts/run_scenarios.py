@@ -127,7 +127,6 @@ class _ScriptedOCR:
         return self.texts.pop(0) if self.texts else ""
 
 
-CHANNEL = {"progress": "개발", "meeting": "회의", "team_chat": "팀 채팅", "files": "내 대화"}   # 나머지는 «요청»
 DEMO_REPO = "demo/shopping-app"
 
 
@@ -228,7 +227,8 @@ def _run_one(sc, llm, flow, acc, create_app, Store, TestClient) -> dict:
         if sc.get("tracker"):
             store.set_connection(project["id"], acc["id"], "github", DEMO_REPO)
         project = store.get_project(project["id"])
-        place = sc.get("channel") or CHANNEL.get(sc.get("situation"), "요청")
+        from scenarios import channel_of   # 채널은 시나리오 문서 표와 같은 규칙으로
+        place = channel_of(sc)
         h = {"X-Agent-Host": "1", "X-Agency-Account": acc["id"]}
         reply, args, results, approval = "", [], [], False
         names: dict[str, str] = {}             # 도구 호출 id → «직원.도구»

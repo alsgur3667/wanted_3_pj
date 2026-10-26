@@ -1,6 +1,7 @@
 """시나리오 세트 읽기 · 형식 검사 (설계: docs/superpowers/specs/2026-10-26-core-flow-design.md «시나리오 · 자동 채점»).
 
     python scripts/scenarios.py            docs/tests/scenarios 를 검사하고 덮지 못한 노드 · 상황을 보여 준다
+    python scripts/scenarios.py --write-doc  docs/testing/scenarios.md 의 시나리오 표를 YAML 에서 다시 만든다
 
 시나리오 한 개(YAML 목록의 한 항목):
   id · title · account{id, name, role(dev|non_dev), title} · situation · turns[말 …]
@@ -34,6 +35,41 @@ SITUATIONS = {
 CHANNELS = {"요청", "회의", "개발", "진행", "팀 채팅", "내 대화"}
 RESULTS = {"ok", "asked", "error", "silent", "denied", "failed"}
 ROLES = {"dev", "non_dev"}
+# channel 을 적지 않으면 상황으로 정한다(실행기와 문서 표가 같이 쓴다)
+SITUATION_CHANNEL = {"progress": "개발", "meeting": "회의", "team_chat": "팀 채팅", "files": "내 대화"}
+DOC = ROOT / "docs" / "testing" / "scenarios.md"
+TABLE_START = "<!-- 시나리오 표: python scripts/scenarios.py --write-doc 가 docs/tests/scenarios/*.yaml 에서 만든다. 손으로 고치지 않는다 -->"
+TABLE_END = "<!-- 시나리오 표 끝 -->"
+
+
+def channel_of(item: dict) -> str:
+    return item.get("channel") or SITUATION_CHANNEL.get(item.get("situation"), "요청")
+
+
+def _cell(text: str) -> str:
+    return str(text).replace("|", "/").replace("\n", " ").strip()
+
+
+def markdown_table(items: list[dict]) -> str:
+    """사람이 읽는 시나리오 표(ID · 역할과 채널 · 입력 · 기대 경로 · 승인과 결과 · 확인 방법)."""
+    rows = ["| ID | 역할 · 채널 | 입력 | 기대 경로 | 승인 · 결과 | 확인 방법 |", "|---|---|---|---|---|---|"]
+    for it in items:
+        exp = it.get("expect") or {}
+        said = " → ".join(it.get("turns") or [])
+        if it.get("images"):
+            said += " + 캡처 " + ", ".join(Path(i["file"]).name for i in it["images"])
+        route = f"{exp.get('intent')} → {exp.get('node')}" if exp.get("intent") else "(흐름 없음)"
+        done = ["승인 카드" if exp.get("approval") else "승인 카드 없음"] + ([exp["result"]] if exp.get("result") else [])
+        who = f"{it['account'].get('name', it['account']['id'])} · {channel_of(it)}"
+        rows.append(f"| {it['id']} | {_cell(who)} | {_cell(said)} | `{route}` | {' · '.join(done)} | "
+                    f"{_cell(it.get('human_check', ''))} |")
+    return "\n".join(rows) + "\n"
+
+
+def write_doc(items: list[dict], doc: Path = DOC) -> None:
+    text = doc.read_text(encoding="utf-8")
+    start, end = text.index(TABLE_START) + len(TABLE_START), text.index(TABLE_END)
+    doc.write_text(text[:start] + "\n" + markdown_table(items) + text[end:], encoding="utf-8", newline="\n")
 REQUIRED = ["id", "title", "account", "situation", "turns", "expect"]
 
 
@@ -119,7 +155,11 @@ def coverage(items: list[dict]) -> dict[str, list[str]]:
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    items, problems = load(sys.argv[1] if len(sys.argv) > 1 else DEFAULT_DIR)
+    args = [a for a in sys.argv[1:] if a != "--write-doc"]
+    items, problems = load(args[0] if args else DEFAULT_DIR)
+    if "--write-doc" in sys.argv and not problems:
+        write_doc(items)
+        print(f"표를 다시 만들었다: {DOC}")
     for p in problems:
         print("문제:", p)
     miss = coverage(items)

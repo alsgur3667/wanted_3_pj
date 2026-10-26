@@ -108,3 +108,30 @@ def test_repo_scenarios_reproduce_the_problems_seen_on_10_23_and_10_26():
     items, _ = sc.load(REPO / "docs" / "tests" / "scenarios")
     tags = {t for it in items for t in it.get("tags", [])}
     assert {"10-23-조언에-이슈", "10-23-지어내기", "10-23-완료-보고", "10-26-목록-누락", "10-26-근거없는-다음단계"} <= tags
+
+
+def test_markdown_table_has_one_row_per_scenario_with_route_and_check(tmp_path):
+    items, _ = sc.load(_write(tmp_path, GOOD))
+    table = sc.markdown_table(items)
+    lines = table.strip().splitlines()
+    assert lines[0].startswith("| ID |") and len(lines) == 3
+    assert "S1-qa-bug-01" in lines[2] and "request → request" in lines[2] and "재현 단계" in lines[2]
+
+
+def test_scenarios_doc_table_is_generated_from_the_yaml():
+    """docs/testing/scenarios.md 의 시나리오 표는 YAML 에서 만든다(손으로 고치면 어긋남). 다시 만들기: scenarios.py --write-doc"""
+    doc = (REPO / "docs" / "testing" / "scenarios.md").read_text(encoding="utf-8")
+    items, _ = sc.load(REPO / "docs" / "tests" / "scenarios")
+    start, end = doc.index(sc.TABLE_START) + len(sc.TABLE_START), doc.index(sc.TABLE_END)
+    assert doc[start:end].strip() == sc.markdown_table(items).strip()
+
+
+def test_repo_yaml_has_no_unquoted_hash_that_would_cut_text():
+    """YAML 은 따옴표 없는 « #» 뒤를 주석으로 버린다(10/26: «비슷한 #2(닫힘)…»이 «비슷한»으로 잘림). 이런 값은 따옴표로 감싼다."""
+    cut = []
+    for f in sorted((REPO / "docs" / "tests" / "scenarios").glob("*.yaml")):
+        for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+            key, sep, value = line.strip().partition(": ")
+            if sep and not line.lstrip().startswith("#") and value[:1] not in "\"'[{" and " #" in value:
+                cut.append(f"{f.name}:{n}")
+    assert cut == []

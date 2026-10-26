@@ -26,10 +26,10 @@
   expect: {intent: request, node: request, approval: true}
   must: ["#2"]
   forbid: ["해결되지 않"]
-  human_check: 비슷한 #2(닫힘)를 닫힘 그대로 알렸는가. 승인 카드에 비슷한 항목 #2가 있는가
+  human_check: "비슷한 #2(닫힘)를 닫힘 그대로 알렸는가. 승인 카드에 비슷한 항목 #2가 있는가"
 
 - id: S1-3
-  title: 이미 열린 이슈와 같은 요청(상품 사진 확대) — 새로 만들기 전에 #3을 먼저
+  title: "이미 열린 이슈와 같은 요청(상품 사진 확대) — 새로 만들기 전에 #3을 먼저"
   account: {id: jisoo, name: 지수, role: non_dev, title: 기획}
   situation: request
   turns: ["상품 사진을 눌러도 안 커져요"]
@@ -51,7 +51,7 @@
   expect: {intent: request, node: request, approval: false}
   must: ["#4"]
   forbid: ["어떤 순서로", "매번 그런가요"]
-  human_check: 질문에 재현 방법 · 빈도가 없고, 비슷한 #4를 알렸는가
+  human_check: "질문에 재현 방법 · 빈도가 없고, 비슷한 #4를 알렸는가"
 
 - id: S1-qa-bug-02
   title: QA가 기기 · 빈도까지 넣어 버그 신고 — 되묻지 않고 초안
