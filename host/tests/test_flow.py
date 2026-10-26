@@ -46,7 +46,7 @@ async def test_분류는_도구_없이_한_번_부르고_말한_사람을_알려
 
 async def test_분류_중_모델_오류는_그대로_올린다():
     class Broken:
-        async def stream(self, messages, tools):
+        async def stream(self, messages, tools, meta=None):
             raise LLMError("꺼짐", retryable=True)
             yield  # pragma: no cover
 

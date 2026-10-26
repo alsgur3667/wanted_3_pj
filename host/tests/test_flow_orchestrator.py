@@ -142,7 +142,7 @@ async def test_분류_중_모델_오류는_error로_끝나고_기록이_깨지�
     class Broken:
         calls = 0
 
-        async def stream(self, messages, tools):
+        async def stream(self, messages, tools, meta=None):
             raise LLMError("모델 서버에 연결할 수 없다", retryable=True)
             yield  # pragma: no cover
 
@@ -158,3 +158,11 @@ async def test_flow를_끄면_분류하지_않는다(store, conv):
     assert len(llm.calls) == 1 and not any(e["type"] == "route" for e in events)
     assert tool_names(llm.calls[0][1]) == {"tracker__list_tasks", "tracker__search_tasks", "tracker__create_task",
                                            "fileflow__index_files"}
+
+
+async def test_흐름_호출도_게이트웨이_기록에_작업_이름을_남긴다(store, conv):
+    orch, llm = make(store, [route("request"), TurnEnd('{"kind":"bug","present":["device","steps","expected","screen","when"]}', []),
+                             TurnEnd("초안을 만들게요", [])])
+    await collect(orch.run_turn(conv, "아이폰에서 쿠폰 쓰면 매번 금액이 이상해요", "non_dev"))
+    assert [m["task"] for m in llm.metas] == ["flow/classify", "flow/missing", "node/request"]
+    assert all(m["conversation"] == conv for m in llm.metas)

@@ -145,20 +145,22 @@ def parse_missing(text: str) -> tuple[str, list[str]]:
     return kind, [f for f in FIELDS if f not in present and f not in skip]
 
 
-async def _ask(llm, system: str, user: str) -> str:
+async def _ask(llm, system: str, user: str, meta: dict | None, task: str) -> str:
+    """도구 없이 한 번 부른다. meta는 게이트웨이 기록용 헤더이고, 작업 이름을 task로 바꿔 보낸다."""
     end = None
-    async for part in llm.stream([{"role": "system", "content": system}, {"role": "user", "content": user}], []):
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    async for part in llm.stream(messages, [], meta={**meta, "task": task} if meta else None):
         if isinstance(part, TurnEnd):
             end = part
     return end.text if end else ""
 
 
-async def classify(llm, text: str, role_label: str) -> Route:
-    return parse_route(await _ask(llm, CLASSIFY_PROMPT, f"말한 사람: {role_label}\n{text}"))
+async def classify(llm, text: str, role_label: str, meta: dict | None = None) -> Route:
+    return parse_route(await _ask(llm, CLASSIFY_PROMPT, f"말한 사람: {role_label}\n{text}", meta, "flow/classify"))
 
 
-async def check_missing(llm, text: str) -> tuple[str, list[str]]:
-    return parse_missing(await _ask(llm, MISSING_PROMPT, text))
+async def check_missing(llm, text: str, meta: dict | None = None) -> tuple[str, list[str]]:
+    return parse_missing(await _ask(llm, MISSING_PROMPT, text, meta, "flow/missing"))
 
 
 def ask_missing(missing: list[str]) -> str:

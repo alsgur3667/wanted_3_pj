@@ -87,10 +87,10 @@ class Orchestrator:
             # 2 의도 분류 → 노드. 요청 정리 노드는 빠진 정보를 한 대화에 한 번만 되묻는다
             asked: list[str] = []
             try:
-                route = await classify(self.llm, content_for_llm(message), self._role_label(preset, author))
+                route = await classify(self.llm, content_for_llm(message), self._role_label(preset, author), meta)
                 node = NODES[route.intent]
                 if route.intent == "request" and not already_asked(self.store.messages(conversation_id)):
-                    _, asked = await check_missing(self.llm, content_for_llm(message))
+                    _, asked = await check_missing(self.llm, content_for_llm(message), meta)
             except LLMError as e:
                 yield {"type": "error", "message": str(e), "retryable": e.retryable}
                 yield {"type": "done"}
@@ -105,6 +105,7 @@ class Orchestrator:
                 yield {"type": "done"}
                 return
             system = f"{system}\n\n{node.prompt}"
+            meta["task"] = f"node/{node.id}"
             tools = [t for t in tools if allowed(node, t["function"]["name"])]
 
         opened: list[str] = []
