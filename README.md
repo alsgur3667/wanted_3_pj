@@ -8,6 +8,20 @@
 
 구성 요소, 흐름, 1차 범위에서 뺀 것과 그 이유는 [docs/architecture.md](docs/architecture.md)에 있다.
 
+## 새 PC에서 실행하기
+
+준비물: Python 3.11 이상, 앱을 빌드할 Flutter. [uv](https://docs.astral.sh/uv/)가 있으면 설치가 빠르다(없으면 pip로 설치한다).
+
+1. 저장소 맨 위의 `setup_host.bat`을 한 번 실행한다. `host\.venv`를 만들고 `host/requirements.txt`를 설치한다(PaddleOCR 포함 약 1GB). `host\.env`가 없으면 `.env.example`을 복사해 만든다.
+2. `host\.env`를 채운다. 팀 서버 모델을 쓸 때는 SSH 터널을 연 뒤(`python server/ops.py tunnel gateway`, [docs/server.md](docs/server.md)) 아래처럼 넣는다. 서버 모델은 키를 검사하지 않으므로 `OPENAI_API_KEY`에는 빈칸이 아닌 아무 값을 넣는다. 실제 키 · 토큰은 `host\.env`에만 두고 커밋하지 않는다.
+   ```
+   OPENAI_BASE_URL=http://127.0.0.1:8210/v1
+   OPENAI_MODEL=cyankiwi/Qwen3-VL-8B-Instruct-AWQ-4bit
+   OPENAI_API_KEY=local
+   ```
+3. `run_host.bat`으로 호스트를 켠다. `http://127.0.0.1:8765/health`가 `{"ok":true}`면 된다. `host\.venv`가 없거나 호스트가 오류로 멈추면 이유를 보이고 창을 닫지 않는다.
+4. `run_app.bat`으로 앱을 빌드하고 연다.
+
 ## 문서
 
 | 문서 | 내용 |
