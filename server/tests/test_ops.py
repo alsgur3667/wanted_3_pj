@@ -258,6 +258,7 @@ def test_host_service_is_the_shared_team_host_behind_a_token():
                  "AGENT_HOST_AGENTS: tracker", "AGENT_HOST_CLIENT: server-host",
                  "AGENT_HOST_REQUEST_LOG: /logs/host-requests.jsonl", "AGENT_HOST_SUMMARY_LOG: /logs/local-summaries.jsonl",
                  "AGENT_HOST_FLOW: ${HOST_FLOW:-1}",   # 팀원 흐름(main): 0 일 때만 끔
+                 "OPENAI_REASONING_EFFORT: ${HOST_OPENAI_REASONING_EFFORT:-}",   # 유료 API(luna)로 시연할 때 none
                  "http://gateway:8000/v1"):
         assert line in host, line
     assert (REPO / "host" / "Dockerfile").exists()
