@@ -225,6 +225,39 @@ async def test_되물은_질문에_답한_말은_확신도가_낮아도_요청�
     assert "요청 정리" in llm.calls[3][0][0]["content"]
 
 
+async def test_되물은_질문에_답한_말은_chat으로_자신_있게_분류돼도_요청으로_이어_간다(store, conv):
+    """짧은 답(아이폰이에요)은 일반 대화로 확신 있게 분류되기 쉽다. 직전에 물었으면 요청 정리로 이어 간다(검토 10/26 1번)."""
+    orch, llm = make(store, [
+        route("request"), TurnEnd('{"kind":"bug","present":[]}', []),
+        TurnEnd('{"intent": "chat", "confidence": 0.85, "reason": "짧은 말"}', []), TurnEnd("초안을 만들게요", []),
+    ])
+    await collect(orch.run_turn(conv, "쿠폰 쓰면 금액이 이상해요", "non_dev"))
+    events = await collect(orch.run_turn(conv, "아이폰이에요", "non_dev"))
+    assert next(e for e in events if e["type"] == "route")["node"] == "request"
+    assert "요청 정리" in llm.calls[3][0][0]["content"]
+
+
+async def test_되물은_뒤_분류_답의_형식이_깨져도_요청으로_이어_간다(store, conv):
+    orch, _ = make(store, [
+        route("request"), TurnEnd('{"kind":"bug","present":[]}', []),
+        TurnEnd("모르겠어요", []), TurnEnd("초안을 만들게요", []),
+    ])
+    await collect(orch.run_turn(conv, "쿠폰 쓰면 금액이 이상해요", "non_dev"))
+    events = await collect(orch.run_turn(conv, "매번 그래요", "non_dev"))
+    assert next(e for e in events if e["type"] == "route")["node"] == "request"
+
+
+async def test_되물은_뒤라도_다른_일을_분명히_고르면_그쪽으로_간다(store, conv):
+    """화제를 바꾼 말(쿠폰 버그 언제 고쳐져요?)은 요청 정리로 끌고 가지 않는다."""
+    orch, _ = make(store, [
+        route("request"), TurnEnd('{"kind":"bug","present":[]}', []),
+        TurnEnd('{"intent": "status", "confidence": 0.9, "reason": "진행 질문"}', []), TurnEnd("조회해 볼게요", []),
+    ])
+    await collect(orch.run_turn(conv, "쿠폰 쓰면 금액이 이상해요", "non_dev"))
+    events = await collect(orch.run_turn(conv, "그건 됐고 쿠폰 버그 언제 고쳐져요?", "non_dev"))
+    assert next(e for e in events if e["type"] == "route")["node"] == "status"
+
+
 async def test_되묻기와_상관없는_말은_확신도가_낮으면_되묻는다(store, conv):
     orch, _ = make(store, [TurnEnd('{"intent": "chat", "confidence": 0.4, "reason": "애매"}', []), TurnEnd("무엇을 원하세요?", [])])
     events = await collect(orch.run_turn(conv, "이거 좀 봐 주세요", "non_dev"))

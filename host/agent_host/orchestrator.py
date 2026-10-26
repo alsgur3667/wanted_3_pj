@@ -98,9 +98,11 @@ class Orchestrator:
                 related = await self._similar(project, author, content_for_llm(message))
                 route = await classify(self.llm, content_for_llm(message), self._role_label(preset, author), meta,
                                        related=related)
-                if route.intent == "unclear" and route.confidence is not None and answering_question(
+                if route.intent in ("unclear", "chat") and answering_question(
                         self.store.messages(conversation_id)[:-1]):
-                    # 분류는 지금 말 하나만 본다. 직전에 빠진 정보를 물었으면 이 말은 그 답이라 요청 정리로 이어 간다
+                    # 분류는 지금 말 하나만 본다. 직전에 빠진 정보를 물었으면 이 말은 그 답이라 요청 정리로 이어 간다.
+                    # 짧은 답(아이폰이에요)은 chat으로 자신 있게, 형식이 깨지면 확신도 없는 unclear로 온다.
+                    # 다른 일(status 등)을 분명히 고르면 화제를 바꾼 것이라 그대로 둔다. 원치 않는 이슈는 승인 카드에서 거절된다
                     route = Route("request", "되물은 질문에 답함", route.confidence)
                 node = NODES[route.intent]
                 if route.intent == "request" and not already_asked(self.store.messages(conversation_id)):
