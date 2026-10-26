@@ -70,3 +70,11 @@ def test_토큰은_해시로만_남고_기한이_지나면_무효(tmp_path):
     assert store.session_account(token, now=1000.0 + Store.SESSION_SECONDS + 1) is None
     assert store.session_account("nope", now=1000.0) is None
     assert token.encode() not in (tmp_path / "host.db").read_bytes()
+
+
+def test_서버_호스트도_로그인_화면이_부르는_목록은_토큰_없이_연다(tmp_path, monkeypatch):
+    """앱은 로그인 전에 프리셋 · 직원 · 작업 도구 종류 · 계정 목록을 부른다. 막으면 «호스트에 연결되지 않았어요»로 보인다(10/26 실제 확인)."""
+    c = client(tmp_path, monkeypatch, require_token=True)
+    for path in ("/presets", "/agents", "/trackers", "/accounts"):
+        assert c.get(path, headers=H).status_code == 200, path
+    assert c.put("/agents/tracker/settings", headers=H, json={"values": {}}).status_code == 401   # 쓰기는 여전히 토큰

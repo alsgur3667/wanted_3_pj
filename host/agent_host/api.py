@@ -138,7 +138,9 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         public = request.url.path == "/health" or (request.method == "GET" and request.url.path.startswith("/uploads/"))
         if request.method != "OPTIONS" and not public and request.headers.get(HEADER) != "1":
             return JSONResponse({"detail": f"{HEADER} 헤더가 필요하다"}, status_code=403)
-        before_login = public or request.url.path in ("/login", "/accounts")
+        # 로그인 화면이 먼저 부르는 목록(프리셋 · 직원 · 작업 도구 종류 · 계정)은 조회만 토큰 없이 연다
+        before_login = public or request.url.path == "/login" or (
+            request.method == "GET" and request.url.path in ("/accounts", "/presets", "/agents", "/trackers"))
         if require_token and request.method != "OPTIONS" and not before_login and token_account(request) is None:
             return JSONResponse({"detail": "로그인이 필요하다(토큰이 없거나 기한이 지났거나 계정이 다르다)"}, status_code=401)
         return await call_next(request)
