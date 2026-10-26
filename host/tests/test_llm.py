@@ -41,6 +41,39 @@ async def test_모델이_없어도_재시도_불가_오류():
     assert e.value.retryable is False
 
 
+# ---------- 모델 호출에 «누가 · 무슨 일» 헤더 (게이트웨이 기록용, 설계 2026-10-23) ----------
+
+def test_헤더는_빈_값을_빼고_한글은_퍼센트로_바꾼다():
+    from agent_host.llm import agency_headers
+
+    h = agency_headers({"client": "local-host", "account": "지수", "role": None, "task": "", "conversation": "c-1"})
+    assert h == {"X-Agency-Client": "local-host", "X-Agency-Account": "%EC%A7%80%EC%88%98", "X-Agency-Conversation": "c-1"}
+    assert agency_headers(None) == {}
+
+
+@pytest.mark.anyio
+async def test_OpenAILLM은_meta를_헤더로_보낸다():
+    from types import SimpleNamespace
+
+    seen = {}
+
+    async def nothing():
+        return
+        yield
+
+    class Completions:
+        async def create(self, **kw):
+            seen.update(kw)
+            return nothing()
+
+    llm = OpenAILLM(api_key="k", model="m", base_url="http://127.0.0.1:8210/v1/")
+    llm._client = SimpleNamespace(chat=SimpleNamespace(completions=Completions()))
+    out = [x async for x in llm.stream([], [], meta={"client": "server-host", "account": "jisu", "task": "manager/dev"})]
+    assert out[-1] == TurnEnd("", [])
+    assert seen["extra_headers"] == {"X-Agency-Client": "server-host", "X-Agency-Account": "jisu",
+                                     "X-Agency-Task": "manager%2Fdev"}
+
+
 def test_연결_대상_이름은_실제로_붙는_곳을_말한다():
     assert OpenAILLM("k", "m", "http://127.0.0.1:8210/v1").label == "모델 서버(127.0.0.1:8210)"
     assert OpenAILLM("k", "m", None).label == "OpenAI"

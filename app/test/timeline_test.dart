@@ -80,4 +80,25 @@ void main() {
     expect(card.tool, 'find_files');
     expect(card.status, ToolStatus.ok);
   });
+
+  test('흐름 경로 이벤트와 기록은 어느 단계로 처리했는지 보여 주는 줄이 된다', () {
+    final t = Timeline();
+    t.apply(ev('route', {'intent': 'request', 'node': 'request', 'reason': '금액 오류'}));
+    t.apply(ev('text_delta', {'text': '확인할게요'}));
+    expect((t.items[0] as RouteItem).node, 'request');
+    expect(t.items[1], isA<AssistantMessage>());
+
+    final h = Timeline.fromHistory([
+      {'role': 'user', 'content': '쿠폰 이상해요'},
+      {'role': 'route', 'intent': 'request', 'node': 'request', 'reason': 'r', 'asked': ['device']},
+      {'role': 'assistant', 'content': '기기를 알려 주세요'},
+    ]);
+    expect(h.items.map((i) => i.runtimeType).toList(), [UserMessage, RouteItem, AssistantMessage]);
+  });
+
+  test('단계 이름은 한국어로', () {
+    expect(RouteItem('request').label, '요청 정리');
+    expect(RouteItem('change').label, '통역');
+    expect(RouteItem('없는 단계').label, '없는 단계');
+  });
 }

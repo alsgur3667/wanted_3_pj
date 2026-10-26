@@ -18,12 +18,16 @@ GPU=$(env_value OCT3_GPU 1)
 MIN_FREE=$(env_value MONITOR_MIN_FREE_MIB 14000)
 
 TS=$(date '+%Y-%m-%dT%H:%M:%S%z' | sed 's/\([0-9][0-9]\)$/:\1/')
-GPUS_CSV=$(nvidia-smi --query-gpu=index,uuid,memory.used,memory.free,memory.total,utilization.gpu \
+# 전력(W) · 온도(°C)도 남긴다(10/22 GPU 두 장 동시 최대 부하 직후 서버가 꺼짐). 값이 없으면([N/A]) null
+GPUS_CSV=$(nvidia-smi --query-gpu=index,uuid,memory.used,memory.free,memory.total,utilization.gpu,power.draw,temperature.gpu \
   --format=csv,noheader,nounits 2>/dev/null)
 APPS_CSV=$(nvidia-smi --query-compute-apps=gpu_uuid,pid,used_memory --format=csv,noheader,nounits 2>/dev/null)
 
-gpus=$(printf '%s\n' "$GPUS_CSV" | awk -F', *' 'NF>=6 {
-  printf "%s{\"i\":%d,\"uuid\":\"%s\",\"used\":%d,\"free\":%d,\"total\":%d,\"util\":%d}", (n++ ? "," : ""), $1, $2, $3, $4, $5, $6 }')
+gpus=$(printf '%s\n' "$GPUS_CSV" | awk -F', *' '
+  function num(v) { return (v ~ /^[0-9]+(\.[0-9]+)?$/) ? v : "null" }
+  NF>=6 {
+  printf "%s{\"i\":%d,\"uuid\":\"%s\",\"used\":%d,\"free\":%d,\"total\":%d,\"util\":%d,\"power_w\":%s,\"temp_c\":%s}", \
+    (n++ ? "," : ""), $1, $2, $3, $4, $5, $6, num($7), num($8) }')
 procs=$(printf '%s\n' "$APPS_CSV" | awk -F', *' 'NF>=3 {
   printf "%s{\"uuid\":\"%s\",\"pid\":%d,\"mib\":%d}", (n++ ? "," : ""), $1, $2, $3 }')
 ram=$(awk '/^MemTotal:/ {t=$2} /^MemAvailable:/ {a=$2}

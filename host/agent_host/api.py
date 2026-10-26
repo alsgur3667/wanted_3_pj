@@ -94,7 +94,8 @@ class Connection(BaseModel):
 
 
 def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracker_env=None,
-               tracker_http=urllib_http, model_probe=None, gpu_probe=None, ocr=None, picker=pick) -> FastAPI:
+               tracker_http=urllib_http, model_probe=None, gpu_probe=None, ocr=None, picker=pick,
+               flow: bool = False) -> FastAPI:
     host_dir = Path(host_dir)
     if str(host_dir) not in sys.path:
         sys.path.insert(0, str(host_dir))  # 에이전트가 fileflow·agent_host를 import한다
@@ -109,7 +110,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     teams = TeamService(team_source or default_source())
     workspace = Workspace(store, teams, env=env, http=tracker_http)
     restore_team_project(store, teams, DEFAULT_PRESET)
-    orchestrator = Orchestrator(registry, presets, store, llm, approvals, workspace=workspace)
+    orchestrator = Orchestrator(registry, presets, store, llm, approvals, workspace=workspace, flow=flow)
 
     app = FastAPI(title="Agent Host")
 

@@ -91,6 +91,8 @@ class Workspace:
         names = {a["id"]: a["name"] for a in self.store.list_accounts()}
         out = []
         for m in messages:
+            if m.get("role") == "route":  # 경로 기록은 LLM에 보내지 않는다
+                continue
             clean = {k: v for k, v in m.items() if k in LLM_KEYS}
             clean["content"] = content_for_llm(m)
             if m.get("role") == "user" and m.get("author"):

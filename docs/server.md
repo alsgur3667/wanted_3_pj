@@ -36,7 +36,8 @@ localhost:82xx ◀──────ops.py tunnel(ssh -L)───────�
 
 | 서비스 | 컨테이너 | 포트 | 모델(팀 결정, [devlog 10-16](devlog/2026-10-16.md)) |
 |---|---|---|---|
-| `llm` | `oct3-llm` | 8210 | Qwen/Qwen3-8B |
+| `gateway` | `oct3-gateway` | 8210 | 모델 아님. 호스트가 붙는 자리. 모델 호출을 `logs/gateway.db`에 기록하고 `llm`으로 넘긴다(10/23, [설계](superpowers/specs/2026-10-23-server-host-dashboard-design.md)) |
+| `llm` | `oct3-llm` | 8211(직결, 디버깅용) | Qwen/Qwen3-8B |
 | `vision` | `oct3-vision` | 8215 | Qwen/Qwen3-VL-8B-Instruct |
 | `embed` | `oct3-embed` | 8220 | nlpai-lab/KURE-v1 |
 | `stt` | `oct3-stt` | 8230 | Systran/faster-whisper-large-v3 |

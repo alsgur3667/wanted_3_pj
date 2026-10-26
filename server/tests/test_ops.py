@@ -132,7 +132,7 @@ def test_pull_script_tars_relative_path():
 
 
 def test_tunnel_args_forward_local_port_to_server_loopback():
-    args = ops.tunnel_args("llm", host="wanted-server")
+    args = ops.tunnel_args("gateway", host="wanted-server")
     assert args == ["ssh", "-N", "-L", "8210:127.0.0.1:8210", "wanted-server"]
     with pytest.raises(ops.OpsError):
         ops.tunnel_args("grafana", host="wanted-server")
@@ -160,6 +160,27 @@ def test_gpu_guard_stops_with_numbers_when_short():
     script = ops.gpu_guard_script("embed")
     assert "EMBED_GPU_UTIL" in script
     assert "exit 3" in script and "MiB" in script
+
+
+def test_gateway_keeps_the_old_llm_port_and_llm_moves_behind_it():
+    """호스트는 지금처럼 8210에 붙고, 그 앞에서 게이트웨이가 호출을 기록한다. vLLM 직결은 8211(디버깅용)."""
+    assert ops.SERVICES["gateway"] == 8210 and ops.SERVICES["llm"] == 8211
+    text = (SERVER_DIR / "compose.yml").read_text(encoding="utf-8")
+    gateway = text.split("\n  gateway:\n", 1)[1].split("\n\n", 1)[0]
+    assert "GATEWAY_UPSTREAM: http://llm:8000" in gateway and "../logs:/logs" in gateway
+    assert "*gpu" not in gateway                                # GPU를 잡지 않는다
+
+
+def test_gateway_up_does_not_check_gpu():
+    cmd = ops.compose_cmd("up", "gateway")
+    assert "nvidia-smi" not in cmd and "--profile gateway up -d gateway" in cmd
+
+
+def test_llm_runs_with_prefix_caching_and_a_concurrency_limit():
+    """동시 요청 지연 대책(#79): 같은 지시문 재사용, 동시 처리 상한은 설정으로."""
+    text = (SERVER_DIR / "compose.yml").read_text(encoding="utf-8")
+    llm = text.split("\n  llm:\n", 1)[1].split("\n\n", 1)[0]
+    assert "--enable-prefix-caching" in llm and "--max-num-seqs ${LLM_MAX_SEQS:-" in llm
 
 
 def test_restart_and_down_do_not_check_gpu():

@@ -170,6 +170,19 @@ class _ChatViewState extends State<ChatView> {
         agentName: ctrl.agentName(item.agent),
         onOpenSettings: widget.onOpenSettings,
       ),
+      RouteItem() => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Row(
+          children: [
+            Icon(Icons.alt_route, size: 14, color: c.muted),
+            const SizedBox(width: 6),
+            Text(
+              '${item.label} 단계로 처리',
+              style: TextStyle(fontSize: 12, color: c.muted),
+            ),
+          ],
+        ),
+      ),
       ErrorItem(:final message, :final retryable) => Container(
         margin: const EdgeInsets.symmetric(vertical: 6),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),

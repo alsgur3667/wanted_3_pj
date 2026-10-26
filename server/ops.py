@@ -45,7 +45,8 @@ REPO_DIR = SERVER_DIR.parent
 
 REMOTE_ROOT = "~/WantedPotenUp/team/Oct-Proj-minhyuk-junho"   # 팀 폴더(서버)
 PROJECT = "oct3"                                              # compose 프로젝트 이름 = 컨테이너 접두사
-SERVICES = {"llm": 8210, "vision": 8215, "embed": 8220, "stt": 8230}   # 서비스 → 예약 포트
+# 서비스 → 예약 포트. 호스트는 8210(게이트웨이)에 붙고, 게이트웨이가 호출을 기록하며 llm(8211)으로 넘긴다
+SERVICES = {"gateway": 8210, "llm": 8211, "vision": 8215, "embed": 8220, "stt": 8230}
 VLLM_IMAGE = "vllm/vllm-openai@sha256:c1c9f6fd5c109ba7f0546a59f5b2f15fb87f64c77782e90a27b648b42a8e67c3"  # compose 기본값과 같게(#11)
 WATCHDOG_MARK = "# oct3-watchdog"                                     # crontab 에서 우리 줄을 찾는 표식
 MONITOR_MARK = "# oct3-monitor"                                       # 기록(monitor.sh) cron 줄 표식
@@ -117,7 +118,8 @@ def compose_cmd(action: str, svc: str | None, force: bool = False) -> str:
         return f"{base} --profile '*' down"
     _check_service(svc or "")
     if action == "up":
-        guard = "" if force else f"( {gpu_guard_script(svc)} ) && "
+        needs_gpu = svc in GPU_NEED                     # 게이트웨이처럼 GPU를 안 쓰는 서비스는 확인하지 않는다
+        guard = "" if force or not needs_gpu else f"( {gpu_guard_script(svc)} ) && "
         return f"cd {REMOTE_ROOT}/server && {guard}docker compose -p {PROJECT} --profile {svc} up -d {svc}"
     if action == "down":
         return f"{base} --profile {svc} stop {svc} && {base} --profile {svc} rm -f {svc}"
@@ -316,12 +318,15 @@ def _chart(recs: list[dict], gpu: int, min_free: int) -> str:
     x = lambda k: pad + (w - 2 * pad) * (k / max(len(pts) - 1, 1))
     y = lambda v: h - pad - (h - 2 * pad) * (v / total)
     line = " ".join(f"{x(k):.1f},{y(v):.1f}" for k, (_, v) in enumerate(pts))
+    # f-string 안에서 같은 따옴표를 다시 쓰면 Python 3.11(서버 기본)에서 문법 오류라 밖에서 만든다
+    first = html_lib.escape(pts[0][0][:16].replace("T", " "))
+    last = html_lib.escape(pts[-1][0][:16].replace("T", " "))
     return (f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="GPU {gpu} 여유 메모리">'
             f'<line x1="{pad}" y1="{y(min_free):.1f}" x2="{w - pad}" y2="{y(min_free):.1f}" class="lim"/>'
             f'<text x="{w - pad}" y="{y(min_free) - 6:.1f}" text-anchor="end" class="lab">경고 기준 {min_free}MiB</text>'
             f'<polyline points="{line}" class="free"/>'
-            f'<text x="{pad}" y="{h - 10}" class="lab">{html_lib.escape(pts[0][0][:16].replace('T', ' '))}</text>'
-            f'<text x="{w - pad}" y="{h - 10}" text-anchor="end" class="lab">{html_lib.escape(pts[-1][0][:16].replace('T', ' '))}</text>'
+            f'<text x="{pad}" y="{h - 10}" class="lab">{first}</text>'
+            f'<text x="{w - pad}" y="{h - 10}" text-anchor="end" class="lab">{last}</text>'
             f'<text x="{pad}" y="{pad - 10}" class="lab">0 ~ {total}MiB</text></svg>')
 
 

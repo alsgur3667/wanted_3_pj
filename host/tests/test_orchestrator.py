@@ -245,7 +245,7 @@ async def test_도구_호출_9번째에서_멈춘다(store, conv):
 
 async def test_LLM_오류는_error_이벤트로(store, conv):
     class Broken:
-        async def stream(self, messages, tools):
+        async def stream(self, messages, tools, meta=None):
             raise LLMError("잠시 안 됨", retryable=True)
             yield  # pragma: no cover
 
@@ -306,3 +306,20 @@ async def test_실행_중에_끊기면_실행되었을_수_있다고_기록한�
     gate.set()
     last = store.messages(conv)[-1]
     assert last["tool_call_id"] == "c7" and "실행되었을 수 있음" in last["content"]
+
+
+async def test_모델_호출마다_누가_어떤_일인지_meta를_붙인다(store, conv):
+    """게이트웨이가 토큰 사용량을 계정 · 직무 · 작업별로 묶을 수 있게(설계 2026-10-23 5절)."""
+    store.add_account("jisu", "지수", "non_dev")
+    orch, llm, _ = make(store, [TurnEnd("", [call("demo__echo", '{"x":"a"}')]), TurnEnd("끝", [])])
+    await collect(orch.run_turn(conv, "해줘", "general", author="jisu"))
+    first, second = llm.metas
+    assert first == {"client": "local-host", "account": "jisu", "role": "non_dev",
+                     "task": "manager/general", "conversation": conv}
+    assert second["task"] == "after/demo.echo"
+
+
+async def test_말한_사람이_없으면_계정_직무는_비운다(store, conv):
+    orch, llm, _ = make(store, [TurnEnd("끝", [])])
+    await collect(orch.run_turn(conv, "안녕", "general"))
+    assert llm.metas[0]["account"] is None and llm.metas[0]["role"] is None
