@@ -1,0 +1,172 @@
+"""핵심 흐름: 역할 확인 → 의도 분류 → 작업 노드 → 결과 전달.
+
+설계: docs/superpowers/specs/2026-10-26-core-flow-design.md
+- 의도 분류는 모델을 도구 없이 한 번 불러 정해진 JSON으로만 답하게 한다. 형식이 깨지면 unclear.
+- 노드마다 지시문과 쓸 수 있는 도구가 다르다. 일의 순서는 노드 지시문과 코드가 정하고, 모델이 고르게 두지 않는다.
+- 요청 정리 노드는 빠진 정보를 한 대화에 한 번만 되묻는다.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+
+from agent_host.llm import TurnEnd
+
+INTENTS = {
+    "request": "버그 신고 · 기능 요청 · 디자인 요청",
+    "status": "진행 상황 질문(언제 되나, 누가 하나, 리뷰 대기 등)",
+    "change": "이미 정한 범위 · 결정을 바꾸자는 요청",
+    "report": "개발자가 진행 보고를 보내 달라는 부탁",
+    "files": "내 PC 파일 정리 · 내용으로 찾기",
+    "chat": "인사 · 사용법 질문 · 그 밖",
+    "unclear": "무엇을 원하는지 알 수 없음",
+}
+
+CLASSIFY_PROMPT = "\n".join([
+    "너는 팀 전담 매니저의 접수 창구다. 사용자의 말이 아래 일 중 무엇인지 하나만 고른다.",
+    *[f"- {name}: {desc}" for name, desc in INTENTS.items()],
+    "request와 change가 겹치면 change를 고른다(이미 정한 결정을 건드리는 요청).",
+    '다른 말 없이 JSON 하나로만 답한다. 예: {"intent": "request", "reason": "결제 금액 오류 신고"}',
+])
+
+FIELDS = {
+    "device": "기기 · 환경",
+    "steps": "재현 방법",
+    "expected": "기대 결과",
+    "screen": "화면 · 위치",
+    "when": "빈도 · 시점",
+}
+QUESTIONS = {
+    "device": "어떤 기기(휴대폰 · PC)와 브라우저 · 앱에서 생겼나요?",
+    "steps": "어떤 순서로 하면 다시 생기나요?",
+    "expected": "원래는 어떻게 되어야 하나요?",
+    "screen": "어느 화면 · 어느 버튼에서인가요?",
+    "when": "매번 그런가요, 가끔 그런가요? 언제부터인가요?",
+}
+# 기능 · 디자인 요청은 재현 방법 · 빈도를 묻지 않는다
+NOT_ASKED = {"feature": {"steps", "when"}, "design": {"steps", "when"}}
+
+MISSING_PROMPT = "\n".join([
+    "너는 요청 정리 담당이다. 요청 글(캡처에서 읽은 글자 포함)에 아래 정보가 들어 있는지 판단한다.",
+    *[f"- {name}: {desc}" for name, desc in FIELDS.items()],
+    "kind는 bug(버그) · feature(기능 요청) · design(디자인 요청) 중 하나다.",
+    '다른 말 없이 JSON 하나로만 답한다. 예: {"kind": "bug", "present": ["screen", "expected"]}',
+])
+
+COMMON = "조회되지 않은 일정 · 담당 · 영향은 쓰지 않는다. 이슈 상태(열림 · 닫힘)는 조회한 그대로 옮긴다."
+
+
+@dataclass(frozen=True)
+class Route:
+    intent: str
+    reason: str = ""
+
+
+@dataclass(frozen=True)
+class Node:
+    id: str
+    name: str
+    prompt: str
+    tools: tuple[str, ...]  # 허용 도구의 전체 이름. 끝이 __*이면 그 에이전트의 도구 전부
+
+
+NODES = {
+    "request": Node("request", "요청 정리", "\n".join([
+        "지금 할 일: 요청 정리. 순서를 지킨다.",
+        "1. tracker__search_tasks로 핵심 낱말 1~2개를 넣어 비슷한 이슈를 먼저 찾고, 있으면 번호 · 상태를 알린다.",
+        "2. 이슈 초안을 tracker__create_task로 만든다(승인 카드가 뜬다). 모르는 칸은 확인 필요로 적는다.",
+        "이미 열린 같은 이슈가 있으면 새로 만들지 사용자에게 먼저 묻는다.",
+        COMMON,
+    ]), ("tracker__search_tasks", "tracker__create_task")),
+    "status": Node("status", "진행 답변", "\n".join([
+        "지금 할 일: 진행 답변. tracker__list_tasks · tracker__search_tasks로 조회한 내용만으로 답한다.",
+        "비개발자에게는 무엇이 · 누가 · 무엇이 남았는지를, 개발자에게는 이슈 · PR 번호와 상태를 중심으로.",
+        COMMON,
+    ]), ("tracker__list_tasks", "tracker__search_tasks")),
+    "change": Node("change", "통역", "\n".join([
+        "지금 할 일: 통역. 이미 정한 결정을 바꾸자는 요청이다. 이슈를 바로 만들지 않는다.",
+        "1. tracker__search_tasks로 관련 이슈 · 결정을 찾는다.",
+        "2. 왜 그렇게 정했는지, 바꾸면 일정 · 담당 · 다른 기능에 어떤 영향이 있는지 쉬운 말로 설명한다.",
+        "3. 선택지를 준다(예: 다음 회의 안건으로 올리기, 이번 배포 뒤로 미루기). 근거를 못 찾으면 못 찾았다고 말한다.",
+        COMMON,
+    ]), ("tracker__search_tasks",)),
+    "report": Node("report", "진행 보고", "\n".join([
+        "지금 할 일: 진행 보고. 개발자의 말을 비개발자가 읽을 쉬운 말로 바꿔 tracker__send_progress_report로 보낸다(승인 카드).",
+        COMMON,
+    ]), ("tracker__send_progress_report",)),
+    "files": Node("files", "파일 정리", "\n".join([
+        "지금 할 일: 내 PC 파일 정리 · 찾기. 바꾸는 일은 계획을 먼저 보여 주고 승인을 받는다.",
+        COMMON,
+    ]), ("fileflow__*",)),
+    "chat": Node("chat", "일반 대화", "\n".join([
+        "지금 할 일: 인사 · 사용법 안내. 도구를 쓰지 않고 짧게 답한다.",
+        COMMON,
+    ]), ()),
+    "unclear": Node("unclear", "되묻기", "\n".join([
+        "지금 할 일: 되묻기. 사용자가 무엇을 원하는지 알 수 없다. 도구를 쓰지 않고, 원하는 일이 무엇인지 한 문장으로 묻는다.",
+        COMMON,
+    ]), ()),
+}
+
+
+def allowed(node: Node, tool_name: str) -> bool:
+    return any(tool_name == t or (t.endswith("__*") and tool_name.startswith(t[:-1])) for t in node.tools)
+
+
+# ---------- 모델 답 해석 ----------
+
+def _json(text: str):
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        data = json.loads(text[start:end + 1])
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def parse_route(text: str) -> Route:
+    data = _json(text)
+    if not data or data.get("intent") not in INTENTS:
+        return Route("unclear", "분류 답의 형식이 맞지 않음")
+    return Route(data["intent"], str(data.get("reason", "")))
+
+
+def parse_missing(text: str) -> tuple[str, list[str]]:
+    """(요청 종류, 빠진 칸). 형식이 깨지면 묻지 않고 진행한다 — 되묻기 실패가 이슈 등록을 막지 않게."""
+    data = _json(text)
+    kind = data.get("kind") if data and data.get("kind") in ("bug", "feature", "design") else "bug"
+    present = data.get("present") if data else None
+    if not isinstance(present, list):
+        return kind, []
+    skip = NOT_ASKED.get(kind, set())
+    return kind, [f for f in FIELDS if f not in present and f not in skip]
+
+
+async def _ask(llm, system: str, user: str) -> str:
+    end = None
+    async for part in llm.stream([{"role": "system", "content": system}, {"role": "user", "content": user}], []):
+        if isinstance(part, TurnEnd):
+            end = part
+    return end.text if end else ""
+
+
+async def classify(llm, text: str, role_label: str) -> Route:
+    return parse_route(await _ask(llm, CLASSIFY_PROMPT, f"말한 사람: {role_label}\n{text}"))
+
+
+async def check_missing(llm, text: str) -> tuple[str, list[str]]:
+    return parse_missing(await _ask(llm, MISSING_PROMPT, text))
+
+
+def ask_missing(missing: list[str]) -> str:
+    lines = [f"이슈로 정리하기 전에 {len(missing)}가지만 확인할게요."]
+    lines += [f"- {QUESTIONS[f]}" for f in missing]
+    lines.append("모르는 건 모른다고 하셔도 돼요. 그 칸은 확인 필요로 적어 둘게요.")
+    return "\n".join(lines)
+
+
+def already_asked(messages: list[dict]) -> bool:
+    return any(m.get("role") == "route" and m.get("asked") for m in messages)
