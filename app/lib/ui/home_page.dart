@@ -4,6 +4,7 @@ import '../state/chat_controller.dart';
 import 'account_page.dart';
 import 'chat_view.dart';
 import 'composer.dart';
+import 'files_view.dart';
 import 'home_view.dart';
 import 'project_dialog.dart';
 import 'theme.dart';
@@ -64,6 +65,7 @@ class _HomePageState extends State<HomePage> {
               Expanded(
                 child: switch (ctrl.view) {
                   Screen.home => HomeView(ctrl: ctrl),
+                  Screen.files => FilesView(ctrl: ctrl),
                   Screen.agents => PanelPage(
                     title: '에이전트',
                     child: AgentListCard(ctrl: ctrl, onSettings: _settings),
@@ -102,6 +104,16 @@ class _HomePageState extends State<HomePage> {
                                             ? '팀원에게 메시지 보내기 · @매니저로 매니저 부르기'
                                             : '매니저에게 부탁하기'),
                               onSend: ctrl.send,
+                              onAttach: () async {
+                                final error = await ctrl.attachImages();
+                                if (error != null && context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text(error)),
+                                  );
+                                }
+                              },
+                              attachments: ctrl.pendingImages,
+                              onRemoveAttachment: ctrl.removePending,
                             ),
                           ),
                         ),
@@ -237,6 +249,12 @@ class _SidebarState extends State<_Sidebar> {
                   label: '홈',
                   selected: ctrl.view == Screen.home,
                   onTap: ctrl.showHome,
+                ),
+                _NavTile(
+                  icon: Icons.folder_open_outlined,
+                  label: '파일 정리 · 검색',
+                  selected: ctrl.view == Screen.files,
+                  onTap: () => ctrl.show(Screen.files),
                 ),
                 _NavTile(
                   icon: Icons.smart_toy_outlined,
@@ -417,7 +435,8 @@ class _SidebarState extends State<_Sidebar> {
           onTap: usable ? () => _addChannel(id) : null,
         ),
         _SidebarTile(
-          title: '💬 팀 채팅',
+          title: '팀 채팅',
+          icon: Icons.forum_outlined,
           selected:
               ctrl.view == Screen.chat &&
               p['team_chat_id'] == ctrl.conversationId,
@@ -541,12 +560,16 @@ class _SidebarTile extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.muted = false,
+    this.icon,
   });
 
   final String title;
   final bool selected;
   final bool muted;
   final VoidCallback? onTap;
+
+  /// 글자 앞 아이콘(팀 채팅). 이모지는 글꼴에 따라 네모로 보여서 아이콘을 쓴다
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -559,15 +582,22 @@ class _SidebarTile extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(28, 7, 10, 7),
-          child: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 14,
-              color: muted ? c.muted : c.text,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            ),
+          child: Row(
+            children: [
+              if (icon != null) ...[Icon(icon, size: 16, color: c.muted), const SizedBox(width: 6)],
+              Flexible(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: muted ? c.muted : c.text,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

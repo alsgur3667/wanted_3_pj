@@ -18,16 +18,18 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from pydantic import BaseModel, ValidationError
 
 from agent_host.approvals import ApprovalBroker
+from agent_host.attachments import MAX_IMAGES, AttachmentError, Attachments
+from agent_host.picker import pick
 from agent_host.llm import LLM
 from agent_host.orchestrator import Orchestrator
 from agent_host.presets import DEFAULT_PRESET, load_presets
 from agent_host.project import Workspace, mentions_manager, restore_team_project
 from agent_host.registry import load_agents
-from agent_host.spec import Agent
+from agent_host.spec import Agent, ToolContext, ToolError
 from agent_host.status import gpu_status, probe_model
 from agent_host.store import Store, effective_settings, missing_required, validate_settings
 from agent_host.team import TeamService, default_source
@@ -50,6 +52,20 @@ class NewConversation(BaseModel):
 class NewMessage(BaseModel):
     text: str
     preset_id: str = DEFAULT_PRESET
+    images: list[str] = []  # 첨부 이미지 경로(같은 PC). 호스트가 복사하고 OCR로 글자를 읽는다
+
+
+class PickBody(BaseModel):
+    kind: str  # images · folder
+
+
+class ToolRun(BaseModel):
+    args: dict = {}
+    preview: bool = False
+
+
+# 화면(파일 정리 · 검색)에서 바로 부르는 도구. 색인은 화면에서 미리보기를 보여 준 뒤 사용자가 눌러야 실행한다
+UI_TOOLS = {("fileflow", "index_files"), ("fileflow", "search_content"), ("fileflow", "index_status")}
 
 
 class Decision(BaseModel):
@@ -78,7 +94,7 @@ class Connection(BaseModel):
 
 
 def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracker_env=None,
-               tracker_http=urllib_http, model_probe=None, gpu_probe=None) -> FastAPI:
+               tracker_http=urllib_http, model_probe=None, gpu_probe=None, ocr=None, picker=pick) -> FastAPI:
     host_dir = Path(host_dir)
     if str(host_dir) not in sys.path:
         sys.path.insert(0, str(host_dir))  # 에이전트가 fileflow·agent_host를 import한다
@@ -87,6 +103,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     presets = load_presets(host_dir / "presets", known_agents=registry.agents.keys())
     store = Store(db_path)
     store.ensure_demo(DEFAULT_PRESET)
+    attachments = Attachments(Path(db_path).parent / "uploads", **({"ocr": ocr} if ocr else {}))
     approvals = ApprovalBroker()
     env = os.environ if tracker_env is None else tracker_env
     teams = TeamService(team_source or default_source())
@@ -98,7 +115,9 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
 
     @app.middleware("http")
     async def require_header(request: Request, call_next):
-        if request.method != "OPTIONS" and request.url.path != "/health" and request.headers.get(HEADER) != "1":
+        # 첨부 이미지 미리보기(/uploads/<임의 id>)는 <img>로 그리므로 헤더 없이 연다
+        public = request.url.path == "/health" or (request.method == "GET" and request.url.path.startswith("/uploads/"))
+        if request.method != "OPTIONS" and not public and request.headers.get(HEADER) != "1":
             return JSONResponse({"detail": f"{HEADER} 헤더가 필요하다"}, status_code=403)
         return await call_next(request)
 
@@ -223,12 +242,20 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         conv = conversation_or_404(conversation_id)
         preset_or_422(body.preset_id)
         author = account_of(request)
+        if len(body.images) > MAX_IMAGES:
+            raise HTTPException(422, f"이미지는 한 번에 {MAX_IMAGES}장까지 첨부한다")
+        try:
+            images = [await asyncio.to_thread(attachments.add, p) for p in body.images]
+        except AttachmentError as e:
+            raise HTTPException(422, str(e)) from e
 
         if conv["kind"] == "team" and not mentions_manager(body.text):
             # 팀 채팅은 사람끼리 대화한다. @매니저로 부를 때만 매니저가 답한다
             message = {"role": "user", "content": body.text}
             if author:
                 message["author"] = author
+            if images:
+                message["images"] = images
             store.add_message(conversation_id, message)
 
             async def quiet():
@@ -237,7 +264,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
             return StreamingResponse(quiet(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
 
         async def frames():
-            turn = orchestrator.run_turn(conversation_id, body.text, body.preset_id, author=author)
+            turn = orchestrator.run_turn(conversation_id, body.text, body.preset_id, author=author, images=images)
             try:
                 async for event in turn:
                     yield f"event: {event['type']}\ndata: {json.dumps(event, ensure_ascii=False, default=str)}\n\n"
@@ -245,6 +272,48 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
                 await turn.aclose()  # 연결이 끊겨도 대기 중 승인을 거절로 정리한다
 
         return StreamingResponse(frames(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/uploads/{attachment_id}")
+    async def upload(attachment_id: str):
+        path = attachments.path(attachment_id)
+        if path is None:
+            raise HTTPException(404, "첨부가 없다")
+        return FileResponse(path)
+
+    @app.post("/pick")
+    async def pick_files(body: PickBody):
+        """같은 PC에 Windows 고르기 창을 띄운다(이미지 여러 장 또는 폴더 하나). 취소하면 빈 목록."""
+        if body.kind not in ("images", "folder"):
+            raise HTTPException(422, f"모르는 종류: {body.kind}")
+        return {"paths": await asyncio.to_thread(picker, body.kind)}
+
+    @app.post("/tools/{agent_id}/{tool_name}")
+    async def run_tool(agent_id: str, tool_name: str, body: ToolRun):
+        """파일 정리 · 검색 화면용: 대화 없이 도구를 부른다(허용한 도구만)."""
+        if (agent_id, tool_name) not in UI_TOOLS:
+            raise HTTPException(404, "화면에서 부를 수 없는 도구다")
+        found = registry.find_tool(f"{agent_id}__{tool_name}")
+        if found is None:
+            raise HTTPException(404, "도구가 없다")
+        agent, spec = found
+        values = effective_settings(agent, presets[DEFAULT_PRESET], store.saved_settings(agent.id))
+        missing = missing_required(agent, values)
+        if missing:
+            labels = [s.label for s in agent.settings if s.key in missing]
+            raise HTTPException(422, f"설정 필요: {', '.join(labels)}")
+        try:
+            kwargs = dict(spec.args_model(**body.args))
+        except ValidationError as e:
+            raise HTTPException(422, f"잘못된 인자: {e.errors()[0]['msg']}") from e
+        func = spec.preview if body.preview else spec.func
+        if func is None:
+            raise HTTPException(422, "미리보기가 없는 도구다")
+        ctx = ToolContext(settings=values, state=orchestrator.state_for(agent.id))
+        try:
+            out = await asyncio.to_thread(func, ctx, **kwargs)
+        except ToolError as e:
+            raise HTTPException(422, str(e)) from e
+        return {"summary": out.get("summary", ""), "table": out.get("table")}
 
     @app.get("/accounts")
     async def accounts():

@@ -15,6 +15,7 @@ from collections.abc import AsyncIterator
 from pydantic import ValidationError
 
 from agent_host.approvals import ApprovalBroker
+from agent_host.attachments import content_for_llm
 from agent_host.llm import LLM, LLMError, ToolCall
 from agent_host.presets import DEFAULT_PRESET, Preset
 from agent_host.registry import SEPARATOR, Registry
@@ -56,7 +57,7 @@ class Orchestrator:
         return self._states.setdefault(agent_id, {})
 
     async def run_turn(self, conversation_id: str, text: str, preset_id: str,
-                       author: str | None = None) -> AsyncIterator[dict]:
+                       author: str | None = None, images: list[dict] | None = None) -> AsyncIterator[dict]:
         conv = self.store.get_conversation(conversation_id)
         if conv is not None and conv["preset_id"] != preset_id:
             self.store.set_preset(conversation_id, preset_id)
@@ -64,6 +65,8 @@ class Orchestrator:
         message = {"role": "user", "content": text}
         if author:
             message["author"] = author
+        if images:
+            message["images"] = images  # 첨부 이미지와 OCR로 읽은 글자
         self.store.add_message(conversation_id, message)
         self.store.set_title_if_empty(conversation_id, text.strip()[:30])
         tools = self._tools_for(preset)
@@ -131,7 +134,8 @@ class Orchestrator:
     def _for_llm(self, messages: list[dict]) -> list[dict]:
         if self.workspace:
             return self.workspace.for_llm(messages)
-        return [{k: v for k, v in m.items() if k in ("role", "content", "tool_calls", "tool_call_id")} for m in messages]
+        keys = ("role", "content", "tool_calls", "tool_call_id")
+        return [{**{k: v for k, v in m.items() if k in keys}, "content": content_for_llm(m)} for m in messages]
 
     def _tools_for(self, preset: Preset) -> list[dict]:
         tools = []

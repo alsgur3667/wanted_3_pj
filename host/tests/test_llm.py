@@ -72,3 +72,18 @@ async def test_OpenAILLM은_meta를_헤더로_보낸다():
     assert out[-1] == TurnEnd("", [])
     assert seen["extra_headers"] == {"X-Agency-Client": "server-host", "X-Agency-Account": "jisu",
                                      "X-Agency-Task": "manager%2Fdev"}
+
+
+def test_연결_대상_이름은_실제로_붙는_곳을_말한다():
+    assert OpenAILLM("k", "m", "http://127.0.0.1:8210/v1").label == "모델 서버(127.0.0.1:8210)"
+    assert OpenAILLM("k", "m", None).label == "OpenAI"
+
+
+@pytest.mark.anyio
+async def test_모델_서버에_못_붙으면_OpenAI가_아니라_서버를_말한다():
+    llm = OpenAILLM(api_key="local", model="m", base_url="http://127.0.0.1:9/v1")  # 아무도 듣지 않는 포트
+    with pytest.raises(LLMError) as e:
+        [x async for x in llm.stream([{"role": "user", "content": "안녕"}], [])]
+    assert e.value.retryable is True
+    assert "모델 서버(127.0.0.1:9)에 연결할 수 없다" in str(e.value) and "SSH 터널" in str(e.value)
+    assert "OpenAI" not in str(e.value)

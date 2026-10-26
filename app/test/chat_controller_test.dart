@@ -66,6 +66,7 @@ class FakeHost {
         if (path == '/agents') return json({'agents': [], 'failures': {}});
         if (path == '/accounts') return json(accounts);
         if (path == '/status') return json(status);
+        if (path == '/pick') return json({'paths': [r'C:\shots\오류 화면.png']});
         if (path == '/recent') {
           return json([
             {'id': 'c1', 'title': '요청', 'place': '쇼핑앱 · # 요청', 'project_id': 'p1', 'last': '버튼이 안 눌려요', 'at': '2026-10-23T00:00:00+00:00'},
@@ -132,8 +133,15 @@ class FakeHost {
         }
         if (path.endsWith('/messages') && req.method == 'POST') {
           final id = path.split('/')[2];
-          final text = (jsonDecode(req.body) as Map)['text'] as String;
-          (messages[id] ??= []).add({'role': 'user', 'content': text, 'author': who});
+          final body = jsonDecode(req.body) as Map;
+          final images = [
+            for (final p in body['images'] as List? ?? const [])
+              {'id': 'abc.png', 'name': (p as String).split(r'\').last, 'text': '로그인 버튼\n오류 500'},
+          ];
+          (messages[id] ??= []).add({
+            'role': 'user', 'content': body['text'] as String, 'author': who,
+            if (images.isNotEmpty) 'images': images,
+          });
           return http.Response.bytes(utf8.encode('event: done\ndata: {"type": "done"}\n\n'), 200,
               headers: {'content-type': 'text/event-stream'});
         }
@@ -288,5 +296,20 @@ void main() {
     expect(ctrl.placeName, '# 개발');
     expect(ctrl.view, Screen.chat);
     expect(await ctrl.openChannelNamed('없는 채널'), isFalse);
+  });
+
+  test('이미지를 붙여 보내면 호스트가 읽은 글자와 함께 다시 그린다', () async {
+    final host = FakeHost();
+    final ctrl = await signedIn(host, 'jisoo');
+    await ctrl.open('c1');
+    expect(await ctrl.attachImages(), isNull);
+    expect(ctrl.pendingImages, [r'C:\shots\오류 화면.png']);
+    await ctrl.send('');
+    expect(ctrl.pendingImages, isEmpty);
+    final sent = host.messages['c1']!.last;
+    expect(sent['content'], '(이미지 첨부)');
+    final shown = ctrl.timeline.items.whereType<UserMessage>().last;
+    expect(shown.images.single['id'], 'abc.png'); // 다시 불러와 미리보기 주소 · 글자를 받는다
+    expect(shown.images.single['text'], contains('오류 500'));
   });
 }
