@@ -256,7 +256,8 @@ def test_host_service_is_the_shared_team_host_behind_a_token():
     assert "../hostdata:/data" in host and "../logs:/logs" in host
     for line in ("AGENT_HOST_BIND: 0.0.0.0", "AGENT_HOST_PORT: 8000", "AGENT_HOST_DB: /data/host.db",
                  "AGENT_HOST_AGENTS: tracker", "AGENT_HOST_CLIENT: server-host",
-                 "AGENT_HOST_REQUEST_LOG: /logs/host-requests.jsonl", "http://gateway:8000/v1"):
+                 "AGENT_HOST_REQUEST_LOG: /logs/host-requests.jsonl", "AGENT_HOST_SUMMARY_LOG: /logs/local-summaries.jsonl",
+                 "http://gateway:8000/v1"):
         assert line in host, line
     assert (REPO / "host" / "Dockerfile").exists()
     assert f"mkdir -p {ops.REMOTE_ROOT}/models {ops.REMOTE_ROOT}/logs {ops.REMOTE_ROOT}/hostdata" in ops.push_script("a", "b", "c")

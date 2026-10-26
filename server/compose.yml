@@ -142,6 +142,7 @@ services:
       AGENT_HOST_FLOW: ${HOST_FLOW:-legacy}
       AGENT_HOST_TRACE: /logs/host-trace.jsonl
       AGENT_HOST_REQUEST_LOG: /logs/host-requests.jsonl
+      AGENT_HOST_SUMMARY_LOG: /logs/local-summaries.jsonl
       OPENAI_BASE_URL: ${HOST_OPENAI_BASE_URL:-http://gateway:8000/v1}
       OPENAI_API_KEY: ${HOST_OPENAI_API_KEY:-EMPTY}
       OPENAI_MODEL: ${HOST_OPENAI_MODEL:-${LLM_MODEL:-Qwen/Qwen3-8B}}

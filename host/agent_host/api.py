@@ -14,7 +14,7 @@ import os
 import re
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -34,6 +34,7 @@ from agent_host.registry import load_agents
 from agent_host.spec import Agent, ToolContext, ToolError
 from agent_host.status import gpu_status, probe_model
 from agent_host.store import Store, effective_settings, missing_required, validate_settings
+from agent_host.summary import build_summary, validate_summary
 from agent_host.team import TeamService, default_source
 from agent_host.trace import TraceLog
 from agent_host.trackers import KINDS, TARGET_HINTS, configured, urllib_http
@@ -42,6 +43,10 @@ HEADER = "X-Agent-Host"
 ACCOUNT = "X-Agency-Account"  # 지금 앱을 쓰는 사람(데모 계정 id). 비밀번호 없이 고르기만 한다
 LOCAL_ORIGIN = r"^http://(localhost|127\.0\.0\.1)(:\d+)?$"
 REPO_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+
+
+class SummarySetting(BaseModel):
+    enabled: bool
 
 
 class SettingsBody(BaseModel):
@@ -375,6 +380,51 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         if account is None:
             raise HTTPException(401, "아이디나 비밀번호가 틀렸다")
         return {**account, "token": store.new_session(account["id"])}
+
+    # --- 로컬 정리 요약(작업 14): 로컬 호스트가 숫자만 만들고, 앱이 로그인 토큰으로 서버 호스트에 올린다 ---
+
+    summary_log = os.environ.get("AGENT_HOST_SUMMARY_LOG") or Path(db_path).parent / "local-summaries.jsonl"
+
+    def summary_enabled() -> bool:
+        return store.get_config("local_summary") != "off"     # 기본은 켬. 설정에서 끈다
+
+    @app.get("/local-summary")
+    async def local_summary(since: str | None = None):
+        if not summary_enabled():
+            return {"enabled": False, "summary": None}
+        from fileflow.journal import read_batches   # 파일 정리기 기록(이 PC 의 것)
+        rows = []
+        if tracer.path.exists():
+            for line in tracer.path.read_text(encoding="utf-8").splitlines():
+                try:
+                    rows.append(json.loads(line))
+                except json.JSONDecodeError:
+                    continue
+        batches = [{"at": b.at.isoformat(), "moves": list(b.moves)} for b in read_batches()]
+        start = since or (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+        try:
+            return {"enabled": True, "summary": build_summary(rows, batches, since=start)}
+        except ValueError as e:
+            raise HTTPException(422, f"since 가 ISO 시각이 아니다: {e}") from e
+
+    @app.put("/local-summary/setting")
+    async def local_summary_setting(body: SummarySetting):
+        store.set_config("local_summary", "on" if body.enabled else "off")
+        return {"enabled": body.enabled}
+
+    @app.post("/reports/local-summary", status_code=201)
+    async def receive_summary(request: Request):
+        """서버 호스트가 받는다. 정해진 모양(숫자만)이 아니면 422. 한 줄 = 받은 시각 · 누가 · 요약."""
+        me = account_or_401(request)
+        try:
+            summary = validate_summary(await request.json())
+        except (ValueError, json.JSONDecodeError) as e:
+            raise HTTPException(422, str(e)) from e
+        row = {"received": datetime.now(timezone.utc).isoformat(timespec="seconds"), "account": me, "summary": summary}
+        Path(summary_log).parent.mkdir(parents=True, exist_ok=True)
+        with open(summary_log, "a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + chr(10))
+        return {"ok": True}
 
     @app.get("/trackers")
     async def trackers():
