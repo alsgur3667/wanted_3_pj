@@ -159,3 +159,28 @@ def test_Slack_오류는_200이어도_알아듣게():
     slack = SlackTracker("C1", "tok", FakeHttp({("POST", f"{SLACK}/chat.postMessage"): (200, {"ok": False, "error": "not_in_channel"})}))
     with pytest.raises(TrackerError, match="봇이 채널에 없다"):
         slack.create_item("a", "b")
+
+
+def test_GitHub_찾기는_닫힌_이슈와_PR까지_낱말이_모두_든_것만():
+    http = FakeHttp({("GET", f"{GH}/issues"): (200, [
+        {"number": 2, "title": "쿠폰을 쓰면 배송비까지 할인됨", "html_url": "u2", "state": "closed", "body": None},
+        {"number": 8, "title": "여러 장 같이 쓰기", "html_url": "u8", "state": "open", "body": "쿠폰 두 장을 같이"},
+        {"number": 5, "title": "로그인 유지", "html_url": "u5", "state": "open", "body": "쿠폰 없음"},
+        {"number": 9, "title": "쿠폰 계산 PR", "html_url": "u9", "state": "closed", "pull_request": {"merged_at": "t"}},
+        {"number": 10, "title": "쿠폰 PR 대기", "html_url": "u10", "state": "open", "pull_request": {"merged_at": None}},
+        {"number": 11, "title": "쿠폰 PR 닫힘", "html_url": "u11", "state": "closed", "pull_request": {"merged_at": None}},
+    ])})
+    gh = GitHubTracker("o/r", "tok", http)
+    # «쿠폰»으로 «쿠폰을»도 찾는다(GitHub 검색 API는 못 찾는다)
+    assert [(i.key, i.state) for i in gh.search_items(" 쿠폰 ")] == [
+        ("#2", "닫힘"), ("#8", "열림"), ("#5", "열림"), ("#9", "PR 병합"), ("#10", "PR 열림"), ("#11", "PR 닫힘")]
+    assert http.calls[0][1] == f"{GH}/issues?state=all&per_page=100"
+    assert [i.key for i in gh.search_items("쿠폰 배송비")] == ["#2"]
+    assert [i.key for i in gh.search_items("쿠폰", limit=2)] == ["#2", "#8"]
+
+
+def test_찾기는_낱말이_있어야_하고_아직_GitHub만():
+    with pytest.raises(TrackerError, match="찾을 낱말"):
+        GitHubTracker("o/r", "tok", FakeHttp({})).search_items("  ")
+    with pytest.raises(TrackerError, match="아직 GitHub만"):
+        JiraTracker("SHOP", "https://x.atlassian.net", "a@b", "t", FakeHttp({})).search_items("쿠폰")

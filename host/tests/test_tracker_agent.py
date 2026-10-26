@@ -155,3 +155,34 @@ def test_진행_보고는_팀원들이_고른_다른_도구에도_새_항목으�
                                          ["서연의 도구", "남기지 않음 — Slack 토큰이 없다"]]
     run("send_progress_report", ctx(mine, others=others), plain="다 됐어요", ref="#3")
     assert mine.comments == [("#3", "다 됐어요")] and len(notion.made) == 1 and mine.made == []
+
+
+class SearchTracker(FakeTracker):
+    def search_items(self, query, limit=10):
+        self.query = query
+        return [Item("#2", "쿠폰을 쓰면 배송비까지 할인됨", "u2", "닫힘")]
+
+
+def test_비슷한_항목_찾기는_승인_없이_닫힌_것까지(setup):
+    _, _, ctx = setup
+    assert not spec("search_tasks").requires_approval
+    tracker = SearchTracker()
+    out = run("search_tasks", ctx(tracker=tracker), query="쿠폰")
+    assert tracker.query == "쿠폰"
+    assert out["table"]["rows"] == [["#2", "쿠폰을 쓰면 배송비까지 할인됨", "닫힘", "u2"]]
+    assert "«쿠폰»" in out["summary"]
+
+
+def test_찾기가_안_되는_도구는_이유를(setup):
+    _, _, ctx = setup
+
+    class NoSearch(FakeTracker):
+        def search_items(self, query, limit=10):
+            raise TrackerError("Jira: 찾기는 아직 GitHub만 된다")
+
+    with pytest.raises(ToolError, match="아직 GitHub만"):
+        run("search_tasks", ctx(tracker=NoSearch()), query="쿠폰")
+
+
+def test_할_일_만들기_전에_비슷한_것을_찾으라고_적혀_있다():
+    assert "search_tasks" in spec("create_task").description

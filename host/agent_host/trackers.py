@@ -76,6 +76,9 @@ class _Base:
     def _headers(self) -> dict:
         raise NotImplementedError
 
+    def search_items(self, query: str, limit: int = 10) -> list[Item]:
+        raise TrackerError(f"{self.name}: 찾기는 아직 GitHub만 된다")
+
 
 class GitHubTracker(_Base):
     name = "GitHub"
@@ -95,6 +98,16 @@ class GitHubTracker(_Base):
     def list_items(self, limit: int = 10) -> list[Item]:
         data = self._call("GET", f"{self.API}/repos/{self.target}/issues?state=open&per_page={limit}")
         return [Item(f"#{i['number']}", i["title"], i["html_url"], "열림") for i in data if "pull_request" not in i]
+
+    def search_items(self, query: str, limit: int = 10) -> list[Item]:
+        """닫힌 이슈 · PR까지 낱말로 찾는다. 낱말이 모두 제목이나 본문에 들어 있는 것만.
+        GitHub 검색 API는 한국어를 띄어쓰기 단위로만 맞춰 «쿠폰»으로 «쿠폰을»을 못 찾는다. 그래서 최근 100개를 읽어 직접 맞춘다."""
+        words = query.split()
+        if not words:
+            raise TrackerError("GitHub: 찾을 낱말이 비어 있다")
+        data = self._call("GET", f"{self.API}/repos/{self.target}/issues?state=all&per_page=100")
+        hits = [i for i in data if all(w in f"{i['title']}\n{i.get('body') or ''}" for w in words)]
+        return [Item(f"#{i['number']}", i["title"], i["html_url"], _github_state(i)) for i in hits[:limit]]
 
     def create_item(self, title: str, body: str) -> Item:
         i = self._call("POST", f"{self.API}/repos/{self.target}/issues", {"title": title, "body": body})
@@ -272,6 +285,14 @@ def _chunks(text: str) -> list[str]:
     for line in (text or "").splitlines() or [""]:
         parts += [line[i:i + NOTION_TEXT_LIMIT] for i in range(0, max(len(line), 1), NOTION_TEXT_LIMIT)]
     return parts
+
+
+def _github_state(item: dict) -> str:
+    if "pull_request" not in item:
+        return "열림" if item["state"] == "open" else "닫힘"
+    if item["state"] == "open":
+        return "PR 열림"
+    return "PR 병합" if (item["pull_request"] or {}).get("merged_at") else "PR 닫힘"
 
 
 def _notion_title(prop) -> str:

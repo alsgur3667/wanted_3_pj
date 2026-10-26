@@ -53,6 +53,22 @@ def list_tasks(ctx: ToolContext, limit: int = 10) -> dict:
             "table": {"columns": ["항목", "제목", "상태", "주소"], "rows": [[i.key, i.title, i.state, i.url] for i in items]}}
 
 
+@tool
+def search_tasks(ctx: ToolContext, query: str, limit: int = 10) -> dict:
+    """말한 사람의 작업 도구에서 닫힌 이슈 · PR까지 낱말로 찾는다(지금은 GitHub만). 비슷한 일이 전에 있었는지,
+    이미 고쳤는지 볼 때 쓴다. query는 핵심 낱말 1~2개(예: «쿠폰», «로그인 버튼»): 낱말이 모두 들어간 것만 찾으므로
+    문장을 통째로 넣지 않는다. 결과가 없으면 낱말을 바꿔 한 번 더 찾는다."""
+    tracker = _tracker(ctx)
+    try:
+        items = tracker.search_items(query, max(1, min(limit, 30)))
+    except TrackerError as e:
+        raise ToolError(str(e)) from e
+    if not items:
+        return {"summary": f"{tracker.where()}에서 «{query}»로 찾은 항목이 없다", "table": None}
+    return {"summary": f"{tracker.where()}에서 «{query}»로 찾은 항목 {len(items)}개(닫힌 것 포함)",
+            "table": {"columns": ["항목", "제목", "상태", "주소"], "rows": [[i.key, i.title, i.state, i.url] for i in items]}}
+
+
 def preview_create(ctx: ToolContext, title: str, body: str) -> dict:
     tracker = _tracker(ctx)
     return {"summary": f"{tracker.where()}에 할 일을 만든다: «{title}»",
@@ -62,7 +78,8 @@ def preview_create(ctx: ToolContext, title: str, body: str) -> dict:
 @tool(requires_approval=True, preview=preview_create)
 def create_task(ctx: ToolContext, title: str, body: str) -> dict:
     """말한 사람이 고른 작업 도구에 할 일(이슈 · Jira 작업 · Notion 페이지 · Slack 메시지)을 만든다. title은 한 줄 요약,
-    body는 무엇을 · 왜 · 확인 방법. 모르는 내용(환경 · 담당 · 기한)은 지어내지 말고 «확인 필요»로 적는다."""
+    body는 무엇을 · 왜 · 확인 방법. 모르는 내용(환경 · 담당 · 기한)은 지어내지 말고 «확인 필요»로 적는다.
+    만들기 전에 search_tasks로 비슷한 항목을 먼저 찾아, 있으면 «#번호와 비슷하다(닫힘 · 열림)»고 알리고 새로 만들지 묻는다."""
     tracker = _tracker(ctx)
     try:
         item = tracker.create_item(title, body)
@@ -133,5 +150,5 @@ AGENT = Agent(
     id="tracker",
     name="작업 도구 담당",
     description="사람마다 고른 GitHub · Jira · Notion · Slack에서 할 일을 보고 만들고, 개발 진행을 쉬운 말로 팀에 알린다.",
-    tools=[list_tasks, create_task, send_progress_report],
+    tools=[list_tasks, search_tasks, create_task, send_progress_report],
 )
