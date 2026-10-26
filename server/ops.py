@@ -45,8 +45,8 @@ REPO_DIR = SERVER_DIR.parent
 
 REMOTE_ROOT = "~/WantedPotenUp/team/Oct-Proj-minhyuk-junho"   # 팀 폴더(서버)
 PROJECT = "oct3"                                              # compose 프로젝트 이름 = 컨테이너 접두사
-# 서비스 → 예약 포트. 호스트는 8210(게이트웨이)에 붙고, 게이트웨이가 호출을 기록하며 llm(8211)으로 넘긴다
-SERVICES = {"gateway": 8210, "llm": 8211, "vision": 8215, "embed": 8220, "stt": 8230}
+# 서비스 → 예약 포트. 호스트는 8210(게이트웨이)에 붙고, 게이트웨이가 호출을 기록하며 llm(8211)으로 넘긴다. 대시보드는 8240
+SERVICES = {"gateway": 8210, "llm": 8211, "vision": 8215, "embed": 8220, "stt": 8230, "dashboard": 8240}
 VLLM_IMAGE = "vllm/vllm-openai@sha256:c1c9f6fd5c109ba7f0546a59f5b2f15fb87f64c77782e90a27b648b42a8e67c3"  # compose 기본값과 같게(#11)
 WATCHDOG_MARK = "# oct3-watchdog"                                     # crontab 에서 우리 줄을 찾는 표식
 MONITOR_MARK = "# oct3-monitor"                                       # 기록(monitor.sh) cron 줄 표식

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>운영 대시보드 · AI Agency</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="/static/style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<div class="shell">
+  <nav class="rail" aria-label="화면">
+    <div class="brand"><span class="mark" aria-hidden="true"></span><div><strong>AI Agency</strong><small>운영 대시보드</small></div></div>
+    <a href="#overview" data-view="overview">개요</a>
+    <a href="#scenarios" data-view="scenarios">시나리오</a>
+    <a href="#calls" data-view="calls">호출과 토큰</a>
+    <a href="#system" data-view="system">시스템</a>
+    <a href="#training" data-view="training">학습 기록</a>
+    <button class="theme" type="button" id="theme" aria-label="밝기 바꾸기">밝기</button>
+  </nav>
+  <main>
+    <header class="top">
+      <h1 id="title">개요</h1>
+      <div class="status" id="status" aria-live="polite"></div>
+    </header>
+
+    <section data-page="overview">
+      <div class="grid hero-grid">
+        <article class="card hero" id="ov-scen"></article>
+        <article class="card" id="ov-model"></article>
+      </div>
+      <div class="grid four" id="ov-stats"></div>
+      <div class="grid two">
+        <article class="card" id="ov-gpu"></article>
+        <article class="card"><h2>최근 시나리오 실행</h2><div id="ov-runs"></div></article>
+      </div>
+    </section>
+
+    <section data-page="scenarios" hidden>
+      <div class="toolbar"><label>실행 <select id="run-select"></select></label><span class="hint" id="run-meta"></span></div>
+      <div class="grid two"><article class="card" id="sc-nodes"></article><article class="card" id="sc-checks"></article></div>
+      <article class="card"><h2>시나리오별 경로</h2><p class="hint">칩은 «기대 의도 → 기대 노드», 아래 줄은 실제 경로다. 줄을 누르면 답과 사람이 볼 것이 열린다.</p><div id="sc-list"></div></article>
+    </section>
+
+    <section data-page="calls" hidden>
+      <article class="card"><h2>날짜별 토큰</h2><div class="chart"><canvas id="ch-days"></canvas></div></article>
+      <div class="grid two">
+        <article class="card">
+          <h2>묶어 보기</h2>
+          <div class="tabs" role="tablist" id="group-tabs">
+            <button role="tab" data-g="task" aria-selected="true">작업 · 노드</button>
+            <button role="tab" data-g="role">직무</button>
+            <button role="tab" data-g="account">계정</button>
+            <button role="tab" data-g="model">모델</button>
+            <button role="tab" data-g="client">보낸 쪽</button>
+          </div>
+          <div id="group-table"></div>
+        </article>
+        <article class="card"><h2>토큰을 많이 쓴 요청</h2><div id="top-table"></div></article>
+      </div>
+      <article class="card">
+        <h2>호출 기록</h2>
+        <form class="filters" id="call-filter">
+          <input name="account" placeholder="계정"><input name="role" placeholder="직무(dev · non_dev)">
+          <input name="task" placeholder="작업(node/intake …)"><input name="status" placeholder="상태(ok …)">
+          <button type="submit">거르기</button>
+        </form>
+        <div id="call-table"></div>
+      </article>
+    </section>
+
+    <section data-page="system" hidden>
+      <div class="toolbar"><label>기간 <select id="hours"><option value="6">6시간</option><option value="24">하루</option><option value="48" selected>이틀</option><option value="168">일주일</option></select></label></div>
+      <div class="grid two">
+        <article class="card"><h2>GPU 메모리 사용(MiB)</h2><div class="chart"><canvas id="ch-mem"></canvas></div></article>
+        <article class="card"><h2>GPU 전력(W)</h2><div class="chart"><canvas id="ch-power"></canvas></div></article>
+      </div>
+      <div class="grid two">
+        <article class="card"><h2>GPU 온도(°C)</h2><div class="chart"><canvas id="ch-temp"></canvas></div></article>
+        <article class="card"><h2>지금 상태</h2><div id="sys-now"></div></article>
+      </div>
+    </section>
+
+    <section data-page="training" hidden>
+      <article class="card empty">
+        <h2>학습 기록</h2>
+        <p>아직 없다. 파인튜닝(노드별 작은 모델 학습)을 하기로 정하면 학습 데이터 · 판 · 손실 · 평가 점수를 여기에 남긴다.</p>
+        <p class="hint">결정은 이슈 #65에서 한다. 지어낸 숫자를 보이지 않기 위해 지금은 비워 둔다.</p>
+      </article>
+    </section>
+  </main>
+</div>
+<dialog id="detail"><form method="dialog"><button class="close" aria-label="닫기">닫기</button></form><div id="detail-body"></div></dialog>
+</body>
+</html>

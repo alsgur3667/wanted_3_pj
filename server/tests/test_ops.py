@@ -171,6 +171,18 @@ def test_gateway_keeps_the_old_llm_port_and_llm_moves_behind_it():
     assert "*gpu" not in gateway                                # GPU를 잡지 않는다
 
 
+def test_dashboard_reads_logs_and_gateway_without_gpu():
+    """대시보드(8240)는 앱과 따로 뜨고, 기록 폴더와 게이트웨이만 본다. GPU · 서버 .env 를 받지 않는다."""
+    assert ops.SERVICES["dashboard"] == 8240
+    text = (SERVER_DIR / "compose.yml").read_text(encoding="utf-8")
+    dash = text.split("\n  dashboard:\n", 1)[1].split("\n\n", 1)[0]
+    assert "build: ./dashboard" in dash and "../logs:/logs" in dash
+    assert "DASH_GATEWAY: http://gateway:8000" in dash and "env_file: []" in dash
+    assert "*gpu" not in dash and 'user: "${OCT3_UID:-1000}' in dash
+    assert (SERVER_DIR / "dashboard" / "Dockerfile").exists()
+    assert ops.tunnel_args("dashboard", host="wanted-server")[3] == "8240:127.0.0.1:8240"
+
+
 def test_gateway_up_does_not_check_gpu():
     cmd = ops.compose_cmd("up", "gateway")
     assert "nvidia-smi" not in cmd and "--profile gateway up -d gateway" in cmd

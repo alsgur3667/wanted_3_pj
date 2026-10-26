@@ -1,0 +1,182 @@
+// 운영 대시보드 화면. 데이터는 /api/* 에서 받고, 글은 모두 escape 한다(호출 기록에 사용자 글이 들어 있다).
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const num = (v) => (v == null ? "—" : Number(v).toLocaleString("ko-KR"));
+const ms = (v) => (v == null ? "—" : v >= 1000 ? `${(v / 1000).toFixed(1)}초` : `${v}ms`);
+const api = async (p, opt) => { const r = await fetch(p, opt); if (!r.ok) throw new Error(`${p} ${r.status}`); return r.json(); };
+const kst = (ts) => { if (!ts) return "—"; const d = new Date(ts); return d.toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }); };
+const NODE = { intake: "접수", minutes: "회의 서기", status: "보고", progress: "진행 알림", interpret: "통역", chat: "대화", ask: "되묻기", out_of_scope: "범위 안내" };
+const ROLE = { dev: "개발자", non_dev: "비개발자", "모름": "모름" };
+const TITLES = { overview: "개요", scenarios: "시나리오", calls: "호출과 토큰", system: "시스템", training: "학습 기록" };
+const charts = {};
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+function chart(id, config) {
+  if (!window.Chart) return;
+  charts[id]?.destroy();
+  Chart.defaults.font.family = "Pretendard, system-ui, sans-serif";
+  Chart.defaults.color = css("--muted");
+  Chart.defaults.borderColor = css("--line");
+  charts[id] = new Chart($(`#${id}`), config);
+}
+
+function bars(rows) {
+  return rows.map(([label, ok, total]) => {
+    const pct = total ? Math.round((ok / total) * 100) : 0;
+    return `<div class="bar"><span>${esc(label)}</span><div class="track" role="img" aria-label="${esc(label)} ${ok}/${total}"><div class="fill" style="width:${pct}%"></div></div><span class="n">${ok}/${total}</span></div>`;
+  }).join("");
+}
+
+function table(head, rows, opts = {}) {
+  if (!rows.length) return `<p class="hint">${esc(opts.empty || "아직 기록이 없다.")}</p>`;
+  const th = head.map((h) => `<th class="${h.r ? "r" : ""}">${esc(h.t)}</th>`).join("");
+  const tr = rows.map((r, i) => `<tr class="${opts.onRow ? "click" : ""}" data-i="${i}">${head.map((h) => `<td class="${h.r ? "r" : ""}">${h.f(r)}</td>`).join("")}</tr>`).join("");
+  return `<div class="tablewrap"><table><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table></div>`;
+}
+
+function open(html) { $("#detail-body").innerHTML = html; $("#detail").showModal(); }
+
+// ---------- 개요 ----------
+async function modelCard() {
+  $("#ov-model").innerHTML = `<h2>모델</h2><p class="hint">확인하는 중…</p>`;
+  const m = await api("/api/models").catch((e) => ({ models: [], error: e.message }));
+  const on = m.models.length > 0;
+  $("#ov-model").innerHTML = `<h2>모델</h2>
+    <p><span class="pill ${on ? "on" : "off"}">${on ? "응답함" : "꺼짐"}</span></p>
+    ${on ? `<dl class="kv"><dt>모델</dt><dd>${esc(m.models[0].id)}</dd><dt>문맥</dt><dd>${num(m.models[0].max_model_len)}토큰</dd>
+      <dt>처리 중</dt><dd>${num(m.queue.running)}건</dd><dt>대기</dt><dd>${num(m.queue.waiting)}건</dd>
+      <dt>KV 캐시</dt><dd>${m.queue.kv_cache == null ? "—" : Math.round(m.queue.kv_cache * 100) + "%"}</dd></dl>`
+      : `<p class="hint">${esc(m.error || "모델 서버가 꺼져 있다")}</p>`}`;
+}
+
+async function overview() {
+  modelCard();          // 기다리지 않는다(꺼져 있으면 늦게 답한다)
+  const d = await api("/api/overview");
+  const t = d.tokens_today, all = d.tokens, lat = d.latency;
+  const stats = [
+    ["오늘 호출", num(t.calls), `누적 ${num(all.calls)}건`],
+    ["오늘 토큰", num(t.total), `입력 ${num(t.prompt)} · 출력 ${num(t.completion)}`],
+    ["첫 응답(중앙값)", ms(lat.p50_ttft_ms), `느린 5% ${ms(lat.p95_ttft_ms)}`],
+    ["오류", num(lat.errors), `${num(lat.count)}건 중 · 출력 ${lat.tokens_per_s ?? "—"}토큰/초`],
+  ];
+  $("#ov-stats").innerHTML = stats.map(([k, v, s]) => `<article class="card stat"><h2>${esc(k)}</h2><div class="num">${esc(v)}</div><div class="sub">${esc(s)}</div></article>`).join("");
+  $("#ov-gpu").innerHTML = `<h2>GPU <span class="hint">· ${esc(kst(d.monitor_ts))} 기록</span></h2>` + (d.gpu.length ? d.gpu.map((g) => {
+    const used = g.total ? Math.round((g.used / g.total) * 100) : 0;
+    return `<div style="margin-bottom:12px"><div class="path"><strong>GPU ${esc(g.i)}</strong><span class="hint" style="margin:0">${num(g.used)} / ${num(g.total)} MiB · 사용률 ${num(g.util)}% · ${g.power_w == null ? "전력 —" : g.power_w + "W"} · ${g.temp_c == null ? "온도 —" : g.temp_c + "°C"}</span></div><div class="meter" role="img" aria-label="메모리 ${used}%"><i style="width:${used}%"></i></div></div>`;
+  }).join("") : `<p class="hint">감시 기록이 없다.</p>`);
+  $("#ov-runs").innerHTML = table([{ t: "실행", f: (r) => esc(r.label) }, { t: "모델", f: (r) => esc(r.model) }, { t: "통과", r: 1, f: (r) => `${num(r.passed)}/${num(r.total)}` }], d.runs, { empty: "아직 올린 결과가 없다. scripts/run_scenarios.py --upload" });
+  const latest = d.runs[0];
+  if (!latest) { $("#ov-scen").innerHTML = `<h2>시나리오 통과</h2><p class="hint">아직 실행 결과가 없다.</p>`; return; }
+  const run = await api(`/api/runs/${encodeURIComponent(latest.file)}`);
+  const nodes = Object.entries(run.summary.by_node || {}).map(([n, b]) => [NODE[n] || n, b.passed, b.total]);
+  $("#ov-scen").innerHTML = `<h2>시나리오 통과 · ${esc(latest.label)}</h2>
+    <div class="big"><b>${num(latest.passed)}</b><span>/ ${num(latest.total)} · ${esc(latest.model)} · 흐름 ${esc(latest.flow)}</span></div>${bars(nodes)}`;
+}
+
+// ---------- 시나리오 ----------
+async function scenarios() {
+  const runs = await api("/api/runs");
+  const sel = $("#run-select");
+  if (!runs.length) { $("#sc-list").innerHTML = `<p class="hint">아직 올린 결과가 없다.</p>`; sel.innerHTML = ""; return; }
+  if (!sel.options.length) sel.innerHTML = runs.map((r) => `<option value="${esc(r.file)}">${esc(r.at)} · ${esc(r.label)} (${num(r.passed)}/${num(r.total)})</option>`).join("");
+  const run = await api(`/api/runs/${encodeURIComponent(sel.value || runs[0].file)}`);
+  const m = run.meta || {};
+  $("#run-meta").textContent = `모델 ${m.model ?? "?"} · 흐름 ${m.flow ?? "?"} · 통과 ${run.summary.passed}/${run.summary.total}`;
+  $("#sc-nodes").innerHTML = `<h2>노드별 통과</h2>` + bars(Object.entries(run.summary.by_node || {}).map(([n, b]) => [NODE[n] || n, b.passed, b.total]));
+  const labels = { intent: "의도", node: "노드", approval: "승인 카드", must: "반드시", forbid: "금지" };
+  $("#sc-checks").innerHTML = `<h2>검사별 통과</h2>` + bars(Object.entries(run.summary.by_check || {}).map(([c, n]) => [labels[c] || c, n, run.summary.total]));
+  $("#sc-list").innerHTML = run.scores.map((s, i) => {
+    const tr = s.trace || {}, c = s.checks || {};
+    const exp = `<span class="arrow">기대</span>`;
+    return `<div class="scen" data-i="${i}" tabindex="0" role="button">
+      <div class="head"><span class="id">${esc(s.id)}</span><span class="badge ${s.passed ? "ok" : "bad"}">${s.passed ? "통과" : "실패"}</span></div>
+      <div class="path" style="margin-top:8px">${exp}<span class="chip plain">${esc(NODE[s.expect_node] || s.expect_node)}</span>
+        <span class="arrow">실제</span><span class="chip ${c.intent ? "ok" : "bad"}">${esc(tr.intent ?? "—")}</span><span class="arrow">→</span>
+        <span class="chip ${c.node ? "ok" : "bad"}">${esc(NODE[tr.node] || tr.node || "—")}</span>
+        <span class="chip ${c.approval ? "ok" : "bad"}">승인 카드 ${c.approval ? "맞음" : "틀림"}</span></div>
+      ${s.failures?.length ? `<div class="why">${s.failures.map(esc).join(" · ")}</div>` : ""}</div>`;
+  }).join("");
+  document.querySelectorAll(".scen").forEach((el) => {
+    const show = () => { const s = run.scores[+el.dataset.i]; open(`<h2>${esc(s.id)}</h2><p class="hint">사람이 볼 것: ${esc(s.human_check)}</p><h3>답</h3><blockquote>${esc(s.reply || "(글 없음)")}</blockquote>${s.tool_args?.length ? `<h3>도구 인자</h3><blockquote>${esc(JSON.stringify(s.tool_args, null, 2))}</blockquote>` : ""}<h3>경로 기록</h3><blockquote>${esc(JSON.stringify(s.trace, null, 2))}</blockquote>`); };
+    el.addEventListener("click", show);
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); show(); } });
+  });
+}
+
+// ---------- 호출과 토큰 ----------
+let group = "task";
+async function calls() {
+  const days = await api("/api/tokens?group=day");
+  chart("ch-days", { type: "bar", data: { labels: days.map((d) => d.key.slice(5)), datasets: [
+    { label: "입력", data: days.map((d) => d.prompt), backgroundColor: css("--accent") },
+    { label: "출력", data: days.map((d) => d.completion), backgroundColor: css("--warn") }] },
+    options: { maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true } } } });
+  await groupTable();
+  const top = await api("/api/top?n=8");
+  $("#top-table").innerHTML = table([{ t: "시각", f: (r) => esc(kst(r.ts)) }, { t: "누가", f: (r) => esc(r.account) }, { t: "작업", f: (r) => esc(r.task) }, { t: "토큰", r: 1, f: (r) => num(r.total_tokens) }], top);
+  await callTable();
+}
+async function groupTable() {
+  const rows = await api(`/api/tokens?group=${group}`);
+  const name = (k) => (group === "role" ? ROLE[k] || k : group === "task" ? k.replace(/^node\//, "노드 ").replace(/^manager\//, "매니저 ") : k);
+  $("#group-table").innerHTML = table([{ t: "묶음", f: (r) => esc(name(r.key)) }, { t: "호출", r: 1, f: (r) => num(r.calls) }, { t: "입력", r: 1, f: (r) => num(r.prompt) }, { t: "출력", r: 1, f: (r) => num(r.completion) }, { t: "합계", r: 1, f: (r) => num(r.total) }], rows);
+}
+async function callTable() {
+  const q = new URLSearchParams([...new FormData($("#call-filter"))].filter(([, v]) => v));
+  q.set("limit", "60");
+  const rows = await api(`/api/calls?${q}`);
+  $("#call-table").innerHTML = table([
+    { t: "시각", f: (r) => esc(kst(r.ts)) }, { t: "누가", f: (r) => (r.account === "모름" && r.role === "모름" ? `<span class="hint">모름(머리말 없음)</span>` : `${esc(r.account)} <span class="hint">${esc(ROLE[r.role] || r.role)}</span>`) },
+    { t: "작업", f: (r) => esc(r.task) }, { t: "입력", r: 1, f: (r) => num(r.prompt_tokens) }, { t: "출력", r: 1, f: (r) => num(r.completion_tokens) },
+    { t: "첫 응답", r: 1, f: (r) => ms(r.ttft_ms) }, { t: "전체", r: 1, f: (r) => ms(r.total_ms) },
+    { t: "상태", f: (r) => `<span class="chip ${r.status === "ok" ? "ok" : "bad"}">${esc(r.status)}</span>` }], rows, { onRow: true });
+  document.querySelectorAll("#call-table tr.click").forEach((tr) => tr.addEventListener("click", () => {
+    const r = rows[+tr.dataset.i];
+    open(`<h2>호출 #${esc(r.id)} · ${esc(r.task)}</h2><dl class="kv"><dt>시각</dt><dd>${esc(kst(r.ts))}</dd><dt>누가</dt><dd>${esc(r.account)} (${esc(ROLE[r.role] || r.role)}) · ${esc(r.client)}</dd><dt>대화</dt><dd>${esc(r.conversation)}</dd><dt>모델</dt><dd>${esc(r.model)}</dd><dt>토큰</dt><dd>입력 ${num(r.prompt_tokens)} · 출력 ${num(r.completion_tokens)}</dd><dt>시간</dt><dd>첫 응답 ${ms(r.ttft_ms)} · 전체 ${ms(r.total_ms)}</dd>${r.error ? `<dt>오류</dt><dd>${esc(r.error)}</dd>` : ""}</dl><h3>요청 앞부분</h3><blockquote>${esc(r.prompt_head || "(저장 안 함)")}</blockquote><h3>응답 앞부분</h3><blockquote>${esc(r.reply_head || "(저장 안 함 · 도구 호출만)")}</blockquote>`);
+  }));
+}
+
+// ---------- 시스템 ----------
+async function system() {
+  const { records } = await api(`/api/system?hours=${$("#hours").value}`);
+  const labels = records.map((r) => kst(r.ts));
+  const ids = [...new Set(records.flatMap((r) => r.gpus.map((g) => g.i)))];
+  const palette = [css("--accent"), css("--warn"), css("--pass"), css("--fail")];
+  const line = (key) => ({ labels, datasets: ids.map((i, k) => ({ label: `GPU ${i}`, data: records.map((r) => r.gpus.find((g) => g.i === i)?.[key] ?? null), borderColor: palette[k % 4], backgroundColor: palette[k % 4], pointRadius: 0, borderWidth: 2, spanGaps: true })) });
+  const opts = { maintainAspectRatio: false, interaction: { mode: "index", intersect: false }, scales: { x: { ticks: { maxTicksLimit: 6 } } } };
+  chart("ch-mem", { type: "line", data: line("used"), options: opts });
+  chart("ch-power", { type: "line", data: line("power_w"), options: opts });
+  chart("ch-temp", { type: "line", data: line("temp_c"), options: opts });
+  const last = records.at(-1);
+  $("#sys-now").innerHTML = last ? `<dl class="kv"><dt>기록 시각</dt><dd>${esc(kst(last.ts))}</dd><dt>서버 RAM</dt><dd>${num(last.ram.avail_mib)} / ${num(last.ram.total_mib)} MiB 남음</dd><dt>GPU 프로세스</dt><dd>${num(last.procs)}개(다른 사람 것 포함)</dd><dt>우리 컨테이너</dt><dd>${Object.entries(last.oct3).map(([k, v]) => `${esc(k)} <span class="chip ${v === "running" ? "ok" : "bad"}">${esc(v)}</span>`).join(" ") || "없음(모두 꺼짐)"}</dd></dl>` : `<p class="hint">기록이 없다.</p>`;
+}
+
+// ---------- 화면 전환 ----------
+const loaders = { overview, scenarios, calls, system, training: async () => {} };
+async function show() {
+  const view = (location.hash || "#overview").slice(1);
+  const name = loaders[view] ? view : "overview";
+  document.querySelectorAll("section[data-page]").forEach((s) => { s.hidden = s.dataset.page !== name; });
+  document.querySelectorAll(".rail a").forEach((a) => (a.dataset.view === name ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+  $("#title").textContent = TITLES[name];
+  $("#status").textContent = "불러오는 중…";
+  try { await loaders[name](); $("#status").textContent = `${new Date().toLocaleTimeString("ko-KR")} 기준`; }
+  catch (e) { $("#status").textContent = `불러오지 못함 — ${e.message}`; }
+}
+window.addEventListener("hashchange", show);
+$("#run-select").addEventListener("change", scenarios);
+$("#hours").addEventListener("change", system);
+$("#call-filter").addEventListener("submit", (e) => { e.preventDefault(); callTable(); });
+$("#group-tabs").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  group = b.dataset.g; document.querySelectorAll("#group-tabs button").forEach((x) => x.setAttribute("aria-selected", x === b)); groupTable();
+});
+$("#theme").addEventListener("click", () => {
+  const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.dataset.theme = dark ? "light" : "dark";
+  try { localStorage.setItem("dash-theme", document.documentElement.dataset.theme); } catch {}
+  show();
+});
+try { const t = localStorage.getItem("dash-theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
+window.addEventListener("load", show);
+setInterval(() => { if ((location.hash || "#overview") === "#overview") overview().catch(() => {}); }, 30000);

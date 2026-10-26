@@ -102,6 +102,22 @@ services:
     environment:
       WHISPER__MODEL: ${STT_MODEL:-Systran/faster-whisper-large-v3}
 
+  # 운영 대시보드(8240): 앱과 따로 뜬다. logs/ 의 gateway.db · gpu-*.jsonl 을 읽고, 시나리오 결과 올리기만 logs/scenarios/ 에 쓴다
+  dashboard:
+    <<: *common
+    profiles: [dashboard]
+    build: ./dashboard
+    image: oct3-dashboard:local
+    container_name: oct3-dashboard
+    user: "${OCT3_UID:-1000}:${OCT3_GID:-1000}"
+    env_file: []
+    ports: ["127.0.0.1:${OCT3_DASHBOARD_PORT:-8240}:8000"]
+    volumes:
+      - ../logs:/logs
+    environment:
+      DASH_LOGS: /logs
+      DASH_GATEWAY: http://gateway:8000
+
 networks:
   oct3-net:
     name: oct3-net
