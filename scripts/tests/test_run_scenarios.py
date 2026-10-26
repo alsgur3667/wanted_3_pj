@@ -150,7 +150,8 @@ def test_시나리오_하나를_시험_DB의_호스트로_끝까지_돌린다():
                    TurnEnd("보냈어요", [])])
     out = rs.run_one(sc, llm, "nodes")
     assert out["trace"]["node"] == "report" and out["trace"]["account"] == "jisoo"
-    assert out["trace"]["prompt_version"] == "report@1" and "보냈어요" in out["reply"]
+    from agent_host.flow import NODES
+    assert out["trace"]["prompt_version"] == NODES["report"].label and "보냈어요" in out["reply"]
 
 
 def test_tracker_가_있으면_말한_사람을_가짜_GitHub에_연결해_돈다():

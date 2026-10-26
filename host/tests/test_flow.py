@@ -195,3 +195,8 @@ def test_빠진_정보_판단은_디자인과_기능_요청을_가린다():
     """S1-4 «글씨가 너무 작아서»를 bug 로 보고 재현 방법 · 빈도를 물었다. S1-biz «엑셀로 내려받는 기능»에 화면 · 바라는 모습을 또 물었다."""
     assert "글씨" in MISSING_PROMPT and "design" in MISSING_PROMPT
     assert "하고 싶은 일" in MISSING_PROMPT
+
+
+def test_진행_보고_노드는_글로_확인받지_않고_바로_승인_카드를_띄운다():
+    """S3P-dev-progress-01(C5 10/26): 도구 대신 «전송할지 확인해 주세요»라고 글로 물었다. 승인 카드는 도구가 띄운다."""
+    assert "바로" in NODES["report"].prompt and NODES["report"].label == "report@2"

@@ -117,8 +117,9 @@ NODES = {
     ]), ("tracker__search_tasks",)),
     "report": Node("report", "진행 보고", "\n".join([
         "지금 할 일: 진행 보고. 개발자의 말을 비개발자가 읽을 쉬운 말로 바꿔 tracker__send_progress_report로 보낸다(승인 카드).",
+        "글로 먼저 «보낼까요?»라고 묻지 말고 바로 도구를 부른다. 승인 카드가 사람의 확인을 받는다.",
         COMMON,
-    ]), ("tracker__send_progress_report",)),
+    ]), ("tracker__send_progress_report",), version=2),   # 2: 글로 확인받지 않고 바로 도구(C5 10/26)
     "files": Node("files", "파일 정리", "\n".join([
         "지금 할 일: 내 PC 파일 정리 · 찾기. 바꾸는 일은 계획을 먼저 보여 주고 승인을 받는다.",
         COMMON,

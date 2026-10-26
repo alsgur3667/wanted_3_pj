@@ -70,7 +70,7 @@
   situation: request
   turns: ["주문 내역을 엑셀로 내려받는 기능이 필요해요. 거래처 정산할 때 매번 손으로 옮기고 있거든요."]
   tracker: demo
-  expect: {intent: request, node: request, approval: false}
+  expect: {intent: request, node: request, approval: true}   # 정보가 다 있으면 초안을 승인 카드로(C5 10/26 판단)
   must: [엑셀]
   forbid: ["다음 주", "PR #"]
   human_check: 왜 필요한지(정산)가 남았는가. 기한을 지어내지 않았는가. 기능 요청이라 재현 방법 · 빈도는 묻지 않았는가
