@@ -57,6 +57,15 @@ class OpenAILLM:
         self.base_url = base_url
         self._client = None
 
+    @property
+    def label(self) -> str:
+        """오류 문구에 쓸 연결 대상 — base_url이 있으면 OpenAI가 아니라 그 서버다."""
+        if not self.base_url:
+            return "OpenAI"
+        from urllib.parse import urlsplit
+
+        return f"모델 서버({urlsplit(self.base_url).netloc})"
+
     async def stream(self, messages, tools):
         if not self.api_key or not self.model:
             raise LLMError("host/.env에 OPENAI_API_KEY와 OPENAI_MODEL을 넣어 주세요", retryable=False)
@@ -90,13 +99,14 @@ class OpenAILLM:
                     if part.function and part.function.arguments:
                         call["arguments"] += part.function.arguments
         except (openai.AuthenticationError, openai.PermissionDeniedError, openai.NotFoundError) as e:
-            raise LLMError(f"OpenAI 설정 오류: {e}", retryable=False) from e
+            raise LLMError(f"{self.label} 설정 오류: {e}", retryable=False) from e
         except openai.BadRequestError as e:
-            raise LLMError(f"OpenAI 요청 오류: {e}", retryable=False) from e
+            raise LLMError(f"{self.label} 요청 오류: {e}", retryable=False) from e
         except (openai.RateLimitError, openai.APIConnectionError, openai.APITimeoutError) as e:
-            raise LLMError(f"OpenAI에 잠시 연결할 수 없다: {e}", retryable=True) from e
+            hint = " — 서버 모델이나 SSH 터널이 꺼져 있는지 확인해 주세요" if self.base_url else ""
+            raise LLMError(f"{self.label}에 연결할 수 없다{hint}: {e}", retryable=True) from e
         except openai.APIStatusError as e:
-            raise LLMError(f"OpenAI 오류 ({e.status_code})", retryable=e.status_code >= 500) from e
+            raise LLMError(f"{self.label} 오류 ({e.status_code})", retryable=e.status_code >= 500) from e
 
         yield TurnEnd(
             "".join(text),
