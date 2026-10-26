@@ -211,3 +211,21 @@ async def test_분류_중_모델_오류도_트레이스에_error로_남는다(st
     row = last_line(log)
     assert row["result"] == "error" and "연결할 수 없다" in row["error"] and row["flow"] == "nodes"
     assert row["intent"] is None and row["node"] is None      # 분류 전에 멈췄다
+
+
+async def test_되물은_질문에_답한_말은_확신도가_낮아도_요청으로_이어_간다(store, conv):
+    """«아이폰이고 매번 그래요»는 앞 대화 없이 보면 모호하다. 직전에 빠진 정보를 물었으면 되묻기로 빠지지 않는다(검토 10/26)."""
+    orch, llm = make(store, [
+        route("request"), TurnEnd('{"kind":"bug","present":[]}', []),
+        TurnEnd('{"intent": "chat", "confidence": 0.4, "reason": "애매"}', []), TurnEnd("초안을 만들게요", []),
+    ])
+    await collect(orch.run_turn(conv, "쿠폰 쓰면 금액이 이상해요", "non_dev"))
+    events = await collect(orch.run_turn(conv, "아이폰이고 매번 그래요", "non_dev"))
+    assert next(e for e in events if e["type"] == "route")["node"] == "request"
+    assert "요청 정리" in llm.calls[3][0][0]["content"]
+
+
+async def test_되묻기와_상관없는_말은_확신도가_낮으면_되묻는다(store, conv):
+    orch, _ = make(store, [TurnEnd('{"intent": "chat", "confidence": 0.4, "reason": "애매"}', []), TurnEnd("무엇을 원하세요?", [])])
+    events = await collect(orch.run_turn(conv, "이거 좀 봐 주세요", "non_dev"))
+    assert next(e for e in events if e["type"] == "route")["node"] == "unclear"

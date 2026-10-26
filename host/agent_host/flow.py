@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass
 
 from agent_host.llm import TurnEnd
@@ -159,7 +160,8 @@ def parse_route(text: str) -> Route:
     if not data or data.get("intent") not in INTENTS:
         return Route("unclear", "분류 답의 형식이 맞지 않음")
     confidence = data.get("confidence")
-    confidence = float(confidence) if isinstance(confidence, (int, float)) and not isinstance(confidence, bool) else None
+    ok = isinstance(confidence, (int, float)) and not isinstance(confidence, bool) and math.isfinite(confidence)
+    confidence = float(confidence) if ok and 0 <= confidence <= 1 else None   # NaN · 범위 밖 · 문자열은 보지 않는다
     if confidence is not None and confidence < ASK_BELOW and data["intent"] != "unclear":
         return Route("unclear", f"확신도 {confidence:.2f}로 낮음({data['intent']}?)", confidence)
     return Route(data["intent"], str(data.get("reason", "")), confidence)
@@ -199,6 +201,12 @@ def ask_missing(missing: list[str]) -> str:
     lines += [f"- {QUESTIONS[f]}" for f in missing]
     lines.append("모르는 건 모른다고 하셔도 돼요. 그 칸은 확인 필요로 적어 둘게요.")
     return "\n".join(lines)
+
+
+def answering_question(messages: list[dict]) -> bool:
+    """직전 경로 기록이 빠진 정보를 물었는가(지금 말은 그 질문에 대한 답일 수 있다)."""
+    last = next((m for m in reversed(messages) if m.get("role") == "route"), None)
+    return bool(last and last.get("asked"))
 
 
 def already_asked(messages: list[dict]) -> bool:

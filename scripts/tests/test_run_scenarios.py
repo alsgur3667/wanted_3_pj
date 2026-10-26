@@ -233,3 +233,25 @@ def test_파일_정리_승인은_자동으로_하지_않고_기록도_시험_폴
     assert not any(name.startswith("fileflow.") for name in out["approved"])
     assert seen["journal"] and "FileFlow" not in seen["journal"]
     assert os.environ.get("FILEFLOW_JOURNAL") == before
+
+
+def test_병합된_PR은_병합으로_보인다():
+    """trackers._github_state 는 merged_at 으로 «PR 병합»을 가린다. 없으면 #9 가 «PR 닫힘»으로 보였다(검토 10/26)."""
+    host()
+    from agent_host.trackers import _github_state
+
+    http = rs.fake_github(*rs.demo_tracker())
+    _, everything = http("GET", f"{API}?state=all&per_page=100", {}, None)
+    by = {i["number"]: i for i in everything}
+    assert _github_state(by[9]) != _github_state(by[10]) and "병합" in _github_state(by[9])
+
+
+def test_호스트가_오류로_답하면_조용함으로_채점하지_않고_멈춘다(monkeypatch):
+    """요청이 401 · 422 로 끝나면 답 · 경로 기록이 비어 E-2(silent)가 통과로 나왔다(검토 10/26)."""
+    FakeLLM, _, _, _ = host()
+    monkeypatch.setenv("AGENT_HOST_BIND", "0.0.0.0")      # 서버 PC 셸에 남은 값이어도 시험 호스트는 토큰을 요구하지 않는다
+    sc = {"id": "T", "account": ACC, "situation": "team_chat", "channel": "팀 채팅", "turns": ["점심 뭐 먹어요?"]}
+    assert rs.run_one(sc, FakeLLM([]), "nodes")["trace"] == {}
+    bad = {**sc, "account": {**ACC, "role": "boss"}}
+    with pytest.raises(RuntimeError, match="422"):
+        rs.run_one(bad, FakeLLM([]), "nodes")

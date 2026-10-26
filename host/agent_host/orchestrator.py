@@ -16,7 +16,8 @@ from pydantic import ValidationError
 
 from agent_host.approvals import ApprovalBroker
 from agent_host.attachments import content_for_llm
-from agent_host.flow import NODES, Node, allowed, already_asked, ask_missing, check_missing, classify
+from agent_host.flow import (NODES, Node, Route, allowed, already_asked, answering_question, ask_missing,
+                             check_missing, classify)
 from agent_host.llm import LLM, LLMError, ToolCall
 from agent_host.presets import DEFAULT_PRESET, Preset
 from agent_host.registry import SEPARATOR, Registry
@@ -94,6 +95,10 @@ class Orchestrator:
             _checked_missing = False
             try:
                 route = await classify(self.llm, content_for_llm(message), self._role_label(preset, author), meta)
+                if route.intent == "unclear" and route.confidence is not None and answering_question(
+                        self.store.messages(conversation_id)[:-1]):
+                    # 분류는 지금 말 하나만 본다. 직전에 빠진 정보를 물었으면 이 말은 그 답이라 요청 정리로 이어 간다
+                    route = Route("request", "되물은 질문에 답함", route.confidence)
                 node = NODES[route.intent]
                 if route.intent == "request" and not already_asked(self.store.messages(conversation_id)):
                     _, asked = await check_missing(self.llm, content_for_llm(message), meta)

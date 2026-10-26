@@ -143,7 +143,8 @@ def demo_tracker() -> tuple[list[dict], list[dict]]:
         body = pr["body"]
         for title, num in numbers.items():
             body = body.replace(f"{{이슈:{title}}}", f"#{num}")
-        pulls.append({"number": n, "title": pr["title"], "body": body, "state": "closed" if pr.get("merge") else "open"})
+        pulls.append({"number": n, "title": pr["title"], "body": body, "state": "closed" if pr.get("merge") else "open",
+                      "merged": bool(pr.get("merge"))})
     return issues, pulls
 
 
@@ -152,15 +153,16 @@ def fake_github(issues: list[dict], pulls: list[dict] = ()):
     web = f"https://github.com/{DEMO_REPO}"
     rows = {i["number"]: {"title": i["title"], "body": i.get("body", ""), "state": i.get("state", "open"), "pr": False}
             for i in issues}
-    rows.update({p["number"]: {"title": p["title"], "body": p.get("body", ""), "state": p.get("state", "open"), "pr": True}
-                 for p in pulls})
+    rows.update({p["number"]: {"title": p["title"], "body": p.get("body", ""), "state": p.get("state", "open"), "pr": True,
+                               "merged": bool(p.get("merged"))} for p in pulls})
 
     def view(n: int) -> dict:
         r = rows[n]
         item = {"number": n, "title": r["title"], "body": r["body"], "state": r["state"],
                 "html_url": f"{web}/{'pull' if r['pr'] else 'issues'}/{n}"}
-        if r["pr"]:
-            item["pull_request"] = {"url": f"{web}/pull/{n}"}
+        if r["pr"]:   # 병합된 PR 은 merged_at 이 있어야 «PR 병합»으로 보인다(trackers._github_state)
+            item["pull_request"] = {"url": f"{web}/pull/{n}",
+                                    "merged_at": "2026-10-20T09:00:00Z" if r.get("merged") else None}
         return item
 
     def http(method, url, headers, body=None, timeout=15):
@@ -218,7 +220,8 @@ def _run_one(sc, llm, flow, acc, create_app, Store, TestClient) -> dict:
         os.environ["FILEFLOW_CONTENT_DB"] = str(Path(tmp) / "content.db")
         images = sc.get("images") or []
         ocr = _ScriptedOCR([i["text"] for i in images])
-        app = create_app(HOST, llm, db, team_source=_NoTeam(), flow=flow != "legacy", ocr=lambda: ocr, **_tracker(sc))
+        app = create_app(HOST, llm, db, team_source=_NoTeam(), flow=flow != "legacy", ocr=lambda: ocr,
+                         require_token=False, **_tracker(sc))   # 셸에 AGENT_HOST_BIND 가 남아 있어도 토큰을 요구하지 않는다
         store = Store(db)   # 데모 계정 · 프로젝트는 create_app 이 먼저 만든다
         store.add_account(acc["id"], acc.get("name", acc["id"]), acc["role"], acc.get("title", ""))
         project = store.find_project("쇼핑앱")
@@ -245,6 +248,9 @@ def _run_one(sc, llm, flow, acc, create_app, Store, TestClient) -> dict:
                 reply = ""
                 body = {"text": text, "preset_id": acc["role"], "images": paths if n == 0 else []}
                 with client.stream("POST", f"/conversations/{conv_id}/messages", headers=h, json=body) as r:
+                    if r.status_code != 200:   # 오류를 «조용함»(silent)으로 채점하지 않게 바로 멈춘다
+                        r.read()
+                        raise RuntimeError(f"{sc['id']}: 호스트가 HTTP {r.status_code}로 답함 — {r.text[:200]}")
                     for line in r.iter_lines():
                         if not line.startswith("data: "):
                             continue

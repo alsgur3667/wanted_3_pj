@@ -146,3 +146,10 @@ def test_모든_노드에_사실_규칙과_결과_보고_규칙():
 def test_노드_지시문에는_판_번호가_있다():
     """고치기 전 · 뒤를 시나리오 결과로 비교하려면 어느 판으로 돌았는지 남아야 한다."""
     assert all(node.version >= 1 and node.label == f"{node.id}@{node.version}" for node in NODES.values())
+
+
+@pytest.mark.parametrize("bad", ["NaN", "1.7", '"0.3"', "-0.2", "true"])
+def test_확신도가_숫자_0에서_1이_아니면_보지_않는다(bad):
+    """NaN 은 비교가 늘 거짓이라 검사를 빠져나가고, 경로 기록에 표준 JSON 이 아닌 NaN 을 남긴다(검토 10/26)."""
+    r = parse_route('{"intent": "chat", "confidence": %s, "reason": "x"}' % bad)
+    assert r.intent == "chat" and r.confidence is None
