@@ -32,7 +32,8 @@ def settings(env: Mapping[str, str], home: Path | None = None) -> dict:
 def main() -> None:
     load_dotenv(HOST_DIR / ".env")
     s = settings(os.environ)
-    llm = OpenAILLM(os.getenv("OPENAI_API_KEY"), os.getenv("OPENAI_MODEL"), os.getenv("OPENAI_BASE_URL") or None)
+    llm = OpenAILLM(os.getenv("OPENAI_API_KEY"), os.getenv("OPENAI_MODEL"), os.getenv("OPENAI_BASE_URL") or None,
+                    os.getenv("OPENAI_REASONING_EFFORT") or None)
     # 핵심 흐름(의도 분류 → 노드)을 기본으로 켠다. AGENT_HOST_FLOW=0이면 예전처럼 모델이 도구를 고른다
     flow = os.getenv("AGENT_HOST_FLOW", "1") != "0"
     uvicorn.run(create_app(HOST_DIR, llm, s["db"], flow=flow), host=s["bind"], port=s["port"])

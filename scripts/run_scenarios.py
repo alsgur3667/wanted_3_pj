@@ -303,6 +303,8 @@ def main(argv: list[str] | None = None) -> int:
     base = os.environ.get("SCENARIO_BASE_URL") or os.environ.get("OPENAI_BASE_URL") or None
     key = os.environ.get("SCENARIO_API_KEY") or os.environ.get("OPENAI_API_KEY")
     model = os.environ.get("SCENARIO_MODEL") or os.environ.get("OPENAI_MODEL")
+    # 추론 모델(예: gpt-5.6-luna)은 chat completions 에서 도구를 쓰려면 none 이어야 한다
+    effort = os.environ.get("SCENARIO_REASONING_EFFORT") or os.environ.get("OPENAI_REASONING_EFFORT") or None
     if not key or not model:
         print("SCENARIO_API_KEY · SCENARIO_MODEL(또는 OPENAI_*)를 넣어 주세요")
         return 2
@@ -315,11 +317,12 @@ def main(argv: list[str] | None = None) -> int:
     for sc in items:
         if only and sc["id"] not in only:
             continue
-        llm = _ModelOff() if scenarios.model_off(sc) else OpenAILLM(key, model, base)
+        llm = _ModelOff() if scenarios.model_off(sc) else OpenAILLM(key, model, base, effort)
         result = score(sc, run_one(sc, llm, a.flow))
         scores.append(result)
         print(f"{'통과' if result['passed'] else '실패'} {sc['id']} {'; '.join(result['failures'])}", flush=True)
-    paths = write_results(RESULTS, a.label, scores, {"model": model, "flow": a.flow, "base_url": base or "openai"})
+    paths = write_results(RESULTS, a.label, scores, {"model": model, "flow": a.flow, "base_url": base or "openai",
+                                                     "reasoning_effort": effort})
     s = summarize(scores)
     print(f"통과 {s['passed']} / {s['total']} · {paths['md']}")
     if a.upload:

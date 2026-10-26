@@ -87,3 +87,26 @@ async def test_모델_서버에_못_붙으면_OpenAI가_아니라_서버를_말�
     assert e.value.retryable is True
     assert "모델 서버(127.0.0.1:9)에 연결할 수 없다" in str(e.value) and "SSH 터널" in str(e.value)
     assert "OpenAI" not in str(e.value)
+
+
+@pytest.mark.anyio
+async def test_추론_강도를_주면_그대로_보내고_없으면_보내지_않는다():
+    """gpt-5.6-luna 는 chat completions 에서 도구를 쓰려면 reasoning_effort=none 이어야 한다(10/26 400 오류). vLLM 은 이 칸을 모른다."""
+    from types import SimpleNamespace
+
+    seen = []
+
+    async def nothing():
+        return
+        yield
+
+    class Completions:
+        async def create(self, **kw):
+            seen.append(kw)
+            return nothing()
+
+    for effort in ("none", None):
+        llm = OpenAILLM(api_key="k", model="m", reasoning_effort=effort)
+        llm._client = SimpleNamespace(chat=SimpleNamespace(completions=Completions()))
+        [x async for x in llm.stream([], [{"type": "function", "function": {"name": "t"}}])]
+    assert seen[0]["reasoning_effort"] == "none" and "reasoning_effort" not in seen[1]
