@@ -136,6 +136,7 @@ class ChatController extends ChangeNotifier {
     if (id.isEmpty || password.isEmpty) return '아이디와 비밀번호를 넣어 주세요';
     try {
       final account = await client.login(id, password);
+      client.token = account['token'] as String?; // 서버 호스트가 요구한다(로컬 호스트는 무시)
       await chooseAccount(account['id'] as String);
       return null;
     } on HostException catch (e) {
@@ -223,6 +224,7 @@ class ChatController extends ChangeNotifier {
     _poll?.cancel();
     me = null;
     client.account = null;
+    client.token = null;
     projects = [];
     projectId = null;
     conversationId = null;

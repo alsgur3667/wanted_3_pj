@@ -16,8 +16,12 @@ class HostException implements Exception {
 
 /// localhost 에이전트 호스트 클라이언트. 모든 요청에 `X-Agent-Host: 1`을 붙인다
 /// (호스트가 다른 웹사이트의 요청을 막는 장치). 계정을 고른 뒤에는 `X-Agency-Account`로 «지금 누구인지»를 알린다.
+/// 서버 호스트(팀 채팅)는 로그인 토큰을 요구하므로, 로그인 뒤에는 `Authorization: Bearer <토큰>`도 붙인다.
 class HostClient {
-  HostClient({this.baseUrl = 'http://127.0.0.1:8765', http.Client? client}) : _http = client ?? http.Client();
+  HostClient({this.baseUrl = defaultUrl, http.Client? client}) : _http = client ?? http.Client();
+
+  /// 실행할 때 `--dart-define=HOST_URL=http://127.0.0.1:8766` 으로 바꾼다(서버 호스트 터널). 없으면 내 PC 호스트
+  static const defaultUrl = String.fromEnvironment('HOST_URL', defaultValue: 'http://127.0.0.1:8765');
 
   final String baseUrl;
   final http.Client _http;
@@ -25,8 +29,15 @@ class HostClient {
   /// 지금 고른 데모 계정 id. 비밀번호는 없다(시연용).
   String? account;
 
-  Map<String, String> get _headers =>
-      {'X-Agent-Host': '1', 'Content-Type': 'application/json', 'X-Agency-Account': ?account};
+  /// 로그인 세션 토큰. 로컬 호스트는 확인하지 않고, 서버 호스트는 이것으로 사람을 정한다. 메모리에만 둔다
+  String? token;
+
+  Map<String, String> get _headers => {
+        'X-Agent-Host': '1',
+        'Content-Type': 'application/json',
+        'X-Agency-Account': ?account,
+        'Authorization': ?(token == null ? null : 'Bearer $token'),
+      };
 
   Uri _u(String path, [Map<String, String>? query]) => Uri.parse('$baseUrl$path').replace(queryParameters: query);
 

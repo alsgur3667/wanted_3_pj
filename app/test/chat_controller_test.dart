@@ -45,6 +45,7 @@ class FakeHost {
     ],
   };
   final List<String?> accountHeaders = [];
+  final List<String?> authHeaders = [];
   final List<Map<String, dynamic>> personal = [];
   Map<String, dynamic> status = {
     'model': {'name': 'qwen', 'where': '127.0.0.1:8210', 'ok': true, 'message': '응답함'},
@@ -56,6 +57,7 @@ class FakeHost {
         final path = req.url.path;
         final who = req.headers['X-Agency-Account'];
         accountHeaders.add(who);
+        authHeaders.add(req.headers['Authorization']);
         if (path == '/health') return json({'ok': true});
         if (path == '/presets') {
           return json([
@@ -82,7 +84,7 @@ class FakeHost {
           final body = jsonDecode(req.body) as Map<String, dynamic>;
           final found = accounts.where((a) => a['id'] == body['id']).firstOrNull;
           if (found == null || body['password'] != 'demo1234') return json({'detail': '아이디나 비밀번호가 틀렸다'}, 401);
-          return json(found);
+          return json({...found, 'token': 'tok-${found['id']}'});
         }
         if (path == '/trackers') {
           return json([
@@ -267,6 +269,27 @@ void main() {
     expect(await ctrl.login('jisoo', 'demo1234'), isNull);
     expect(ctrl.meId, 'jisoo');
     expect(ctrl.client.account, 'jisoo');
+  });
+
+  test('로그인 토큰을 받아 두었다가 요청마다 붙이고, 로그아웃하면 지운다(서버 호스트용)', () async {
+    final host = FakeHost();
+    final ctrl = ChatController(HostClient(client: host.client), pollEvery: null);
+    await ctrl.checkHost();
+    expect(host.authHeaders.whereType<String>(), isEmpty);
+    expect(await ctrl.login('jisoo', 'demo1234'), isNull);
+    expect(ctrl.client.token, 'tok-jisoo');
+    host.authHeaders.clear();
+    await ctrl.client.projects();
+    expect(host.authHeaders.last, 'Bearer tok-jisoo');
+    ctrl.signOut();
+    expect(ctrl.client.token, isNull);
+    await ctrl.client.accounts();
+    expect(host.authHeaders.last, isNull);
+  });
+
+  test('호스트 주소는 실행할 때 정한다(기본은 내 PC 127.0.0.1:8765)', () {
+    expect(HostClient.defaultUrl, 'http://127.0.0.1:8765');
+    expect(HostClient().baseUrl, HostClient.defaultUrl);
   });
 
   test('로그인하면 홈이 열리고 최근 대화 · 모델 상태를 불러온다', () async {
