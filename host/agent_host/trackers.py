@@ -317,7 +317,10 @@ def _github_text(item: dict) -> str:
 
 
 def _github_item(item: dict) -> Item:
-    return Item(f"#{item['number']}", item["title"], item["html_url"], _github_state(item))
+    # 라벨(예: 보류)도 상태 옆에 붙인다 — 분류가 «이미 정한 · 보류한 일»을 알아보게(C5 10/26)
+    labels = ", ".join(label["name"] for label in item.get("labels") or [] if label.get("name"))
+    state = _github_state(item) + (f" · {labels}" if labels else "")
+    return Item(f"#{item['number']}", item["title"], item["html_url"], state)
 
 
 def _github_state(item: dict) -> str:

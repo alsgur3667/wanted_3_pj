@@ -94,7 +94,10 @@ class Orchestrator:
             asked: list[str] = []
             _checked_missing = False
             try:
-                route = await classify(self.llm, content_for_llm(message), self._role_label(preset, author), meta)
+                # 관련 항목은 한 턴에 한 번 찾아 분류(결정 변경 알아보기)와 되묻기(비슷한 항목 보이기)에 같이 쓴다
+                related = await self._similar(project, author, content_for_llm(message))
+                route = await classify(self.llm, content_for_llm(message), self._role_label(preset, author), meta,
+                                       related=related)
                 if route.intent == "unclear" and route.confidence is not None and answering_question(
                         self.store.messages(conversation_id)[:-1]):
                     # 분류는 지금 말 하나만 본다. 직전에 빠진 정보를 물었으면 이 말은 그 답이라 요청 정리로 이어 간다
@@ -119,7 +122,7 @@ class Orchestrator:
                                                      "reason": route.reason, "asked": asked})
             yield {"type": "route", "intent": route.intent, "node": node.id, "reason": route.reason}
             if asked:
-                question = ask_missing(asked, await self._similar(project, author, content_for_llm(message)))
+                question = ask_missing(asked, related)
                 yield {"type": "text_delta", "text": question}
                 self.store.add_message(conversation_id, {"role": "assistant", "content": question})
                 trace.result = "asked"

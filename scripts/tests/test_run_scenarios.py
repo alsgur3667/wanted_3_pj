@@ -288,3 +288,10 @@ def test_가짜_GitHub은_열린_PR_목록에_답한다():
     http = rs.fake_github(*rs.demo_tracker())
     status, pulls = http("GET", "https://api.github.com/repos/demo/shopping-app/pulls?state=open&per_page=10", {}, None)
     assert status == 200 and [p["number"] for p in pulls] == [10] and pulls[0]["draft"] is False
+
+
+def test_가짜_GitHub은_라벨도_돌려준다():
+    http = rs.fake_github(*rs.demo_tracker())
+    _, everything = http("GET", "https://api.github.com/repos/demo/shopping-app/issues?state=all&per_page=100", {}, None)
+    by = {i["number"]: i for i in everything}
+    assert {"name": "보류"} in by[8]["labels"]

@@ -206,3 +206,16 @@ def test_진행_답변_노드는_PR_목록도_본다():
     """S3-2(C5 10/26): 리뷰 대기 PR 을 볼 도구가 없었다."""
     assert allowed(NODES["status"], "tracker__list_pulls") and NODES["status"].label == "status@2"
     assert "list_pulls" in NODES["status"].prompt
+
+
+async def test_분류에_관련_항목을_함께_준다():
+    """S4-1: 분류는 이미 정한 결정(#8 보류)을 몰라 «쿠폰 여러 장»을 일반 요청으로 봤다(C5 10/26)."""
+    from agent_host.trackers import Item
+
+    llm = FakeLLM([TurnEnd('{"intent":"change","confidence":0.9,"reason":"보류된 결정"}', [])])
+    related = [Item("#8", "쿠폰 여러 장 같이 쓰기", "u8", "열림 · 기능, 보류")]
+    route = await classify(llm, "쿠폰 여러 장 같이 쓰게 해 주세요", "지수(비개발자)", related=related)
+    assert route.intent == "change"
+    said = llm.calls[0][0][1]["content"]
+    assert "#8 쿠폰 여러 장 같이 쓰기 (열림 · 기능, 보류)" in said
+    assert "보류" in CLASSIFY_PROMPT and "change" in CLASSIFY_PROMPT

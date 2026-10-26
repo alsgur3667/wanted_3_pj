@@ -219,3 +219,15 @@ def test_GitHub_열린_PR_목록은_리뷰_대기와_작성_중을_가린다():
 def test_PR_목록은_아직_GitHub만():
     with pytest.raises(TrackerError, match="GitHub"):
         NotionTracker("db", "tok", FakeHttp({})).list_pulls()
+
+
+def test_GitHub_항목_상태에_라벨을_붙인다():
+    """«보류» 같은 라벨이 있어야 분류가 «이미 정한 일을 바꾸자는 요청»을 알아본다(S4-1, C5 10/26)."""
+    http = FakeHttp({("GET", f"{GH}/issues"): (200, [
+        {"number": 8, "title": "쿠폰 여러 장 같이 쓰기", "html_url": "u8", "state": "open",
+         "labels": [{"name": "기능"}, {"name": "보류"}]},
+        {"number": 3, "title": "상품 사진 확대", "html_url": "u3", "state": "open"},
+    ])})
+    items = GitHubTracker("o/r", "tok", http).search_items("쿠폰")
+    assert items[0].state == "열림 · 기능, 보류"
+    assert GitHubTracker("o/r", "tok", http).search_items("상품")[0].state == "열림"

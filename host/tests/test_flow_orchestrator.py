@@ -259,3 +259,34 @@ async def test_되묻기_전에_작업_도구에서_비슷한_항목을_찾아_�
     events = await collect(orch.run_turn(conv, "상품 사진을 눌러도 안 커져요", "non_dev"))
     said = "".join(e["text"] for e in events if e["type"] == "text_delta")
     assert "#3" in said and QUESTIONS["expected"] in said
+
+
+async def test_관련_항목은_한_턴에_한_번만_찾아_분류와_되묻기에_같이_쓴다(store, conv):
+    from agent_host.trackers import Item
+
+    asked = []
+
+    class Tracker:
+        def similar_items(self, text, limit=3):
+            asked.append(text)
+            return [Item("#8", "쿠폰 여러 장 같이 쓰기", "u8", "열림 · 기능, 보류")]
+
+    class Workspace:
+        def project_of(self, conv):
+            return {"id": "p1"}
+
+        def prompt(self, conv, author):
+            return ""
+
+        def for_llm(self, messages):
+            return [{k: v for k, v in m.items() if k in ("role", "content")} for m in messages]
+
+        def tracker(self, project, author):
+            return Tracker()
+
+    reg = Registry(agents={"tracker": TRACKER, "fileflow": FILEFLOW})
+    llm = FakeLLM([route("request"), TurnEnd('{"kind":"feature","present":[]}', [])])
+    orch = Orchestrator(reg, PRESETS, store, llm, ApprovalBroker(), flow=True, workspace=Workspace())
+    events = await collect(orch.run_turn(conv, "쿠폰 여러 장 같이 쓰게 해 주세요", "non_dev"))
+    assert len(asked) == 1 and "#8" in llm.calls[0][0][1]["content"]
+    assert "#8" in "".join(e["text"] for e in events if e["type"] == "text_delta")

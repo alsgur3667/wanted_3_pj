@@ -140,8 +140,8 @@ def demo_tracker() -> tuple[list[dict], list[dict]]:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from seed_demo_repo import DEMO
 
-    issues = [{"number": n, "title": i["title"], "body": i["body"], "state": i.get("state", "open")}
-              for n, i in enumerate(DEMO["issues"], start=1)]
+    issues = [{"number": n, "title": i["title"], "body": i["body"], "state": i.get("state", "open"),
+               "labels": list(i.get("labels") or [])} for n, i in enumerate(DEMO["issues"], start=1)]
     numbers = {i["title"]: i["number"] for i in issues}
     pulls = []
     for n, pr in enumerate(DEMO["pulls"], start=len(issues) + 1):
@@ -156,15 +156,16 @@ def demo_tracker() -> tuple[list[dict], list[dict]]:
 def fake_github(issues: list[dict], pulls: list[dict] = ()):
     """깔아 둔 이슈 · PR 로 답하는 가짜 GitHub API(trackers.Http 모양). 새 이슈는 다음 번호."""
     web = f"https://github.com/{DEMO_REPO}"
-    rows = {i["number"]: {"title": i["title"], "body": i.get("body", ""), "state": i.get("state", "open"), "pr": False}
-            for i in issues}
+    rows = {i["number"]: {"title": i["title"], "body": i.get("body", ""), "state": i.get("state", "open"), "pr": False,
+                          "labels": list(i.get("labels") or [])} for i in issues}
     rows.update({p["number"]: {"title": p["title"], "body": p.get("body", ""), "state": p.get("state", "open"), "pr": True,
                                "merged": bool(p.get("merged"))} for p in pulls})
 
     def view(n: int) -> dict:
         r = rows[n]
         item = {"number": n, "title": r["title"], "body": r["body"], "state": r["state"],
-                "html_url": f"{web}/{'pull' if r['pr'] else 'issues'}/{n}"}
+                "html_url": f"{web}/{'pull' if r['pr'] else 'issues'}/{n}",
+                "labels": [{"name": name} for name in r.get("labels") or []]}
         if r["pr"]:   # 병합된 PR 은 merged_at 이 있어야 «PR 병합»으로 보인다(trackers._github_state)
             item["pull_request"] = {"url": f"{web}/pull/{n}",
                                     "merged_at": "2026-10-20T09:00:00Z" if r.get("merged") else None}

@@ -30,6 +30,7 @@ CLASSIFY_PROMPT = "\n".join([
     "너는 팀 전담 매니저의 접수 창구다. 사용자의 말이 아래 일 중 무엇인지 하나만 고른다.",
     *[f"- {name}: {desc}" for name, desc in INTENTS.items()],
     "request와 change가 겹치면 change를 고른다(이미 정한 결정을 건드리는 요청).",
+    "관련 항목이 함께 주어지면 본다. 말이 «보류»된 항목이나 이미 정한 결정과 같은 일을 하자는 요청이면 change를 고른다.",
     "어떻게 하면 좋을지 묻는 말(조언 · 방법)은 chat 이다. 이슈 · 보고를 실제로 해 달라고 부탁할 때만 request · report 를 고른다.",
     "confidence는 0 ~ 1 사이 숫자로, 고른 일이 맞다고 얼마나 확신하는지 적는다.",
     '다른 말 없이 JSON 하나로만 답한다. 예: {"intent": "request", "confidence": 0.9, "reason": "결제 금액 오류 신고"}',
@@ -196,8 +197,12 @@ async def _ask(llm, system: str, user: str, meta: dict | None, task: str) -> str
     return end.text if end else ""
 
 
-async def classify(llm, text: str, role_label: str, meta: dict | None = None) -> Route:
-    return parse_route(await _ask(llm, CLASSIFY_PROMPT, f"말한 사람: {role_label}\n{text}", meta, "flow/classify"))
+async def classify(llm, text: str, role_label: str, meta: dict | None = None, related: list | None = None) -> Route:
+    """related: 작업 도구에서 찾은 관련 항목(Item). 이미 정했거나 보류된 일을 알아보게 함께 준다."""
+    user = f"말한 사람: {role_label}\n{text}"
+    if related:
+        user += "\n\n관련 항목(작업 도구에서 찾음):\n" + "\n".join(f"- {i.key} {i.title} ({i.state})" for i in related)
+    return parse_route(await _ask(llm, CLASSIFY_PROMPT, user, meta, "flow/classify"))
 
 
 async def check_missing(llm, text: str, meta: dict | None = None) -> tuple[str, list[str]]:
