@@ -64,7 +64,7 @@ def score(sc: dict, run: dict) -> dict:
 def summarize(scores: list[dict]) -> dict:
     by_node: dict[str, dict] = {}
     for s in scores:
-        b = by_node.setdefault(s["expect_node"], {"total": 0, "passed": 0})
+        b = by_node.setdefault(s["expect_node"] or "(흐름 없음)", {"total": 0, "passed": 0})   # E-1 · E-2: 기대 노드 없음
         b["total"] += 1
         b["passed"] += int(s["passed"])
     by_check = {c: sum(1 for s in scores if s["checks"].get(c)) for c in CHECKS}

@@ -255,3 +255,13 @@ def test_호스트가_오류로_답하면_조용함으로_채점하지_않고_�
     bad = {**sc, "account": {**ACC, "role": "boss"}}
     with pytest.raises(RuntimeError, match="422"):
         rs.run_one(bad, FakeLLM([]), "nodes")
+
+
+def test_노드가_없는_시나리오도_결과_파일을_쓴다(tmp_path):
+    """E-1 · E-2 는 기대 노드가 null 이다. 노드별 표를 정렬하다 None 과 글자를 비교해 결과를 잃었다(10/26 실제 실행)."""
+    silent = {**SC, "id": "E-2", "expect": {"intent": None, "node": None, "approval": False, "result": "silent"},
+              "must": []}
+    scores = [rs.score(SC, run()), rs.score(silent, {"reply": "", "tool_args": [], "approval": False, "trace": {}})]
+    paths = rs.write_results(tmp_path, "x", scores, meta={"model": "m", "flow": "nodes"})
+    md = paths["md"].read_text(encoding="utf-8")
+    assert "| (흐름 없음) | 1 / 1 |" in md and "| report | 1 / 1 |" in md
