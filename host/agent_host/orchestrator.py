@@ -119,7 +119,7 @@ class Orchestrator:
                                                      "reason": route.reason, "asked": asked})
             yield {"type": "route", "intent": route.intent, "node": node.id, "reason": route.reason}
             if asked:
-                question = ask_missing(asked)
+                question = ask_missing(asked, await self._similar(project, author, content_for_llm(message)))
                 yield {"type": "text_delta", "text": question}
                 self.store.add_message(conversation_id, {"role": "assistant", "content": question})
                 trace.result = "asked"
@@ -195,6 +195,16 @@ class Orchestrator:
             return self.workspace.for_llm(messages)
         keys = ("role", "content", "tool_calls", "tool_call_id")
         return [{**{k: v for k, v in m.items() if k in keys}, "content": content_for_llm(m)} for m in messages]
+
+    async def _similar(self, project: dict | None, author: str | None, text: str) -> list:
+        """되묻기 전에 이 사람의 작업 도구에서 비슷한 항목을 찾는다(C5 10/26). 못 찾거나 도구가 없으면 빈 목록."""
+        if not self.workspace or not project:
+            return []
+        try:
+            tracker = self.workspace.tracker(project, author)
+            return list(await asyncio.to_thread(tracker.similar_items, text))[:3]
+        except Exception:  # noqa: BLE001 — 찾기 실패가 되묻기를 막지 않게
+            return []
 
     def _write_trace(self, trace: TurnTrace) -> None:
         if self.tracer is not None:

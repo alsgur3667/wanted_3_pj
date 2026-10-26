@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from agent_host.flow import (CLASSIFY_PROMPT, FIELDS, INTENTS, NODES, QUESTIONS, Route, allowed, already_asked,
-                             ask_missing, check_missing, classify, parse_missing, parse_route)
+from agent_host.flow import (CLASSIFY_PROMPT, FIELDS, INTENTS, MISSING_PROMPT, NODES, QUESTIONS, Route, allowed,
+                             already_asked, ask_missing, check_missing, classify, parse_missing, parse_route)
 from agent_host.llm import FakeLLM, LLMError, TurnEnd
 
 pytestmark = pytest.mark.anyio
@@ -80,8 +80,9 @@ def test_있는_칸만_빼고_빠진_칸():
 
 
 def test_기능_요청은_재현과_빈도를_묻지_않는다():
-    assert parse_missing('{"kind":"feature","present":[]}') == ("feature", ["device", "expected", "screen"])
-    assert parse_missing('{"kind":"design","present":["screen"]}') == ("design", ["device", "expected"])
+    """C5(10/26): 기능 · 디자인 요청에 기기까지 물어 «엑셀 내려받기»에도 휴대폰 · PC 를 물었다. 바라는 모습 · 화면만 묻는다."""
+    assert parse_missing('{"kind":"feature","present":[]}') == ("feature", ["expected", "screen"])
+    assert parse_missing('{"kind":"design","present":["screen"]}') == ("design", ["expected"])
 
 
 def test_형식이_깨지면_묻지_않고_진행한다():
@@ -92,7 +93,7 @@ def test_형식이_깨지면_묻지_않고_진행한다():
 async def test_빠진_정보_판단은_도구_없이_한_번():
     llm = FakeLLM([TurnEnd('{"kind":"bug","present":["screen"]}', [])])
     kind, missing = await check_missing(llm, "결제 페이지에서 쿠폰 쓰면 금액이 이상해요")
-    assert kind == "bug" and missing == ["device", "steps", "expected", "when"]
+    assert kind == "bug" and missing == ["device", "steps", "when"]   # C5: 버그는 꼭 필요한 세 칸만
     assert llm.calls[0][1] == []
 
 
@@ -153,3 +154,37 @@ def test_확신도가_숫자_0에서_1이_아니면_보지_않는다(bad):
     """NaN 은 비교가 늘 거짓이라 검사를 빠져나가고, 경로 기록에 표준 JSON 이 아닌 NaN 을 남긴다(검토 10/26)."""
     r = parse_route('{"intent": "chat", "confidence": %s, "reason": "x"}' % bad)
     assert r.intent == "chat" and r.confidence is None
+
+
+
+# ---------- C5 개선(10/26 기준선: luna 20/29 · 서버 15/29) ----------
+
+def test_버그는_꼭_필요한_세_칸만_묻는다():
+    """기대 결과 · 화면은 말에서 뻔하거나 캡처에 있는 일이 많아, 묻지 않고 초안에 «확인 필요»로 적는다."""
+    assert parse_missing('{"kind":"bug","present":[]}') == ("bug", ["device", "steps", "when"])
+
+
+def test_한_번에_두_가지까지만_묻는다():
+    s = ask_missing(["device", "steps", "when"])
+    assert QUESTIONS["device"] in s and QUESTIONS["when"] in s and QUESTIONS["steps"] not in s
+    assert s.startswith("이슈로 정리하기 전에 2가지만")
+
+
+def test_되물을_때_비슷한_항목을_먼저_보인다():
+    from agent_host.trackers import Item
+
+    s = ask_missing(["expected"], similar=[Item("#3", "상품 상세 이미지를 눌러서 확대하고 싶음", "https://x/3", "열림")])
+    assert s.index("#3") < s.index(QUESTIONS["expected"]) and "열림" in s and "새로 만들지 않" in s
+
+
+def test_빠진_정보_판단은_말에서_뻔한_것을_있다고_본다():
+    assert "뻔하" in MISSING_PROMPT and "버튼" in MISSING_PROMPT
+
+
+def test_조언_방법_질문은_chat_으로_분류하라고_알려_준다():
+    """C-pm-advice-01: «개발 쪽에 어떻게 전달하면 좋을까요?»가 request 로 가서 다섯 가지를 되물었다."""
+    assert "어떻게" in CLASSIFY_PROMPT and "chat" in INTENTS and "조언" in INTENTS["chat"]
+
+
+def test_요청_정리_노드는_판_2():
+    assert NODES["request"].label == "request@2"

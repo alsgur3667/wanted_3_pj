@@ -197,7 +197,7 @@ async def test_되물어서_멈춘_턴도_트레이스에_asked로_남는다(sto
     await collect(orch.run_turn(conv, "쿠폰 쓰면 금액이 이상해요", "non_dev"))
     row = last_line(log)
     assert (row["intent"], row["node"], row["result"], row["llm_calls"]) == ("request", "request", "asked", 2)
-    assert row["missing"] == ["device", "steps", "expected", "screen", "when"]
+    assert row["missing"] == ["device", "steps", "when"]
 
 
 async def test_분류_중_모델_오류도_트레이스에_error로_남는다(store, conv, tmp_path):
@@ -229,3 +229,33 @@ async def test_되묻기와_상관없는_말은_확신도가_낮으면_되묻는
     orch, _ = make(store, [TurnEnd('{"intent": "chat", "confidence": 0.4, "reason": "애매"}', []), TurnEnd("무엇을 원하세요?", [])])
     events = await collect(orch.run_turn(conv, "이거 좀 봐 주세요", "non_dev"))
     assert next(e for e in events if e["type"] == "route")["node"] == "unclear"
+
+
+
+async def test_되묻기_전에_작업_도구에서_비슷한_항목을_찾아_함께_보인다(store, conv):
+    """C5 1순위(10/26): 되묻고 멈추느라 이미 열린 #3 · #4 를 알려 줄 기회가 없었다(S1-3 · S1-4)."""
+    from agent_host.trackers import Item
+
+    class Tracker:
+        def similar_items(self, text, limit=3):
+            return [Item("#3", "상품 상세 이미지를 눌러서 확대하고 싶음", "https://x/3", "열림")]
+
+    class Workspace:
+        def project_of(self, conv):
+            return {"id": "p1"}
+
+        def prompt(self, conv, author):
+            return ""
+
+        def for_llm(self, messages):
+            return [{k: v for k, v in m.items() if k in ("role", "content")} for m in messages]
+
+        def tracker(self, project, author):
+            return Tracker()
+
+    reg = Registry(agents={"tracker": TRACKER, "fileflow": FILEFLOW})
+    llm = FakeLLM([route("request"), TurnEnd('{"kind":"feature","present":["screen"]}', [])])
+    orch = Orchestrator(reg, PRESETS, store, llm, ApprovalBroker(), flow=True, workspace=Workspace())
+    events = await collect(orch.run_turn(conv, "상품 사진을 눌러도 안 커져요", "non_dev"))
+    said = "".join(e["text"] for e in events if e["type"] == "text_delta")
+    assert "#3" in said and QUESTIONS["expected"] in said

@@ -22,7 +22,7 @@ INTENTS = {
     "files": "내 PC 파일 정리 · 내용으로 찾기",
     "meeting": "회의 내용을 정리해 달라는 부탁(결정 · 보류 · 할 일)",
     "out_of_scope": "팀 협업과 관계없는 일(개인 메일 · 예산안 작성 등)",
-    "chat": "인사 · 사용법 질문 · 그 밖",
+    "chat": "인사 · 사용법 질문 · 조언(«어떻게 전달하면 좋을까요?» 같은 방법 질문) · 그 밖",
     "unclear": "무엇을 원하는지 알 수 없음",
 }
 
@@ -30,6 +30,7 @@ CLASSIFY_PROMPT = "\n".join([
     "너는 팀 전담 매니저의 접수 창구다. 사용자의 말이 아래 일 중 무엇인지 하나만 고른다.",
     *[f"- {name}: {desc}" for name, desc in INTENTS.items()],
     "request와 change가 겹치면 change를 고른다(이미 정한 결정을 건드리는 요청).",
+    "어떻게 하면 좋을지 묻는 말(조언 · 방법)은 chat 이다. 이슈 · 보고를 실제로 해 달라고 부탁할 때만 request · report 를 고른다.",
     "confidence는 0 ~ 1 사이 숫자로, 고른 일이 맞다고 얼마나 확신하는지 적는다.",
     '다른 말 없이 JSON 하나로만 답한다. 예: {"intent": "request", "confidence": 0.9, "reason": "결제 금액 오류 신고"}',
 ])
@@ -49,12 +50,17 @@ QUESTIONS = {
     "screen": "어느 화면 · 어느 버튼에서인가요?",
     "when": "매번 그런가요, 가끔 그런가요? 언제부터인가요?",
 }
-# 기능 · 디자인 요청은 재현 방법 · 빈도를 묻지 않는다
-NOT_ASKED = {"feature": {"steps", "when"}, "design": {"steps", "when"}}
+# 꼭 필요한 칸만 묻는다(C5 10/26: 다 물으니 이미 말한 것 · 뻔한 것까지 물었다). 나머지는 초안에 «확인 필요»
+# 버그는 기기 · 재현 방법 · 빈도, 기능 · 디자인 요청은 바라는 모습 · 화면
+ESSENTIAL = {"bug": ("device", "steps", "when"), "feature": ("expected", "screen"), "design": ("expected", "screen")}
+ASK_AT_MOST = 2
+ASK_ORDER = ("device", "when", "expected", "screen", "steps")   # 두 가지만 물을 때 앞에서부터
 
 MISSING_PROMPT = "\n".join([
     "너는 요청 정리 담당이다. 요청 글(캡처에서 읽은 글자 포함)에 아래 정보가 들어 있는지 판단한다.",
     *[f"- {name}: {desc}" for name, desc in FIELDS.items()],
+    "말이나 캡처에서 뻔하게 알 수 있으면 있는 것으로 본다. 예: «로그인 버튼을 눌러도 반응이 없다»에는 화면(로그인 버튼)과"
+    " 기대 결과(반응해야 함)가 있다.",
     "kind는 bug(버그) · feature(기능 요청) · design(디자인 요청) 중 하나다.",
     '다른 말 없이 JSON 하나로만 답한다. 예: {"kind": "bug", "present": ["screen", "expected"]}',
 ])
@@ -95,7 +101,7 @@ NODES = {
         "2. 이슈 초안을 tracker__create_task로 만든다(승인 카드가 뜬다). 모르는 칸은 확인 필요로 적는다.",
         "이미 열린 같은 이슈가 있으면 새로 만들지 사용자에게 먼저 묻는다.",
         COMMON,
-    ]), ("tracker__search_tasks", "tracker__create_task")),
+    ]), ("tracker__search_tasks", "tracker__create_task"), version=2),   # 2: 되묻기 전 비슷한 항목 · 꼭 필요한 칸만
     "status": Node("status", "진행 답변", "\n".join([
         "지금 할 일: 진행 답변. tracker__list_tasks · tracker__search_tasks로 조회한 내용만으로 답한다.",
         "비개발자에게는 무엇이 · 누가 · 무엇이 남았는지를, 개발자에게는 이슈 · PR 번호와 상태를 중심으로.",
@@ -174,8 +180,7 @@ def parse_missing(text: str) -> tuple[str, list[str]]:
     present = data.get("present") if data else None
     if not isinstance(present, list):
         return kind, []
-    skip = NOT_ASKED.get(kind, set())
-    return kind, [f for f in FIELDS if f not in present and f not in skip]
+    return kind, [f for f in FIELDS if f in ESSENTIAL[kind] and f not in present]
 
 
 async def _ask(llm, system: str, user: str, meta: dict | None, task: str) -> str:
@@ -196,9 +201,16 @@ async def check_missing(llm, text: str, meta: dict | None = None) -> tuple[str, 
     return parse_missing(await _ask(llm, MISSING_PROMPT, text, meta, "flow/missing"))
 
 
-def ask_missing(missing: list[str]) -> str:
-    lines = [f"이슈로 정리하기 전에 {len(missing)}가지만 확인할게요."]
-    lines += [f"- {QUESTIONS[f]}" for f in missing]
+def ask_missing(missing: list[str], similar: list | None = None) -> str:
+    """빠진 칸을 묻는 말(두 가지까지). 비슷한 항목이 있으면 먼저 보인다 — 같은 일이면 새로 만들지 않게."""
+    shown = sorted(missing, key=ASK_ORDER.index)[:ASK_AT_MOST]
+    lines = []
+    if similar:
+        lines.append("비슷한 항목이 이미 있어요.")
+        lines += [f"- {i.key} {i.title} ({i.state}) {i.url}".rstrip() for i in similar]
+        lines.append("같은 일이면 새로 만들지 않고 그 항목에 이어 둘게요. 다른 일이라면 아래를 알려 주세요.")
+    lines.append(f"이슈로 정리하기 전에 {len(shown)}가지만 확인할게요.")
+    lines += [f"- {QUESTIONS[f]}" for f in shown]
     lines.append("모르는 건 모른다고 하셔도 돼요. 그 칸은 확인 필요로 적어 둘게요.")
     return "\n".join(lines)
 
