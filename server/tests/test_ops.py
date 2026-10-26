@@ -13,6 +13,7 @@ import pytest
 import ops
 
 SERVER_DIR = Path(__file__).resolve().parent.parent
+REPO = SERVER_DIR.parent
 
 
 # ---------- 서비스 이름 · 보호 규칙 ----------
@@ -226,3 +227,36 @@ def test_push_places_notice_in_team_folder():
     assert (SERVER_DIR / "NOTICE.txt").is_file()
     script = ops.push_script("abc1234", "Junho Park", "2026-10-19T12:00:00+09:00")
     assert f"cp {ops.REMOTE_ROOT}/server/NOTICE.txt {ops.REMOTE_ROOT}/NOTICE.txt" in script
+
+
+# ---------- 서버 호스트(계획 2026-10-23 작업 12) ----------
+
+def test_bundle_carries_host_code_under_host_without_secrets_or_tests(tmp_path):
+    """서버 호스트 컨테이너가 빌드할 수 있게 host/ 를 묶음 안 host/ 로 함께 보낸다(.env · tests · 캐시는 뺀다)."""
+    srv, host = tmp_path / "server", tmp_path / "host"
+    for d in (srv, host / "agent_host", host / "tests"):
+        d.mkdir(parents=True)
+    (srv / "compose.yml").write_text("services: {}\n")
+    (host / "Dockerfile").write_text("FROM x\n")
+    (host / "agent_host" / "api.py").write_text("")
+    (host / ".env").write_text("OPENAI_API_KEY=secret\n")
+    (host / "tests" / "test_api.py").write_text("")
+    names = _names(ops.build_bundle(srv, extra={"host": host}))
+    assert {"compose.yml", "host/Dockerfile", "host/agent_host/api.py"} <= names
+    assert "host/.env" not in names and not any(n.startswith("host/tests") for n in names)
+
+
+def test_host_service_is_the_shared_team_host_behind_a_token():
+    """서버 호스트(8766): 팀 채팅 · 작업 도구만 켜고(파일 정리 끔), 게이트웨이로 모델을 부르고, DB 는 팀 폴더 hostdata/."""
+    assert ops.SERVICES["host"] == 8766
+    text = (SERVER_DIR / "compose.yml").read_text(encoding="utf-8")
+    host = text.split("\n  host:\n", 1)[1].split("\n\n", 1)[0]
+    assert "build: ./host" in host and "env_file: []" in host and "*gpu" not in host
+    assert 'user: "${OCT3_UID:-1000}' in host
+    assert "../hostdata:/data" in host and "../logs:/logs" in host
+    for line in ("AGENT_HOST_BIND: 0.0.0.0", "AGENT_HOST_PORT: 8000", "AGENT_HOST_DB: /data/host.db",
+                 "AGENT_HOST_AGENTS: tracker", "AGENT_HOST_CLIENT: server-host",
+                 "AGENT_HOST_REQUEST_LOG: /logs/host-requests.jsonl", "http://gateway:8000/v1"):
+        assert line in host, line
+    assert (REPO / "host" / "Dockerfile").exists()
+    assert f"mkdir -p {ops.REMOTE_ROOT}/models {ops.REMOTE_ROOT}/logs {ops.REMOTE_ROOT}/hostdata" in ops.push_script("a", "b", "c")

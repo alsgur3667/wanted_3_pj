@@ -118,6 +118,36 @@ services:
       DASH_LOGS: /logs
       DASH_GATEWAY: http://gateway:8000
 
+  # 서버 호스트(8766): 여러 PC 가 같은 팀 채팅을 보는 자리. 로그인 토큰을 요구한다(바인딩이 127.0.0.1 밖).
+  # 팀 채팅 · 작업 도구 직원만 켠다(PC 파일 정리는 각자 로컬 호스트). 모델은 게이트웨이로 불러 호출 기록에 «server-host»로 남는다.
+  # DB 는 팀 폴더 hostdata/(배포해도 지워지지 않음). 작업 도구 토큰은 서버 .env 의 값을 넘긴다(없으면 빈 값 = 연결 안 됨)
+  host:
+    <<: *common
+    profiles: [host]
+    build: ./host
+    image: oct3-host:local
+    container_name: oct3-host
+    user: "${OCT3_UID:-1000}:${OCT3_GID:-1000}"
+    env_file: []
+    ports: ["127.0.0.1:${OCT3_HOST_PORT:-8766}:8000"]
+    volumes:
+      - ../hostdata:/data
+      - ../logs:/logs
+    environment:
+      AGENT_HOST_BIND: 0.0.0.0
+      AGENT_HOST_PORT: 8000
+      AGENT_HOST_DB: /data/host.db
+      AGENT_HOST_AGENTS: tracker
+      AGENT_HOST_CLIENT: server-host
+      AGENT_HOST_FLOW: ${HOST_FLOW:-legacy}
+      AGENT_HOST_TRACE: /logs/host-trace.jsonl
+      AGENT_HOST_REQUEST_LOG: /logs/host-requests.jsonl
+      OPENAI_BASE_URL: ${HOST_OPENAI_BASE_URL:-http://gateway:8000/v1}
+      OPENAI_API_KEY: ${HOST_OPENAI_API_KEY:-EMPTY}
+      OPENAI_MODEL: ${HOST_OPENAI_MODEL:-${LLM_MODEL:-Qwen/Qwen3-8B}}
+      GITHUB_TOKEN: ${HOST_GITHUB_TOKEN:-}
+      NOTION_TOKEN: ${HOST_NOTION_TOKEN:-}
+
 networks:
   oct3-net:
     name: oct3-net
