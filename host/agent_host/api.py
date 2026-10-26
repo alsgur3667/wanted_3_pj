@@ -33,6 +33,7 @@ from agent_host.spec import Agent, ToolContext, ToolError
 from agent_host.status import gpu_status, probe_model
 from agent_host.store import Store, effective_settings, missing_required, validate_settings
 from agent_host.team import TeamService, default_source
+from agent_host.trace import TraceLog
 from agent_host.trackers import KINDS, TARGET_HINTS, configured, urllib_http
 
 HEADER = "X-Agent-Host"
@@ -110,7 +111,10 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     teams = TeamService(team_source or default_source())
     workspace = Workspace(store, teams, env=env, http=tracker_http)
     restore_team_project(store, teams, DEFAULT_PRESET)
-    orchestrator = Orchestrator(registry, presets, store, llm, approvals, workspace=workspace, flow=flow)
+    # 경로 기록(턴마다 한 줄): DB 옆 trace.jsonl. 시나리오 채점 · 대시보드가 읽는다(설계 2026-10-26 5절)
+    tracer = TraceLog(os.environ.get("AGENT_HOST_TRACE") or Path(db_path).parent / "trace.jsonl")
+    orchestrator = Orchestrator(registry, presets, store, llm, approvals, workspace=workspace, flow=flow,
+                                tracer=tracer)
 
     app = FastAPI(title="Agent Host")
 
