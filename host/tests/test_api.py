@@ -335,3 +335,16 @@ def test_상태는_모델과_GPU를_준다(tmp_path):
                      model_probe=lambda: {"name": "qwen", "ok": True}, gpu_probe=lambda: {"available": False})
     client = TestClient(app, base_url="http://127.0.0.1:8765")
     assert client.get("/status", headers=H).json() == {"model": {"name": "qwen", "ok": True}, "gpu": {"available": False}}
+
+
+def test_흐름을_켜면_프로젝트_채널_글에_경로_이벤트와_기록이_남는다(tmp_path):
+    script = [TurnEnd('{"intent":"status","reason":"진행 질문"}', []), TurnEnd("진행 중이에요", [])]
+    llm = FakeLLM(script)
+    app = create_app(HOST, llm, tmp_path / "host.db", team_source=FakeTeamSource(), tracker_env={}, flow=True)
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+    channel = next(c for c in shop(client, "jisoo")["channels"] if c["name"] == "요청")
+    events = say(client, channel["id"], "쿠폰 버그 언제 고쳐져요?", "jisoo")
+    assert ("route", {"type": "route", "intent": "status", "node": "status", "reason": "진행 질문"}) in events
+    detail = client.get(f"/conversations/{channel['id']}", headers=as_("jisoo")).json()
+    assert [m["role"] for m in detail["messages"]][:2] == ["user", "route"]
+    assert "지수" in llm.calls[0][0][1]["content"]  # 분류에 말한 사람을 알려 준다

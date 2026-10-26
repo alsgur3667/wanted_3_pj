@@ -52,6 +52,24 @@ class SettingsCard extends TimelineItem {
   final List<String> missing;
 }
 
+/// 매니저가 이 말을 어느 단계로 처리했는지 보여 주는 작은 줄
+class RouteItem extends TimelineItem {
+  RouteItem(this.node);
+  final String node;
+
+  static const labels = {
+    'request': '요청 정리',
+    'status': '진행 답변',
+    'change': '통역',
+    'report': '진행 보고',
+    'files': '파일 정리',
+    'chat': '일반 대화',
+    'unclear': '되묻기',
+  };
+
+  String get label => labels[node] ?? node;
+}
+
 class ErrorItem extends TimelineItem {
   ErrorItem(this.message, this.retryable);
   final String message;
@@ -94,6 +112,8 @@ class Timeline {
         items.add(SettingsCard(agent, missing));
       case ToolResultEvent():
         _finish(e);
+      case RouteEvent(:final node):
+        items.add(RouteItem(node));
       case ErrorEvent(:final message, :final retryable):
         items.add(ErrorItem(message, retryable));
       case Done():
@@ -141,6 +161,8 @@ class Timeline {
             t.apply(ToolCallEvent(call['id'] as String, sep < 0 ? name : name.substring(0, sep),
                 sep < 0 ? name : name.substring(sep + 2), args));
           }
+        case 'route':
+          t.items.add(RouteItem(m['node'] as String));
         case 'tool':
           final r = jsonDecode(m['content'] as String) as Map<String, dynamic>;
           t.apply(HostEvent.fromSse('tool_result', {...r, 'call_id': m['tool_call_id']}));

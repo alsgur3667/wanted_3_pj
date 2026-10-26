@@ -35,10 +35,19 @@ sealed class HostEvent {
             j['error'] as String?,
             (j['denied'] ?? false) as bool,
           ),
+        'route' => RouteEvent(j['intent'] as String, j['node'] as String, (j['reason'] ?? '') as String),
         'error' => ErrorEvent(j['message'] as String, (j['retryable'] ?? false) as bool),
         'done' => const Done(),
         _ => throw FormatException('모르는 이벤트: $type'),
       };
+}
+
+/// 핵심 흐름이 이 말을 어느 단계(노드)로 처리했는지. docs/superpowers/specs/2026-10-26-core-flow-design.md
+class RouteEvent extends HostEvent {
+  const RouteEvent(this.intent, this.node, this.reason);
+  final String intent;
+  final String node;
+  final String reason;
 }
 
 class TextDelta extends HostEvent {
