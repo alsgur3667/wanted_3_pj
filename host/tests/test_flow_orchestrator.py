@@ -210,3 +210,4 @@ async def test_분류_중_모델_오류도_트레이스에_error로_남는다(st
     await collect(orch.run_turn(conv, "쿠폰 버그 있어요", "non_dev"))
     row = last_line(log)
     assert row["result"] == "error" and "연결할 수 없다" in row["error"] and row["flow"] == "nodes"
+    assert row["intent"] is None and row["node"] is None      # 분류 전에 멈췄다

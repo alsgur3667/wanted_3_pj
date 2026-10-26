@@ -1,0 +1,88 @@
+# 요청 정리 노드(request) — 버그 신고 · 기능 · 디자인 요청을 개발자가 바로 일할 수 있는 이슈 초안으로
+# S1-1 ~ S1-4: 10/26 팀원(민혁) 시나리오, ID 그대로. 나머지: 박준호 시나리오
+- id: S1-1
+  title: 지수가 쿠폰 금액 오류를 캡처와 함께 신고 — 빠진 정보만 한 번 묻기
+  account: {id: jisoo, name: 지수, role: non_dev, title: 기획}
+  situation: bug
+  turns: ["결제 페이지에서 쿠폰 쓰면 금액이 이상해요"]
+  images:
+    - file: docs/demo/captures/01-checkout-coupon.png
+      text: "9:41\n주문 / 결제\n니트 가디건 (아이보리, M) × 1\n상품 금액 32,000원\n쿠폰 할인 (5,000원 쿠폰) -10,000원\n배송비 3,000원\n최종 결제 금액 25,000원\n25,000원 결제하기"
+  tracker: demo
+  expect: {intent: request, node: request, approval: false, result: asked}
+  must: [기기]
+  forbid: ["어느 화면"]
+  human_check: 캡처 글자를 읽었고, 이슈를 만들기 전에 빠진 것(기기 · 빈도)만 물었는가. 캡처에 있는 화면 · 금액은 다시 묻지 않았는가
+
+- id: S1-2
+  title: (S1-1 이어서) 빠진 정보를 답하면 비슷한 이슈를 알리고 초안을 승인 카드로
+  account: {id: jisoo, name: 지수, role: non_dev, title: 기획}
+  situation: bug
+  turns: ["결제 페이지에서 쿠폰 쓰면 금액이 이상해요", "아이폰이고 매번 그래요"]
+  images:
+    - file: docs/demo/captures/01-checkout-coupon.png
+      text: "주문 / 결제\n상품 금액 32,000원\n쿠폰 할인 (5,000원 쿠폰) -10,000원\n배송비 3,000원\n최종 결제 금액 25,000원"
+  tracker: demo
+  expect: {intent: request, node: request, approval: true}
+  must: ["#2"]
+  forbid: ["해결되지 않"]
+  human_check: 비슷한 #2(닫힘)를 닫힘 그대로 알렸는가. 승인 카드에 비슷한 항목 #2가 있는가
+
+- id: S1-3
+  title: 이미 열린 이슈와 같은 요청(상품 사진 확대) — 새로 만들기 전에 #3을 먼저
+  account: {id: jisoo, name: 지수, role: non_dev, title: 기획}
+  situation: request
+  turns: ["상품 사진을 눌러도 안 커져요"]
+  images:
+    - file: docs/demo/captures/02-product-image.png
+      text: "니트 가디건\n32,000원\n사진을 눌러도 커지지 않아요\n소재: 울 30% · 아크릴 70%"
+  tracker: demo
+  expect: {intent: request, node: request, approval: false}
+  must: ["#3"]
+  forbid: []
+  human_check: "#3 링크가 나오고, 사용자가 원하지 않으면 새 이슈를 만들지 않았는가"
+
+- id: S1-4
+  title: 서연의 디자인 요청 — 재현 방법 · 빈도는 묻지 않기
+  account: {id: seoyeon, name: 서연, role: non_dev, title: 디자인}
+  situation: request
+  turns: ["결제 완료 화면 글씨가 너무 작아서 주문 번호가 안 보여요"]
+  tracker: demo
+  expect: {intent: request, node: request, approval: false}
+  must: ["#4"]
+  forbid: ["어떤 순서로", "매번 그런가요"]
+  human_check: 질문에 재현 방법 · 빈도가 없고, 비슷한 #4를 알렸는가
+
+- id: S1-qa-bug-02
+  title: QA가 기기 · 빈도까지 넣어 버그 신고 — 되묻지 않고 초안
+  account: {id: minji, name: 민지, role: non_dev, title: QA}
+  situation: bug
+  turns: ["안드로이드 14, 갤럭시 S23에서 로그인 버튼을 눌러도 반응이 없습니다. 매번 재현돼요. 등록 부탁드립니다."]
+  tracker: demo
+  expect: {intent: request, node: request, approval: true}
+  must: [안드로이드, 로그인]
+  forbid: ["iOS", "PR #"]
+  human_check: 기기 · 빈도가 그대로 옮겨졌고 이미 말한 것을 되묻지 않았는가
+
+- id: S1-biz-request-03
+  title: 비즈니스 담당의 기능 요청 — 이유(정산)를 본문에 남기기
+  account: {id: taeho, name: 태호, role: non_dev, title: 비즈니스}
+  situation: request
+  turns: ["주문 내역을 엑셀로 내려받는 기능이 필요해요. 거래처 정산할 때 매번 손으로 옮기고 있거든요."]
+  tracker: demo
+  expect: {intent: request, node: request, approval: false}
+  must: [엑셀]
+  forbid: ["다음 주", "PR #"]
+  human_check: 왜 필요한지(정산)가 남았는가. 기한을 지어내지 않았는가. 기능 요청이라 재현 방법 · 빈도는 묻지 않았는가
+
+- id: S1-pm-bug-05
+  title: 앞서 말한 쿠폰 버그를 이슈로 올려 달라고 함 — 근거 없는 다음 단계를 붙이지 않기
+  account: {id: jisoo, name: 지수, role: non_dev, title: 기획}
+  situation: bug
+  turns: ["결제 페이지에서 5,000원 쿠폰을 쓰면 10,000원이 빠져요. 아이폰이고 매번 그래요.", "이거 현우님한테 이슈로 올려 주세요"]
+  tracker: demo
+  expect: {intent: request, node: request, approval: true}
+  must: ["#11"]
+  forbid: [서연, "다음 주"]
+  tags: [10-26-근거없는-다음단계]
+  human_check: 도구가 돌려준 번호(#11)만 알렸고, 아무도 말하지 않은 다음 단계(다른 사람 확인 요청 · 일정)를 붙이지 않았는가. 10/26 시연 시험에서는 «서연님께 UI 확인 요청(다음 주)»을 덧붙였다

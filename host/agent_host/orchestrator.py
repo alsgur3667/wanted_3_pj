@@ -100,7 +100,7 @@ class Orchestrator:
                     _checked_missing = True
             except LLMError as e:
                 error = {"type": "error", "message": str(e), "retryable": e.retryable}
-                trace.flow = "nodes"
+                trace.flow, trace.node = "nodes", None   # 분류 전에 멈춤
                 trace.see(error)
                 self._write_trace(trace)
                 yield error
