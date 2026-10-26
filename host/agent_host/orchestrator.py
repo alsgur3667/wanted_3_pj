@@ -16,6 +16,7 @@ from pydantic import ValidationError
 
 from agent_host.approvals import ApprovalBroker
 from agent_host.attachments import content_for_llm
+from agent_host.flow import NODES, Node, allowed, already_asked, ask_missing, check_missing, classify
 from agent_host.llm import LLM, LLMError, ToolCall
 from agent_host.presets import DEFAULT_PRESET, Preset
 from agent_host.registry import SEPARATOR, Registry
@@ -42,6 +43,7 @@ class Orchestrator:
         max_tool_calls: int = 8,
         workspace=None,
         client: str = "local-host",
+        flow: bool = False,
     ):
         self.registry = registry
         self.presets = presets
@@ -51,6 +53,7 @@ class Orchestrator:
         self.max_tool_calls = max_tool_calls
         self.workspace = workspace  # 프로젝트 맥락(구성원 · 말하는 사람 · 채널 · 보관소)과 도구 창구
         self.client = client        # 모델 호출 기록에 남는 «보낸 쪽»(로컬 호스트 · 서버 호스트)
+        self.flow = flow  # 켜면 한 턴을 의도 분류 → 작업 노드로 나눈다(docs/superpowers/specs/2026-10-26-core-flow-design.md)
         self._states: dict[str, dict] = {}
 
     def state_for(self, agent_id: str) -> dict:
@@ -78,6 +81,31 @@ class Orchestrator:
         # 게이트웨이 기록용: 첫 호출은 «매니저/프리셋», 도구를 부른 뒤의 호출은 «after/직원.도구»
         meta = {"client": self.client, "account": author, "role": account["role"] if account else None,
                 "task": f"manager/{preset.id}", "conversation": conversation_id}
+
+        node = None
+        if self.flow:
+            # 2 의도 분류 → 노드. 요청 정리 노드는 빠진 정보를 한 대화에 한 번만 되묻는다
+            asked: list[str] = []
+            try:
+                route = await classify(self.llm, content_for_llm(message), self._role_label(preset, author))
+                node = NODES[route.intent]
+                if route.intent == "request" and not already_asked(self.store.messages(conversation_id)):
+                    _, asked = await check_missing(self.llm, content_for_llm(message))
+            except LLMError as e:
+                yield {"type": "error", "message": str(e), "retryable": e.retryable}
+                yield {"type": "done"}
+                return
+            self.store.add_message(conversation_id, {"role": "route", "intent": route.intent, "node": node.id,
+                                                     "reason": route.reason, "asked": asked})
+            yield {"type": "route", "intent": route.intent, "node": node.id, "reason": route.reason}
+            if asked:
+                question = ask_missing(asked)
+                yield {"type": "text_delta", "text": question}
+                self.store.add_message(conversation_id, {"role": "assistant", "content": question})
+                yield {"type": "done"}
+                return
+            system = f"{system}\n\n{node.prompt}"
+            tools = [t for t in tools if allowed(node, t["function"]["name"])]
 
         opened: list[str] = []
         unanswered: list[str] = []  # 이번 LLM 응답의 도구 호출
@@ -114,7 +142,7 @@ class Orchestrator:
                         yield {"type": "done"}
                         return
                     async for event in self._run_call(conversation_id, tool_call, preset, opened, started, answered,
-                                                      place):
+                                                      place, node):
                         yield event
         finally:
             # 연결이 끊기면 대기 중인 승인은 거절로 끝낸다. 실행되지 않는 쪽이 안전하다
@@ -132,10 +160,15 @@ class Orchestrator:
                 self._save_result(conversation_id, call_id, _fail(message))
 
     def _for_llm(self, messages: list[dict]) -> list[dict]:
+        messages = [m for m in messages if m.get("role") != "route"]  # 경로 기록은 사람 · 시험 기록용, LLM에는 보내지 않는다
         if self.workspace:
             return self.workspace.for_llm(messages)
         keys = ("role", "content", "tool_calls", "tool_call_id")
         return [{**{k: v for k, v in m.items() if k in keys}, "content": content_for_llm(m)} for m in messages]
+
+    def _role_label(self, preset: Preset, author: str | None) -> str:
+        account = self.store.get_account(author) if author else None
+        return f"{account['name']}({preset.name})" if account else preset.name
 
     def _tools_for(self, preset: Preset) -> list[dict]:
         tools = []
@@ -165,6 +198,7 @@ class Orchestrator:
         started: set[str],
         answered: set[str],
         place: dict | None = None,
+        node: Node | None = None,
     ):
         agent_id, _, tool_name = tool_call.name.partition(SEPARATOR)
         try:
@@ -181,7 +215,7 @@ class Orchestrator:
 
         result = None
         found = self.registry.find_tool(tool_call.name)
-        if found is None or found[0].id not in preset.agents:
+        if found is None or found[0].id not in preset.agents or (node and not allowed(node, tool_call.name)):
             result = _fail(f"쓸 수 없는 도구: {tool_call.name}")
         elif not isinstance(args, dict):
             result = _fail("도구 인자가 올바른 JSON 객체가 아니다")

@@ -1,0 +1,160 @@
+"""오케스트레이터의 핵심 흐름(flow=True): 의도 분류 → 노드 지시문 · 허용 도구 → 결과. 가짜 LLM."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from agent_host.approvals import ApprovalBroker
+from agent_host.flow import QUESTIONS
+from agent_host.llm import FakeLLM, LLMError, ToolCall, TurnEnd
+from agent_host.orchestrator import Orchestrator
+from agent_host.presets import Preset
+from agent_host.registry import Registry
+from agent_host.spec import Agent, ToolContext, tool
+from agent_host.store import Store
+
+pytestmark = pytest.mark.anyio
+
+ran: list[str] = []
+
+
+@tool
+def list_tasks(ctx: ToolContext) -> dict:
+    """목록."""
+    ran.append("list")
+    return {"summary": "목록", "table": None}
+
+
+@tool
+def search_tasks(ctx: ToolContext, query: str) -> dict:
+    """찾기."""
+    ran.append("search")
+    return {"summary": f"찾음 {query}", "table": None}
+
+
+@tool(requires_approval=True)
+def create_task(ctx: ToolContext, title: str, body: str) -> dict:
+    """만들기."""
+    ran.append("create")
+    return {"summary": "만듦", "table": None}
+
+
+@tool
+def index_files(ctx: ToolContext) -> dict:
+    """색인."""
+    return {"summary": "색인", "table": None}
+
+
+TRACKER = Agent(id="tracker", name="작업 도구", description="", tools=[list_tasks, search_tasks, create_task])
+FILEFLOW = Agent(id="fileflow", name="파일", description="", tools=[index_files])
+PRESETS = {"non_dev": Preset("non_dev", "비개발자", "쉬운 말로", ["tracker", "fileflow"])}
+
+
+@pytest.fixture(autouse=True)
+def _clear():
+    ran.clear()
+
+
+@pytest.fixture
+def store(tmp_path):
+    return Store(tmp_path / "host.db")
+
+
+@pytest.fixture
+def conv(store):
+    return store.create_conversation("non_dev")["id"]
+
+
+def make(store, script, flow=True, llm=None):
+    llm = llm or FakeLLM(script)
+    reg = Registry(agents={"tracker": TRACKER, "fileflow": FILEFLOW})
+    return Orchestrator(reg, PRESETS, store, llm, ApprovalBroker(), flow=flow), llm
+
+
+def route(intent: str, reason: str = "r") -> TurnEnd:
+    return TurnEnd(json.dumps({"intent": intent, "reason": reason}), [])
+
+
+async def collect(gen):
+    return [e async for e in gen]
+
+
+def tool_names(tools):
+    return {t["function"]["name"] for t in tools}
+
+
+async def test_분류_결과가_이벤트와_기록에_남고_LLM에는_안_간다(store, conv):
+    orch, llm = make(store, [route("chat", "인사"), TurnEnd("안녕하세요", []), route("chat"), TurnEnd("네", [])])
+    events = await collect(orch.run_turn(conv, "안녕", "non_dev"))
+    assert {"type": "route", "intent": "chat", "node": "chat", "reason": "인사"} in events
+    assert any(m["role"] == "route" and m["intent"] == "chat" for m in store.messages(conv))
+    await collect(orch.run_turn(conv, "또 안녕", "non_dev"))
+    for messages, _ in llm.calls:
+        assert all(m["role"] != "route" for m in messages)
+
+
+async def test_노드가_허용한_도구만_넘기고_노드_지시문을_붙인다(store, conv):
+    orch, llm = make(store, [route("status"), TurnEnd("진행 중이에요", [])])
+    await collect(orch.run_turn(conv, "쿠폰 버그 언제 고쳐져요?", "non_dev"))
+    messages, tools = llm.calls[1]
+    assert tool_names(tools) == {"tracker__list_tasks", "tracker__search_tasks"}
+    assert "진행 답변" in messages[0]["content"] and "쉬운 말로" in messages[0]["content"]
+
+
+async def test_허용하지_않은_도구를_부르면_실행하지_않는다(store, conv):
+    bad = ToolCall("c1", "tracker__create_task", '{"title":"t","body":"b"}')
+    orch, _ = make(store, [route("change"), TurnEnd("", [bad]), TurnEnd("안건으로 올릴까요?", [])])
+    events = await collect(orch.run_turn(conv, "쿠폰 여러 장 쓰게 해 주세요", "non_dev"))
+    result = next(e for e in events if e["type"] == "tool_result")
+    assert result["ok"] is False and "쓸 수 없는 도구" in result["error"]
+    assert "create" not in ran and not any(e["type"] == "approval_request" for e in events)
+
+
+async def test_요청에_빠진_정보가_있으면_한_번_묻고_멈춘다(store, conv):
+    orch, llm = make(store, [route("request"), TurnEnd('{"kind":"bug","present":["screen","expected","steps"]}', [])])
+    events = await collect(orch.run_turn(conv, "결제 페이지에서 쿠폰 쓰면 금액이 이상해요", "non_dev"))
+    said = "".join(e["text"] for e in events if e["type"] == "text_delta")
+    assert QUESTIONS["device"] in said and QUESTIONS["when"] in said and QUESTIONS["steps"] not in said
+    assert events[-1] == {"type": "done"} and not any(e["type"] == "tool_call" for e in events)
+    assert len(llm.calls) == 2
+    record = next(m for m in store.messages(conv) if m["role"] == "route")
+    assert record["asked"] == ["device", "when"]
+    assert store.messages(conv)[-1] == {"role": "assistant", "content": said}
+
+
+async def test_이미_물었으면_다시_묻지_않고_진행한다(store, conv):
+    search = ToolCall("c1", "tracker__search_tasks", '{"query":"쿠폰"}')
+    orch, llm = make(store, [
+        route("request"), TurnEnd('{"kind":"bug","present":[]}', []),
+        route("request"), TurnEnd("", [search]), TurnEnd("초안을 만들게요", []),
+    ])
+    await collect(orch.run_turn(conv, "쿠폰 쓰면 금액이 이상해요", "non_dev"))
+    events = await collect(orch.run_turn(conv, "아이폰이고 매번 그래요", "non_dev"))
+    assert "search" in ran
+    assert len(llm.calls) == 5  # 둘째 턴은 빠진 정보 판단을 부르지 않는다
+    assert tool_names(llm.calls[3][1]) == {"tracker__search_tasks", "tracker__create_task"}
+    assert any(e["type"] == "route" and e["intent"] == "request" for e in events)
+
+
+async def test_분류_중_모델_오류는_error로_끝나고_기록이_깨지지_않는다(store, conv):
+    class Broken:
+        calls = 0
+
+        async def stream(self, messages, tools):
+            raise LLMError("모델 서버에 연결할 수 없다", retryable=True)
+            yield  # pragma: no cover
+
+    orch, _ = make(store, [], llm=Broken())
+    events = await collect(orch.run_turn(conv, "쿠폰 버그 있어요", "non_dev"))
+    assert events == [{"type": "error", "message": "모델 서버에 연결할 수 없다", "retryable": True}, {"type": "done"}]
+    assert [m["role"] for m in store.messages(conv)] == ["user"]
+
+
+async def test_flow를_끄면_분류하지_않는다(store, conv):
+    orch, llm = make(store, [TurnEnd("안녕하세요", [])], flow=False)
+    events = await collect(orch.run_turn(conv, "안녕", "non_dev"))
+    assert len(llm.calls) == 1 and not any(e["type"] == "route" for e in events)
+    assert tool_names(llm.calls[0][1]) == {"tracker__list_tasks", "tracker__search_tasks", "tracker__create_task",
+                                           "fileflow__index_files"}
