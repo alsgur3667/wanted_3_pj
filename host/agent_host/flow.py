@@ -105,9 +105,10 @@ NODES = {
     ]), ("tracker__search_tasks", "tracker__create_task"), version=3),   # 2: 되묻기 전 비슷한 항목 · 꼭 필요한 칸만, 3: 디자인 · 기능 판단 예시
     "status": Node("status", "진행 답변", "\n".join([
         "지금 할 일: 진행 답변. tracker__list_tasks · tracker__search_tasks로 조회한 내용만으로 답한다.",
+        "PR · 리뷰 대기를 물으면 tracker__list_pulls로 열린 PR을 본다(이슈 목록에는 PR이 없다).",
         "비개발자에게는 무엇이 · 누가 · 무엇이 남았는지를, 개발자에게는 이슈 · PR 번호와 상태를 중심으로.",
         COMMON,
-    ]), ("tracker__list_tasks", "tracker__search_tasks")),
+    ]), ("tracker__list_tasks", "tracker__search_tasks", "tracker__list_pulls"), version=2),   # 2: PR 목록(C5 10/26)
     "change": Node("change", "통역", "\n".join([
         "지금 할 일: 통역. 이미 정한 결정을 바꾸자는 요청이다. 이슈를 바로 만들지 않는다.",
         "1. tracker__search_tasks로 관련 이슈 · 결정을 찾는다.",

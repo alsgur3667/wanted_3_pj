@@ -282,3 +282,9 @@ def test_들어갈_말과_금지_말은_세로줄로_여러_표기를_받는다(
     sc = {**SC, "must": ["안드로이드|Android", "내일"], "forbid": ["PR #|풀 리퀘스트"]}
     assert rs.score(sc, run(reply="Android 14 로그인 버그, 내일 고침"))["passed"]
     assert not rs.score(sc, run(reply="Android 내일 풀 리퀘스트 올림"))["passed"]
+
+
+def test_가짜_GitHub은_열린_PR_목록에_답한다():
+    http = rs.fake_github(*rs.demo_tracker())
+    status, pulls = http("GET", "https://api.github.com/repos/demo/shopping-app/pulls?state=open&per_page=10", {}, None)
+    assert status == 200 and [p["number"] for p in pulls] == [10] and pulls[0]["draft"] is False

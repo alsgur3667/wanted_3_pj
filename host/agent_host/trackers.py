@@ -82,6 +82,9 @@ class _Base:
     def similar_items(self, text: str, limit: int = 3) -> list[Item]:
         raise TrackerError(f"{self.name}: 찾기는 아직 GitHub만 된다")
 
+    def list_pulls(self, limit: int = 10) -> list[Item]:
+        raise TrackerError(f"{self.name}: PR 보기는 아직 GitHub만 된다")
+
 
 class GitHubTracker(_Base):
     name = "GitHub"
@@ -101,6 +104,12 @@ class GitHubTracker(_Base):
     def list_items(self, limit: int = 10) -> list[Item]:
         data = self._call("GET", f"{self.API}/repos/{self.target}/issues?state=open&per_page={limit}")
         return [Item(f"#{i['number']}", i["title"], i["html_url"], "열림") for i in data if "pull_request" not in i]
+
+    def list_pulls(self, limit: int = 10) -> list[Item]:
+        """열린 PR. 초안(draft)은 «작성 중», 나머지는 «리뷰 대기»."""
+        data = self._call("GET", f"{self.API}/repos/{self.target}/pulls?state=open&per_page={limit}")
+        return [Item(f"#{p['number']}", p["title"], p["html_url"], "작성 중" if p.get("draft") else "리뷰 대기")
+                for p in data]
 
     def search_items(self, query: str, limit: int = 10) -> list[Item]:
         """닫힌 이슈 · PR까지 낱말로 찾는다. 낱말이 모두 제목이나 본문에 들어 있는 것만."""

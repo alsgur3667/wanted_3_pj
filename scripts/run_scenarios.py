@@ -173,6 +173,9 @@ def fake_github(issues: list[dict], pulls: list[dict] = ()):
     def http(method, url, headers, body=None, timeout=15):
         path, _, query = url.partition("?")
         q = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
+        if method == "GET" and path.endswith("/pulls"):   # 열린 PR(병합 · 닫힌 것 빼고)
+            found = [n for n, r in sorted(rows.items(), reverse=True) if r["pr"] and r["state"] == "open"]
+            return 200, [{**view(n), "draft": False} for n in found[:int(q.get("per_page", 30))]]
         if method == "GET" and path.endswith("/issues"):
             state = q.get("state", "open")
             found = [n for n, r in sorted(rows.items(), reverse=True)
