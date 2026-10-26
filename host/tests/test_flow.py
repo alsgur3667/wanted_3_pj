@@ -186,5 +186,12 @@ def test_조언_방법_질문은_chat_으로_분류하라고_알려_준다():
     assert "어떻게" in CLASSIFY_PROMPT and "chat" in INTENTS and "조언" in INTENTS["chat"]
 
 
-def test_요청_정리_노드는_판_2():
-    assert NODES["request"].label == "request@2"
+def test_요청_정리_노드는_판_3():
+    """2: 되묻기 전 비슷한 항목 · 꼭 필요한 칸만. 3: 디자인 · 기능 요청 판단 예시(C5 10/26 두 번째 실행)."""
+    assert NODES["request"].label == "request@3"
+
+
+def test_빠진_정보_판단은_디자인과_기능_요청을_가린다():
+    """S1-4 «글씨가 너무 작아서»를 bug 로 보고 재현 방법 · 빈도를 물었다. S1-biz «엑셀로 내려받는 기능»에 화면 · 바라는 모습을 또 물었다."""
+    assert "글씨" in MISSING_PROMPT and "design" in MISSING_PROMPT
+    assert "하고 싶은 일" in MISSING_PROMPT

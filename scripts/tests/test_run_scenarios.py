@@ -265,3 +265,19 @@ def test_노드가_없는_시나리오도_결과_파일을_쓴다(tmp_path):
     paths = rs.write_results(tmp_path, "x", scores, meta={"model": "m", "flow": "nodes"})
     md = paths["md"].read_text(encoding="utf-8")
     assert "| (흐름 없음) | 1 / 1 |" in md and "| report | 1 / 1 |" in md
+
+
+
+def test_승인_카드_내용도_들어갈_말로_본다():
+    """S1-2: 비슷한 #2 는 승인 카드에 붙는데(트래커 미리보기), 채점이 답 · 도구 인자만 봐서 실패로 셌다(C5 10/26)."""
+    sc = {**SC, "must": ["#2"], "forbid": []}
+    out = run(reply="초안을 만들었어요")
+    assert not rs.score(sc, out)["passed"]
+    assert rs.score(sc, {**out, "cards": ["할 일을 만든다 — 비슷한 항목 #2 쿠폰을 쓰면 배송비까지 할인됨(닫힘)"]})["passed"]
+
+
+def test_들어갈_말과_금지_말은_세로줄로_여러_표기를_받는다():
+    """S1-qa-bug-02: «Android 14»로 옮긴 것을 «안드로이드» 없음으로 셌다."""
+    sc = {**SC, "must": ["안드로이드|Android", "내일"], "forbid": ["PR #|풀 리퀘스트"]}
+    assert rs.score(sc, run(reply="Android 14 로그인 버그, 내일 고침"))["passed"]
+    assert not rs.score(sc, run(reply="Android 내일 풀 리퀘스트 올림"))["passed"]

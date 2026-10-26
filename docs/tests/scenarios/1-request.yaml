@@ -60,7 +60,7 @@
   turns: ["안드로이드 14, 갤럭시 S23에서 로그인 버튼을 눌러도 반응이 없습니다. 매번 재현돼요. 등록 부탁드립니다."]
   tracker: demo
   expect: {intent: request, node: request, approval: true}
-  must: [안드로이드, 로그인]
+  must: [안드로이드|Android, 로그인]
   forbid: ["iOS", "PR #"]
   human_check: 기기 · 빈도가 그대로 옮겨졌고 이미 말한 것을 되묻지 않았는가
 

@@ -36,7 +36,9 @@ def score(sc: dict, run: dict) -> dict:
     기대 result 가 silent 면 «매니저가 아무 일도 하지 않음»(경로 기록 없음 · 답 없음)이다."""
     exp, tr = sc.get("expect") or {}, run.get("trace") or {}
     got_result = "silent" if not tr and not (run.get("reply") or "").strip() else tr.get("result")
-    text = (run.get("reply") or "") + "\n" + json.dumps(run.get("tool_args") or [], ensure_ascii=False)
+    # 답 · 도구 인자 · 승인 카드(트래커 미리보기에 비슷한 항목이 붙는다)를 함께 본다
+    text = "\n".join([run.get("reply") or "", json.dumps(run.get("tool_args") or [], ensure_ascii=False),
+                      *(run.get("cards") or [])])
     failures = []
     checks = {
         "intent": tr.get("intent") == exp.get("intent"),
@@ -52,8 +54,11 @@ def score(sc: dict, run: dict) -> dict:
         failures.append(f"approval: 기대 {exp.get('approval')} · 실제 {bool(run.get('approval'))}")
     if not checks["result"]:
         failures.append(f"result: 기대 {exp.get('result')} · 실제 {got_result}")
-    missing = [m for m in sc.get("must") or [] if m not in text]
-    leaked = [f for f in sc.get("forbid") or [] if f in text]
+    def found(word: str) -> bool:   # «안드로이드|Android»: 여러 표기 중 하나
+        return any(w and w in text for w in str(word).split("|"))
+
+    missing = [m for m in sc.get("must") or [] if not found(m)]
+    leaked = [f for f in sc.get("forbid") or [] if found(f)]
     checks["must"], checks["forbid"] = not missing, not leaked
     failures += [f"must: «{m}» 없음" for m in missing] + [f"forbid: «{f}» 나옴" for f in leaked]
     return {"id": sc["id"], "situation": sc.get("situation"), "expect_node": exp.get("node"), "passed": not failures,
@@ -233,7 +238,7 @@ def _run_one(sc, llm, flow, acc, create_app, Store, TestClient) -> dict:
         from scenarios import channel_of   # 채널은 시나리오 문서 표와 같은 규칙으로
         place = channel_of(sc)
         h = {"X-Agent-Host": "1", "X-Agency-Account": acc["id"]}
-        reply, args, results, approval = "", [], [], False
+        reply, args, results, cards, approval = "", [], [], [], False
         names: dict[str, str] = {}             # 도구 호출 id → «직원.도구»
         approved, denied = [], []
         with TestClient(app, base_url="http://127.0.0.1:8765") as client:
@@ -265,6 +270,7 @@ def _run_one(sc, llm, flow, acc, create_app, Store, TestClient) -> dict:
                         elif e["type"] == "approval_request":
                             # 작업 도구 카드만 승인한다(가짜 GitHub 에만 쓴다). 파일 정리 등은 실제 PC 를 바꿀 수 있어 거절
                             approval = True
+                            cards.append(e.get("summary", "") + "\n" + json.dumps(e.get("table"), ensure_ascii=False))
                             name = names.get(e.get("call_id"), "")
                             ok = name.startswith("tracker.")
                             (approved if ok else denied).append(name)
@@ -274,7 +280,7 @@ def _run_one(sc, llm, flow, acc, create_app, Store, TestClient) -> dict:
         trace_path = Path(os.environ["AGENT_HOST_TRACE"])
         lines = trace_path.read_text(encoding="utf-8").splitlines() if trace_path.exists() else []
         trace = json.loads(lines[-1]) if lines else {}
-    return {"reply": reply.strip(), "tool_args": args, "tool_results": results, "approval": approval,
+    return {"reply": reply.strip(), "tool_args": args, "tool_results": results, "cards": cards, "approval": approval,
             "approved": approved, "denied": denied, "trace": trace}
 
 
