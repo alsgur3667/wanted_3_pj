@@ -9,6 +9,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import json
 import os
 import re
@@ -61,6 +63,18 @@ class NewMessage(BaseModel):
     text: str
     preset_id: str = DEFAULT_PRESET
     images: list[str] = []  # 첨부 이미지 경로(같은 PC). 호스트가 복사하고 OCR로 글자를 읽는다
+    image_ids: list[str] = []  # 이미 올린 첨부(POST /uploads). 서버 호스트는 이것만 받는다
+
+
+class PrepareBody(BaseModel):
+    path: str  # 같은 PC 의 이미지 경로
+
+
+class UploadBody(BaseModel):
+    name: str
+    data: str  # base64
+    text: str = ""  # 로컬 호스트가 읽은 이미지 속 글자
+    error: str | None = None
 
 
 class PickBody(BaseModel):
@@ -295,12 +309,19 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         conv = conversation_or_404(conversation_id)
         preset_or_422(body.preset_id)
         author = account_of(request)
-        if len(body.images) > MAX_IMAGES:
+        if body.images and require_token:
+            raise HTTPException(403, "서버 호스트는 경로로 첨부하지 않는다. 이미지를 먼저 올린다(POST /uploads)")
+        if len(body.images) + len(body.image_ids) > MAX_IMAGES:
             raise HTTPException(422, f"이미지는 한 번에 {MAX_IMAGES}장까지 첨부한다")
         try:
             images = [await asyncio.to_thread(attachments.add, p) for p in body.images]
         except AttachmentError as e:
             raise HTTPException(422, str(e)) from e
+        for attachment_id in body.image_ids:
+            found = attachments.get(attachment_id)
+            if found is None:
+                raise HTTPException(422, f"올리지 않은 첨부다: {attachment_id[:40]}")
+            images.append(found)
 
         if conv["kind"] == "team" and not mentions_manager(body.text):
             # 팀 채팅은 사람끼리 대화한다. @매니저로 부를 때만 매니저가 답한다
@@ -325,6 +346,26 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
                 await turn.aclose()  # 연결이 끊겨도 대기 중 승인을 거절로 정리한다
 
         return StreamingResponse(frames(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+
+    @app.post("/attachments/prepare")
+    async def prepare_attachment(body: PrepareBody):
+        """로컬 호스트: 이 PC 의 이미지를 복사하고 글자를 읽는다. 앱은 그 내용 · 글자를 서버 호스트에 올린다."""
+        if require_token:
+            raise HTTPException(403, "서버 호스트는 경로로 파일을 열지 않는다")
+        try:
+            return await asyncio.to_thread(attachments.add, body.path)
+        except AttachmentError as e:
+            raise HTTPException(422, str(e)) from e
+
+    @app.post("/uploads", status_code=201)
+    async def upload_image(body: UploadBody):
+        try:
+            data = base64.b64decode(body.data, validate=True)
+            return await asyncio.to_thread(attachments.add_bytes, body.name, data, body.text, body.error)
+        except (binascii.Error, ValueError) as e:
+            raise HTTPException(422, "이미지 내용(base64)을 읽지 못했다") from e
+        except AttachmentError as e:
+            raise HTTPException(422, str(e)) from e
 
     @app.get("/uploads/{attachment_id}")
     async def upload(attachment_id: str):
