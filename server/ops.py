@@ -56,7 +56,7 @@ _REPO_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$"
 _REVISION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$")
 
 # 배포 묶음에서 빼는 것: 비밀값 · 캐시 · 시험
-_EXCLUDE_DIRS = {"__pycache__", "tests", ".pytest_cache"}
+_EXCLUDE_DIRS = {"__pycache__", "tests", ".pytest_cache", ".venv", "venv", "node_modules"}   # 가상환경 · 패키지는 보내지 않는다(10/26 280MB)
 _EXCLUDE_FILES = {".env"}
 
 
