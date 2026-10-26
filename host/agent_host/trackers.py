@@ -79,6 +79,9 @@ class _Base:
     def search_items(self, query: str, limit: int = 10) -> list[Item]:
         raise TrackerError(f"{self.name}: 찾기는 아직 GitHub만 된다")
 
+    def similar_items(self, text: str, limit: int = 3) -> list[Item]:
+        raise TrackerError(f"{self.name}: 찾기는 아직 GitHub만 된다")
+
 
 class GitHubTracker(_Base):
     name = "GitHub"
@@ -100,14 +103,27 @@ class GitHubTracker(_Base):
         return [Item(f"#{i['number']}", i["title"], i["html_url"], "열림") for i in data if "pull_request" not in i]
 
     def search_items(self, query: str, limit: int = 10) -> list[Item]:
-        """닫힌 이슈 · PR까지 낱말로 찾는다. 낱말이 모두 제목이나 본문에 들어 있는 것만.
-        GitHub 검색 API는 한국어를 띄어쓰기 단위로만 맞춰 «쿠폰»으로 «쿠폰을»을 못 찾는다. 그래서 최근 100개를 읽어 직접 맞춘다."""
+        """닫힌 이슈 · PR까지 낱말로 찾는다. 낱말이 모두 제목이나 본문에 들어 있는 것만."""
         words = query.split()
         if not words:
             raise TrackerError("GitHub: 찾을 낱말이 비어 있다")
-        data = self._call("GET", f"{self.API}/repos/{self.target}/issues?state=all&per_page=100")
-        hits = [i for i in data if all(w in f"{i['title']}\n{i.get('body') or ''}" for w in words)]
-        return [Item(f"#{i['number']}", i["title"], i["html_url"], _github_state(i)) for i in hits[:limit]]
+        hits = [i for i in self._recent() if all(w in _github_text(i) for w in words)]
+        return [_github_item(i) for i in hits[:limit]]
+
+    def similar_items(self, text: str, limit: int = 3) -> list[Item]:
+        """새로 만들 항목의 제목과 비슷한 것. 두 글자 이상 낱말이 많이 겹치는 순서로, 두 낱말 이상 겹친 것만
+        (낱말이 하나뿐이면 하나만 겹쳐도). 할 일 만들기 승인 카드에 «이미 있는 것 아닌가»를 보여 주려고 쓴다."""
+        words = [w for w in text.split() if len(w) >= 2]
+        if not words:
+            return []
+        need = min(2, len(words))
+        scored = [(sum(w in _github_text(i) for w in words), i) for i in self._recent()]
+        hits = sorted((pair for pair in scored if pair[0] >= need), key=lambda pair: -pair[0])
+        return [_github_item(i) for _, i in hits[:limit]]
+
+    def _recent(self) -> list[dict]:
+        """최근 100개(닫힌 것 · PR 포함). GitHub 검색 API는 한국어를 띄어쓰기 단위로만 맞춰 «쿠폰»으로 «쿠폰을»을 못 찾아 직접 맞춘다."""
+        return self._call("GET", f"{self.API}/repos/{self.target}/issues?state=all&per_page=100")
 
     def create_item(self, title: str, body: str) -> Item:
         i = self._call("POST", f"{self.API}/repos/{self.target}/issues", {"title": title, "body": body})
@@ -285,6 +301,14 @@ def _chunks(text: str) -> list[str]:
     for line in (text or "").splitlines() or [""]:
         parts += [line[i:i + NOTION_TEXT_LIMIT] for i in range(0, max(len(line), 1), NOTION_TEXT_LIMIT)]
     return parts
+
+
+def _github_text(item: dict) -> str:
+    return f"{item['title']}\n{item.get('body') or ''}"
+
+
+def _github_item(item: dict) -> Item:
+    return Item(f"#{item['number']}", item["title"], item["html_url"], _github_state(item))
 
 
 def _github_state(item: dict) -> str:

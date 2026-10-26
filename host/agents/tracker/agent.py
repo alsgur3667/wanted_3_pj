@@ -70,16 +70,26 @@ def search_tasks(ctx: ToolContext, query: str, limit: int = 10) -> dict:
 
 
 def preview_create(ctx: ToolContext, title: str, body: str) -> dict:
+    """승인 카드. 이미 있는 일을 또 만들지 않게, 모델이 먼저 찾지 않아도 비슷한 항목을 함께 보여 준다."""
     tracker = _tracker(ctx)
-    return {"summary": f"{tracker.where()}에 할 일을 만든다: «{title}»",
-            "table": {"columns": ["칸", "내용"], "rows": [["제목", title], ["내용", _short(body)]]}}
+    rows = [["제목", title], ["내용", _short(body)]]
+    summary = f"{tracker.where()}에 할 일을 만든다: «{title}»"
+    try:
+        similar = tracker.similar_items(title)
+    except TrackerError as e:
+        rows.append(["비슷한 항목", f"찾지 못함 — {e}"])
+    else:
+        rows += [["비슷한 항목", f"{i.key} {i.title} ({i.state}) {i.url}".strip()] for i in similar] or [["비슷한 항목", "없음"]]
+        if similar:
+            summary += f" — 비슷한 항목 {len(similar)}개가 있다. 같은 일인지 확인한다"
+    return {"summary": summary, "table": {"columns": ["칸", "내용"], "rows": rows}}
 
 
 @tool(requires_approval=True, preview=preview_create)
 def create_task(ctx: ToolContext, title: str, body: str) -> dict:
     """말한 사람이 고른 작업 도구에 할 일(이슈 · Jira 작업 · Notion 페이지 · Slack 메시지)을 만든다. title은 한 줄 요약,
     body는 무엇을 · 왜 · 확인 방법. 모르는 내용(환경 · 담당 · 기한)은 지어내지 말고 «확인 필요»로 적는다.
-    만들기 전에 search_tasks로 비슷한 항목을 먼저 찾아, 있으면 «#번호와 비슷하다(닫힘 · 열림)»고 알리고 새로 만들지 묻는다."""
+    승인 카드에 비슷한 항목이 자동으로 붙는다. 사용자가 전에 있던 일을 물으면 search_tasks로 찾는다."""
     tracker = _tracker(ctx)
     try:
         item = tracker.create_item(title, body)

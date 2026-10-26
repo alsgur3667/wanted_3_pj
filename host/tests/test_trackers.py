@@ -184,3 +184,21 @@ def test_찾기는_낱말이_있어야_하고_아직_GitHub만():
         GitHubTracker("o/r", "tok", FakeHttp({})).search_items("  ")
     with pytest.raises(TrackerError, match="아직 GitHub만"):
         JiraTracker("SHOP", "https://x.atlassian.net", "a@b", "t", FakeHttp({})).search_items("쿠폰")
+
+
+def test_GitHub_비슷한_항목은_제목_낱말이_많이_겹치는_순서로():
+    http = FakeHttp({("GET", f"{GH}/issues"): (200, [
+        {"number": 8, "title": "쿠폰 여러 장 같이 쓰기", "html_url": "u8", "state": "open", "body": "할인 순서"},
+        {"number": 2, "title": "쿠폰을 쓰면 배송비까지 할인됨", "html_url": "u2", "state": "closed",
+         "body": "상품 금액에만 적용해야 한다. 원인: 할인을 계산"},
+        {"number": 6, "title": "주문 내역 금액순 정렬", "html_url": "u6", "state": "open", "body": ""},
+        {"number": 1, "title": "장바구니 합계", "html_url": "u1", "state": "closed", "body": None},
+    ])})
+    gh = GitHubTracker("o/r", "tok", http)
+    # 한 글자 낱말(«시»)은 빼고, 두 낱말 이상 겹치는 것만
+    assert [(i.key, i.state) for i in gh.similar_items("쿠폰 적용 시 금액 계산 오류")] == [("#2", "닫힘")]
+    # 낱말이 하나면 하나만 겹쳐도
+    assert [i.key for i in gh.similar_items("쿠폰")] == ["#8", "#2"]
+    assert gh.similar_items("  시 ") == []
+    with pytest.raises(TrackerError, match="아직 GitHub만"):
+        JiraTracker("SHOP", "https://x.atlassian.net", "a@b", "t", FakeHttp({})).similar_items("쿠폰")
