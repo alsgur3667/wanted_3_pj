@@ -309,7 +309,9 @@ def test_로그인은_아이디_비밀번호가_맞아야_한다(tmp_path):
 
     client, _ = make_client(tmp_path)
     ok = client.post("/login", headers=H, json={"id": " jisoo ", "password": DEMO_PASSWORD})
-    assert ok.status_code == 200 and ok.json() == {"id": "jisoo", "name": "지수", "role": "non_dev", "title": "기획"}
+    body = ok.json()
+    assert ok.status_code == 200 and len(body.pop("token")) >= 32      # 세션 토큰(작업 10). 비밀번호 칸은 없다
+    assert body == {"id": "jisoo", "name": "지수", "role": "non_dev", "title": "기획"}
     assert client.post("/login", headers=H, json={"id": "jisoo", "password": "x"}).status_code == 401
     assert client.post("/login", headers=H, json={"id": "ghost", "password": DEMO_PASSWORD}).status_code == 401
 

@@ -1,0 +1,72 @@
+"""로그인 세션 토큰(계획 2026-10-23 작업 10) — 서버 호스트는 토큰으로 사람을 정하고, 로컬 호스트는 지금처럼."""
+
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+from agent_host.api import create_app
+from agent_host.llm import FakeLLM
+from agent_host.store import DEMO_PASSWORD, Store
+from tests.test_api import H, HOST, FakeTeamSource
+
+DEMO = {"id": "jisoo", "password": DEMO_PASSWORD}   # 공용 데모 값(비밀 아님, store.py 참고)
+
+
+def client(tmp_path, monkeypatch, require_token=None, bind=None):
+    monkeypatch.delenv("AGENT_HOST_BIND", raising=False)
+    if bind:
+        monkeypatch.setenv("AGENT_HOST_BIND", bind)
+    app = create_app(HOST, FakeLLM([]), tmp_path / "host.db", team_source=FakeTeamSource(), tracker_env={},
+                     require_token=require_token)
+    return TestClient(app, base_url="http://127.0.0.1:8766")
+
+
+def login(c) -> str:
+    r = c.post("/login", headers=H, json=DEMO)
+    assert r.status_code == 200, r.text
+    return r.json()["token"]
+
+
+def test_로컬_호스트는_지금처럼_계정_헤더만으로_된다(tmp_path, monkeypatch):
+    c = client(tmp_path, monkeypatch)
+    assert c.get("/conversations", headers={**H, "X-Agency-Account": "hyunwoo"}).status_code == 200
+    assert login(c)                                     # 토큰은 주지만 요구하지 않는다
+
+
+def test_서버_호스트는_토큰_없으면_401(tmp_path, monkeypatch):
+    c = client(tmp_path, monkeypatch, require_token=True)
+    assert c.get("/health").status_code == 200
+    assert c.get("/conversations", headers={**H, "X-Agency-Account": "jisoo"}).status_code == 401
+    assert c.get("/conversations", headers={**H, "Authorization": "Bearer nope"}).status_code == 401
+
+
+def test_서버_호스트는_토큰의_계정으로_움직인다(tmp_path, monkeypatch):
+    c = client(tmp_path, monkeypatch, require_token=True)
+    token = login(c)
+    auth = {**H, "Authorization": f"Bearer {token}"}
+    conv = c.post("/conversations", headers=auth, json={"preset_id": "non_dev"})
+    assert conv.status_code == 200
+    mine = c.get("/conversations", headers={**auth, "X-Agency-Account": "jisoo"})
+    assert mine.status_code == 200 and conv.json()["id"] in [x["id"] for x in mine.json()]
+
+
+def test_서버_호스트에서_남의_계정_헤더를_보내면_401(tmp_path, monkeypatch):
+    c = client(tmp_path, monkeypatch, require_token=True)
+    token = login(c)
+    r = c.get("/conversations", headers={**H, "Authorization": f"Bearer {token}", "X-Agency-Account": "hyunwoo"})
+    assert r.status_code == 401
+
+
+def test_바인딩이_로컬이_아니면_토큰을_요구한다(tmp_path, monkeypatch):
+    assert client(tmp_path / "a", monkeypatch, bind="0.0.0.0").get("/conversations", headers={**H, "X-Agency-Account": "jisoo"}).status_code == 401
+    assert client(tmp_path / "b", monkeypatch, bind="127.0.0.1").get("/conversations", headers={**H, "X-Agency-Account": "jisoo"}).status_code == 200
+
+
+def test_토큰은_해시로만_남고_기한이_지나면_무효(tmp_path):
+    store = Store(tmp_path / "host.db")
+    store.ensure_demo("non_dev")
+    token = store.new_session("jisoo", now=1000.0)
+    assert store.session_account(token, now=1000.0 + 60) == "jisoo"
+    assert store.session_account(token, now=1000.0 + Store.SESSION_SECONDS + 1) is None
+    assert store.session_account("nope", now=1000.0) is None
+    assert token.encode() not in (tmp_path / "host.db").read_bytes()

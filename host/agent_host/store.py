@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import secrets
 import sqlite3
+import time
 import uuid
 from contextlib import closing
 from datetime import datetime, timezone
@@ -35,6 +37,7 @@ CREATE TABLE IF NOT EXISTS project_members (
     project_id TEXT NOT NULL, account_id TEXT NOT NULL, PRIMARY KEY (project_id, account_id)
 );
 CREATE TABLE IF NOT EXISTS app_config (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL, created REAL NOT NULL);
 """
 
 DEFAULT_CHANNELS = ["요청", "회의", "개발", "진행"]
@@ -133,6 +136,27 @@ class Store:
         if row is None or not row[0] or row[0] != _hash(account_id, password):
             return None
         return self.get_account(account_id)
+
+    # --- 로그인 세션(서버 호스트가 요구한다) ---
+
+    SESSION_SECONDS = 14 * 24 * 3600
+
+    def new_session(self, account_id: str, now: float | None = None) -> str:
+        """새 토큰을 만들어 돌려준다. DB 에는 해시만 남긴다."""
+        token = secrets.token_urlsafe(32)
+        with self._connect() as db:
+            db.execute("INSERT INTO sessions (token_hash, account_id, created) VALUES (?, ?, ?)",
+                       (_token_hash(token), account_id, time.time() if now is None else now))
+        return token
+
+    def session_account(self, token: str, now: float | None = None) -> str | None:
+        """토큰이 가리키는 계정. 모르거나 기한(14일)이 지났으면 None."""
+        with self._connect() as db:
+            row = db.execute("SELECT account_id, created FROM sessions WHERE token_hash = ?",
+                             (_token_hash(token),)).fetchone()
+        if row is None or (time.time() if now is None else now) - row["created"] > self.SESSION_SECONDS:
+            return None
+        return row["account_id"]
 
     def list_accounts(self) -> list[dict]:
         with self._connect() as db:
@@ -304,6 +328,10 @@ class Store:
                 "INSERT INTO settings VALUES (?, ?) ON CONFLICT(agent_id) DO UPDATE SET values_json = excluded.values_json",
                 (agent_id, json.dumps(values, ensure_ascii=False)),
             )
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
 
 
 def _hash(account_id: str, password: str) -> str:

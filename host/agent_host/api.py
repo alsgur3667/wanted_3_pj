@@ -96,7 +96,7 @@ class Connection(BaseModel):
 
 def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracker_env=None,
                tracker_http=urllib_http, model_probe=None, gpu_probe=None, ocr=None, picker=pick,
-               flow: bool = False) -> FastAPI:
+               flow: bool = False, require_token: bool | None = None) -> FastAPI:
     host_dir = Path(host_dir)
     if str(host_dir) not in sys.path:
         sys.path.insert(0, str(host_dir))  # 에이전트가 fileflow·agent_host를 import한다
@@ -117,7 +117,18 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     orchestrator = Orchestrator(registry, presets, store, llm, approvals, workspace=workspace, flow=flow,
                                 tracer=tracer, client=os.environ.get("AGENT_HOST_CLIENT") or "local-host")
 
+    # 서버 호스트(바인딩이 127.0.0.1 밖)는 로그인 토큰으로 사람을 정한다. 로컬 호스트는 지금처럼 계정 헤더만 본다
+    if require_token is None:
+        require_token = os.environ.get("AGENT_HOST_BIND", "127.0.0.1") not in ("127.0.0.1", "localhost")
+
     app = FastAPI(title="Agent Host")
+
+    def token_account(request: Request) -> str | None:
+        """토큰의 계정. 토큰이 없거나 틀렸거나, 계정 헤더가 토큰의 계정과 다르면 None."""
+        auth = request.headers.get("Authorization", "")
+        owner = store.session_account(auth[7:]) if auth.startswith("Bearer ") and len(auth) > 7 else None
+        claimed = request.headers.get(ACCOUNT)
+        return None if owner is None or (claimed and claimed != owner) else owner
 
     @app.middleware("http")
     async def require_header(request: Request, call_next):
@@ -125,6 +136,9 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         public = request.url.path == "/health" or (request.method == "GET" and request.url.path.startswith("/uploads/"))
         if request.method != "OPTIONS" and not public and request.headers.get(HEADER) != "1":
             return JSONResponse({"detail": f"{HEADER} 헤더가 필요하다"}, status_code=403)
+        before_login = public or request.url.path in ("/login", "/accounts")
+        if require_token and request.method != "OPTIONS" and not before_login and token_account(request) is None:
+            return JSONResponse({"detail": "로그인이 필요하다(토큰이 없거나 기한이 지났거나 계정이 다르다)"}, status_code=401)
         return await call_next(request)
 
     # DNS 리바인딩 막기: 공격자 도메인이 127.0.0.1을 가리키게 바뀌면 그 페이지는 같은 출처라
@@ -135,7 +149,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         CORSMiddleware,
         allow_origin_regex=LOCAL_ORIGIN,
         allow_methods=["GET", "POST", "PUT"],
-        allow_headers=[HEADER, ACCOUNT, "Content-Type"],
+        allow_headers=[HEADER, ACCOUNT, "Authorization", "Content-Type"],
     )
 
     def agent_view(agent: Agent, preset_id: str) -> dict:
@@ -161,6 +175,8 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         return conv
 
     def account_of(request: Request) -> str | None:
+        if require_token:
+            return token_account(request)
         account = request.headers.get(ACCOUNT)
         return account if account and store.get_account(account) else None
 
@@ -327,11 +343,12 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
 
     @app.post("/login")
     async def login(body: Login):
-        """데모 로그인. 맞으면 계정을 돌려주고, 앱은 그 id를 X-Agency-Account로 보낸다(세션 · 토큰은 없다)."""
+        """데모 로그인. 맞으면 계정과 세션 토큰을 돌려준다. 앱은 id 를 X-Agency-Account 로, 토큰을
+        Authorization: Bearer 로 보낸다. 로컬 호스트는 토큰을 요구하지 않고, 서버 호스트는 요구한다."""
         account = store.check_login(body.id.strip(), body.password)
         if account is None:
             raise HTTPException(401, "아이디나 비밀번호가 틀렸다")
-        return account
+        return {**account, "token": store.new_session(account["id"])}
 
     @app.get("/trackers")
     async def trackers():
