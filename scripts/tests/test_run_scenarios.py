@@ -295,3 +295,19 @@ def test_가짜_GitHub은_라벨도_돌려준다():
     _, everything = http("GET", "https://api.github.com/repos/demo/shopping-app/issues?state=all&per_page=100", {}, None)
     by = {i["number"]: i for i in everything}
     assert {"name": "보류"} in by[8]["labels"]
+
+
+def test_여러_번_돌린_결과를_시나리오별_통과_횟수와_평균으로_묶는다(tmp_path):
+    """같은 판도 실행마다 ±2 흔들린다(C5 10/26). 개선인지 흔들림인지 보려면 여러 번 돌려 묶는다."""
+    a = {**SC, "id": "A"}
+    b = {**SC, "id": "B"}
+    runs = []
+    for passed_b in (True, False, True):
+        scores = [rs.score(a, run()), rs.score(b, run() if passed_b else run(reply="없음"))]
+        runs.append(json.loads(rs.write_results(tmp_path, f"r{len(runs)}", scores, {"model": "m", "flow": "nodes"})["json"]
+                               .read_text(encoding="utf-8")))
+    agg = rs.aggregate(runs)
+    assert agg["runs"] == 3 and agg["mean"] == 5 / 3 and (agg["min"], agg["max"]) == (1, 2)
+    assert agg["by_id"]["A"] == 3 and agg["by_id"]["B"] == 2
+    md = rs.aggregate_md({"m": agg}, ["A", "B"])
+    assert "| A | 3/3 |" in md and "| B | 2/3 |" in md and "1.67" in md

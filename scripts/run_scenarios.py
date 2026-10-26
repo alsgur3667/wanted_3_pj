@@ -77,6 +77,31 @@ def summarize(scores: list[dict]) -> dict:
             "failed": [{"id": s["id"], "failures": s["failures"]} for s in scores if not s["passed"]]}
 
 
+def aggregate(runs: list[dict]) -> dict:
+    """같은 판을 여러 번 돌린 결과(json)를 묶는다: 실행 수 · 통과 수 평균 · 최소 · 최대 · 시나리오별 통과 횟수."""
+    passed = [r["summary"]["passed"] for r in runs]
+    by_id: dict[str, int] = {}
+    for r in runs:
+        for s in r["scores"]:
+            by_id[s["id"]] = by_id.get(s["id"], 0) + int(s["passed"])
+    return {"runs": len(runs), "total": runs[0]["summary"]["total"] if runs else 0, "passed": passed,
+            "mean": sum(passed) / len(passed) if passed else 0, "min": min(passed, default=0),
+            "max": max(passed, default=0), "by_id": by_id}
+
+
+def aggregate_md(models: dict[str, dict], ids: list[str]) -> str:
+    """모델별 묶음을 사람이 읽는 표로: 요약(평균 · 범위) + 시나리오별 통과 횟수."""
+    names = list(models)
+    lines = ["| 모델 | 실행 | 통과 평균 | 범위 | 실행별 |", "|---|---|---|---|---|"]
+    for name, a in models.items():
+        lines.append(f"| {name} | {a['runs']} | {a['mean']:.2f} / {a['total']} | {a['min']} ~ {a['max']} | "
+                     f"{', '.join(map(str, a['passed']))} |")
+    lines += ["", "| 시나리오 | " + " | ".join(names) + " |", "|---|" + "---|" * len(names)]
+    for sid in ids:
+        lines.append(f"| {sid} | " + " | ".join(f"{models[n]['by_id'].get(sid, 0)}/{models[n]['runs']}" for n in names) + " |")
+    return "\n".join(lines) + "\n"
+
+
 def write_results(folder: Path, label: str, scores: list[dict], meta: dict) -> dict[str, Path]:
     folder.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y-%m-%d-%H%M")
@@ -288,6 +313,22 @@ def _run_one(sc, llm, flow, acc, create_app, Store, TestClient) -> dict:
             "approved": approved, "denied": denied, "trace": trace}
 
 
+def _write_aggregate(label: str, prefixes: list[str]) -> int:
+    models, ids = {}, []
+    for prefix in prefixes:
+        runs = [json.loads(f.read_text(encoding="utf-8")) for f in sorted(RESULTS.glob("*.json"))
+                if json.loads(f.read_text(encoding="utf-8"))["meta"].get("label", "").startswith(prefix)]
+        if not runs:
+            print(f"«{prefix}»로 시작하는 결과가 없다")
+            return 2
+        models[prefix] = aggregate(runs)
+        ids += [s["id"] for s in runs[0]["scores"] if s["id"] not in ids]
+    out = RESULTS / f"{datetime.now().strftime('%Y-%m-%d-%H%M')}-{label}.md"
+    out.write_text(f"# 여러 번 실행 묶음 — {label}\n\n" + aggregate_md(models, ids), encoding="utf-8")
+    print(out)
+    return 0
+
+
 class _ModelOff:
     """model: off 시나리오(E-1): 모델 서버가 꺼진 것처럼 연결 오류를 낸다."""
 
@@ -304,7 +345,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--only", default="")
     ap.add_argument("--flow", default="nodes", choices=["nodes", "legacy"])
     ap.add_argument("--upload", default="", help="대시보드 주소(예: http://127.0.0.1:8240). 주면 결과를 올린다")
+    ap.add_argument("--aggregate", nargs="*", default=None, metavar="라벨앞부분",
+                    help="모델을 부르지 않고, 결과 폴더에서 라벨이 이 앞부분으로 시작하는 실행들을 묶어 표를 만든다")
     a = ap.parse_args(argv)
+    if a.aggregate is not None:
+        return _write_aggregate(a.label, a.aggregate)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     sys.path.insert(0, str(HOST))
     import scenarios
