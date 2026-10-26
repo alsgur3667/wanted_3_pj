@@ -139,7 +139,7 @@ services:
       AGENT_HOST_DB: /data/host.db
       AGENT_HOST_AGENTS: tracker
       AGENT_HOST_CLIENT: server-host
-      AGENT_HOST_FLOW: ${HOST_FLOW:-legacy}
+      AGENT_HOST_FLOW: ${HOST_FLOW:-1}   # 핵심 흐름(의도 분류 → 노드). 0 이면 끔
       AGENT_HOST_TRACE: /logs/host-trace.jsonl
       AGENT_HOST_REQUEST_LOG: /logs/host-requests.jsonl
       AGENT_HOST_SUMMARY_LOG: /logs/local-summaries.jsonl
