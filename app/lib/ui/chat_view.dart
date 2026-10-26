@@ -252,7 +252,7 @@ class _Attached extends StatelessWidget {
                 children: [
                   if (image['id'] != null)
                     Image.network(
-                      ctrl.client.uploadUrl(image['id'] as String),
+                      ctrl.uploadUrl(image['id'] as String),
                       height: 130,
                       width: 220,
                       fit: BoxFit.cover,

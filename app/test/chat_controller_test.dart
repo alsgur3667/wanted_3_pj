@@ -46,6 +46,9 @@ class FakeHost {
   };
   final List<String?> accountHeaders = [];
   final List<String?> authHeaders = [];
+  final List<String> calls = []; // «메서드 경로» 순서대로(주소 둘 시험용)
+  final List<Map<String, dynamic>> bodies = []; // 메시지 · 올리기 · 요약 본문
+  bool summaryOn = true;
   final List<Map<String, dynamic>> personal = [];
   Map<String, dynamic> status = {
     'model': {'name': 'qwen', 'where': '127.0.0.1:8210', 'ok': true, 'message': '응답함'},
@@ -58,6 +61,28 @@ class FakeHost {
         final who = req.headers['X-Agency-Account'];
         accountHeaders.add(who);
         authHeaders.add(req.headers['Authorization']);
+        calls.add('${req.method} $path');
+        if (path == '/attachments/prepare') {
+          final p = (jsonDecode(req.body) as Map)['path'] as String;
+          return json({'id': 'loc1.png', 'name': p.split(r'\').last, 'text': '오류 500', 'error': null});
+        }
+        if (path == '/uploads/loc1.png' && req.method == 'GET') return http.Response.bytes([1, 2, 3], 200);
+        if (path == '/uploads' && req.method == 'POST') {
+          final b = jsonDecode(req.body) as Map<String, dynamic>;
+          bodies.add(b);
+          return json({'id': 'srv1.png', 'name': b['name'], 'text': b['text'], 'error': null}, 201);
+        }
+        if (path == '/local-summary') {
+          return json({'enabled': summaryOn, 'summary': summaryOn ? {'version': 1, 'turns': 2} : null});
+        }
+        if (path == '/local-summary/setting') {
+          summaryOn = (jsonDecode(req.body) as Map)['enabled'] as bool;
+          return json({'enabled': summaryOn});
+        }
+        if (path == '/reports/local-summary') {
+          bodies.add(jsonDecode(req.body) as Map<String, dynamic>);
+          return json({'ok': true}, 201);
+        }
         if (path == '/health') return json({'ok': true});
         if (path == '/presets') {
           return json([
@@ -136,6 +161,7 @@ class FakeHost {
         if (path.endsWith('/messages') && req.method == 'POST') {
           final id = path.split('/')[2];
           final body = jsonDecode(req.body) as Map;
+          bodies.add(body.cast<String, dynamic>());
           final images = [
             for (final p in body['images'] as List? ?? const [])
               {'id': 'abc.png', 'name': (p as String).split(r'\').last, 'text': '로그인 버튼\n오류 500'},
