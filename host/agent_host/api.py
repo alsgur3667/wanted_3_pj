@@ -101,7 +101,8 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     if str(host_dir) not in sys.path:
         sys.path.insert(0, str(host_dir))  # 에이전트가 fileflow·agent_host를 import한다
 
-    registry = load_agents(host_dir / "agents")
+    only = {a.strip() for a in os.environ.get("AGENT_HOST_AGENTS", "").split(",") if a.strip()} or None
+    registry = load_agents(host_dir / "agents", only=only)
     presets = load_presets(host_dir / "presets", known_agents=registry.agents.keys())
     store = Store(db_path)
     store.ensure_demo(DEFAULT_PRESET)
@@ -114,7 +115,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     # 경로 기록(턴마다 한 줄): DB 옆 trace.jsonl. 시나리오 채점 · 대시보드가 읽는다(설계 2026-10-26 5절)
     tracer = TraceLog(os.environ.get("AGENT_HOST_TRACE") or Path(db_path).parent / "trace.jsonl")
     orchestrator = Orchestrator(registry, presets, store, llm, approvals, workspace=workspace, flow=flow,
-                                tracer=tracer)
+                                tracer=tracer, client=os.environ.get("AGENT_HOST_CLIENT") or "local-host")
 
     app = FastAPI(title="Agent Host")
 
