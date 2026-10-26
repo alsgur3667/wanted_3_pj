@@ -91,15 +91,25 @@ class Orchestrator:
         if self.flow:
             # 2 의도 분류 → 노드. 요청 정리 노드는 빠진 정보를 한 대화에 한 번만 되묻는다
             asked: list[str] = []
+            _checked_missing = False
             try:
                 route = await classify(self.llm, content_for_llm(message), self._role_label(preset, author), meta)
                 node = NODES[route.intent]
                 if route.intent == "request" and not already_asked(self.store.messages(conversation_id)):
                     _, asked = await check_missing(self.llm, content_for_llm(message), meta)
+                    _checked_missing = True
             except LLMError as e:
-                yield {"type": "error", "message": str(e), "retryable": e.retryable}
+                error = {"type": "error", "message": str(e), "retryable": e.retryable}
+                trace.flow = "nodes"
+                trace.see(error)
+                self._write_trace(trace)
+                yield error
                 yield {"type": "done"}
                 return
+            # 경로 기록: 분류 결과를 그대로 옮긴다(route 이벤트 모양은 바꾸지 않는다)
+            trace.flow, trace.intent, trace.confidence = "nodes", route.intent, route.confidence
+            trace.node, trace.prompt_version, trace.missing = node.id, node.label, list(asked)
+            trace.llm_calls += 2 if _checked_missing else 1   # 분류 · 빠진 정보 판단
             self.store.add_message(conversation_id, {"role": "route", "intent": route.intent, "node": node.id,
                                                      "reason": route.reason, "asked": asked})
             yield {"type": "route", "intent": route.intent, "node": node.id, "reason": route.reason}
@@ -107,6 +117,8 @@ class Orchestrator:
                 question = ask_missing(asked)
                 yield {"type": "text_delta", "text": question}
                 self.store.add_message(conversation_id, {"role": "assistant", "content": question})
+                trace.result = "asked"
+                self._write_trace(trace)
                 yield {"type": "done"}
                 return
             system = f"{system}\n\n{node.prompt}"
@@ -157,8 +169,7 @@ class Orchestrator:
                         trace.see(event)
                         yield event
         finally:
-            if self.tracer is not None:
-                self.tracer.safe_write(trace.finish())
+            self._write_trace(trace)
             # 연결이 끊기면 대기 중인 승인은 거절로 끝낸다. 실행되지 않는 쪽이 안전하다
             self.approvals.deny_all(opened)
             # 결과 없는 도구 호출이 기록에 남으면 다음 턴에 LLM이 요청을 거부한다
@@ -179,6 +190,10 @@ class Orchestrator:
             return self.workspace.for_llm(messages)
         keys = ("role", "content", "tool_calls", "tool_call_id")
         return [{**{k: v for k, v in m.items() if k in keys}, "content": content_for_llm(m)} for m in messages]
+
+    def _write_trace(self, trace: TurnTrace) -> None:
+        if self.tracer is not None:
+            self.tracer.safe_write(trace.finish())
 
     def _role_label(self, preset: Preset, author: str | None) -> str:
         account = self.store.get_account(author) if author else None

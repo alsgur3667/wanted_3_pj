@@ -166,3 +166,47 @@ async def test_흐름_호출도_게이트웨이_기록에_작업_이름을_남�
     await collect(orch.run_turn(conv, "아이폰에서 쿠폰 쓰면 매번 금액이 이상해요", "non_dev"))
     assert [m["task"] for m in llm.metas] == ["flow/classify", "flow/missing", "node/request"]
     assert all(m["conversation"] == conv for m in llm.metas)
+
+
+# ---------- 경로 기록(트레이스) — 대시보드 · 자동 채점 · 정리 요약이 읽는다 ----------
+
+def traced(store, script, tmp_path, llm=None):
+    from agent_host.trace import TraceLog
+
+    log = TraceLog(tmp_path / "trace.jsonl")
+    llm = llm or FakeLLM(script)
+    reg = Registry(agents={"tracker": TRACKER, "fileflow": FILEFLOW})
+    return Orchestrator(reg, PRESETS, store, llm, ApprovalBroker(), flow=True, tracer=log), log
+
+
+def last_line(log):
+    return json.loads(log.path.read_text(encoding="utf-8").splitlines()[-1])
+
+
+async def test_트레이스에_의도_노드_지시문_판_확신도가_남는다(store, conv, tmp_path):
+    orch, log = traced(store, [TurnEnd('{"intent": "chat", "confidence": 0.9, "reason": "인사"}', []),
+                               TurnEnd("안녕하세요", [])], tmp_path)
+    await collect(orch.run_turn(conv, "안녕", "non_dev"))
+    row = last_line(log)
+    assert (row["flow"], row["intent"], row["node"], row["prompt_version"]) == ("nodes", "chat", "chat", "chat@1")
+    assert row["confidence"] == 0.9 and row["llm_calls"] == 2 and row["result"] == "ok"
+
+
+async def test_되물어서_멈춘_턴도_트레이스에_asked로_남는다(store, conv, tmp_path):
+    orch, log = traced(store, [route("request"), TurnEnd('{"kind":"bug","present":[]}', [])], tmp_path)
+    await collect(orch.run_turn(conv, "쿠폰 쓰면 금액이 이상해요", "non_dev"))
+    row = last_line(log)
+    assert (row["intent"], row["node"], row["result"], row["llm_calls"]) == ("request", "request", "asked", 2)
+    assert row["missing"] == ["device", "steps", "expected", "screen", "when"]
+
+
+async def test_분류_중_모델_오류도_트레이스에_error로_남는다(store, conv, tmp_path):
+    class Broken:
+        async def stream(self, messages, tools, meta=None):
+            raise LLMError("모델 서버에 연결할 수 없다", retryable=True)
+            yield  # pragma: no cover
+
+    orch, log = traced(store, [], tmp_path, llm=Broken())
+    await collect(orch.run_turn(conv, "쿠폰 버그 있어요", "non_dev"))
+    row = last_line(log)
+    assert row["result"] == "error" and "연결할 수 없다" in row["error"] and row["flow"] == "nodes"
