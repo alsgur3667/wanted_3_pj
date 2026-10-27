@@ -39,10 +39,11 @@ class FakeTracker:
     def list_items(self, limit=10):
         return [Item("#3", "로그인 버튼", "u3", "열림")]
 
-    def create_item(self, title, body):
+    def create_item(self, title, body, labels=()):
         if self.fail:
             raise TrackerError("GitHub: 토큰에 권한이 없다")
         self.made.append((title, body))
+        self.labels = tuple(labels)
         return Item("#9", title, "u9")
 
     def comment(self, ref, body):
@@ -229,3 +230,32 @@ def test_열린_PR_보기는_승인_없이_리뷰_대기를_보인다(setup):
     assert not spec("list_pulls").requires_approval
     out = run("list_pulls", ctx(tracker=PullTracker()))
     assert out["table"]["rows"] == [["#10", "주문 내역 정렬 옵션", "리뷰 대기", "p10"]] and "PR" in out["summary"]
+
+
+# ---------- 회의록 저장(회의 서기) ----------
+
+def test_save_minutes_needs_approval():
+    assert spec("save_minutes").requires_approval
+
+
+def test_save_minutes_creates_issue_with_prefix_and_label(setup):
+    _, _, ctx = setup
+    tracker = FakeTracker()
+    out = run("save_minutes", ctx(tracker), title="10/28 쿠폰 회의", body="결정: 쿠폰은 한 장만 [03:30]")
+    assert tracker.made == [("[회의록] 10/28 쿠폰 회의", "결정: 쿠폰은 한 장만 [03:30]")]
+    assert tracker.labels == ("회의록",)
+    assert "#9" in out["summary"]
+
+
+def test_save_minutes_rejects_unknown_where(setup):
+    _, _, ctx = setup
+    with pytest.raises(ToolError, match=r"회의록은 지금 이슈\(issue\)로만 남긴다"):
+        run("save_minutes", ctx(), title="a", body="b", where="pr")
+
+
+def test_save_minutes_preview_shows_where(setup):
+    _, _, ctx = setup
+    tracker = FakeTracker()
+    rows = preview("save_minutes", ctx(tracker), title="10/28 쿠폰 회의", body="결정: …")["table"]["rows"]
+    assert ["저장 위치", "이슈"] in rows
+    assert tracker.made == []
