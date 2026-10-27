@@ -3,11 +3,15 @@ import 'package:flutter/material.dart';
 import '../state/chat_controller.dart';
 import 'theme.dart';
 
-const toolNames = {'none': '연결 안 함', 'github': 'GitHub', 'jira': 'Jira', 'notion': 'Notion', 'slack': 'Slack'};
+const toolNames = {
+  'none': '연결 안 함', 'github': 'GitHub', 'jira': 'Jira', 'notion': 'Notion', 'confluence': 'Confluence', 'slack': 'Slack',
+};
+const toolOrder = ['github', 'jira', 'notion', 'confluence', 'slack', 'none'];
 const _toolIcons = {
   'github': Icons.code,
   'jira': Icons.view_kanban_outlined,
   'notion': Icons.article_outlined,
+  'confluence': Icons.menu_book_outlined,
   'slack': Icons.tag,
   'none': Icons.link_off,
 };
@@ -15,12 +19,13 @@ const _toolUses = {
   'github': '이슈 · 댓글',
   'jira': '작업 · 댓글',
   'notion': '데이터베이스 페이지',
+  'confluence': '스페이스 페이지 · 댓글',
   'slack': '채널 메시지 · 스레드',
   'none': '앱 채널에만 남겨요',
 };
 
-/// «내 작업 도구» 고르기. 같은 프로젝트라도 사람마다 GitHub · Jira · Notion · Slack 중 자기 도구를 고른다.
-/// 연결 대상(저장소 · 프로젝트 키 · 데이터베이스 ID · 채널 ID)만 받고, 토큰은 host/.env에만 둔다.
+/// «내 작업 도구» 고르기. 같은 프로젝트라도 사람마다 GitHub · Jira · Notion · Confluence · Slack 중 자기 도구를 고른다.
+/// 연결 대상(저장소 · 프로젝트 키 · 데이터베이스 ID · 스페이스 키 · 채널 ID)만 받는다. 토큰은 설정 > 내 PC의 토큰이나 host/.env 에 둔다.
 class ToolDialog extends StatefulWidget {
   const ToolDialog({super.key, required this.ctrl, required this.project});
 
@@ -73,7 +78,7 @@ class _ToolDialogState extends State<ToolDialog> {
               style: TextStyle(fontSize: 13, color: c.muted)),
           const SizedBox(height: 14),
           Wrap(spacing: 10, runSpacing: 10, children: [
-            for (final id in const ['github', 'jira', 'notion', 'slack', 'none'])
+            for (final id in toolOrder)
               _ToolCard(
                 id: id,
                 selected: tool == id,
@@ -95,7 +100,7 @@ class _ToolDialogState extends State<ToolDialog> {
             if (info?['ready'] != true)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: Text('host/.env에 ${toolNames[tool]} 토큰을 넣어야 실제로 읽고 쓸 수 있어요',
+                child: Text('설정 > 내 PC의 토큰이나 host/.env 에 ${toolNames[tool]} 토큰을 넣어야 실제로 읽고 쓸 수 있어요',
                     style: TextStyle(fontSize: 12.5, color: c.danger)),
               ),
           ],
@@ -132,14 +137,17 @@ class _ToolCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,
         child: Container(
-          width: 140,
+          width: 150,
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(border: Border.all(color: tone, width: selected ? 2 : 1), borderRadius: BorderRadius.circular(12)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Icon(_toolIcons[id], size: 18, color: selected ? c.accent : c.muted),
               const SizedBox(width: 6),
-              Text(toolNames[id]!, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: c.text)),
+              Flexible(
+                child: Text(toolNames[id]!,
+                    overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: c.text)),
+              ),
             ]),
             const SizedBox(height: 4),
             Text(_toolUses[id]!, style: TextStyle(fontSize: 11.5, color: c.muted)),

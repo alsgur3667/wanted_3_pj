@@ -58,6 +58,33 @@ class FakeHost {
     'gpu': {'available': false, 'message': '서버 감시 도구 연결 전'},
   };
   final List<Map<String, dynamic>> saved = [];
+  // 앱에서 넣은 토큰(키 → 값). 응답에는 값 대신 저장 여부만, 비밀이 아닌 칸만 값을 준다
+  final Map<String, String> secrets = {};
+  bool credentialsWritable = true;
+  Map<String, dynamic> checkResult = {'ok': true, 'message': '연결됨 · GitHub 저장소 o/r'};
+
+  Map<String, dynamic> credentialsView() {
+    Map<String, dynamic> field(String key, String label, bool secret) => {
+          'key': key, 'label': label, 'secret': secret, 'saved': secrets.containsKey(key),
+          'source': secrets.containsKey(key) ? 'app' : 'none',
+          if (!secret && secrets.containsKey(key)) 'value': secrets[key],
+        };
+    final atlassian = [
+      field('JIRA_BASE_URL', '아틀라시안 사이트 주소', false),
+      field('JIRA_EMAIL', '아틀라시안 계정 이메일', false),
+      field('JIRA_API_TOKEN', '아틀라시안 API 토큰', true),
+    ];
+    return {
+      'writable': credentialsWritable,
+      'kinds': {
+        'github': [field('GITHUB_TOKEN', 'GitHub 토큰', true)],
+        'notion': [field('NOTION_TOKEN', 'Notion 통합 토큰', true)],
+        'jira': atlassian,
+        'confluence': atlassian,
+        'slack': [field('SLACK_BOT_TOKEN', 'Slack 봇 토큰', true)],
+      },
+    };
+  }
 
   http.Client get client => MockClient((req) async {
         final path = req.url.path;
@@ -124,6 +151,14 @@ class FakeHost {
             {'id': 'github', 'name': 'GitHub', 'hint': '저장소 owner/name', 'ready': true},
           ]);
         }
+        if (path == '/credentials' && req.method == 'GET') return json(credentialsView());
+        if (path.startsWith('/credentials/') && req.method == 'PUT') {
+          if (!credentialsWritable) return json({'detail': '이 호스트에서는 앱으로 토큰을 저장할 수 없다'}, 403);
+          final values = ((jsonDecode(req.body) as Map)['values'] as Map).cast<String, String>();
+          values.forEach((k, v) => v.trim().isEmpty ? secrets.remove(k) : secrets[k] = v.trim());
+          return json(credentialsView());
+        }
+        if (path.endsWith('/connection/check') && req.method == 'POST') return json(checkResult);
         if (path == '/projects' && req.method == 'GET') {
           if (who == null) return json({'detail': '계정을 먼저 고른다'}, 401);
           return json(projects.where((p) => (p['members'] as List).any((m) => (m as Map)['id'] == who)).toList());

@@ -105,10 +105,22 @@ class HostClient {
       ? _http.post(_u('/projects'), headers: _headers, body: jsonEncode(body))
       : _http.put(_u('/projects/$id'), headers: _headers, body: jsonEncode(body))) as Map<String, dynamic>;
 
-  /// 내가 이 프로젝트에서 쓰는 작업 도구(github · jira · notion · slack · none)와 연결 대상
+  /// 내가 이 프로젝트에서 쓰는 작업 도구(github · jira · notion · confluence · slack · none)와 연결 대상
   Future<Map<String, dynamic>> saveConnection(String projectId, String tracker, String target) async => await _json(
       _http.put(_u('/projects/$projectId/connection'),
           headers: _headers, body: jsonEncode({'tracker': tracker, 'target': target}))) as Map<String, dynamic>;
+
+  /// 내 작업 도구로 실제 한 번 읽어 본다. {ok, message}
+  Future<Map<String, dynamic>> checkConnection(String projectId) async =>
+      await _json(_http.post(_u('/projects/$projectId/connection/check'), headers: _headers)) as Map<String, dynamic>;
+
+  /// 도구별 토큰 입력칸과 저장 여부(비밀값은 오지 않는다). {writable, kinds: {kind: [필드]}}
+  Future<Map<String, dynamic>> credentials() async =>
+      await _json(_http.get(_u('/credentials'), headers: _headers)) as Map<String, dynamic>;
+
+  /// 토큰을 저장한다(빈 값은 지운다). 내 PC 호스트만 받는다
+  Future<Map<String, dynamic>> saveCredentials(String kind, Map<String, String> values) async => await _json(
+      _http.put(_u('/credentials/$kind'), headers: _headers, body: jsonEncode({'values': values}))) as Map<String, dynamic>;
 
   Future<Map<String, dynamic>> createChannel(String projectId, String name) async => await _json(
           _http.post(_u('/projects/$projectId/channels'), headers: _headers, body: jsonEncode({'name': name})))

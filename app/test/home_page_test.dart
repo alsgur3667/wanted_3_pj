@@ -78,7 +78,7 @@ void main() {
     await tester.tap(find.text('Notion 설정 필요'));
     await tester.pumpAndSettle();
     expect(find.text('내 작업 도구 · 쇼핑앱'), findsOneWidget);
-    for (final name in ['GitHub', 'Jira', 'Notion', 'Slack']) {
+    for (final name in ['GitHub', 'Jira', 'Notion', 'Confluence', 'Slack']) {
       expect(find.text(name), findsWidgets);
     }
     await tester.tap(find.text('Slack'));
@@ -113,15 +113,19 @@ void main() {
       home: SettingsPage(client: ctrl.client, presetId: 'dev', ctrl: ctrl),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('내 작업 도구'), findsOneWidget);
+    expect(find.text('팀의 작업 도구'), findsOneWidget);
     expect(find.text('쇼핑앱'), findsOneWidget);
     expect(find.text('사내 예약 시스템'), findsOneWidget);
     expect(find.text('o/r'), findsOneWidget); // 쇼핑앱에서 현우가 고른 GitHub 저장소
-    await tester.enterText(find.widgetWithText(TextField, 'GitHub 연결 대상'), 'alsgur3667/wanted_3_pj');
-    await tester.tap(find.text('연결').first);
+    expect(find.text('지수'), findsOneWidget); // 다른 팀원 줄도 보인다
+    await tester.tap(find.widgetWithText(OutlinedButton, '바꾸기').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)),
+        'alsgur3667/wanted_3_pj');
+    await tester.tap(find.widgetWithText(FilledButton, '저장'));
     await tester.pumpAndSettle();
     expect(ctrl.myConnection(ctrl.projects.first)['target'], 'alsgur3667/wanted_3_pj');
-    expect(find.textContaining('연결됨 · GitHub alsgur3667/wanted_3_pj'), findsOneWidget);
+    expect(find.text('alsgur3667/wanted_3_pj'), findsOneWidget);
   });
 
   testWidgets('다크 · 라이트 모드 버튼은 로그인 창과 사이드바에 있다', (tester) async {

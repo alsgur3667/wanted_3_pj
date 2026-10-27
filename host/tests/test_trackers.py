@@ -129,8 +129,9 @@ def test_연결을_만들_수_없으면_이유를_알려_준다():
 
 
 def test_토큰이_있는지만_알려_준다():
-    assert configured({"GITHUB_TOKEN": "g"}) == {"github": True, "notion": False, "jira": False, "slack": False}
-    assert configured(ENV) == {"github": True, "notion": True, "jira": True, "slack": True}
+    assert configured({"GITHUB_TOKEN": "g"}) == {"github": True, "notion": False, "jira": False, "confluence": False,
+                                                 "slack": False}
+    assert configured(ENV) == {"github": True, "notion": True, "jira": True, "confluence": True, "slack": True}
 
 
 SLACK = "https://slack.com/api"

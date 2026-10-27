@@ -250,7 +250,7 @@ def test_프로젝트에_채널을_추가하고_중복은_거부한다(tmp_path)
 def test_보관소_종류와_토큰_준비_여부(tmp_path):
     client, _ = make_client(tmp_path, env={"NOTION_TOKEN": "n"})
     kinds = {k["id"]: k["ready"] for k in client.get("/trackers", headers=H).json()}
-    assert kinds == {"none": True, "github": False, "jira": False, "notion": True, "slack": False}
+    assert kinds == {"none": True, "github": False, "jira": False, "notion": True, "confluence": False, "slack": False}
 
 
 def test_채널에_말하면_작성자가_남고_매니저가_답한다(tmp_path):
