@@ -342,7 +342,7 @@ def _run_one(sc, llm, flow, acc, create_app, Store, TestClient) -> dict:
                             names[e.get("call_id")] = f"{e.get('agent')}.{e.get('tool')}"
                             calls.append({"name": names[e.get("call_id")], "args": e.get("args") or {}})
                         elif e["type"] == "tool_result":
-                            results.append({k: e.get(k) for k in ("ok", "summary", "error")})
+                            results.append({k: e.get(k) for k in ("ok", "summary", "error", "table")})   # 표: 답의 사실 확인(eval_roles.py)
                         elif e["type"] == "approval_request":
                             # 작업 도구 카드만 승인한다(가짜 GitHub 에만 쓴다). 파일 정리 등은 실제 PC 를 바꿀 수 있어 거절
                             approval = True

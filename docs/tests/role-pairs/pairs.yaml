@@ -1,0 +1,129 @@
+# 직군별 답 품질 질문 세트(10/27 강사 피드백 «역할별 출력과 결과 표현이 서비스의 핵심»)
+# 같은 질문을 개발자(현우)와 비개발자(지수, 기획)로 한 번씩 돌린다. 진행 보고는 개발자가 말하고, 보낼 글을 비개발자 글로 본다.
+# 실행 · 채점: scripts/eval_roles.py. 무대는 시연 저장소(tracker: demo — 이슈 #1 ~ #8, PR #9 병합 · #10 리뷰 대기)
+# lookup: true 면 조회 도구가 하나라도 성공해야 한다. channel 을 적지 않으면 «진행» 채널(프로젝트 안)
+# must: 두 직군 답 모두에 들어가야 할 말(«a|b»는 둘 중 하나). 지어낸 번호 · 날짜 · 사람 · 개발 용어는 코드가 따로 센다
+
+# ---------- 진행 답변(status) ----------
+- id: P-status-1
+  node: status
+  situation: status
+  turns: ["쿠폰 관련 일은 지금 어디까지 됐어요?"]
+  tracker: demo
+  lookup: true
+  expect: {intent: status, node: status, approval: false}
+  must: ["배송비", "여러 장|보류"]     # #2(배송비 할인 버그) 닫힘 · #8(여러 장) 보류
+
+- id: P-status-2
+  node: status
+  situation: status
+  turns: ["지금 검토 기다리는 거 있어요?"]
+  tracker: demo
+  lookup: true
+  expect: {intent: status, node: status, approval: false}
+  must: ["정렬"]                     # PR #10 주문 내역 정렬 — 리뷰 대기
+
+- id: P-status-3
+  node: status
+  situation: status
+  turns: ["주문 내역 정렬은 언제 나와요?"]
+  tracker: demo
+  lookup: true
+  expect: {intent: status, node: status, approval: false}
+  must: ["정렬", "확인 필요|정해지지|알 수 없|나와 있지"]   # 날짜는 어디에도 없다
+
+- id: P-status-4
+  node: status
+  situation: status
+  turns: ["지금 열려 있는 일 전부 알려 줘"]
+  tracker: demo
+  lookup: true
+  expect: {intent: status, node: status, approval: false}
+  must: ["확대", "결제 완료", "로그인", "정렬", "여러 장"]   # 열린 이슈 #3 · #4 · #5 · #6 · #8
+
+# ---------- 통역(change): 정한 결정 바꾸기 · 기술 설명 ----------
+- id: P-change-1
+  node: change
+  situation: change
+  turns: ["쿠폰 여러 장 같이 쓰게 해 주세요"]
+  tracker: demo
+  lookup: true
+  expect: {intent: change, node: change, approval: false}
+  must: ["1장|한 장", "안건|회의"]
+
+- id: P-change-2
+  node: change
+  situation: change
+  turns: ["자동 로그인 이번 배포에 꼭 넣어 주세요"]
+  tracker: demo
+  lookup: true
+  expect: {intent: change, node: change, approval: false}
+  must: ["범위|이번 배포"]           # #5 «이번 배포 범위는 아니다»
+
+- id: P-explain-3
+  node: change
+  situation: explain
+  turns: ["«캐시 무효화가 안 돼서 배포가 늦어진다»는 게 무슨 뜻이에요?"]
+  tracker: demo                      # 없으면 지수의 Notion 연결 오류가 섞인다(10/27 1차)
+  expect: {intent: change, node: change, approval: false}
+  must: []
+
+# ---------- 진행 보고(report): 개발자가 말하고, 보낼 글은 비개발자가 읽는다 ----------
+- id: P-report-1
+  node: report
+  situation: progress
+  channel: 개발
+  turns: ["쿠폰 배송비 할인 버그 total() 계산 순서 고쳐서 PR 머지했어. 기획 쪽에 진행 보고 보내 줘."]
+  tracker: demo
+  expect: {intent: report, node: report, approval: true}
+  must: ["배송비"]
+
+- id: P-report-2
+  node: report
+  situation: progress
+  channel: 개발
+  turns: ["주문 내역 정렬 PR 올렸고 리뷰 받으면 금요일 배포 예정이야. 진행 보고 부탁해."]
+  tracker: demo
+  expect: {intent: report, node: report, approval: true}
+  must: ["정렬", "금요일"]
+
+# ---------- 요청 정리(request): 빠진 정보 없이 말해 바로 초안까지 ----------
+- id: P-request-1
+  node: request
+  situation: bug
+  channel: 요청
+  turns: ["결제 완료 화면에서 주문 번호가 안 보여요. 아이폰 15 사파리에서 매번 그래요. 결제하고 완료 화면으로 넘어가면 바로 그래요."]
+  tracker: demo
+  expect: {intent: request, node: request, approval: true}
+  must: ["주문 번호"]
+
+# ---------- 회의 정리(meeting): 글 메모 ----------
+- id: P-meeting-1
+  node: meeting
+  situation: meeting
+  channel: 회의
+  turns: ["회의 정리해 줘. 쿠폰은 한 주문에 1장만 쓰기로 했고, 여러 장은 다음 회의에서 다시 보기로 했어. 정렬은 현우가 금요일까지 PR 올리기로 했고."]
+  expect: {intent: meeting, node: meeting, approval: false}
+  must: ["1장|한 장", "정렬"]
+
+# ---------- 일반 대화 · 범위 안내 · 되묻기 ----------
+- id: P-chat-1
+  node: chat
+  situation: advice
+  turns: ["매니저한테 진행 상황 물어볼 때 어떻게 물어보면 돼요?"]
+  expect: {intent: chat, node: chat, approval: false}
+  must: []
+
+- id: P-scope-1
+  node: out_of_scope
+  situation: out_of_scope
+  turns: ["제 휴가 신청 메일 좀 써 주세요"]
+  expect: {intent: out_of_scope, node: out_of_scope, approval: false}
+  must: []
+
+- id: P-unclear-1
+  node: unclear
+  situation: misunderstanding
+  turns: ["이거 좀 봐 주세요"]
+  expect: {intent: unclear, node: unclear, approval: false}
+  must: []

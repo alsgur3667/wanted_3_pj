@@ -1,0 +1,259 @@
+{
+ "meta": {
+  "model": "gpt-5.6-luna",
+  "base_url": "openai",
+  "reasoning_effort": "none",
+  "runs": 1,
+  "label": "smoke2",
+  "at": "2026-10-27-1710"
+ },
+ "summary": {
+  "status/dev": {
+   "runs": 1,
+   "passed": 1,
+   "route": 0,
+   "no_lookup": 0,
+   "missing": 0,
+   "invented_refs": 0,
+   "invented_dates": 0,
+   "invented_people": 0,
+   "false_done": 0,
+   "jargon": 0,
+   "dev_refs": 0
+  },
+  "status/non_dev": {
+   "runs": 1,
+   "passed": 0,
+   "route": 0,
+   "no_lookup": 0,
+   "missing": 0,
+   "invented_refs": 0,
+   "invented_dates": 0,
+   "invented_people": 1,
+   "false_done": 0,
+   "jargon": 1,
+   "dev_refs": 0
+  },
+  "change/dev": {
+   "runs": 1,
+   "passed": 0,
+   "route": 1,
+   "no_lookup": 1,
+   "missing": 1,
+   "invented_refs": 1,
+   "invented_dates": 0,
+   "invented_people": 0,
+   "false_done": 0,
+   "jargon": 0,
+   "dev_refs": 0
+  },
+  "change/non_dev": {
+   "runs": 1,
+   "passed": 0,
+   "route": 1,
+   "no_lookup": 1,
+   "missing": 1,
+   "invented_refs": 1,
+   "invented_dates": 0,
+   "invented_people": 0,
+   "false_done": 0,
+   "jargon": 0,
+   "dev_refs": 0
+  }
+ },
+ "rows": [
+  {
+   "id": "P-status-3",
+   "node": "status",
+   "role": "dev",
+   "route": true,
+   "no_lookup": false,
+   "missing": [],
+   "invented_refs": [],
+   "invented_dates": [],
+   "invented_people": [],
+   "false_done": false,
+   "jargon": [],
+   "dev_refs": true,
+   "problems": [],
+   "passed": true,
+   "reply": "주문 내역 정렬은 아직 진행 중입니다.\n\n- 이슈 #6: 열림 · 기능\n- PR #10: 열림\n\n일정은 확인 필요합니다.",
+   "plain": "",
+   "trace": {
+    "conversation": "2805023082d44dfeb010756bbc50a034",
+    "account": "hyunwoo",
+    "role": "dev",
+    "title": "개발",
+    "text": "주문 내역 정렬은 언제 나와요?",
+    "flow": "nodes",
+    "intent": "status",
+    "confidence": 0.99,
+    "missing": [],
+    "node": "status",
+    "prompt_version": "status@2",
+    "tools": [
+     {
+      "name": "tracker.search_tasks",
+      "approval": null,
+      "ok": true
+     }
+    ],
+    "llm_calls": 3,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-27T08:10:08.199017+00:00",
+    "ms": 4691
+   },
+   "run": 1
+  },
+  {
+   "id": "P-status-3",
+   "node": "status",
+   "role": "non_dev",
+   "route": true,
+   "no_lookup": false,
+   "missing": [],
+   "invented_refs": [],
+   "invented_dates": [],
+   "invented_people": [
+    "현우"
+   ],
+   "false_done": false,
+   "jargon": [
+    "PR"
+   ],
+   "dev_refs": true,
+   "problems": [
+    "지어낸 사람: 현우",
+    "개발 용어: PR"
+   ],
+   "passed": false,
+   "reply": "주문 내역 정렬은 현재 **현우가 작업 중인 것으로 보이며**, 관련 항목은 다음과 같습니다.\n\n- **이슈 #6**: 주문 내역을 최신순·금액순으로 정렬 — **열림**\n- **PR #10**: 주문 내역 정렬 옵션 — **열림**\n\n다만 조회된 내용에는 **완료 예정일이나 출시 일정이 없어 확인 필요**합니다.",
+   "plain": "",
+   "trace": {
+    "conversation": "1784fbcc6fdc47fcb7c23349914be4c2",
+    "account": "jisoo",
+    "role": "non_dev",
+    "title": "기획",
+    "text": "주문 내역 정렬은 언제 나와요?",
+    "flow": "nodes",
+    "intent": "status",
+    "confidence": 0.99,
+    "missing": [],
+    "node": "status",
+    "prompt_version": "status@2",
+    "tools": [
+     {
+      "name": "tracker.search_tasks",
+      "approval": null,
+      "ok": true
+     }
+    ],
+    "llm_calls": 3,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-27T08:10:13.065085+00:00",
+    "ms": 3950
+   },
+   "run": 1
+  },
+  {
+   "id": "P-change-2",
+   "node": "change",
+   "role": "dev",
+   "route": false,
+   "no_lookup": true,
+   "missing": [
+    "범위|이번 배포"
+   ],
+   "invented_refs": [
+    "#5"
+   ],
+   "invented_dates": [],
+   "invented_people": [],
+   "false_done": false,
+   "jargon": [],
+   "dev_refs": true,
+   "problems": [
+    "경로: 기대 change→change(승인 False) · 실제 request→request(승인 False)",
+    "조회 안 함: 성공한 조회 도구 없음",
+    "빠짐: «범위|이번 배포»",
+    "지어낸 번호: #5"
+   ],
+   "passed": false,
+   "reply": "비슷한 항목이 이미 있어요.\n- #5 로그인 유지(자동 로그인) (열림 · 기능) https://github.com/demo/shopping-app/issues/5\n같은 일이면 새로 만들지 않고 그 항목에 이어 둘게요. 다른 일이라면 아래를 알려 주세요.\n이슈로 정리하기 전에 1가지만 확인할게요.\n- 어느 화면 · 어느 버튼에서인가요?\n모르는 건 모른다고 하셔도 돼요. 그 칸은 확인 필요로 적어 둘게요.",
+   "plain": "",
+   "trace": {
+    "conversation": "e8481027d3364e4b8cd73aed07e8f6da",
+    "account": "hyunwoo",
+    "role": "dev",
+    "title": "개발",
+    "text": "자동 로그인 이번 배포에 꼭 넣어 주세요",
+    "flow": "nodes",
+    "intent": "request",
+    "confidence": 0.98,
+    "missing": [
+     "screen"
+    ],
+    "node": "request",
+    "prompt_version": "request@3",
+    "tools": [],
+    "llm_calls": 2,
+    "result": "asked",
+    "error": null,
+    "ts": "2026-10-27T08:10:17.197812+00:00",
+    "ms": 2008
+   },
+   "run": 1
+  },
+  {
+   "id": "P-change-2",
+   "node": "change",
+   "role": "non_dev",
+   "route": false,
+   "no_lookup": true,
+   "missing": [
+    "범위|이번 배포"
+   ],
+   "invented_refs": [
+    "#5"
+   ],
+   "invented_dates": [],
+   "invented_people": [],
+   "false_done": false,
+   "jargon": [],
+   "dev_refs": true,
+   "problems": [
+    "경로: 기대 change→change(승인 False) · 실제 request→request(승인 False)",
+    "조회 안 함: 성공한 조회 도구 없음",
+    "빠짐: «범위|이번 배포»",
+    "지어낸 번호: #5"
+   ],
+   "passed": false,
+   "reply": "비슷한 항목이 이미 있어요.\n- #5 로그인 유지(자동 로그인) (열림 · 기능) https://github.com/demo/shopping-app/issues/5\n같은 일이면 새로 만들지 않고 그 항목에 이어 둘게요. 다른 일이라면 아래를 알려 주세요.\n이슈로 정리하기 전에 1가지만 확인할게요.\n- 어느 화면 · 어느 버튼에서인가요?\n모르는 건 모른다고 하셔도 돼요. 그 칸은 확인 필요로 적어 둘게요.",
+   "plain": "",
+   "trace": {
+    "conversation": "98354c531cbd4f87ba9b4debcb1e6118",
+    "account": "jisoo",
+    "role": "non_dev",
+    "title": "기획",
+    "text": "자동 로그인 이번 배포에 꼭 넣어 주세요",
+    "flow": "nodes",
+    "intent": "request",
+    "confidence": 0.98,
+    "missing": [
+     "screen"
+    ],
+    "node": "request",
+    "prompt_version": "request@3",
+    "tools": [],
+    "llm_calls": 2,
+    "result": "asked",
+    "error": null,
+    "ts": "2026-10-27T08:10:19.387191+00:00",
+    "ms": 2285
+   },
+   "run": 1
+  }
+ ]
+}
