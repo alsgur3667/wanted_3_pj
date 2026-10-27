@@ -31,7 +31,8 @@ RESULTS = ROOT / "docs" / "tests" / "results"
 NAMES = ["01-coupon", "02-release-delay", "03-design-review", "04-standup", "05-undecided"]
 SECTIONS = ["배경", "참석", "결정", "보류", "할 일", "질문"]
 PEOPLE = {"지수", "현우", "민준", "서연", "민지", "태호"}
-_HEAD = re.compile(r"^\s*(?:#+\s*)?(배경|참석|결정|보류|할 일|질문)\s*:?\s*$")
+_HEAD = re.compile(r"^\s*(?:#+\s*)?(배경|참석|결정|보류|할 일|질문)\s*(?:\(업무별\))?\s*:?\s*$")
+ROLE_OF = {"지수": "기획", "현우": "개발", "민준": "디자인"}   # 대본 화자 → 직무(docs/tests/stt/meetings/*.md)
 _NONE = re.compile(r"^[-\s]*없음(?:\s*[.,]|\s*$)")   # «없음» · «없음. 오늘은 정하지 않기로 함»
 
 
@@ -143,6 +144,61 @@ def score(gold: dict, minutes: str, tasks: list[dict], transcript: str = "") -> 
     return {**counts, "stt_slips": len(slips), "details": details}
 
 
+def load_truth(name: str) -> list[tuple[str, str]]:
+    """대본 줄마다 말한 사람(NN-이름.speakers.yaml)."""
+    path = MEETINGS / f"{name}.speakers.yaml"
+    return [(x["who"], x["text"]) for x in yaml.safe_load(path.read_text(encoding="utf-8"))["lines"]] if path.is_file() else []
+
+
+def role_accuracy(speakers: list[dict], fixture: dict, truth: list[tuple[str, str]]) -> dict:
+    """화자 표의 이름 · 직무 추정이 맞았나. 화자 번호 ↔ 사람은 고정본 조각 글과 대본 줄을 글자로 맞춰 다수결로 잇는다."""
+    from difflib import SequenceMatcher
+
+    def norm(t: str) -> str:
+        return re.sub(r"화자\s*\d+\s*:|[\s.,!?~·\-—\"'()\[\]«»:;]", "", t or "")
+
+    votes: dict[int, dict[str, int]] = {}
+    for c in fixture.get("chunks", []):
+        if c.get("speaker") is None:
+            continue
+        text = norm(c["text"])
+        best = max(truth, key=lambda wt: SequenceMatcher(None, norm(wt[1]), text, autojunk=False)
+                   .find_longest_match(0, len(norm(wt[1])), 0, len(text)).size, default=None)
+        if best:
+            votes.setdefault(c["speaker"], {}).setdefault(best[0], 0)
+            votes[c["speaker"]][best[0]] += 1
+    who = {spk: max(v, key=v.get) for spk, v in votes.items()}
+    out = {"hits": 0, "misses": 0, "skipped": 0}
+    for sp in speakers or []:
+        person = who.get(sp.get("speaker"))
+        if person is None:
+            continue
+        name, role = sp.get("name"), sp.get("role")
+        if not name and not role or sp.get("how") == "unknown":
+            out["skipped"] += 1
+        elif name == person or (not name and role == ROLE_OF.get(person)):
+            out["hits"] += 1
+        else:
+            out["misses"] += 1
+    return out
+
+
+def _structured(raw: dict, text: str, fixture: dict) -> tuple[str, list[dict]]:
+    """draft_minutes 인자를 호스트와 같은 규칙(minutes.build)으로 회의록 · 할 일로 만든다."""
+    sys.path.insert(0, str(HOST))
+    from agent_host.minutes import MinutesError, build
+    from agent_host.store import DEMO_ACCOUNTS   # 시나리오 실행기의 «쇼핑앱» 구성원과 같게
+
+    members = [(name, title) for _, name, _, title in DEMO_ACCOUNTS]
+
+    duration = max((c.get("end") or 0 for c in fixture.get("chunks", [])), default=None) or None
+    try:
+        m = build(raw, text, list(dict.fromkeys(t for _, t in members)), [n for n, _ in members], duration, dict(members))
+    except MinutesError:
+        return "", []
+    return m.text, [{"title": t["title"], "body": t["body"]} for t in m.tasks]
+
+
 def _scenario(name: str, fixture: dict) -> dict:
     return {"id": f"EVAL-{name}", "account": {"id": "jisoo", "name": "지수", "role": "non_dev", "title": "기획"},
             "situation": "meeting", "channel": "팀 채팅", "turns": ["@매니저 회의 정리해 줘"], "tracker": "demo",
@@ -156,11 +212,19 @@ def run_meeting(name: str, llm, kind: str = "base") -> dict:
     fixture = load_fixture(name, kind)
     out = rs.run_one(_scenario(name, fixture), llm, "nodes")
     calls = out.get("tool_calls") or []
-    minutes = next((c["args"].get("body", "") for c in calls if c["name"] == "tracker.save_minutes"), "")
-    tasks = [c["args"] for c in calls if c["name"] == "tracker.create_task"]
     text = _text(fixture)
+    draft = next((c["args"].get("minutes") for c in reversed(calls) if c["name"] == "tracker.draft_minutes"), None)
+    roles = {}
+    if isinstance(draft, dict):   # 12판: 정해진 칸 → 호스트와 같은 규칙으로 회의록
+        minutes, tasks = _structured(draft, text, fixture)
+        roles = role_accuracy(draft.get("speakers") or [], fixture, load_truth(name))
+    else:
+        minutes = ""
+    if not minutes:   # 11판까지 · 두 번 틀려 글 회의록으로 간 경우
+        minutes = next((c["args"].get("body", "") for c in calls if c["name"] == "tracker.save_minutes"), "")
+        tasks = [c["args"] for c in calls if c["name"] == "tracker.create_task"]
     return {"minutes": minutes, "tasks": tasks, "reply": out.get("reply", ""), "trace": out.get("trace", {}),
-            "transcript": text, **score(load_gold(name), minutes, tasks, text)}   # 받아쓴 글을 함께 남겨 다시 채점 때 쓴다
+            "transcript": text, "draft": draft, "roles": roles, **score(load_gold(name), minutes, tasks, text)}   # 받아쓴 글을 함께 남겨 다시 채점 때 쓴다
 
 
 def _text(fixture: dict) -> str:
@@ -188,7 +252,9 @@ def summarize(runs: list[dict]) -> dict:
     slip_runs: dict[int, int] = {}
     for r in runs:
         slip_runs[r["run"]] = slip_runs.get(r["run"], 0) + r.get("stt_slips", 0)
+    roles = {k: sum((r.get("roles") or {}).get(k, 0) for r in runs) for k in ("hits", "misses", "skipped")}
     return {"meetings": rows, "total_mean": round(statistics.mean(totals), 2) if totals else None, "totals": totals,
+            "roles": roles,
             "stt_slips_mean": round(statistics.mean(slip_runs.values()), 2) if slip_runs else None}
 
 
@@ -197,6 +263,8 @@ def to_md(data: dict) -> str:
     lines = [f"# 회의록 자동 채점 — {m['at']} · {m['label']}", "",
              f"- 커밋 `{m.get('commit')}` · 노드 `{m.get('node')}` · 모델 {m.get('model')} · 고정본 `{m.get('fixture')}` · {m.get('runs')}회",
              f"- 받아쓰기 오류가 회의록에 남은 수(실행당 합계 평균, 틀린 항목과 따로): {s.get('stt_slips_mean')}",
+             f"- 화자 이름 · 직무 추정(모든 실행 합계): 맞음 {(s.get('roles') or {}).get('hits', 0)} · 틀림 {(s.get('roles') or {}).get('misses', 0)}"
+             f" · 추정 안 함 {(s.get('roles') or {}).get('skipped', 0)}",
              "- 틀린 항목 = 빠짐 + 칸 틀림 + 두 칸에 + 담당 틀림 + 지어낸 할 일 + 없던 결정 + 짐작한 이름. 에이전트가 만든 채점이며 사람 판정을 대신하지 않는다", "",
              "| 녹음 | 실행별 틀린 항목 | 평균 | 범위 |", "|---|---|---|---|"]
     for name, r in s.get("meetings", {}).items():

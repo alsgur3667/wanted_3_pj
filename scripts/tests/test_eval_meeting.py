@@ -151,3 +151,23 @@ def test_rescore_uses_transcript_saved_with_the_run(tmp_path):
     src = tmp_path / "old.json"
     src.write_text(__import__("json").dumps(saved, ensure_ascii=False), encoding="utf-8")
     assert em.rescore(src)["runs"][0]["guessed_names"] == 0              # 지금 고정본이 아니라 그때 받아쓴 글로
+
+
+# ---------- 구조화 회의록(draft_minutes, meeting@12) ----------
+
+def test_structured_minutes_sections_are_read():
+    minutes = ("참석: 화자 1 = 기획(추정: 안내) · 화자 2 = 현우(개발)\n\n배경\n- 문의 3건\n\n결정\n- 쿠폰은 한 장만 [00:39]\n\n보류\n- 없음\n\n"
+               "할 일(업무별)\n- 개발: PR 올리기 [00:47] — 현우 · 내일 오전\n- 기획: 안내 문구 보내기 [00:56] — 기획(추정)\n\n질문\n- 없음")
+    gold = {"name": "t", "items": [{"section": "결정", "keys": ["한 장"]},
+                                   {"section": "할 일", "keys": ["PR"], "owner": "현우", "owner_named": True},
+                                   {"section": "할 일", "keys": ["안내"], "owner": "지수", "owner_named": False}]}
+    assert em.score(gold, minutes, [])["errors"] == 0
+
+
+def test_role_accuracy_against_script_speakers():
+    fixture = {"chunks": [{"speaker": 1, "text": "화자 1: 오늘은 쿠폰 건만 빠르게 정리할게요"},
+                          {"speaker": 2, "text": "화자 2: 네 저도 봤어요 쿠폰을 두 장 같이 쓰면"}]}
+    truth = [("지수", "오늘은 쿠폰 건만 빠르게 정리할게요"), ("현우", "네, 저도 봤어요. 쿠폰을 두 장 같이 쓰면")]
+    speakers = [{"speaker": 1, "role": "기획", "how": "role"}, {"speaker": 2, "role": "디자인", "how": "role"}]
+    assert em.role_accuracy(speakers, fixture, truth) == {"hits": 1, "misses": 1, "skipped": 0}
+    assert em.role_accuracy([{"speaker": 1, "how": "unknown"}], fixture, truth)["skipped"] == 1
