@@ -80,8 +80,8 @@ def setup(tmp_path):
     store.ensure_demo()
     project = store.create_project("쇼핑앱", "", ["jisoo", "hyunwoo"], "non_dev")
 
-    def ctx(tracker=FakeTracker(), project=project, others=()):
-        return ToolContext(settings={}, state={}, project=project, author="hyunwoo",
+    def ctx(tracker=FakeTracker(), project=project, others=(), author="hyunwoo"):
+        return ToolContext(settings={}, state={}, project=project, author=author,
                            services=FakeWorkspace(store, tracker, others))
     return store, project, ctx
 
@@ -173,7 +173,7 @@ def test_비슷한_항목_찾기는_승인_없이_닫힌_것까지(setup):
     tracker = SearchTracker()
     out = run("search_tasks", ctx(tracker=tracker), query="쿠폰")
     assert tracker.query == "쿠폰"
-    assert out["table"]["rows"] == [["#2", "쿠폰을 쓰면 배송비까지 할인됨", "닫힘", "끝남", "u2"]]
+    assert out["table"]["rows"] == [["#2", "쿠폰을 쓰면 배송비까지 할인됨", "닫힘", "끝남", "", "u2"]]
     assert "«쿠폰»" in out["summary"]
 
 
@@ -370,3 +370,60 @@ def test_draft_minutes_partial_failure_reports_what_was_made(setup):
     out = run("draft_minutes", draft_ctx(setup, tracker), minutes=DRAFT)   # 회의록이 생겼으면 오류로 끝내지 않는다
     assert [t for t, _ in tracker.made] == ["[회의록] 쿠폰 회의", "PR 올리기"]
     assert "남기지 못함" in str(out["table"]["rows"]) and "create_task" in out["summary"]
+
+
+# ---------- 비개발자에게 넘기는 말(10/27 직군별 답 품질: 비개발자 답에 «PR · 리뷰 대기»가 그대로 옮겨짐) ----------
+
+def test_비개발자가_보는_PR_목록은_쉬운_말로(setup):
+    _, _, ctx = setup
+    out = run("list_pulls", ctx(tracker=PullTracker(), author="jisoo"))
+    assert out["table"]["columns"] == ["일", "상태", "번호", "주소"]
+    assert out["table"]["rows"] == [["주문 내역 정렬 옵션", "검토 기다림", "#10", "p10"]]
+    assert "PR" not in out["summary"] and "코드 변경" in out["summary"]
+
+
+def test_비개발자가_찾은_결과의_PR_상태도_쉬운_말로(setup):
+    _, _, ctx = setup
+
+    class Mixed(FakeTracker):
+        def search_items(self, query, limit=10):
+            return [Item("#9", "장바구니 합계", "u9", "PR 병합"), Item("#8", "쿠폰 여러 장", "u8", "열림 · 기능, 보류")]
+
+    rows = run("search_tasks", ctx(tracker=Mixed(), author="jisoo"), query="쿠폰")["table"]["rows"]
+    assert [r[1] for r in rows] == ["반영됨", "보류(일정 정해지지 않음)"]
+
+
+def test_개발자가_보는_목록은_그대로(setup):
+    _, _, ctx = setup
+    out = run("list_pulls", ctx(tracker=PullTracker(), author="hyunwoo"))
+    assert out["table"]["rows"][0][2] == "리뷰 대기" and out["table"]["columns"][0] == "PR"
+
+
+def test_진행_보고의_쉬운_말_칸에_개발_용어가_있으면_돌려보낸다(setup):
+    _, _, ctx = setup
+    with pytest.raises(ToolError, match="PR.*머지|머지.*PR"):
+        preview("send_progress_report", ctx(), plain="정렬 PR 을 머지했어요", detail="PR #10")
+
+
+def test_진행_보고의_쉬운_말_칸에_함수_이름이_있으면_돌려보낸다(setup):
+    _, _, ctx = setup
+    with pytest.raises(ToolError, match=r"total\(\)"):
+        preview("send_progress_report", ctx(), plain="total() 계산 순서를 고쳤어요")
+
+
+def test_진행_보고_개발_메모에는_개발_용어를_써도_된다(setup):
+    _, _, ctx = setup
+    look = preview("send_progress_report", ctx(), plain="정렬 기능을 고쳐 검토를 받고 있어요", detail="PR #10 merge 대기")
+    assert look["summary"] == "현우 님의 진행 보고를 팀에 알린다"
+
+
+def test_찾기_결과_표에_본문_앞부분이_들어간다(setup):
+    _, _, ctx = setup
+
+    class Noted(FakeTracker):
+        def search_items(self, query, limit=10):
+            return [Item("#8", "쿠폰 여러 장", "u8", "열림 · 보류", note="10/20 회의에서 한 주문에 1장만으로 정했다")]
+
+    out = run("search_tasks", ctx(tracker=Noted()), query="쿠폰")
+    assert out["table"]["columns"] == ["항목", "제목", "상태", "쉬운 말", "내용", "주소"]
+    assert out["table"]["rows"] == [["#8", "쿠폰 여러 장", "열림 · 보류", "보류(일정 정해지지 않음)", "10/20 회의에서 한 주문에 1장만으로 정했다", "u8"]]

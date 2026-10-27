@@ -242,7 +242,9 @@ async def classify(llm, text: str, role_label: str, meta: dict | None = None, re
     """related: 작업 도구에서 찾은 관련 항목(Item). 이미 정했거나 보류된 일을 알아보게 함께 준다."""
     user = f"말한 사람: {role_label}\n{text}"
     if related:
-        user += "\n\n관련 항목(작업 도구에서 찾음):\n" + "\n".join(f"- {i.key} {i.title} ({i.state})" for i in related)
+        # 본문 앞부분도 준다: «이번 배포 범위는 아니다» 같은 결정이 본문에만 있다(P-change-2, 10/27)
+        user += "\n\n관련 항목(작업 도구에서 찾음):\n" + "\n".join(
+            f"- {i.key} {i.title} ({i.state})" + (f" — {i.note}" if getattr(i, "note", "") else "") for i in related)
     return parse_route(await _ask(llm, CLASSIFY_PROMPT, user, meta, "flow/classify"))
 
 

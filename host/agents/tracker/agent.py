@@ -11,6 +11,7 @@ import re
 from datetime import date
 from difflib import SequenceMatcher
 
+from agent_host.plainwords import EXAMPLES, report_jargon
 from agent_host.spec import Agent, ToolContext, ToolError, tool
 from agent_host.trackers import TrackerError
 
@@ -71,13 +72,16 @@ def _non_dev(ctx: ToolContext) -> bool:
     return bool(account) and account.get("role") == "non_dev"
 
 
-def _rows(ctx: ToolContext, items) -> dict:
+def _rows(ctx: ToolContext, items, note: bool = False) -> dict:
     """조회 결과 표. 비개발자에게는 원래 상태 칸(닫힘 · 열림 · 라벨)을 아예 넘기지 않는다 — 작은 모델이 그 칸을
-    «고쳐졌다 · 진행 중»으로 해석해 버렸다(10/27 서버 모델 시험). 개발자에게는 번호와 원래 상태를 그대로."""
+    «고쳐졌다 · 진행 중»으로 해석해 버렸다(10/27 서버 모델 시험). 개발자에게는 번호와 원래 상태를 그대로.
+    note: 본문 앞부분(«내용»). 결정 이유(«한 주문에 1장만») · 범위(«이번 배포 범위 아님»)가 본문에만 있다(10/27)."""
+    extra = ["내용"] if note else []
     if _non_dev(ctx):
-        return {"columns": ["일", "상태", "번호", "주소"], "rows": [[i.title, plain_state(i.state), i.key, i.url] for i in items]}
-    return {"columns": ["항목", "제목", "상태", "쉬운 말", "주소"],
-            "rows": [[i.key, i.title, i.state, plain_state(i.state), i.url] for i in items]}
+        return {"columns": ["일", "상태", *extra, "번호", "주소"],
+                "rows": [[i.title, plain_state(i.state), *([i.note] if note else []), i.key, i.url] for i in items]}
+    return {"columns": ["항목", "제목", "상태", "쉬운 말", *extra, "주소"],
+            "rows": [[i.key, i.title, i.state, plain_state(i.state), *([i.note] if note else []), i.url] for i in items]}
 
 
 @tool
@@ -102,11 +106,13 @@ def list_pulls(ctx: ToolContext, limit: int = 10) -> dict:
         items = tracker.list_pulls(max(1, min(limit, 30)))
     except TrackerError as e:
         raise ToolError(str(e)) from e
+    what = "검토 중인 코드 변경" if _non_dev(ctx) else "열린 PR"
     if not items:
-        return {"summary": f"{tracker.where()}에 열린 PR이 없다", "table": None}
-    return {"summary": f"{tracker.where()}의 열린 PR {len(items)}개",
-            "table": {"columns": ["PR", "제목", "상태", "쉬운 말", "주소"],
-                      "rows": [[i.key, i.title, i.state, plain_state(i.state), i.url] for i in items]}}
+        return {"summary": f"{tracker.where()}에 {what}이 없다", "table": None}
+    table = _rows(ctx, items) if _non_dev(ctx) else {
+        "columns": ["PR", "제목", "상태", "쉬운 말", "주소"],
+        "rows": [[i.key, i.title, i.state, plain_state(i.state), i.url] for i in items]}
+    return {"summary": f"{tracker.where()}의 {what} {len(items)}개", "table": table}
 
 
 @tool
@@ -122,7 +128,7 @@ def search_tasks(ctx: ToolContext, query: str, limit: int = 10) -> dict:
     if not items:
         return {"summary": f"{tracker.where()}에서 «{query}»로 찾은 항목이 없다", "table": None}
     return {"summary": f"{tracker.where()}에서 «{query}»로 찾은 항목 {len(items)}개(닫힌 것 포함)",
-            "table": _rows(ctx, items)}
+            "table": _rows(ctx, items, note=True)}
 
 
 def preview_create(ctx: ToolContext, title: str, body: str) -> dict:
@@ -303,8 +309,17 @@ def _destinations(ctx: ToolContext, ref: str) -> list[tuple[str, object, str]]:
     return out
 
 
+def _check_plain(plain: str) -> None:
+    """보낼 글(plain)은 비개발자가 읽는다. 개발 용어가 남았으면 승인 카드를 띄우기 전에 돌려보낸다(10/27: 6번 모두 «PR · 머지»)."""
+    words = report_jargon(plain)
+    if words:
+        raise ToolError(f"보낼 글(plain)에 개발 용어 {', '.join(f'«{w}»' for w in words)}가 있다. 비개발자가 읽는 글이라 "
+                        f"쉬운 말로 바꿔 다시 부른다({EXAMPLES}). 개발 용어 · 번호는 detail 에 둔다")
+
+
 def preview_report(ctx: ToolContext, plain: str, detail: str = "", ref: str = "") -> dict:
     _project(ctx)
+    _check_plain(plain)
     rows = [["#진행 채널", _short(plain)]]
     rows += [[where, how] for where, _, how in _destinations(ctx, ref)] or [["작업 도구", "고른 사람이 없다 — 채널에만 남긴다"]]
     if detail:
@@ -321,6 +336,7 @@ def send_progress_report(ctx: ToolContext, plain: str, detail: str = "", ref: st
     ref: 말한 사람의 작업 도구 항목(GitHub #12 · Jira SHOP-3 · Notion 페이지 ID · Slack 메시지 ts, 선택). 있으면 그 항목에 댓글로 단다.
     «진행» 채널에는 plain을, 구성원들이 고른 작업 도구(같은 도구는 한 번)에는 plain과 detail을 남긴다."""
     project = _project(ctx)
+    _check_plain(plain)
     name = _author_name(ctx)
     body = plain + (f"\n\n개발 메모:\n{detail}" if detail else "")
     rows = []

@@ -26,3 +26,8 @@ def test_실제_프리셋은_개발자와_비개발자_두_개다():
     assert DEFAULT_PRESET in presets
     assert all(p.agents == ["fileflow"] for p in presets.values())
     assert all(p.system_prompt.strip() for p in presets.values())
+
+
+def test_비개발자_말투에_개발_용어_바꿔_쓰기가_있다():
+    text = load_presets(HOST / "presets", known_agents={"fileflow", "tracker"})["non_dev"].system_prompt
+    assert "PR" in text and "코드 변경" in text and "검토 기다림" in text

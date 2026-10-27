@@ -268,3 +268,18 @@ def test_github_does_not_retry_on_server_error():
     with pytest.raises(TrackerError):
         GitHubTracker("o/r", "tok", http).create_item("[회의록] a", "본문", labels=("회의록",))
     assert len(calls) == 1                                                   # 회의록 이슈가 둘 생기지 않게
+
+
+def test_GitHub_찾기_결과에_본문_앞부분을_한_줄로_붙인다():
+    """10/27 직군별 답 품질: 결정 이유(«한 주문에 1장만»)가 본문에만 있어 통역 · 분류가 6번 모두 몰랐다."""
+    long = "쿠폰 두 장을 같이 쓰고 싶다는 요청.\n\n10/20 회의에서 «한 주문에 1장만»으로 정했다. " + "가" * 300
+    http = FakeHttp({("GET", f"{GH}/issues"): (200, [
+        {"number": 8, "title": "쿠폰 여러 장", "html_url": "u8", "state": "open", "body": long},
+        {"number": 2, "title": "쿠폰 배송비", "html_url": "u2", "state": "closed", "body": None},
+    ])})
+    gh = GitHubTracker("o/r", "tok", http)
+    first, second = gh.search_items("쿠폰")
+    assert first.note.startswith("쿠폰 두 장을 같이 쓰고 싶다는 요청. 10/20 회의에서 «한 주문에 1장만»으로 정했다.")
+    assert "\n" not in first.note and len(first.note) <= 161 and first.note.endswith("…")
+    assert second.note == ""
+    assert gh.similar_items("쿠폰 여러 장")[0].note == first.note

@@ -221,6 +221,16 @@ async def test_분류에_관련_항목을_함께_준다():
     assert "보류" in CLASSIFY_PROMPT and "change" in CLASSIFY_PROMPT
 
 
+async def test_분류에_관련_항목_본문_앞부분도_준다():
+    """P-change-2(10/27): #5 본문의 «이번 배포 범위는 아니다»를 몰라 6번 모두 새 요청으로 분류했다."""
+    from agent_host.trackers import Item
+
+    llm = FakeLLM([TurnEnd('{"intent":"change","confidence":0.9,"reason":"범위 밖으로 정함"}', [])])
+    related = [Item("#5", "로그인 유지(자동 로그인)", "u5", "열림 · 기능", note="이번 배포 범위는 아니다.")]
+    await classify(llm, "자동 로그인 이번 배포에 꼭 넣어 주세요", "지수(비개발자)", related=related)
+    assert "#5 로그인 유지(자동 로그인) (열림 · 기능) — 이번 배포 범위는 아니다." in llm.calls[0][0][1]["content"]
+
+
 def test_관련_항목은_참고일_뿐_조언_신고를_change로_바꾸지_않는다():
     """C-pm-advice-01(C5 10/26 4차): 관련 쿠폰 항목을 함께 주자 조언 질문이 change 로 갔다."""
     assert "참고" in CLASSIFY_PROMPT and "조언 질문은 관련 항목이 있어도 change 가 아니다" in CLASSIFY_PROMPT
