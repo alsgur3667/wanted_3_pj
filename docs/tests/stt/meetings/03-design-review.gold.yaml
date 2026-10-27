@@ -1,5 +1,6 @@
 name: 03-design-review
-note: '정답 회의록(같은 이름 .md 의 표)을 채점기가 읽는 모양으로 옮겼다. keys 는 한 줄에 모두 있어야 하고 «A|B»는 둘 중 하나. section 의 «A|B»도 둘 중 하나. owner_named: 녹음에서 그 사람 이름이 불렸는지(거짓이면 «확인 필요»도 맞음)'
+note: '정답 회의록(같은 이름 .md 의 표)을 채점기가 읽는 모양으로 옮겼다. keys 는 한 줄에 모두 있어야 하고 «A|B»는 둘 중 하나. section 의 «A|B»도 둘 중 하나. owner_named: 녹음에서 그 사람 이름이 불렸는지(거짓이면 «확인 필요»도 맞음) 10/27: «최종본 넘기기» 낱말이 «최종본을 받으면 PR» 줄에도 걸려
+  «수요일 · 넘기 · 전달»을 더함'
 items:
 - section: 결정
   keys:
@@ -30,6 +31,7 @@ items:
 - section: 할 일
   keys:
   - 최종본|최종 시안
+  - 수요일|넘기|넘겨|전달
   owner: 민준
   owner_named: true
 - section: 할 일

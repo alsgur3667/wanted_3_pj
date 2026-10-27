@@ -167,3 +167,12 @@ def test_hold_that_only_lacks_an_owner_becomes_task():
     m = build(r, t, ROLES, NAMES, 90.0)
     task = next(x for x in m.tasks if "마케팅" in x["title"])
     assert task["owner"] == "담당 확인 필요" and "마케팅" not in m.text.split("보류", 1)[1].split("할 일(업무별)", 1)[0]
+
+
+def test_task_whose_owner_is_left_for_later_is_not_owned_by_speaker():
+    t = TRANSCRIPT + "\n[01:20] 화자 2: 마케팅 팀에 알리는 건 담당자 정해지면 하는 걸로 남겨 두죠."
+    r = raw()
+    r["items"].append({"kind": "할 일", "text": "마케팅 팀에 바뀐 날짜 알리기", "speaker": 2,
+                       "quote": "담당자 정해지면 하는 걸로", "time": "01:20"})
+    task = next(x for x in build(r, t, ROLES, NAMES, 90.0).tasks if "마케팅" in x["title"])
+    assert task["owner"] == "담당 확인 필요"

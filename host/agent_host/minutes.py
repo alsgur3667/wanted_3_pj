@@ -135,9 +135,10 @@ def build(raw: dict, transcript: str, roles: list[str], names: list[str], durati
         items.append({**item, "text": text, "time": time, "grounded": ok})
 
     for i in items:   # 일은 정했고 사람만 미룬 보류 → 할 일
-        if i["kind"] == "보류" and _OWNER_LATER.search(f"{i.get('quote') or ''} {i['text']}"):
-            notes.append(f"보류 «{i['text'][:20]}» → 할 일(사람만 정하지 않음)")
-            i.update(kind="할 일", owner=NO_OWNER, speaker=None)
+        if i["kind"] in ("보류", "할 일") and _OWNER_LATER.search(f"{i.get('quote') or ''} {i['text']}"):
+            if i["kind"] == "보류":
+                notes.append(f"보류 «{i['text'][:20]}» → 할 일(사람만 정하지 않음)")
+            i.update(kind="할 일", owner=NO_OWNER, speaker=None)   # 말한 사람이 담당이 아니다
 
     # 결정 · 보류에 같은 항목이 있으면 결정에서 뺀다
     holds = [i["text"] for i in items if i["kind"] == "보류"]
