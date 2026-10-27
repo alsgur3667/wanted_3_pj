@@ -271,3 +271,13 @@ def test_meeting_node_v6_owner_only_when_named():
     node = NODES["meeting"]
     assert node.version >= 6
     assert "이름이 불린 사람만 담당" in node.prompt and "올린 사람" in node.prompt
+
+
+def test_meeting_node_v7_speaker_names_and_open_questions():
+    from agent_host.flow import NODES
+
+    p = NODES["meeting"].prompt
+    assert NODES["meeting"].version >= 7
+    for words in ("참석:", "단서", "화자 2(확인 필요)", "짐작하지 않는다",    # 화자 → 이름 잇기
+                  "할 일이 아니라 질문", "빠짐없이"):                       # 열린 물음 · 결정 빠짐(기준선 10/27)
+        assert words in p, words
