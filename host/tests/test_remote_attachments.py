@@ -100,3 +100,16 @@ def test_message_rejects_image_id_in_audio_ids(tmp_path, monkeypatch):
     image = c.post("/uploads", headers=head, json={"name": "a.png", "data": base64.b64encode(PNG).decode()}).json()["id"]
     r = c.post(f"/conversations/{team}/messages", headers=head, json={"text": "@매니저 정리", "audio_ids": [image]})
     assert r.status_code == 422 and "녹음이 아니다" in r.json()["detail"]
+
+
+def test_audio_with_manager_reaches_meeting_turn(tmp_path, monkeypatch):
+    monkeypatch.delenv("STT_BASE_URL", raising=False)
+    c, llm = make(tmp_path, monkeypatch, require_token=False)
+    head = {**H, "X-Agency-Account": "jisoo"}
+    team, audio = _team_and_audio(c, head)
+    with c.stream("POST", f"/conversations/{team}/messages", headers=head,
+                  json={"text": "@매니저 회의 정리해 줘", "audio_ids": [audio]}) as r:
+        events = [data for _, data in sse_events(r)]
+    assert any(e.get("type") == "route" and e.get("intent") == "meeting" for e in events)
+    assert any(e.get("type") == "error" and "받아쓰기 서버가 꺼져 있어요" in e.get("message", "") for e in events)
+    assert c.get(f"/uploads/{audio}").status_code == 404 and llm.calls == []

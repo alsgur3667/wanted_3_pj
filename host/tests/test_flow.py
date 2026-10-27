@@ -229,3 +229,13 @@ def test_관련_항목은_참고일_뿐_조언_신고를_change로_바꾸지_않
 def test_설명해_달라는_부탁은_change로_고르라고_알려_준다():
     """S4-biz-schedule-02(C5 3회 0/3): «왜 일정이 늘어나는지 설명해 달라»가 «결정을 바꿀 때만 change» 규칙 뒤 chat 으로 갔다."""
     assert "왜 일정이 늘어나는지" in CLASSIFY_PROMPT and "설명해 달라" in CLASSIFY_PROMPT
+
+
+def test_meeting_node_has_save_minutes():
+    from agent_host.flow import NODES, allowed
+
+    node = NODES["meeting"]
+    assert allowed(node, "tracker__save_minutes") and allowed(node, "tracker__create_task")
+    for words in ("녹음 시각", "확인 필요", "save_minutes"):
+        assert words in node.prompt
+    assert node.version >= 2

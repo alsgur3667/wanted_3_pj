@@ -121,3 +121,12 @@ def test_request_shape():
 def test_clock_formats_hours():
     assert clock(3810) == "1:03:30"
     assert clock(210) == "03:30"
+
+
+def test_stt_from_env():
+    from agent_host.transcribe import stt_from_env
+
+    assert stt_from_env({}) is None
+    client = stt_from_env({"STT_BASE_URL": "http://stt:8000/v1/", "STT_MODEL": "m"})
+    assert client.base_url == "http://stt:8000/v1" and client.model == "m"
+    assert stt_from_env({"STT_BASE_URL": "http://x/v1"}).model == "openai/whisper-large-v3-turbo"

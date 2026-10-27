@@ -28,6 +28,7 @@ from pydantic import BaseModel, ValidationError
 from agent_host.approvals import ApprovalBroker
 from agent_host.attachments import MAX_IMAGES, AttachmentError, Attachments
 from agent_host.picker import pick
+from agent_host.transcribe import stt_from_env
 from agent_host.llm import LLM
 from agent_host.orchestrator import Orchestrator
 from agent_host.presets import DEFAULT_PRESET, load_presets
@@ -118,7 +119,7 @@ class Connection(BaseModel):
 
 def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracker_env=None,
                tracker_http=urllib_http, model_probe=None, gpu_probe=None, ocr=None, picker=pick,
-               flow: bool = False, require_token: bool | None = None) -> FastAPI:
+               flow: bool = False, require_token: bool | None = None, stt=None) -> FastAPI:
     host_dir = Path(host_dir)
     if str(host_dir) not in sys.path:
         sys.path.insert(0, str(host_dir))  # 에이전트가 fileflow·agent_host를 import한다
@@ -137,7 +138,8 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     # 경로 기록(턴마다 한 줄): DB 옆 trace.jsonl. 시나리오 채점 · 대시보드가 읽는다(설계 2026-10-26 5절)
     tracer = TraceLog(os.environ.get("AGENT_HOST_TRACE") or Path(db_path).parent / "trace.jsonl")
     orchestrator = Orchestrator(registry, presets, store, llm, approvals, workspace=workspace, flow=flow,
-                                tracer=tracer, client=os.environ.get("AGENT_HOST_CLIENT") or "local-host")
+                                tracer=tracer, client=os.environ.get("AGENT_HOST_CLIENT") or "local-host",
+                                stt=stt if stt is not None else stt_from_env(os.environ), attachments=attachments)
 
     # 서버 호스트(바인딩이 127.0.0.1 밖)는 로그인 토큰으로 사람을 정한다. 로컬 호스트는 지금처럼 계정 헤더만 본다
     if require_token is None:
@@ -353,7 +355,8 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
             return StreamingResponse(quiet(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
 
         async def frames():
-            turn = orchestrator.run_turn(conversation_id, body.text, body.preset_id, author=author, images=images)
+            turn = orchestrator.run_turn(conversation_id, body.text, body.preset_id, author=author, images=images,
+                                         audio=audio)
             try:
                 async for event in turn:
                     yield f"event: {event['type']}\ndata: {json.dumps(event, ensure_ascii=False, default=str)}\n\n"

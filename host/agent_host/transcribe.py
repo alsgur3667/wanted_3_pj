@@ -128,3 +128,11 @@ def transcribe(path: Path, client: SttClient, on_progress: Callable[[int, int], 
     if all(not seg.ok for seg in segments):
         raise TranscribeError(ALL_FAILED)
     return Transcript(segments, chunks[-1][1], time.monotonic() - began, client.model)
+
+
+def stt_from_env(env) -> SttClient | None:
+    """호스트 설정: STT_BASE_URL 이 있으면 그 엔진을 쓴다(서버 호스트는 compose 가 http://stt:8000/v1 을 넣는다)."""
+    base = (env.get("STT_BASE_URL") or "").strip()
+    if not base:
+        return None
+    return SttClient(base, env.get("STT_MODEL") or "openai/whisper-large-v3-turbo", api_key=env.get("STT_API_KEY") or "")

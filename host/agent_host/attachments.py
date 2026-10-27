@@ -130,8 +130,13 @@ def image_note(images: list[dict]) -> str:
 
 def content_for_llm(message: dict) -> str | None:
     content = message.get("content")
-    images = message.get("images")
-    if not images:
+    notes = []
+    if message.get("images"):
+        notes.append(image_note(message["images"]))
+    if message.get("transcript"):
+        name = (message.get("audio") or {}).get("name", "녹음")
+        notes.append(f"[첨부 녹음: {name} — 받아쓴 글, 앞의 [분:초]는 녹음 시각]\n{message['transcript']}")
+    if not notes:
         return content
-    note = image_note(images)
+    note = "\n\n".join(notes)
     return f"{content}\n\n{note}" if content else note
