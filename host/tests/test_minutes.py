@@ -156,3 +156,14 @@ def test_memo_time_not_in_text_dropped():
     memo = "쿠폰은 한 장만 쓰기로 했다. 현우가 PR 을 올린다."
     r = {"title": "메모", "items": [{"kind": "결정", "text": "쿠폰은 한 장만", "quote": "쿠폰은 한 장만 쓰기로", "time": "12:34"}]}
     assert "12:34" not in build(r, memo, ROLES, NAMES, None).text
+
+
+def test_hold_that_only_lacks_an_owner_becomes_task():
+    # 10/27 팀 기준(A): 사람만 안 정한 일은 보류가 아니라 할 일(담당 확인 필요)
+    t = TRANSCRIPT + "\n[01:20] 화자 1: 마케팅 팀에 알려야 하는데 그건 담당자 정해지면 하는 걸로 남겨 두죠."
+    r = raw()
+    r["items"].append({"kind": "보류", "text": "마케팅 팀에 바뀐 날짜 알리기", "speaker": 1,
+                       "quote": "담당자 정해지면 하는 걸로 남겨 두죠", "time": "01:20"})
+    m = build(r, t, ROLES, NAMES, 90.0)
+    task = next(x for x in m.tasks if "마케팅" in x["title"])
+    assert task["owner"] == "담당 확인 필요" and "마케팅" not in m.text.split("보류", 1)[1].split("할 일(업무별)", 1)[0]

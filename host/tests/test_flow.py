@@ -330,3 +330,11 @@ def test_meeting_node_v12_uses_draft_minutes():
     for words in ("tracker__draft_minutes", "quote", "role", "구성원 직함", "how"):
         assert words in p, words
     assert p.index("tracker__draft_minutes") < p.index("tracker__save_minutes")   # 글 회의록은 실패했을 때만
+
+
+def test_meeting_node_v13_owner_missing_is_still_task():
+    from agent_host.flow import NODES
+
+    p = NODES["meeting"].prompt
+    assert NODES["meeting"].version >= 13
+    assert "담당자 정해지면" in p and "누가 할지는 다음 회의에서" in p and "일 자체를 미룬 것만" in p

@@ -17,6 +17,8 @@ _DROP = re.compile(r"[\s\.,!?…·~\-—\"'“”‘’()\[\]«»:;]")
 SAME_ITEM = 0.6
 NO_OWNER = "담당 확인 필요"
 MIN_QUOTE = 4   # 이보다 짧은 근거(«네» · «3»)는 어디에나 있어 근거로 치지 않는다
+# 사람만 안 정한 일(«담당자 정해지면 · 누가 할지는 다음 회의에서»)은 보류가 아니라 할 일(담당 확인 필요) — 10/27 팀 기준
+_OWNER_LATER = re.compile(r"(담당자?\s*(가|는|를)?\s*정해지면|누가\s*할지)")
 _REQUEST = re.compile(r"(주세요|주실\s*수|부탁|해\s*줘)")   # 남에게 시키는 말 — 말한 사람이 담당이 아니다
 
 
@@ -132,6 +134,11 @@ def build(raw: dict, transcript: str, roles: list[str], names: list[str], durati
             notes.append(f"«{text[:20]}» 근거가 받아쓴 글에 없음")
         items.append({**item, "text": text, "time": time, "grounded": ok})
 
+    for i in items:   # 일은 정했고 사람만 미룬 보류 → 할 일
+        if i["kind"] == "보류" and _OWNER_LATER.search(f"{i.get('quote') or ''} {i['text']}"):
+            notes.append(f"보류 «{i['text'][:20]}» → 할 일(사람만 정하지 않음)")
+            i.update(kind="할 일", owner=NO_OWNER, speaker=None)
+
     # 결정 · 보류에 같은 항목이 있으면 결정에서 뺀다
     holds = [i["text"] for i in items if i["kind"] == "보류"]
     kept = []
@@ -151,7 +158,7 @@ def build(raw: dict, transcript: str, roles: list[str], names: list[str], durati
     for i in (x for x in kept if x["kind"] == "할 일"):
         owner = (i.get("owner") or "").strip()
         owner_role = owner if owner in roles else None
-        if owner and not owner_role and owner not in transcript:
+        if owner and owner != NO_OWNER and not owner_role and owner not in transcript:
             notes.append(f"할 일 «{i['text'][:20]}» 담당 «{owner}» 지움(회의에서 나오지 않음)")
             owner = ""
         if owner_role:
