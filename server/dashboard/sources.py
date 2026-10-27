@@ -152,6 +152,39 @@ def list_runs(folder: Path) -> list[dict]:
     return out
 
 
+def save_stt(folder: Path, data: dict) -> str:
+    """compare_stt.py 결과(json)를 저장한다. 같은 시각 이름이 있으면 -2 … 를 붙인다(덮어쓰지 않는다)."""
+    meta = data.get("meta") if isinstance(data, dict) else None
+    if not isinstance(meta, dict) or not isinstance(data.get("runs"), list) or not isinstance(meta.get("engines"), list):
+        raise ValueError("meta(engines) · runs 가 있어야 한다")
+    at = str(meta.get("at", ""))
+    if not _AT.match(at):
+        raise ValueError("at 이 올바르지 않다")
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    name, n = f"stt-{at}.json", 1
+    while (folder / name).exists():
+        n += 1
+        name = f"stt-{at}-{n}.json"
+    (folder / name).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    return name
+
+
+def list_stt(folder: Path) -> list[dict]:
+    """받아쓰기 비교 결과를 줄(엔진 × 녹음)로 편다. 새 실행이 위."""
+    out = []
+    for f in sorted(Path(folder).glob("stt-*.json"), reverse=True):
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        m = d.get("meta") or {}
+        for r in d.get("runs") or []:
+            out.append({"file": f.name, "at": m.get("at"), "commit": m.get("commit"), "gpu_note": m.get("gpu_note"),
+                        **{k: r.get(k) for k in ("engine", "model", "audio", "duration", "rtf", "cer", "failed", "error")}})
+    return out
+
+
 def load_run(folder: Path, name: str) -> dict:
     if not _NAME.match(name) or ".." in name:
         raise ValueError("결과 파일 이름이 올바르지 않다")

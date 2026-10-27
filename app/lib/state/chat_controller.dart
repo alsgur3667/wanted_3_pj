@@ -55,6 +55,7 @@ class ChatController extends ChangeNotifier {
 
   /// 보내기 전에 붙여 둔 이미지 경로(같은 PC). 보낼 때 호스트가 복사하고 OCR로 글자를 읽는다
   List<String> pendingImages = [];
+  String? pendingAudio; // 회의 녹음 경로(내 PC), 한 번에 하나
   static const maxImages = 4;
 
   bool connected = false;
@@ -65,6 +66,7 @@ class ChatController extends ChangeNotifier {
   String currentPresetId = 'non_dev';
   Timeline timeline = Timeline();
   String? _lastText;
+  String? _lastAudio; // 다시 보내기 때 녹음도 다시 올린다
   int _seen = 0; // 지금 타임라인이 반영한 저장 메시지 수
 
   // 계정 · 프로젝트
@@ -400,8 +402,24 @@ class ChatController extends ChangeNotifier {
     }
   }
 
+  /// 고르기 창으로 회의 녹음 하나를 붙인다. 다시 고르면 앞의 것을 바꾼다.
+  Future<String?> attachAudio() async {
+    try {
+      final picked = await local.pick('audio');
+      if (picked.isNotEmpty) pendingAudio = picked.first;
+      notifyListeners();
+      return null;
+    } on Exception catch (e) {
+      return '녹음을 고르지 못했다: $e';
+    }
+  }
+
+  /// 입력칸 위에 보이는 첨부(이미지들 + 녹음)
+  List<String> get pendingAttachments => [...pendingImages, ?pendingAudio];
+
   void removePending(String path) {
     pendingImages = pendingImages.where((p) => p != path).toList();
+    if (pendingAudio == path) pendingAudio = null;
     notifyListeners();
   }
 
@@ -412,34 +430,53 @@ class ChatController extends ChangeNotifier {
 
   Future<void> send(String text) async {
     final images = pendingImages;
-    final trimmed = text.trim().isEmpty && images.isNotEmpty ? '(이미지 첨부)' : text.trim();
+    final audio = pendingAudio;
+    final trimmed = text.trim().isNotEmpty
+        ? text.trim()
+        : audio != null
+        ? '(녹음 첨부)'
+        : images.isNotEmpty
+        ? '(이미지 첨부)'
+        : '';
     if (trimmed.isEmpty || !canSend) return;
     _lastText = trimmed;
+    _lastAudio = audio;
     busy = true;
     pendingImages = [];
+    pendingAudio = null;
     timeline.addUser(trimmed, author: meId, images: [
       for (final p in images) {'name': p.split(RegExp(r'[\\/]')).last, 'reading': true},
+      if (audio != null) {'name': audio.split(RegExp(r'[\\/]')).last, 'kind': 'audio'},
     ]);
     notifyListeners();
     final id = conversationId!;
     final host = _hostFor(id);
+    var refused = false; // 호스트가 거절함(저장되지 않음)
     try {
       // 팀 호스트가 따로 있으면 경로를 보낼 수 없다: 내 PC 가 읽고(OCR) 앱이 내용을 올린 뒤 id 로 보낸다
       final upload = split && identical(host, client) && images.isNotEmpty;
       final ids = upload ? await _uploadToTeam(images) : const <String>[];
-      await for (final event
-          in host.send(id, trimmed, currentPresetId, images: upload ? const [] : images, imageIds: ids)) {
+      // 녹음은 경로로 보내지 않는다: 내 PC 가 복사한 뒤, 팀 호스트가 따로 있으면 내용을 올린다
+      final audioIds = audio == null
+          ? const <String>[]
+          : split && identical(host, client)
+          ? await _uploadToTeam([audio])
+          : [(await local.prepareImage(audio))['id'] as String];
+      await for (final event in host.send(id, trimmed, currentPresetId,
+          images: upload ? const [] : images, imageIds: ids, audioIds: audioIds)) {
         timeline.apply(event);
         notifyListeners();
       }
     } on Exception catch (e) {
-      timeline.items.add(ErrorItem('호스트와 통신하지 못했다: $e', true));
+      // 호스트가 요청을 거절한 것(4xx)은 같은 것을 다시 보내도 같다: 안내만 보이고 다시 보내기는 띄우지 않는다
+      refused = e is HostException && e.status != null && e.status! < 500;
+      timeline.items.add(refused ? ErrorItem(e.message, false) : ErrorItem('호스트와 통신하지 못했다: $e', true));
       connected = await host.health();
     } finally {
       busy = false;
       notifyListeners();
     }
-    await _syncSeen(id);
+    if (!refused) await _syncSeen(id); // 거절된 말은 저장되지 않아 다시 그리면 안내까지 사라진다
     if (personal.any((c) => c['id'] == id)) {
       try {
         await _loadPersonal(); // 첫 말이 대화 제목이 된다
@@ -454,9 +491,19 @@ class ChatController extends ChangeNotifier {
     final ids = <String>[];
     for (final path in paths) {
       final ready = await local.prepareImage(path);
-      final bytes = await local.download(ready['id'] as String);
-      final up = await client.uploadImage(ready['name'] as String, bytes, ready['text'] as String? ?? '', ready['error'] as String?);
-      ids.add(up['id'] as String);
+      try {
+        final bytes = await local.download(ready['id'] as String);
+        final up = await client.uploadImage(ready['name'] as String, bytes, ready['text'] as String? ?? '', ready['error'] as String?);
+        ids.add(up['id'] as String);
+      } finally {
+        if (ready['kind'] == 'audio' || RegExp(r'\.(m4a|mp3|wav|webm|ogg)$', caseSensitive: false).hasMatch(path)) {
+          try {
+            await local.deleteUpload(ready['id'] as String); // 녹음 복사본을 내 PC 에 쌓아 두지 않는다
+          } on Exception {
+            // 내 PC 호스트가 1시간 뒤 청소한다
+          }
+        }
+      }
     }
     return ids;
   }
@@ -485,7 +532,9 @@ class ChatController extends ChangeNotifier {
 
   Future<void> retryLast() async {
     final text = _lastText;
-    if (text != null) await send(text);
+    if (text == null) return;
+    if (_lastAudio != null) pendingAudio = _lastAudio;
+    await send(text);
   }
 
   Future<void> approve(String approvalId, bool approve) async {

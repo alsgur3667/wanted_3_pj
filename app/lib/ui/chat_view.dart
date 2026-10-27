@@ -183,6 +183,16 @@ class _ChatViewState extends State<ChatView> {
           ],
         ),
       ),
+      TranscribeItem() => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Row(
+          children: [
+            Icon(Icons.graphic_eq, size: 14, color: c.muted),
+            const SizedBox(width: 6),
+            Text(item.label, style: TextStyle(fontSize: 12, color: c.muted)),
+          ],
+        ),
+      ),
       ErrorItem(:final message, :final retryable) => Container(
         margin: const EdgeInsets.symmetric(vertical: 6),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -250,7 +260,12 @@ class _Attached extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (image['id'] != null)
+                  if (image['kind'] == 'audio')
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                      child: Icon(Icons.graphic_eq, color: c.accent),
+                    )
+                  else if (image['id'] != null)
                     Image.network(
                       ctrl.uploadUrl(image['id'] as String),
                       height: 130,

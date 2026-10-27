@@ -311,3 +311,18 @@ def test_여러_번_돌린_결과를_시나리오별_통과_횟수와_평균으�
     assert agg["by_id"]["A"] == 3 and agg["by_id"]["B"] == 2
     md = rs.aggregate_md({"m": agg}, ["A", "B"])
     assert "| A | 3/3 |" in md and "| B | 2/3 |" in md and "1.67" in md
+
+
+def test_녹음을_붙이면_받아쓴_글이_회의_정리로_간다():
+    import shutil
+
+    if shutil.which("ffmpeg") is None:
+        pytest.skip("ffmpeg 가 없다")
+    FakeLLM, _, _, TurnEnd = host()
+    sc = {"id": "T", "account": ACC, "situation": "meeting", "channel": "팀 채팅", "turns": ["@매니저 회의 정리해 줘"],
+          "audio": {"name": "회의.m4a", "transcript": ["쿠폰은 한 장만 쓰기로 해요", "(확인 필요)"]}}
+    llm = FakeLLM([TurnEnd("회의록을 정리했어요", [])])
+    out = rs.run_one(sc, llm, "nodes")
+    assert out["trace"]["intent"] == "meeting" and out["trace"]["node"] == "meeting"
+    sent = llm.calls[0][0][-1]["content"]
+    assert "[00:00] 쿠폰은 한 장만 쓰기로 해요" in sent and "[00:30 ~ " in sent and "확인 필요: 받아쓰지 못함" in sent

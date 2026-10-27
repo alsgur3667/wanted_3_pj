@@ -39,10 +39,11 @@ class FakeTracker:
     def list_items(self, limit=10):
         return [Item("#3", "로그인 버튼", "u3", "열림")]
 
-    def create_item(self, title, body):
+    def create_item(self, title, body, labels=()):
         if self.fail:
             raise TrackerError("GitHub: 토큰에 권한이 없다")
         self.made.append((title, body))
+        self.labels = tuple(labels)
         return Item("#9", title, "u9")
 
     def comment(self, ref, body):
@@ -229,3 +230,77 @@ def test_열린_PR_보기는_승인_없이_리뷰_대기를_보인다(setup):
     assert not spec("list_pulls").requires_approval
     out = run("list_pulls", ctx(tracker=PullTracker()))
     assert out["table"]["rows"] == [["#10", "주문 내역 정렬 옵션", "리뷰 대기", "p10"]] and "PR" in out["summary"]
+
+
+# ---------- 회의록 저장(회의 서기) ----------
+
+def test_save_minutes_needs_approval():
+    assert spec("save_minutes").requires_approval
+
+
+def test_save_minutes_creates_issue_with_prefix_and_label(setup):
+    _, _, ctx = setup
+    tracker = FakeTracker()
+    out = run("save_minutes", ctx(tracker), title="10/28 쿠폰 회의", body="결정: 쿠폰은 한 장만 [03:30]")
+    assert tracker.made == [("[회의록] 10/28 쿠폰 회의", "결정: 쿠폰은 한 장만 [03:30]")]
+    assert tracker.labels == ("회의록",)
+    assert "#9" in out["summary"]
+
+
+def test_save_minutes_rejects_unknown_where(setup):
+    _, _, ctx = setup
+    with pytest.raises(ToolError, match=r"회의록은 지금 이슈\(issue\)로만 남긴다"):
+        run("save_minutes", ctx(), title="a", body="b", where="pr")
+
+
+def test_save_minutes_preview_shows_where(setup):
+    _, _, ctx = setup
+    tracker = FakeTracker()
+    rows = preview("save_minutes", ctx(tracker), title="10/28 쿠폰 회의", body="결정: …")["table"]["rows"]
+    assert ["저장 위치", "이슈"] in rows
+    assert tracker.made == []
+
+
+def test_save_minutes_does_not_double_prefix(setup):
+    _, _, ctx = setup
+    tracker = FakeTracker()
+    run("save_minutes", ctx(tracker), title="[회의록] 10/27 쿠폰 회의", body="결정: …")
+    assert tracker.made[0][0] == "[회의록] 10/27 쿠폰 회의"
+
+
+# ---------- 회의록 결정 · 보류 중복 빼기(10/27 #36 · #40) ----------
+
+def test_dedupe_removes_held_item_from_decisions():
+    from agents.tracker.agent import dedupe_minutes
+
+    body = ("## 결정\n- 결제하기 버튼은 화면 하단에 고정한다. [00:00]\n"
+            "- 다크모드는 이번 범위에서 제외하고 나중에 따로 논의한다. [01:22]\n\n"
+            "## 보류\n- 다크모드는 나중에 따로 논의한다. [01:22]\n")
+    out = dedupe_minutes(body)
+    assert "결제하기 버튼" in out and out.count("다크모드") == 1
+    assert out.index("다크모드") > out.index("## 보류")
+
+
+def test_dedupe_plain_headers_and_empty_decisions():
+    from agents.tracker.agent import dedupe_minutes
+
+    body = ("결정\n- 쿠폰 여러 장 화면(8번 이슈)은 보류된 상태이므로 작업에서 제외한다. [00:25]\n\n"
+            "보류\n- 쿠폰 여러 장 화면(8번 이슈)은 보류한다. [00:25]\n")
+    out = dedupe_minutes(body)
+    assert out.count("8번 이슈") == 1
+    assert "결정\n- 없음" in out
+
+
+def test_dedupe_keeps_different_items():
+    from agents.tracker.agent import dedupe_minutes
+
+    body = ("## 결정\n- 쿠폰은 한 장만 적용한다. 두 번째 쿠폰을 고르면 앞에 선택한 쿠폰이 빠진다. [00:28]\n"
+            "- 금요일 정기 배포에 포함한다. [00:28]\n\n## 보류\n- 쿠폰 여러 장 사용 가능 여부는 다음 달에 다시 논의한다. [00:28]\n")
+    assert dedupe_minutes(body) == body
+
+
+def test_save_minutes_saves_deduped_body(setup):
+    _, _, ctx = setup
+    tracker = FakeTracker()
+    run("save_minutes", ctx(tracker), title="리뷰", body="## 결정\n- 다크모드는 나중에 논의한다.\n\n## 보류\n- 다크모드는 나중에 논의한다.\n")
+    assert tracker.made[0][1].count("다크모드") == 1

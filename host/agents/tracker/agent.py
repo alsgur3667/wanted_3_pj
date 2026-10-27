@@ -7,7 +7,9 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date
+from difflib import SequenceMatcher
 
 from agent_host.spec import Agent, ToolContext, ToolError, tool
 from agent_host.trackers import TrackerError
@@ -113,6 +115,82 @@ def create_task(ctx: ToolContext, title: str, body: str) -> dict:
             "table": {"columns": ["항목", "주소"], "rows": [[item.key, item.url]]}}
 
 
+MINUTES_WHERE = {"issue": "이슈"}   # 회의록 저장 위치. 토큰에 쓰기 권한이 생기면 "pr" 을 더하고, 앱이 승인 카드에서 고르게 한다
+MINUTES_LABEL = "회의록"
+
+
+def _minutes_where(where: str) -> str:
+    if where not in MINUTES_WHERE:
+        raise ToolError("회의록은 지금 이슈(issue)로만 남긴다")
+    return MINUTES_WHERE[where]
+
+
+_SECTION = re.compile(r"^\s*(?:#+\s*)?(배경|결정|보류|할 일|질문)\s*$")
+_NOISE = re.compile(r"\[[0-9:]+\]|[\s\.,·()\[\]«»\-—:]")
+SAME_ITEM = 0.6  # 결정 줄과 보류 줄이 이만큼 비슷하면 같은 항목으로 본다
+
+
+def _same(a: str, b: str) -> bool:
+    a, b = _NOISE.sub("", a), _NOISE.sub("", b)
+    return bool(a and b) and (a in b or b in a or SequenceMatcher(None, a, b).ratio() >= SAME_ITEM)
+
+
+def dedupe_minutes(body: str) -> str:
+    """보류에 있는 항목을 결정에서 뺀다(10/27 «다크 모드는 나중에 논의»를 두 칸에 적음). 결정이 비면 «없음»."""
+    lines = body.split("\n")
+    sections, current = {}, None
+    for i, line in enumerate(lines):
+        m = _SECTION.match(line)
+        if m:
+            current = m.group(1)
+            sections.setdefault(current, [])
+        elif current and line.lstrip().startswith("- "):
+            sections[current].append(i)
+    held = [lines[i].lstrip()[2:] for i in sections.get("보류", [])]
+    drop = {i for i in sections.get("결정", []) if any(_same(lines[i].lstrip()[2:], h) for h in held)}
+    if not drop:
+        return body
+    kept = sections["결정"] and all(i in drop for i in sections["결정"])
+    out = []
+    for i, line in enumerate(lines):
+        if i in drop:
+            if kept and i == min(drop):
+                out.append("- 없음")
+            continue
+        out.append(line)
+    return "\n".join(out)
+
+
+def _minutes_title(title: str) -> str:
+    """«[회의록] 제목». 모델이 이미 붙였으면 한 번만(10/27 «[회의록] [회의록]»)."""
+    title = title.strip()
+    while title.startswith("[회의록]"):
+        title = title[len("[회의록]"):].strip()
+    return f"[회의록] {title}"
+
+
+def preview_minutes(ctx: ToolContext, title: str, body: str, where: str = "issue") -> dict:
+    tracker = _tracker(ctx)
+    return {"summary": f"{tracker.where()}에 회의록을 남긴다",
+            "table": {"columns": ["항목", "내용"], "rows": [["저장 위치", _minutes_where(where)],
+                                                          ["제목", _minutes_title(title)], ["내용", _short(dedupe_minutes(body))]]}}
+
+
+@tool(requires_approval=True, preview=preview_minutes)
+def save_minutes(ctx: ToolContext, title: str, body: str, where: str = "issue") -> dict:
+    """회의록을 남긴다(회의 서기). title은 «10/28 쿠폰 회의»처럼 날짜 · 주제, body는 결정 · 보류 · 할 일 · 질문을
+    항목마다 녹음 시각과 함께 적은 회의록. 확인 필요 구간은 그대로 옮긴다. where는 저장 위치로 지금은 issue 만 된다.
+    할 일은 이 도구가 아니라 create_task로 하나씩 만든다."""
+    _minutes_where(where)
+    tracker = _tracker(ctx)
+    try:
+        item = tracker.create_item(_minutes_title(title), dedupe_minutes(body), labels=(MINUTES_LABEL,))
+    except TrackerError as e:
+        raise ToolError(str(e)) from e
+    return {"summary": f"{tracker.where()}에 회의록을 남겼다: {item.key} {item.title}",
+            "table": {"columns": ["항목", "주소"], "rows": [[item.key, item.url]]}}
+
+
 def _destinations(ctx: ToolContext, ref: str) -> list[tuple[str, object, str]]:
     """진행 보고를 남길 구성원들의 작업 도구. (누구의 어디, 도구 또는 오류, 남기는 방법).
     ref는 말한 사람의 도구 항목이라 그 도구에서만 댓글로 쓰고, 나머지는 새 항목으로 쓴다."""
@@ -174,5 +252,5 @@ AGENT = Agent(
     id="tracker",
     name="작업 도구 담당",
     description="사람마다 고른 GitHub · Jira · Notion · Slack에서 할 일을 보고 만들고, 개발 진행을 쉬운 말로 팀에 알린다.",
-    tools=[list_tasks, list_pulls, search_tasks, create_task, send_progress_report],
+    tools=[list_tasks, list_pulls, search_tasks, create_task, send_progress_report, save_minutes],
 )

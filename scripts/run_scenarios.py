@@ -237,6 +237,40 @@ def run_one(sc: dict, llm, flow: str) -> dict:
                 os.environ[k] = v
 
 
+CHECK_NEEDED = "(확인 필요"
+
+
+def _silent_wav(seconds: float) -> bytes:
+    import io
+    import wave
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(b"\x00\x00" * int(16000 * seconds))
+    return buf.getvalue()
+
+
+def _scripted_stt(transcript: list[str]):
+    """시나리오의 audio.transcript 를 30초 조각마다 차례로 돌려주는 STT(실제 Whisper 대신, 결과가 매번 같게).
+    «(확인 필요»로 시작하는 조각은 500 으로 답해 받아쓰기 실패를 흉내 낸다."""
+    import httpx
+
+    from agent_host.transcribe import SttClient
+
+    left = list(transcript)
+
+    def handler(request):
+        text = left.pop(0) if left else ""
+        if text.startswith(CHECK_NEEDED):
+            return httpx.Response(500, json={"error": "scenario"})
+        return httpx.Response(200, json={"text": text})
+
+    return SttClient("http://scenario-stt/v1", "scenario-stt", http=httpx.Client(transport=httpx.MockTransport(handler)))
+
+
 def _tracker(sc: dict) -> dict:
     seed = sc.get("tracker")
     if not seed:
@@ -254,8 +288,10 @@ def _run_one(sc, llm, flow, acc, create_app, Store, TestClient) -> dict:
         os.environ["FILEFLOW_CONTENT_DB"] = str(Path(tmp) / "content.db")
         images = sc.get("images") or []
         ocr = _ScriptedOCR([i["text"] for i in images])
+        audio = sc.get("audio")
+        stt = {"stt": _scripted_stt(audio["transcript"])} if audio else {}
         app = create_app(HOST, llm, db, team_source=_NoTeam(), flow=flow != "legacy", ocr=lambda: ocr,
-                         require_token=False, **_tracker(sc))   # 셸에 AGENT_HOST_BIND 가 남아 있어도 토큰을 요구하지 않는다
+                         require_token=False, **_tracker(sc), **stt)   # 셸에 AGENT_HOST_BIND 가 남아 있어도 토큰을 요구하지 않는다
         store = Store(db)   # 데모 계정 · 프로젝트는 create_app 이 먼저 만든다
         store.add_account(acc["id"], acc.get("name", acc["id"]), acc["role"], acc.get("title", ""))
         project = store.find_project("쇼핑앱")
@@ -278,9 +314,18 @@ def _run_one(sc, llm, flow, acc, create_app, Store, TestClient) -> dict:
             else:
                 conv_id = next(c for c in project["channels"] if c["name"] == place)["id"]
             paths = [str(ROOT / i["file"]) for i in images]
+            audio_ids = []
+            if audio:   # 조각 수 = transcript 줄 수가 되게 30초 × 줄 수보다 조금 짧은 무음 녹음을 올린다
+                import base64
+
+                wav = _silent_wav(30 * len(audio["transcript"]) - 5)
+                up = client.post("/uploads", headers=h, json={"name": audio["name"].rsplit(".", 1)[0] + ".wav",
+                                                              "data": base64.b64encode(wav).decode()})
+                audio_ids = [up.json()["id"]]
             for n, text in enumerate(sc["turns"]):
                 reply = ""
-                body = {"text": text, "preset_id": acc["role"], "images": paths if n == 0 else []}
+                body = {"text": text, "preset_id": acc["role"], "images": paths if n == 0 else [],
+                        "audio_ids": audio_ids if n == 0 else []}
                 with client.stream("POST", f"/conversations/{conv_id}/messages", headers=h, json=body) as r:
                     if r.status_code != 200:   # 오류를 «조용함»(silent)으로 채점하지 않게 바로 멈춘다
                         r.read()

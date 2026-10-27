@@ -106,3 +106,18 @@ def test_이상한_결과는_올리지_않는다(tmp_path, bad):
 def test_결과_파일_이름은_폴더_밖을_가리킬_수_없다(tmp_path):
     with pytest.raises(ValueError):
         src.load_run(tmp_path, "../../etc/passwd")
+
+
+STT = {"meta": {"at": "20261027-153000", "commit": "abc1234", "gpu_note": "", "engines": [{"name": "turbo"}]},
+       "runs": [{"engine": "turbo", "model": "m", "audio": "01-coupon.m4a", "duration": 90.0, "elapsed": 3.0,
+                 "rtf": 0.033, "cer": 0.08, "failed": 0, "segments": []}]}
+
+
+def test_받아쓰기_비교_결과를_올리고_목록으로_본다(tmp_path):
+    name = src.save_stt(tmp_path, STT)
+    assert name == "stt-20261027-153000.json"
+    assert src.save_stt(tmp_path, STT) != name                       # 같은 시각이어도 덮어쓰지 않는다
+    rows = src.list_stt(tmp_path)
+    assert rows[0]["engine"] == "turbo" and rows[0]["cer"] == 0.08 and rows[0]["file"].startswith("stt-")
+    with pytest.raises(ValueError):
+        src.save_stt(tmp_path, {"meta": {"at": "../x"}, "runs": []})

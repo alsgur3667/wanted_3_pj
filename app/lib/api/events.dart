@@ -35,6 +35,7 @@ sealed class HostEvent {
             j['error'] as String?,
             (j['denied'] ?? false) as bool,
           ),
+        'transcribe_progress' => TranscribeProgress((j['done'] as num).toInt(), (j['total'] as num).toInt()),
         'route' => RouteEvent(j['intent'] as String, j['node'] as String, (j['reason'] ?? '') as String),
         'error' => ErrorEvent(j['message'] as String, (j['retryable'] ?? false) as bool),
         'done' => const Done(),
@@ -48,6 +49,13 @@ class RouteEvent extends HostEvent {
   final String intent;
   final String node;
   final String reason;
+}
+
+/// 회의 녹음 받아쓰기 진행: 조각 done / total 개를 받아썼다.
+class TranscribeProgress extends HostEvent {
+  const TranscribeProgress(this.done, this.total);
+  final int done;
+  final int total;
 }
 
 class TextDelta extends HostEvent {

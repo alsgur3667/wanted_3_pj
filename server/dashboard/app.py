@@ -32,7 +32,7 @@ def _today_utc_start() -> str:
 
 def create_app(logs: Path | str, gateway: str, transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
     logs = Path(logs)
-    db, runs = logs / "gateway.db", logs / "scenarios"
+    db, runs, stt = logs / "gateway.db", logs / "scenarios", logs / "stt"
     client = httpx.AsyncClient(base_url=gateway, transport=transport, timeout=httpx.Timeout(5, connect=2))
 
     @asynccontextmanager
@@ -112,6 +112,28 @@ def create_app(logs: Path | str, gateway: str, transport: httpx.AsyncBaseTranspo
             raise HTTPException(413, "결과가 너무 크다(2MB 까지)")
         try:
             name = src.save_result(runs, json.loads(body))
+        except (ValueError, TypeError) as e:
+            return JSONResponse({"error": str(e)}, status_code=400)
+        return {"file": name}
+
+    @app.get("/api/stt")
+    async def stt_list():
+        return src.list_stt(stt)
+
+    @app.get("/api/stt/{name}")
+    async def stt_detail(name: str):
+        try:
+            return src.load_run(stt, name)
+        except ValueError as e:
+            raise HTTPException(404, str(e)) from e
+
+    @app.post("/api/stt", status_code=201)
+    async def stt_upload(request: Request):
+        body = await request.body()
+        if len(body) > MAX_UPLOAD:
+            raise HTTPException(413, "결과가 너무 크다(2MB 까지)")
+        try:
+            name = src.save_stt(stt, json.loads(body))
         except (ValueError, TypeError) as e:
             return JSONResponse({"error": str(e)}, status_code=400)
         return {"file": name}

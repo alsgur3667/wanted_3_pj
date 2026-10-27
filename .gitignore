@@ -10,3 +10,6 @@ __pycache__/
 ml/intent/.venv/
 ml/intent/out/
 ml/intent/base/
+
+# 받아쓰기 비교용 녹음 · 정답 글(저장소에 넣지 않는다, docs/tests/stt/README.md)
+local/stt/

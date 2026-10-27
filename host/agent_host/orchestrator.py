@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 from collections.abc import AsyncIterator
 
 from pydantic import ValidationError
@@ -23,6 +24,7 @@ from agent_host.presets import DEFAULT_PRESET, Preset
 from agent_host.registry import SEPARATOR, Registry
 from agent_host.spec import ToolContext, ToolError
 from agent_host.trace import TraceLog, TurnTrace
+from agent_host.transcribe import UNAVAILABLE, SttClient, SttUnavailable, TranscribeError, transcribe
 from agent_host.store import Store, effective_settings, missing_required
 
 
@@ -47,6 +49,8 @@ class Orchestrator:
         client: str = "local-host",
         flow: bool = False,
         tracer: TraceLog | None = None,
+        stt: SttClient | None = None,
+        attachments=None,
     ):
         self.registry = registry
         self.presets = presets
@@ -58,13 +62,16 @@ class Orchestrator:
         self.client = client        # 모델 호출 기록에 남는 «보낸 쪽»(로컬 호스트 · 서버 호스트)
         self.flow = flow  # 켜면 한 턴을 의도 분류 → 작업 노드로 나눈다(docs/superpowers/specs/2026-10-26-core-flow-design.md)
         self.tracer = tracer        # 경로 기록(턴마다 한 줄). 없으면 남기지 않는다
+        self.stt = stt              # 회의 녹음 받아쓰기 엔진. 없으면 녹음 턴은 «서버가 꺼져 있어요»
+        self.attachments = attachments  # 받아쓴 녹음을 지울 첨부 보관소
         self._states: dict[str, dict] = {}
 
     def state_for(self, agent_id: str) -> dict:
         return self._states.setdefault(agent_id, {})
 
     async def run_turn(self, conversation_id: str, text: str, preset_id: str,
-                       author: str | None = None, images: list[dict] | None = None) -> AsyncIterator[dict]:
+                       author: str | None = None, images: list[dict] | None = None,
+                       audio: list[dict] | None = None) -> AsyncIterator[dict]:
         conv = self.store.get_conversation(conversation_id)
         if conv is not None and conv["preset_id"] != preset_id:
             self.store.set_preset(conversation_id, preset_id)
@@ -74,6 +81,28 @@ class Orchestrator:
             message["author"] = author
         if images:
             message["images"] = images  # 첨부 이미지와 OCR로 읽은 글자
+        failure = None
+        if audio:
+            # 녹음 턴: 분류하지 않고 회의 정리로 간다. 받아쓰기는 메시지를 저장하기 전에 끝낸다(받아쓴 글을 함께 남긴다)
+            yield {"type": "route", "intent": "meeting", "node": "meeting", "reason": "녹음 첨부"}
+            heard = None
+            listening = self._transcribe(audio[0])
+            try:
+                async for event in listening:
+                    if event["type"] == "transcript":
+                        heard = event["result"]
+                    elif event["type"] == "error":
+                        failure = event
+                    else:
+                        yield event
+            finally:
+                await listening.aclose()   # 앱이 연결을 끊어도 받아쓰기를 멈추고 녹음을 지운다
+            message["audio"] = {"name": audio[0].get("name", ""), "duration": heard.duration if heard else None,
+                                "engine": heard.engine if heard else None, "failed": heard.failed() if heard else None}
+            if heard:
+                message["transcript"] = heard.text()
+        # 녹음 턴은 그 녹음만 보고 정리한다. 같은 방의 앞 회의록을 넘기면 모델이 그대로 베낀다(10/27 실측)
+        since = len(self.store.messages(conversation_id)) if audio else 0
         self.store.add_message(conversation_id, message)
         self.store.set_title_if_empty(conversation_id, text.strip()[:30])
         tools = self._tools_for(preset)
@@ -89,7 +118,20 @@ class Orchestrator:
                           node=meta["task"])
 
         node = None
-        if self.flow:
+        if audio:
+            route = Route("meeting", "녹음 첨부", 1.0)
+            node = NODES["meeting"]
+            trace.flow, trace.intent, trace.confidence = "nodes", route.intent, route.confidence
+            trace.node, trace.prompt_version = node.id, node.label
+            self.store.add_message(conversation_id, {"role": "route", "intent": route.intent, "node": node.id,
+                                                     "reason": route.reason, "asked": []})
+            if failure:
+                trace.see(failure)
+                self._write_trace(trace)
+                yield failure
+                yield {"type": "done"}
+                return
+        elif self.flow:
             # 2 의도 분류 → 노드. 요청 정리 노드는 빠진 정보를 한 대화에 한 번만 되묻는다
             asked: list[str] = []
             _checked_missing = False
@@ -131,6 +173,7 @@ class Orchestrator:
                 self._write_trace(trace)
                 yield {"type": "done"}
                 return
+        if node is not None:
             system = f"{system}\n\n{node.prompt}"
             meta["task"] = f"node/{node.id}"
             tools = [t for t in tools if allowed(node, t["function"]["name"])]
@@ -143,7 +186,7 @@ class Orchestrator:
         try:
             while True:
                 messages = [{"role": "system", "content": system}]
-                messages += self._for_llm(self.store.messages(conversation_id))
+                messages += self._for_llm(self.store.messages(conversation_id)[since:])
                 end = None
                 trace.llm_calls += 1
                 try:
@@ -210,6 +253,58 @@ class Orchestrator:
             return list(await asyncio.to_thread(tracker.similar_items, text))[:3]
         except Exception:  # noqa: BLE001 — 찾기 실패가 되묻기를 막지 않게
             return []
+
+    async def _transcribe(self, record: dict) -> AsyncIterator[dict]:
+        """녹음 하나를 받아쓴다. 진행(transcribe_progress)을 내보내고 끝에 transcript 또는 error 하나. 녹음은 끝나면 지운다."""
+        stop = threading.Event()
+        work = getter = None
+        try:
+            path = self.attachments.path(record["id"]) if self.attachments else None
+            if self.stt is None:
+                raise SttUnavailable(UNAVAILABLE)
+            if path is None:
+                raise TranscribeError("녹음 파일을 찾지 못했어요. 다시 올려 주세요")
+            loop = asyncio.get_running_loop()
+            progress: asyncio.Queue = asyncio.Queue()
+
+            def on_progress(done: int, total: int) -> None:
+                loop.call_soon_threadsafe(progress.put_nowait, (done, total))
+
+            work = asyncio.ensure_future(asyncio.to_thread(transcribe, path, self.stt, on_progress, stop))
+            while True:
+                getter = asyncio.ensure_future(progress.get())
+                finished, _ = await asyncio.wait({work, getter}, return_when=asyncio.FIRST_COMPLETED)
+                if getter in finished:
+                    done, total = getter.result()
+                    yield {"type": "transcribe_progress", "done": done, "total": total}
+                    continue
+                getter.cancel()
+                await asyncio.sleep(0)   # 끝나기 직전에 넣은 진행 값까지 꺼낸다
+                while not progress.empty():
+                    done, total = progress.get_nowait()
+                    yield {"type": "transcribe_progress", "done": done, "total": total}
+                break
+            yield {"type": "transcript", "result": work.result()}
+        except TranscribeError as e:
+            yield {"type": "error", "message": str(e), "retryable": isinstance(e, SttUnavailable)}
+        finally:
+            stop.set()
+            if getter is not None and not getter.done():
+                getter.cancel()
+
+            def forget(_=None) -> None:
+                if work is not None and work.done() and not work.cancelled():
+                    work.exception()   # 멈춘 뒤의 오류는 버린다(«never retrieved» 경고 막기)
+                if self.attachments:
+                    try:
+                        self.attachments.remove(record["id"])
+                    except OSError:
+                        pass   # 다른 프로그램이 잡고 있으면 다음 청소(sweep_audio)가 지운다
+
+            if work is not None and not work.done():
+                work.add_done_callback(forget)   # 스레드가 조각 하나를 끝내고 멈춘 뒤 지운다(ffmpeg 가 파일을 잡고 있을 수 있다)
+            else:
+                forget()
 
     def _write_trace(self, trace: TurnTrace) -> None:
         if self.tracer is not None:

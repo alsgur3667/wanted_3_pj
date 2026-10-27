@@ -15,6 +15,7 @@
     <div class="brand"><span class="mark" aria-hidden="true"></span><div><strong>AI Agency</strong><small>운영 대시보드</small></div></div>
     <a href="#overview" data-view="overview">개요</a>
     <a href="#scenarios" data-view="scenarios">시나리오</a>
+    <a href="#stt" data-view="stt">받아쓰기</a>
     <a href="#calls" data-view="calls">호출과 토큰</a>
     <a href="#system" data-view="system">시스템</a>
     <a href="#training" data-view="training">학습 기록</a>
@@ -44,6 +45,12 @@
       <div class="toolbar" style="margin-top:16px"><label>실행 <select id="run-select"></select></label><span class="hint" id="run-meta"></span></div>
       <div class="grid two"><article class="card" id="sc-nodes"></article><article class="card" id="sc-checks"></article></div>
       <article class="card"><h2>시나리오별 경로</h2><p class="hint">칩은 «기대 의도 → 기대 노드», 아래 줄은 실제 경로다. 줄을 누르면 답과 사람이 볼 것이 열린다.</p><div id="sc-list"></div></article>
+    </section>
+
+    <section data-page="stt" hidden>
+      <article class="card"><h2>받아쓰기 엔진 비교</h2>
+        <p class="hint">같은 녹음을 엔진마다 받아쓴 결과(scripts/compare_stt.py --upload). CER 은 정답 글과 비교한 글자 오류율(낮을수록 좋음), 처리 시간 비율은 받아쓴 시간 ÷ 녹음 길이다. 줄을 누르면 받아쓴 글이 열린다.</p>
+        <div id="stt-table"></div></article>
     </section>
 
     <section data-page="calls" hidden>

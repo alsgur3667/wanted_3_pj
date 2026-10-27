@@ -231,3 +231,39 @@ def test_GitHub_항목_상태에_라벨을_붙인다():
     items = GitHubTracker("o/r", "tok", http).search_items("쿠폰")
     assert items[0].state == "열림 · 기능, 보류"
     assert GitHubTracker("o/r", "tok", http).search_items("상품")[0].state == "열림"
+
+
+def test_github_create_item_sends_labels():
+    http = FakeHttp({("POST", f"{GH}/issues"): (201, {"number": 7, "title": "[회의록] a", "html_url": "u7"})})
+    GitHubTracker("o/r", "tok", http).create_item("[회의록] a", "본문", labels=("회의록",))
+    assert http.calls[-1][3] == {"title": "[회의록] a", "body": "본문", "labels": ["회의록"]}
+
+
+def test_github_label_rejected_retries_without():
+    answers = iter([(422, {"message": "Validation Failed"}), (201, {"number": 8, "title": "[회의록] a", "html_url": "u8"})])
+    calls = []
+
+    def http(method, url, headers, body):
+        calls.append(body)
+        return next(answers)
+
+    item = GitHubTracker("o/r", "tok", http).create_item("[회의록] a", "본문", labels=("회의록",))
+    assert item.key == "#8"
+    assert "labels" in calls[0] and "labels" not in calls[1]
+
+
+def test_other_trackers_accept_labels():
+    http = FakeHttp({("POST", "https://slack.com/api/chat.postMessage"): (200, {"ok": True, "ts": "1.2", "channel": "C1"})})
+    SlackTracker("C1", "tok", http).create_item("회의록", "본문", labels=("회의록",))
+
+
+def test_github_does_not_retry_on_server_error():
+    calls = []
+
+    def http(method, url, headers, body):
+        calls.append(body)
+        return 500, None
+
+    with pytest.raises(TrackerError):
+        GitHubTracker("o/r", "tok", http).create_item("[회의록] a", "본문", labels=("회의록",))
+    assert len(calls) == 1                                                   # 회의록 이슈가 둘 생기지 않게

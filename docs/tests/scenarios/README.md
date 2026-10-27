@@ -13,6 +13,7 @@
 | [3-status-report.yaml](3-status-report.yaml) | 진행 답변 · 진행 보고(S3) | 7 |
 | [4-change.yaml](4-change.yaml) | 통역(S4: 결정 변경 · 기술 설명) | 4 |
 | [5-chat-files-scope-errors.yaml](5-chat-files-scope-errors.yaml) | 일반 대화 · 되묻기 · 파일 정리 · 범위 안내 · 예외 | 9 |
+| [6-meeting-audio.yaml](6-meeting-audio.yaml) | 회의 정리(S2) — 녹음 첨부 → 받아쓰기(10/27) | 3 |
 
 실제 모델에서 본 문제는 `tags`로 표시했다: `10-23-조언에-이슈`(C-pm-advice-01) · `10-23-지어내기`(S3P-dev-progress-01) · `10-23-완료-보고`(S3P-dev-progress-02) · `10-26-목록-누락`(S3-dev-status-03) · `10-26-근거없는-다음단계`(S1-pm-bug-05).
 
@@ -28,6 +29,7 @@
 | `must` · `forbid` | 답 · 도구 인자에 들어가야 할 말 · 나오면 안 되는 말(지어내기 · 판정) |
 | `human_check` | 코드로 못 재는 것. 사람이 결과를 보고 확인한다 |
 | `tracker` | 선택. `demo` 면 시연 저장소와 같은 이슈 #1 ~ #8 · PR #9 · #10 을 깐 가짜 GitHub, 또는 `issues` 목록. 새 이슈는 다음 번호 |
+| `audio` | 선택. `{name, transcript: [30초 조각마다 받아쓴 글]}`. 실행기가 STT 대신 이 글을 돌려준다. «(확인 필요)»로 시작하는 조각은 받아쓰기 실패로 친다. 첫 턴에 녹음을 붙인다. 대본 원문은 [docs/tests/stt/meetings/](../stt/meetings/README.md) |
 | `images` | 선택. 캡처 파일과 그 안의 글자(실행기는 OCR 대신 이 글자를 쓴다) |
 | `model` | 선택. `"off"` 면 모델 서버가 꺼진 상태(E-1) |
 

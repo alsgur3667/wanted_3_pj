@@ -31,7 +31,11 @@ Http = Callable[[str, str, dict, object], tuple[int, object]]
 
 
 class TrackerError(Exception):
-    """보관소에 읽거나 쓰지 못했다. 메시지는 사용자에게 그대로 보인다."""
+    """보관소에 읽거나 쓰지 못했다. 메시지는 사용자에게 그대로 보인다. status 는 HTTP 응답 코드(있으면)."""
+
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
 
 
 @dataclass(frozen=True)
@@ -71,7 +75,7 @@ class _Base:
             return data
         reason = {401: "토큰이 틀렸거나 만료됐다", 403: "토큰에 권한이 없다(읽기 · 쓰기 권한을 확인한다)",
                   404: f"대상을 찾지 못했다: {self.target}"}.get(status, f"응답 {status}")
-        raise TrackerError(f"{self.name}: {reason}")
+        raise TrackerError(f"{self.name}: {reason}", status)
 
     def _headers(self) -> dict:
         raise NotImplementedError
@@ -134,8 +138,17 @@ class GitHubTracker(_Base):
         """최근 100개(닫힌 것 · PR 포함). GitHub 검색 API는 한국어를 띄어쓰기 단위로만 맞춰 «쿠폰»으로 «쿠폰을»을 못 찾아 직접 맞춘다."""
         return self._call("GET", f"{self.API}/repos/{self.target}/issues?state=all&per_page=100")
 
-    def create_item(self, title: str, body: str) -> Item:
-        i = self._call("POST", f"{self.API}/repos/{self.target}/issues", {"title": title, "body": body})
+    def create_item(self, title: str, body: str, labels: tuple[str, ...] = ()) -> Item:
+        url = f"{self.API}/repos/{self.target}/issues"
+        if labels:
+            try:
+                i = self._call("POST", url, {"title": title, "body": body, "labels": list(labels)})
+                return Item(f"#{i['number']}", i["title"], i["html_url"], "열림")
+            except TrackerError as e:
+                if e.status != 422:   # 시간 초과 · 5xx 는 이미 만들어졌을 수 있어 다시 만들지 않는다
+                    raise
+                # 라벨을 붙일 수 없으면(422) 라벨 없이 남긴다(회의록이 안 남는 것보다 낫다)
+        i = self._call("POST", url, {"title": title, "body": body})
         return Item(f"#{i['number']}", i["title"], i["html_url"], "열림")
 
     def comment(self, ref: str, body: str) -> str:
@@ -175,7 +188,7 @@ class NotionTracker(_Base):
                           {"page_size": limit, "sorts": [{"timestamp": "created_time", "direction": "descending"}]})
         return [Item(p["id"], _notion_title(p["properties"].get(key)), p["url"]) for p in data["results"]]
 
-    def create_item(self, title: str, body: str) -> Item:
+    def create_item(self, title: str, body: str, labels: tuple[str, ...] = ()) -> Item:   # 라벨은 GitHub 만 쓴다
         key = self._title_property()
         page = self._call("POST", f"{self.API}/pages", {
             "parent": {"database_id": self.target},
@@ -213,7 +226,7 @@ class JiraTracker(_Base):
         return [Item(i["key"], i["fields"]["summary"], f"{self.base}/browse/{i['key']}",
                      (i["fields"].get("status") or {}).get("name", "")) for i in data["issues"]]
 
-    def create_item(self, title: str, body: str) -> Item:
+    def create_item(self, title: str, body: str, labels: tuple[str, ...] = ()) -> Item:   # 라벨은 GitHub 만 쓴다
         made = self._call("POST", f"{self.base}/rest/api/3/issue", {"fields": {
             "project": {"key": self.target}, "summary": title, "issuetype": {"name": "Task"}, "description": _adf(body)}})
         return Item(made["key"], title, f"{self.base}/browse/{made['key']}")
@@ -264,7 +277,7 @@ class SlackTracker(_Base):
         return [Item(m["ts"], (m.get("text") or "").splitlines()[0][:80] if m.get("text") else "(첨부)", "")
                 for m in data.get("messages", [])]
 
-    def create_item(self, title: str, body: str) -> Item:
+    def create_item(self, title: str, body: str, labels: tuple[str, ...] = ()) -> Item:   # 라벨은 GitHub 만 쓴다
         data = self._slack("chat.postMessage", body={"channel": self.target, "text": f"*{title}*\n{body}"})
         return Item(data["ts"], title, self._link(data["ts"]))
 
