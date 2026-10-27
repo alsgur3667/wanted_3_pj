@@ -95,4 +95,4 @@ def test_threshold_from_env_reaches_engine_process(tmp_path, monkeypatch):
     monkeypatch.setattr("agent_host.diarize.subprocess.run", fake_run)
     assert diarizer(tmp_path / "x.wav")[0].speaker == 1
     assert "0.7" in seen["cmd"]
-    assert diarizer_from_env({"DIARIZE_MODELS": str(tmp_path), "DIARIZE_THRESHOLD": "모름"}).threshold == 0.5
+    assert diarizer_from_env({"DIARIZE_MODELS": str(tmp_path), "DIARIZE_THRESHOLD": "모름"}).threshold == 0.8

@@ -1,5 +1,5 @@
 name: 01-coupon
-source: docs/tests/results/stt-20261027-115307 · commit e015e3b+ · turbo · 화자 구분 sherpa-onnx · prompt 없음 · 글 앞의 «화자 N:»은 화자가 바뀔 때만
+source: docs/tests/results/stt-20261027-124439 · turbo · 화자 구분 sherpa-onnx 기준값 0.8 · prompt 없음 · 글 앞의 «화자 N:»은 화자가 바뀔 때만
 duration: 82.14
 speakers: 2
 speaker_acc: 1.0

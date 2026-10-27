@@ -23,7 +23,7 @@ from typing import Protocol
 
 SEGMENTATION = "sherpa-onnx-pyannote-segmentation-3-0/model.onnx"
 EMBEDDING = "emb.onnx"   # 3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx 를 이 이름으로 둔다
-THRESHOLD = 0.5
+THRESHOLD = 0.8   # 10/27 사람 녹음 5개: 0.5 는 3명 회의를 5명으로, 0.8 은 화자 수가 모두 맞음(stt-20261027-124439)
 THREADS = 8   # 10/27 내 PC 실측: 82초 녹음 8.7초(4개면 11초)
 
 

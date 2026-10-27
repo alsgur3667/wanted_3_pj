@@ -7,8 +7,8 @@ engines:
   - name: large-v3                  # 같은 vLLM 자리에 STT_MODEL=openai/whisper-large-v3 로 올린 뒤 잰다
     base_url: http://127.0.0.1:8230/v1
     model: openai/whisper-large-v3
-  - name: faster-whisper            # speaches 로 올린 뒤 잰다(STT_IMAGE · command 를 바꿈, #14 결정 자료)
-    base_url: http://127.0.0.1:8230/v1
+  - name: faster-whisper            # speaches 를 따로 띄워 잰다(10/27: oct3-stt-speaches, GPU 1, 127.0.0.1:8232, 캐시 models/speaches-cache)
+    base_url: http://127.0.0.1:8232/v1
     model: Systran/faster-whisper-large-v3
   - name: openai                    # 유료 API. 녹음이 외부로 나가니 시험용 대본 녹음만 쓴다
     base_url: https://api.openai.com/v1

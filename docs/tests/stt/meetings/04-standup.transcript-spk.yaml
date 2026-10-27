@@ -1,5 +1,5 @@
 name: 04-standup
-source: docs/tests/results/stt-20261027-115307 · commit e015e3b+ · turbo · 화자 구분 sherpa-onnx · prompt 없음 · 글 앞의 «화자 N:»은 화자가 바뀔 때만
+source: docs/tests/results/stt-20261027-124439 · turbo · 화자 구분 sherpa-onnx 기준값 0.8 · prompt 없음 · 글 앞의 «화자 N:»은 화자가 바뀔 때만
 duration: 59.31
 speakers: 3
 speaker_acc: 1.0
@@ -21,10 +21,10 @@ chunks:
   speaker: 2
   text: '화자 2: 테스트용 아이폰이 하나밖에 없어서 운영체제 버전별로 확인하는 게 느려요. 그거 말고는 없어요.'
 - start: 24.42
-  end: 25.97
+  end: 25.96
   speaker: 1
   text: '화자 1: 민준님은요?'
-- start: 25.97
+- start: 25.96
   end: 35.93
   speaker: 3
   text: '화자 3: 저는 장바구니 아이콘 12개 중에 9개 끝냈어요. 오늘 나머지 3개 하고 8번 이슈 쿠폰 여러 장 화면은 아직 손 안 댔어요.'

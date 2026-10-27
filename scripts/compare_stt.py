@@ -192,7 +192,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--gpu-note", default="", help="nvidia-smi 로 잰 값 등 조건 메모")
     ap.add_argument("--upload", default="", help="대시보드 주소(예: http://127.0.0.1:8240)")
     ap.add_argument("--prompt", default="", help="쉼표로 이은 이름(예: 지수,현우,민준). 주면 이름 + 팀 용어(stt_terms.txt)를 처음 문맥으로")
-    ap.add_argument("--diarize-threshold", default="0.5", help="화자 나누기 기준값(클수록 화자를 덜 나눈다)")
+    ap.add_argument("--diarize-threshold", default="0.8", help="화자 나누기 기준값(클수록 화자를 덜 나눈다)")
     ap.add_argument("--diarize", default="", help="화자 구분 모델 폴더(예: local/diarize). 주면 화자 경계로 자르고 화자 정확도를 잰다")
     a = ap.parse_args(argv)
     engines = load_engines(Path(a.engines))
