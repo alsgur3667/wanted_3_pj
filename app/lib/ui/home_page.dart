@@ -112,7 +112,15 @@ class _HomePageState extends State<HomePage> {
                                   );
                                 }
                               },
-                              attachments: ctrl.pendingImages,
+                              onAttachAudio: () async {
+                                final error = await ctrl.attachAudio();
+                                if (error != null && context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text(error)),
+                                  );
+                                }
+                              },
+                              attachments: ctrl.pendingAttachments,
                               onRemoveAttachment: ctrl.removePending,
                             ),
                           ),

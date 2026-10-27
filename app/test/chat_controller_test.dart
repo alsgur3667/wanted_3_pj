@@ -49,6 +49,9 @@ class FakeHost {
   final List<String> calls = []; // «메서드 경로» 순서대로(주소 둘 시험용)
   final List<Map<String, dynamic>> bodies = []; // 메시지 · 올리기 · 요약 본문
   bool summaryOn = true;
+  int pickCount = 0;
+  String? rejectMessage; // 있으면 메시지 보내기에 422 와 이 안내로 답한다
+  String? sseError; // 있으면 메시지 보내기에 이 오류(retryable) 이벤트로 답한다
   final List<Map<String, dynamic>> personal = [];
   Map<String, dynamic> status = {
     'model': {'name': 'qwen', 'where': '127.0.0.1:8210', 'ok': true, 'message': '응답함'},
@@ -93,7 +96,11 @@ class FakeHost {
         if (path == '/agents') return json({'agents': [], 'failures': {}});
         if (path == '/accounts') return json(accounts);
         if (path == '/status') return json(status);
-        if (path == '/pick') return json({'paths': [r'C:\shots\오류 화면.png']});
+        if (path == '/pick') {
+          final kind = (jsonDecode(req.body) as Map)['kind'];
+          pickCount++;
+          return json({'paths': [kind == 'audio' ? 'C:\\rec\\회의$pickCount.m4a' : r'C:\shots\오류 화면.png']});
+        }
         if (path == '/recent') {
           return json([
             {'id': 'c1', 'title': '요청', 'place': '쇼핑앱 · # 요청', 'project_id': 'p1', 'last': '버튼이 안 눌려요', 'at': '2026-10-23T00:00:00+00:00'},
@@ -158,10 +165,19 @@ class FakeHost {
           final id = path.split('/').last;
           return json({'conversation': {'id': id}, 'messages': messages[id] ?? []});
         }
+        if (req.method == 'DELETE' && path.startsWith('/uploads/')) return http.Response('', 204);
         if (path.endsWith('/messages') && req.method == 'POST') {
           final id = path.split('/')[2];
           final body = jsonDecode(req.body) as Map;
           bodies.add(body.cast<String, dynamic>());
+          if (rejectMessage != null) return json({'detail': rejectMessage}, 422);
+          if (sseError != null) {
+            return http.Response.bytes(
+                utf8.encode('event: error\ndata: {"type": "error", "message": "$sseError", "retryable": true}\n\n'
+                    'event: done\ndata: {"type": "done"}\n\n'),
+                200,
+                headers: {'content-type': 'text/event-stream'});
+          }
           final images = [
             for (final p in body['images'] as List? ?? const [])
               {'id': 'abc.png', 'name': (p as String).split(r'\').last, 'text': '로그인 버튼\n오류 500'},

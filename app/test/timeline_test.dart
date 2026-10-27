@@ -101,4 +101,24 @@ void main() {
     expect(RouteItem('change').label, '통역');
     expect(RouteItem('없는 단계').label, '없는 단계');
   });
+
+  test('받아쓰기 진행은 한 줄을 고쳐 쓴다', () {
+    final e = ev('transcribe_progress', {'done': 2, 'total': 5}) as TranscribeProgress;
+    expect((e.done, e.total), (2, 5));
+    final t = Timeline();
+    t.apply(ev('transcribe_progress', {'done': 1, 'total': 5}));
+    t.apply(ev('transcribe_progress', {'done': 2, 'total': 5}));
+    expect(t.items.whereType<TranscribeItem>().length, 1);
+    expect(t.items.whereType<TranscribeItem>().single.label, '녹취 중 2/5');
+  });
+
+  test('회의 정리 단계 이름과 저장된 녹음 표시', () {
+    final t = Timeline()..apply(ev('route', {'intent': 'meeting', 'node': 'meeting', 'reason': '녹음 첨부'}));
+    expect((t.items.single as RouteItem).label, '회의 정리');
+    final h = Timeline.fromHistory([
+      {'role': 'user', 'content': '@매니저 회의 정리해 줘', 'audio': {'name': '회의.m4a', 'duration': 65.0}, 'transcript': '[00:00] 가'},
+    ]);
+    final user = h.items.single as UserMessage;
+    expect(user.images.single, {'name': '회의.m4a', 'kind': 'audio'});
+  });
 }

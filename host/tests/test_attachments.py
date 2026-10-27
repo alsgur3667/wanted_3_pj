@@ -44,7 +44,7 @@ def test_첨부는_복사하고_글자를_읽는다(tmp_path, shot):
 def test_이미지가_아니거나_없으면_거부(tmp_path):
     att = Attachments(tmp_path / "uploads", ocr=lambda: FakeOCR())
     (tmp_path / "a.txt").write_text("x", encoding="utf-8")
-    with pytest.raises(AttachmentError, match="이미지만"):
+    with pytest.raises(AttachmentError, match="이미지나 녹음만"):
         att.add(str(tmp_path / "a.txt"))
     with pytest.raises(AttachmentError, match="파일이 없다"):
         att.add(str(tmp_path / "없음.png"))
@@ -135,3 +135,53 @@ def test_화면용_도구는_허용한_것만_설정이_있어야(tmp_path, monk
     assert found["table"]["rows"][0][0] == "계약.txt"
     outside = client.post("/tools/fileflow/index_files", headers=H, json={"args": {"folder": str(tmp_path)}, "preview": True})
     assert outside.status_code == 422 and "설정한 폴더 밖" in outside.json()["detail"]
+
+
+# ---------- 녹음 첨부(회의 서기) ----------
+
+def test_add_audio_skips_ocr(tmp_path):
+    def no_ocr():
+        raise AssertionError("녹음에는 OCR 을 하지 않는다")
+
+    rec = tmp_path / "회의.m4a"
+    rec.write_bytes(b"\x00" * 100)
+    out = Attachments(tmp_path / "uploads", ocr=no_ocr).add(str(rec))
+    assert out["kind"] == "audio" and out["text"] == "" and out["error"] is None
+    assert out["id"].endswith(".m4a")
+
+
+def test_add_bytes_audio_limit(tmp_path):
+    att = Attachments(tmp_path / "uploads", ocr=lambda: FakeOCR())
+    assert att.add_bytes("회의.m4a", b"\x00" * (20 * 1024 * 1024))["kind"] == "audio"   # 이미지 상한(15MB)보다 커도 된다
+    with pytest.raises(AttachmentError, match="100MB 넘는 녹음은 나눠서 올려 주세요"):
+        att.add_bytes("긴 회의.mp3", b"\x00" * (100 * 1024 * 1024 + 1))
+    assert att.add_bytes("a.png", PNG)["kind"] == "image"
+
+
+def test_remove_deletes_file_and_meta(tmp_path):
+    att = Attachments(tmp_path / "uploads", ocr=lambda: FakeOCR())
+    rec = att.add_bytes("회의.wav", b"\x00" * 10)
+    att.remove(rec["id"])
+    assert att.get(rec["id"]) is None and list((tmp_path / "uploads").iterdir()) == []
+    att.remove(rec["id"])   # 없어도 조용히
+
+
+def test_pick_audio_kind_allowed(tmp_path):
+    asked = []
+    client, _ = client_with(tmp_path, picker=lambda kind: asked.append(kind) or ["C:\회의.m4a"])
+    assert client.post("/pick", headers=H, json={"kind": "audio"}).json() == {"paths": ["C:\회의.m4a"]}
+    assert asked == ["audio"]
+
+
+def test_sweep_removes_old_audio_only(tmp_path):
+    import os
+    import time
+
+    att = Attachments(tmp_path / "uploads", ocr=lambda: FakeOCR())
+    rec = att.add_bytes("회의.m4a", b"\x00" * 10)
+    img = att.add_bytes("a.png", PNG)
+    old = time.time() - 7200
+    for f in (tmp_path / "uploads").iterdir():
+        os.utime(f, (old, old))
+    assert att.sweep_audio(max_age=3600) == 1
+    assert att.get(rec["id"]) is None and att.get(img["id"]) is not None

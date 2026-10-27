@@ -10,7 +10,7 @@ const NODE = { request: "요청 정리", status: "진행 답변", change: "통�
   out_of_scope: "범위 안내", chat: "대화", unclear: "되묻기", "(흐름 없음)": "흐름 없음(꺼짐 · 팀 채팅)",
   intake: "접수", minutes: "회의 서기", progress: "진행 알림", interpret: "통역", ask: "되묻기" };
 const ROLE = { dev: "개발자", non_dev: "비개발자", "모름": "모름" };
-const TITLES = { overview: "개요", scenarios: "시나리오", calls: "호출과 토큰", system: "시스템", training: "학습 기록" };
+const TITLES = { overview: "개요", scenarios: "시나리오", stt: "받아쓰기", calls: "호출과 토큰", system: "시스템", training: "학습 기록" };
 const charts = {};
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
@@ -130,6 +130,29 @@ async function scenarios() {
   });
 }
 
+// ---------- 받아쓰기 ----------
+async function stt() {
+  const rows = await api("/api/stt");
+  const pct = (v) => (v == null ? "—" : `${(v * 100).toFixed(1)}%`);
+  const len = (s) => (s == null ? "—" : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`);
+  $("#stt-table").innerHTML = table([
+    { t: "실행", f: (r) => esc(r.at) }, { t: "엔진", f: (r) => esc(r.engine) }, { t: "녹음", f: (r) => esc(r.audio) },
+    { t: "길이", r: 1, f: (r) => len(r.duration) }, { t: "CER", r: 1, f: (r) => pct(r.cer) },
+    { t: "처리 시간 비율", r: 1, f: (r) => (r.rtf == null ? "—" : r.rtf.toFixed(3)) },
+    { t: "실패 조각", r: 1, f: (r) => num(r.failed) }, { t: "메모", f: (r) => esc(r.error || r.gpu_note || "") },
+  ], rows, { empty: "아직 올린 결과가 없다. scripts/compare_stt.py --upload", onRow: true });
+  document.querySelectorAll("#stt-table tbody tr").forEach((tr, i) => {
+    tr.tabIndex = 0;
+    const show = async () => {
+      const r = rows[i], d = await api(`/api/stt/${encodeURIComponent(r.file)}`);
+      const run = (d.runs || []).find((x) => x.engine === r.engine && x.audio === r.audio) || {};
+      open(`<h2>${esc(r.engine)} · ${esc(r.audio)}</h2><p class="hint">커밋 ${esc(d.meta?.commit || "?")} · ${esc(d.meta?.gpu_note || "GPU 메모 없음")}</p><blockquote>${esc(run.text || "(없음)")}</blockquote>`);
+    };
+    tr.addEventListener("click", show);
+    tr.addEventListener("keydown", (e) => { if (e.key === "Enter") show(); });
+  });
+}
+
 // ---------- 호출과 토큰 ----------
 let group = "task";
 async function calls() {
@@ -179,7 +202,7 @@ async function system() {
 }
 
 // ---------- 화면 전환 ----------
-const loaders = { overview, scenarios, calls, system, training: async () => {} };
+const loaders = { overview, scenarios, stt, calls, system, training: async () => {} };
 async function show() {
   const view = (location.hash || "#overview").slice(1);
   const name = loaders[view] ? view : "overview";

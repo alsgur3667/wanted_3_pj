@@ -95,12 +95,14 @@ services:
   stt:
     <<: [*common, *gpu, *hf-cache]
     profiles: [stt]
-    # faster-whisper 는 vLLM 으로 띄울 수 없다. 서버 이미지는 «모델 서빙 연결»에서 고른다(아래는 후보, 미확인).
-    image: ${STT_IMAGE:-ghcr.io/speaches-ai/speaches:latest-cuda}
+    # vLLM Whisper(#14 결정 자료 4번). speaches(faster-whisper)로 바꾸려면 STT_IMAGE 와 command 를 바꾼다
+    image: ${STT_IMAGE:-${VLLM_IMAGE:-vllm/vllm-openai@sha256:c1c9f6fd5c109ba7f0546a59f5b2f15fb87f64c77782e90a27b648b42a8e67c3}}
     container_name: oct3-stt
     ports: ["127.0.0.1:${OCT3_STT_PORT:-8230}:8000"]
-    environment:
-      WHISPER__MODEL: ${STT_MODEL:-Systran/faster-whisper-large-v3}
+    command: >-
+      ${STT_MODEL:-openai/whisper-large-v3-turbo}
+      --gpu-memory-utilization ${STT_GPU_UTIL:-0.15}
+      --max-model-len 448
 
   # 운영 대시보드(8240): 앱과 따로 뜬다. logs/ 의 gateway.db · gpu-*.jsonl 을 읽고, 시나리오 결과 올리기만 logs/scenarios/ 에 쓴다
   dashboard:
@@ -149,6 +151,8 @@ services:
       OPENAI_REASONING_EFFORT: ${HOST_OPENAI_REASONING_EFFORT:-}   # 유료 API(gpt-5.6-luna)는 도구를 쓰려면 none. vLLM 은 비워 둔다
       GITHUB_TOKEN: ${HOST_GITHUB_TOKEN:-}
       NOTION_TOKEN: ${HOST_NOTION_TOKEN:-}
+      STT_BASE_URL: ${HOST_STT_BASE_URL:-http://stt:8000/v1}   # 회의 녹음 받아쓰기(OpenAI 형식 /audio/transcriptions)
+      STT_MODEL: ${HOST_STT_MODEL:-${STT_MODEL:-openai/whisper-large-v3-turbo}}
 
 networks:
   oct3-net:
