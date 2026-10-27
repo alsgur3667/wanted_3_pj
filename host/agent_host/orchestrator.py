@@ -115,7 +115,10 @@ class Orchestrator:
         project = self.workspace.project_of(conv) if self.workspace else None
         context = self.workspace.prompt(conv, author) if self.workspace else ""
         system = f"{preset.system_prompt}\n\n{context}" if context else preset.system_prompt
-        place = {"project": project, "author": author}
+        # 이 턴의 재료: 회의 정리 도구(draft_minutes)가 근거 문장을 받아쓴 글 · 붙인 메모에서 확인한다
+        turn = {"transcript": message.get("transcript") or content_for_llm(message) or "",
+                "duration": (message.get("audio") or {}).get("duration")}
+        place = {"project": project, "author": author, "turn": turn}
         account = self.store.get_account(author) if author else None
         # 게이트웨이 기록용: 첫 호출은 «매니저/프리셋», 도구를 부른 뒤의 호출은 «after/직원.도구»
         meta = {"client": self.client, "account": author, "role": account["role"] if account else None,

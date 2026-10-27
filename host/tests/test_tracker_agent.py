@@ -304,3 +304,56 @@ def test_save_minutes_saves_deduped_body(setup):
     tracker = FakeTracker()
     run("save_minutes", ctx(tracker), title="리뷰", body="## 결정\n- 다크모드는 나중에 논의한다.\n\n## 보류\n- 다크모드는 나중에 논의한다.\n")
     assert tracker.made[0][1].count("다크모드") == 1
+
+
+# ---------- 정해진 칸 회의록(draft_minutes, 구조화 설계) ----------
+
+DRAFT_TRANSCRIPT = ("[00:00] 화자 1: 쿠폰은 한 장만 쓰는 걸로 정할게요.\n"
+                    "[00:10] 화자 2: 내일 오전까지 PR 올리겠습니다.\n[00:20] 화자 1: 저는 고객센터에 안내 문구를 보낼게요.")
+DRAFT = {"title": "쿠폰 회의", "background": ["문의 3건"],
+         "speakers": [{"speaker": 1, "role": "기획", "how": "role", "evidence": "안내 문구"},
+                      {"speaker": 2, "role": "개발", "how": "role", "evidence": "PR"}],
+         "items": [{"kind": "결정", "text": "쿠폰은 한 장만", "speaker": 1, "quote": "쿠폰은 한 장만 쓰는 걸로", "time": "00:00"},
+                   {"kind": "할 일", "text": "PR 올리기", "speaker": 2, "due": "내일 오전", "quote": "PR 올리겠습니다",
+                    "time": "00:10"},
+                   {"kind": "할 일", "text": "안내 문구 보내기", "speaker": 1, "quote": "안내 문구를 보낼게요", "time": "00:20"}]}
+
+
+def draft_ctx(setup, tracker, turn=None):
+    store, project, _ = setup
+    return ToolContext(settings={}, state={}, project=project, author="hyunwoo",
+                       services=FakeWorkspace(store, tracker), turn={"transcript": DRAFT_TRANSCRIPT, "duration": 30}
+                       if turn is None else turn)
+
+
+def test_draft_minutes_one_card_creates_minutes_then_tasks_with_number(setup):
+    assert spec("draft_minutes").requires_approval
+    tracker = FakeTracker()
+    ctx = draft_ctx(setup, tracker)
+    rows = preview("draft_minutes", ctx, minutes=DRAFT)["table"]["rows"]
+    assert tracker.made == [] and any("PR 올리기" in " ".join(r) for r in rows)
+    out = run("draft_minutes", ctx, minutes=DRAFT)
+    titles = [t for t, _ in tracker.made]
+    assert titles[0] == "[회의록] 쿠폰 회의" and titles[1:] == ["PR 올리기", "안내 문구 보내기"]
+    assert all("회의록 #9" in body for _, body in tracker.made[1:])
+    assert "할 일(업무별)" in tracker.made[0][1] and "#9" in out["summary"]
+
+
+def test_draft_minutes_bad_json_returns_what_is_wrong(setup):
+    ctx = draft_ctx(setup, FakeTracker())
+    with pytest.raises(ToolError, match="kind"):
+        preview("draft_minutes", ctx, minutes={**DRAFT, "items": [{"kind": "결론", "text": "x"}]})
+
+
+def test_draft_minutes_second_failure_points_to_save_minutes(setup):
+    ctx = draft_ctx(setup, FakeTracker())
+    for _ in range(2):
+        with pytest.raises(ToolError) as e:
+            preview("draft_minutes", ctx, minutes={"items": None})
+    assert "tracker__save_minutes" in str(e.value)
+
+
+def test_no_tasks_creates_only_minutes(setup):
+    tracker = FakeTracker()
+    run("draft_minutes", draft_ctx(setup, tracker), minutes={**DRAFT, "items": DRAFT["items"][:1]})
+    assert len(tracker.made) == 1 and "할 일(업무별)\n- 없음" in tracker.made[0][1]

@@ -497,3 +497,22 @@ async def test_stt_prompt_off_by_default(store, conv, tmp_path):
     orch, _, _, rec = _audio_setup(store, tmp_path, [TurnEnd("정리", [])], [{"text": "가"}])
     assert orch.stt_prompt is False
     await collect(orch.run_turn(conv, "@매니저 회의 정리해 줘", "non_dev", audio=[rec]))
+
+
+async def test_audio_turn_gives_transcript_to_tool_context(store, conv, tmp_path):
+    from agent_host.llm import ToolCall
+
+    seen = {}
+
+    @tool
+    def draft_minutes(ctx: ToolContext, minutes: dict) -> dict:
+        """시험용."""
+        seen["turn"] = ctx.turn
+        return {"summary": "ok", "table": None}
+
+    orch, _, _, rec = _audio_setup(store, tmp_path, [TurnEnd("", [ToolCall("c1", "tracker__draft_minutes", '{"minutes": {}}')]),
+                                                     TurnEnd("정리", [])], [{"text": "가"}])
+    orch.registry.agents["tracker"] = Agent(id="tracker", name="작업 도구", description="",
+                                            tools=[list_tasks, search_tasks, create_task, draft_minutes])
+    await collect(orch.run_turn(conv, "@매니저 회의 정리해 줘", "non_dev", audio=[rec]))
+    assert seen["turn"]["transcript"].startswith("[00:00] 가") and seen["turn"]["duration"] > 0
