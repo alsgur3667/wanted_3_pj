@@ -86,14 +86,16 @@ def accuracy(probs: np.ndarray, gold: list[str]) -> float:
     return float(np.mean([INTENTS[p] == g for p, g in zip(probs.argmax(-1), gold)]))
 
 
-def report(model, tok, device, dev, scenarios) -> dict:
+def report(model, tok, device, dev, scenarios, gen_test=()) -> dict:
     dev_p = predict(model, tok, [t for t, _ in dev], device)
     sc_p = predict(model, tok, [t for _, t, _ in scenarios], device)
     rows = []
     for (sid, text, gold), p in zip(scenarios, sc_p):
         rows.append({"id": sid, "text": text, "gold": gold, "pred": INTENTS[p.argmax()], "conf": round(float(p.max()), 3)})
     return {"dev_acc": accuracy(dev_p, [g for _, g in dev]),
-            "scenario_acc": accuracy(sc_p, [g for _, _, g in scenarios]), "scenarios": rows}
+            "scenario_acc": accuracy(sc_p, [g for _, _, g in scenarios]), "scenarios": rows,
+            "gen_test_acc": accuracy(predict(model, tok, [t for t, _ in gen_test], device), [g for _, g in gen_test])
+            if gen_test else None}
 
 
 def main() -> None:
@@ -102,21 +104,25 @@ def main() -> None:
     ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--eval-only", action="store_true")
+    ap.add_argument("--gen", action="store_true", help="로컬 모델이 만든 data/gen_train.tsv 도 학습에 쓴다")
     args = ap.parse_args()
 
     random.seed(args.seed); np.random.seed(args.seed); torch.manual_seed(args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     train, dev, scenarios = read_tsv(HERE / "data" / "train.tsv"), read_tsv(HERE / "data" / "dev.tsv"), read_scenarios()
-    leaked = {t for t, _ in train} & ({t for t, _ in dev} | {t for _, t, _ in scenarios})
+    gen_test = read_tsv(HERE / "data" / "gen_test.tsv") if (HERE / "data" / "gen_test.tsv").exists() else []
+    if args.gen:
+        train += read_tsv(HERE / "data" / "gen_train.tsv")
+    leaked = {t for t, _ in train} & ({t for t, _ in dev + gen_test} | {t for _, t, _ in scenarios})
     assert not leaked, f"학습 문장이 평가에 섞임: {leaked}"
     near = [(t, x) for t, _ in train + dev for _, x, _ in scenarios if similar(t, x)]
     assert not near, f"시나리오와 거의 같은 문장: {near}"
-    print(f"학습 {len(train)} · dev {len(dev)} · 시나리오 {len(scenarios)} · 장치 {device}")
+    print(f"학습 {len(train)} · dev {len(dev)} · 시나리오 {len(scenarios)} · 생성 시험 {len(gen_test)} · 장치 {device}")
 
     if args.eval_only:
         tok = AutoTokenizer.from_pretrained(OUT)
         model = AutoModelForSequenceClassification.from_pretrained(OUT).to(device)
-        print(json.dumps(report(model, tok, device, dev, scenarios), ensure_ascii=False, indent=1))
+        print(json.dumps(report(model, tok, device, dev, scenarios, gen_test), ensure_ascii=False, indent=1))
         return
 
     base = prepare_base()
@@ -145,10 +151,11 @@ def main() -> None:
             model.save_pretrained(OUT); tok.save_pretrained(OUT)
 
     model = AutoModelForSequenceClassification.from_pretrained(OUT).to(device)
-    final = report(model, tok, device, dev, scenarios)
-    final.update(base=BASE, epochs=args.epochs, lr=args.lr, seed=args.seed, train=len(train), seconds=round(time.time() - start))
+    final = report(model, tok, device, dev, scenarios, gen_test)
+    final.update(base=BASE, epochs=args.epochs, lr=args.lr, seed=args.seed, gen=args.gen, train=len(train), seconds=round(time.time() - start))
     (OUT / "report.json").write_text(json.dumps(final, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"고른 판: dev {final['dev_acc']:.3f} · 시나리오 {final['scenario_acc']:.3f}")
+    gen_acc = f" · 생성 시험 {final['gen_test_acc']:.3f}" if gen_test else ""
+    print(f"고른 판: dev {final['dev_acc']:.3f} · 시나리오 {final['scenario_acc']:.3f}{gen_acc}")
     for row in final["scenarios"]:
         if row["pred"] != row["gold"]:
             print(f"  틀림 {row['id']}: {row['gold']} → {row['pred']} ({row['conf']}) {row['text'][:40]}")
