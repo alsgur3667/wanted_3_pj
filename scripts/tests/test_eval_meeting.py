@@ -103,3 +103,8 @@ def test_rescore_writes_a_new_file_from_saved_minutes(tmp_path):
     src.write_text(__import__("json").dumps(saved, ensure_ascii=False), encoding="utf-8")
     data = em.rescore(src)
     assert data["runs"][0]["errors"] != 99 and data["meta"]["rescored_from"] == "old.json"
+
+
+def test_owner_after_timestamp_prefix_is_read():
+    gold = {"name": "t", "items": [{"section": "할 일", "keys": ["PR"], "owner": "현우", "owner_named": True}]}
+    assert em.score(gold, "## 할 일\n- [03:30] 현우: PR 올리기\n", [])["wrong_owner"] == 0

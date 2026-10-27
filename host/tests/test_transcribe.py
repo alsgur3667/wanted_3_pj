@@ -269,3 +269,30 @@ def test_terms_file_has_team_words():
 
     p = stt_prompt(["지수", "현우"])
     assert p.startswith("지수, 현우") and "이슈" in p and "PR" in p and len(p) <= 200
+
+
+def test_plan_chunks_overlapping_turns_stay_ordered_and_short():
+    # pyannote 는 겹친 말을 낸다. 자르는 자리가 거꾸로 가면 음수 길이 조각 → 파일 끝까지 읽혔다(10/27 검토)
+    from agent_host.transcribe import plan_chunks
+
+    chunks = plan_chunks(80, [Turn(0, 50, 1), Turn(10, 60, 2), Turn(11, 12, 3), Turn(13, 80, 4)], [])
+    assert all(b > a for a, b, _ in chunks) and all(b - a <= 30.01 for a, b, _ in chunks)
+    assert all(chunks[i][1] == chunks[i + 1][0] for i in range(len(chunks) - 1)) and chunks[-1][1] == 80
+
+
+def test_plan_chunks_nested_same_speaker_does_not_shrink():
+    from agent_host.transcribe import plan_chunks
+
+    chunks = plan_chunks(30, [Turn(0, 10, 1), Turn(2, 5, 1), Turn(10.5, 30, 2)], [])
+    assert chunks[0][2] == 1 and chunks[0][1] >= 10
+
+
+@needs_ffmpeg
+def test_diarizer_error_is_logged(tmp_path, caplog):
+    def broken(wav):
+        raise RuntimeError("numpy 없음")
+
+    client, _ = fake_stt([{"text": "가"}, {"text": "나"}])
+    with caplog.at_level("WARNING"):
+        transcribe(tone(tmp_path, 40), client, diarizer=broken)
+    assert "numpy 없음" in caplog.text

@@ -60,7 +60,11 @@ def _has(text: str, keys: list[str]) -> bool:
     return all(any(alt and alt in text for alt in key.split("|")) for key in keys)
 
 
+_STAMP = re.compile(r"^\s*-?\s*(?:\[[0-9:~\s–-]+\]\s*)+")
+
+
 def _owner_text(line: str) -> str:
+    line = _STAMP.sub("", line)   # «- [03:30] 현우: …» 의 시각을 먼저 걷어낸다
     if "담당" in line:
         return line[line.index("담당"):]
     if "—" in line:

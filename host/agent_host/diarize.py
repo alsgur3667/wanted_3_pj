@@ -4,10 +4,18 @@
 - 엔진은 입구 하나(Diarizer: wav → [Turn])로 감싼다. 처음 엔진은 sherpa-onnx(pyannote 3 분할 + 화자 특징, ONNX · CPU, 토큰 없음).
 - 화자 번호는 «누가 같은 사람인지»만 안다. 이름은 회의 정리 노드가 대화의 단서로 잇는다.
 - 모델이 없거나 끄면 None — 받아쓰기는 지금처럼(쉼에서 자르기) 돈다.
+- 엔진은 별도 프로세스에서 돈다. sherpa-onnx 의 process 가 GIL 을 놓지 않아, 같은 프로세스에서 돌리면 그동안 호스트 전체
+  (다른 사람의 대화 · 승인)가 멈췄다(10/27 검토: 82초 녹음에 약 10초). 한 번에 하나만 돌려 CPU 를 겹쳐 쓰지 않는다.
 """
 
 from __future__ import annotations
 
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import threading
 import wave
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -44,35 +52,57 @@ def renumber(turns: list[Turn]) -> list[Turn]:
     return out
 
 
+_ONE_AT_A_TIME = threading.Lock()
+HOST_DIR = Path(__file__).resolve().parent.parent
+
+
 class SherpaDiarizer:
-    def __init__(self, models: Path, speakers: int | None = None, threads: int = THREADS):
-        models = Path(models)
-        if not (models / SEGMENTATION).is_file() or not (models / EMBEDDING).is_file():
-            raise DiarizeUnavailable(f"화자 구분 모델이 없다: {models}")
-        try:
-            import sherpa_onnx as s
-        except ImportError as e:
-            raise DiarizeUnavailable("sherpa-onnx 가 설치되지 않았다") from e
-        config = s.OfflineSpeakerDiarizationConfig(
-            segmentation=s.OfflineSpeakerSegmentationModelConfig(
-                pyannote=s.OfflineSpeakerSegmentationPyannoteModelConfig(model=str(models / SEGMENTATION)),
-                num_threads=threads),
-            embedding=s.SpeakerEmbeddingExtractorConfig(model=str(models / EMBEDDING), num_threads=threads),
-            clustering=s.FastClusteringConfig(num_clusters=speakers or -1, threshold=THRESHOLD),
-            min_duration_on=0.3, min_duration_off=0.5)
-        if not config.validate():
-            raise DiarizeUnavailable("화자 구분 설정이 맞지 않다")
-        self._engine = s.OfflineSpeakerDiarization(config)
+    """모델 파일 · 패키지만 확인하고, 엔진은 부를 때마다 별도 프로세스(python -m agent_host.diarize)에서 띄운다."""
+
+    def __init__(self, models: Path, speakers: int | None = None, threads: int = THREADS, timeout: float = 3600):
+        self.models = Path(models)
+        if not (self.models / SEGMENTATION).is_file() or not (self.models / EMBEDDING).is_file():
+            raise DiarizeUnavailable(f"화자 구분 모델이 없다: {self.models}")
+        if importlib.util.find_spec("sherpa_onnx") is None:
+            raise DiarizeUnavailable("sherpa-onnx 가 설치되지 않았다")
+        self.speakers, self.threads, self.timeout = speakers, threads, timeout
 
     def __call__(self, wav: Path) -> list[Turn]:
-        import numpy as np
+        cmd = [sys.executable, "-m", "agent_host.diarize", str(self.models), str(wav), str(self.speakers or 0),
+               str(self.threads)]
+        env = {**os.environ, "PYTHONPATH": str(HOST_DIR), "PYTHONIOENCODING": "utf-8"}
+        with _ONE_AT_A_TIME:
+            try:
+                done = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", timeout=self.timeout,
+                                      env=env)
+            except subprocess.TimeoutExpired as e:
+                raise DiarizeUnavailable("화자 구분이 너무 오래 걸린다") from e
+        if done.returncode != 0:
+            tail = (done.stderr or "").strip().splitlines()[-1:] or ["알 수 없음"]
+            raise DiarizeUnavailable(f"화자 구분 실패: {tail[0][:200]}")
+        return renumber([Turn(float(a), float(b), int(c)) for a, b, c in json.loads(done.stdout)])
 
-        with wave.open(str(wav)) as w:
-            if w.getframerate() != self._engine.sample_rate or w.getnchannels() != 1:
-                raise DiarizeUnavailable("화자 구분은 16kHz 모노 wav 만 받는다")
-            samples = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768
-        result = self._engine.process(samples).sort_by_start_time()
-        return renumber([Turn(round(r.start, 2), round(r.end, 2), int(r.speaker)) for r in result])
+
+def _run_engine(models: Path, wav: Path, speakers: int | None, threads: int) -> list[tuple[float, float, int]]:
+    """별도 프로세스 안에서 엔진을 띄워 한 녹음을 처리한다."""
+    import numpy as np
+    import sherpa_onnx as s
+
+    config = s.OfflineSpeakerDiarizationConfig(
+        segmentation=s.OfflineSpeakerSegmentationModelConfig(
+            pyannote=s.OfflineSpeakerSegmentationPyannoteModelConfig(model=str(models / SEGMENTATION)),
+            num_threads=threads),
+        embedding=s.SpeakerEmbeddingExtractorConfig(model=str(models / EMBEDDING), num_threads=threads),
+        clustering=s.FastClusteringConfig(num_clusters=speakers or -1, threshold=THRESHOLD),
+        min_duration_on=0.3, min_duration_off=0.5)
+    if not config.validate():
+        raise SystemExit("화자 구분 설정이 맞지 않다")
+    engine = s.OfflineSpeakerDiarization(config)
+    with wave.open(str(wav)) as w:
+        if w.getframerate() != engine.sample_rate or w.getnchannels() != 1:
+            raise SystemExit("화자 구분은 16kHz 모노 wav 만 받는다")
+        samples = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768
+    return [(round(r.start, 2), round(r.end, 2), int(r.speaker)) for r in engine.process(samples).sort_by_start_time()]
 
 
 def diarizer_from_env(env) -> Diarizer | None:
@@ -85,3 +115,8 @@ def diarizer_from_env(env) -> Diarizer | None:
                               int(speakers) if speakers.isdigit() else None)
     except DiarizeUnavailable:
         return None
+
+
+if __name__ == "__main__":   # python -m agent_host.diarize <모델 폴더> <wav> <화자 수(0=자동)> <스레드>
+    _models, _wav, _speakers, _threads = sys.argv[1:5]
+    print(json.dumps(_run_engine(Path(_models), Path(_wav), int(_speakers) or None, int(_threads))))

@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import subprocess
 import tempfile
@@ -20,6 +21,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
+
+log = logging.getLogger(__name__)
 
 AUDIO_EXT = {".m4a", ".mp3", ".wav", ".webm", ".ogg"}
 CHUNK_SECONDS = 30
@@ -116,12 +119,17 @@ def plan_chunks(duration: float, turns: list, silences: list[tuple[float, float]
     groups: list[list] = []
     for t in turns:
         if groups and groups[-1][2] == t.speaker:
-            groups[-1][1] = t.end
+            groups[-1][1] = max(groups[-1][1], t.end)   # 같은 화자 구간이 앞 구간 안에 들어 있어도 끝을 줄이지 않는다
         else:
             groups.append([t.start, t.end, t.speaker])
-    cuts = [0.0] + [round((groups[i - 1][1] + groups[i][0]) / 2, 2) for i in range(1, len(groups))] + [duration]
+    cuts = [0.0]
+    for i in range(1, len(groups)):   # 겹친 말(pyannote)이면 가운데가 거꾸로 갈 수 있어 앞 자리보다 작아지지 않게
+        cuts.append(min(max(round((groups[i - 1][1] + groups[i][0]) / 2, 2), cuts[-1]), duration))
+    cuts.append(duration)
     spans: list[list] = []
     for (a, b), (_, _, who) in zip(zip(cuts, cuts[1:]), groups):
+        if b <= a:
+            continue   # 길이 0 구간(겹친 말에 묻힘)은 버린다
         if spans and (b - a < MIN_TURN or spans[-1][2] == who):
             spans[-1][1] = b   # 짧은 구간은 앞 조각에, 붙인 뒤 같은 화자가 이어지면 합친다
         else:
@@ -172,7 +180,8 @@ def split(path: Path, workdir: Path, seconds: int = CHUNK_SECONDS, ffmpeg: str =
             if diarizer is not None:
                 try:
                     turns, diarized = diarizer(full), True
-                except Exception:   # 화자 구분이 안 돼도 받아쓰기는 계속한다(설계 «실패할 때»)
+                except Exception as e:   # 화자 구분이 안 돼도 받아쓰기는 계속한다(설계 «실패할 때»). 원인은 로그에
+                    log.warning("화자 구분 실패 — 쉼에서 자른다: %s", e)
                     turns, diarized = [], False
             plan = plan_chunks(duration, turns, silences, seconds)
             chunks = []
