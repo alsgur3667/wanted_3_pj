@@ -491,3 +491,9 @@ async def test_audio_turn_diarizer_failure_is_noted(store, conv, tmp_path):
     orch.diarizer = broken
     await collect(orch.run_turn(conv, "@매니저 회의 정리해 줘", "non_dev", audio=[rec]))
     assert "화자 구분 없이 받아썼어요" in llm.calls[0][0][-1]["content"]
+
+
+async def test_stt_prompt_off_by_default(store, conv, tmp_path):
+    orch, _, _, rec = _audio_setup(store, tmp_path, [TurnEnd("정리", [])], [{"text": "가"}])
+    assert orch.stt_prompt is False
+    await collect(orch.run_turn(conv, "@매니저 회의 정리해 줘", "non_dev", audio=[rec]))

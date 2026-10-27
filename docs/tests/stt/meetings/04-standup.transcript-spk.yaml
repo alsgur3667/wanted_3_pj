@@ -1,0 +1,50 @@
+name: 04-standup
+source: docs/tests/results/stt-20261027-115307 · commit e015e3b+ · turbo · 화자 구분 sherpa-onnx · prompt 없음 · 글 앞의 «화자 N:»은 화자가 바뀔 때만
+duration: 59.31
+speakers: 3
+speaker_acc: 1.0
+chunks:
+- start: 0.0
+  end: 4.53
+  speaker: 1
+  text: '화자 1: 바로 시작할게요. 현우님부터요.'
+- start: 4.53
+  end: 14.89
+  speaker: 2
+  text: '화자 2: 어제는 12번 이슈 사파리에서 쿠폰 버튼 안 눌리는 거 원인 찾았어요. 버튼 위에 투명한 레이어가 덮여 있었어요. 오늘 고쳐서 PR 올릴게요.'
+- start: 14.89
+  end: 17.86
+  speaker: 1
+  text: '화자 1: 좋아요. 막힌 건 없어요?'
+- start: 17.86
+  end: 24.42
+  speaker: 2
+  text: '화자 2: 테스트용 아이폰이 하나밖에 없어서 운영체제 버전별로 확인하는 게 느려요. 그거 말고는 없어요.'
+- start: 24.42
+  end: 25.97
+  speaker: 1
+  text: '화자 1: 민준님은요?'
+- start: 25.97
+  end: 35.93
+  speaker: 3
+  text: '화자 3: 저는 장바구니 아이콘 12개 중에 9개 끝냈어요. 오늘 나머지 3개 하고 8번 이슈 쿠폰 여러 장 화면은 아직 손 안 댔어요.'
+- start: 35.93
+  end: 38.77
+  speaker: 1
+  text: '화자 1: 8번은 보류된 거라 안 하셔도 돼요.'
+- start: 38.77
+  end: 40.85
+  speaker: 3
+  text: '화자 3: 아, 그럼 빼겠습니다.'
+- start: 40.85
+  end: 49.48
+  speaker: 1
+  text: '화자 1: 저는 어제 고객문에 23건 분류했고 그 중 결제 관련이 7건이었어요. 오늘은 그 7건을 이슈로 정리할게요.'
+- start: 49.48
+  end: 55.19
+  speaker: 2
+  text: '화자 2: 결제 페이지 오딩이 평균 3.2초로 나왔던 거 그것도 이슈로 만들어 주실 수 있어요.'
+- start: 55.19
+  end: 59.3083125
+  speaker: 1
+  text: '화자 1: 네, 같이 넣을게요. 오늘은 여기까지요.'

@@ -197,7 +197,10 @@ def stt_prompt(names: list[str] = (), terms: Path = TERMS) -> str:
     """받아쓰기 처음 문맥: 구성원 이름 + 팀 용어(stt_terms.txt). 사람 이름 · 용어를 바르게 적게 돕는다."""
     words = [w.strip() for line in Path(terms).read_text(encoding="utf-8").splitlines()
              if line.strip() and not line.startswith("#") for w in line.split(",")] if Path(terms).is_file() else []
-    return ", ".join(dict.fromkeys([*[n for n in names if n], *[w for w in words if w]]))[:PROMPT_CHARS]
+    # 쉼표로만 이은 목록을 주면 Whisper 가 그 모양을 따라 «를, 를, 를…»처럼 되풀이한다(10/27 실측) → 평범한 문장으로 준다
+    who = ", ".join(dict.fromkeys(n for n in names if n))
+    text = (f"{who} 님이 참석한 회의입니다. " if who else "") + (f"{', '.join(w for w in words if w)} 이야기를 했습니다." if words else "")
+    return text[:PROMPT_CHARS].strip()
 
 
 class SttClient:

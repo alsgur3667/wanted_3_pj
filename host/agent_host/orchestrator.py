@@ -52,6 +52,7 @@ class Orchestrator:
         stt: SttClient | None = None,
         attachments=None,
         diarizer=None,
+        stt_prompt: bool = False,
     ):
         self.registry = registry
         self.presets = presets
@@ -66,6 +67,8 @@ class Orchestrator:
         self.stt = stt              # 회의 녹음 받아쓰기 엔진. 없으면 녹음 턴은 «서버가 꺼져 있어요»
         self.attachments = attachments  # 받아쓴 녹음을 지울 첨부 보관소
         self.diarizer = diarizer    # 화자 구분(녹음 → 화자 구간). 없으면 쉼에서 자르고 화자를 붙이지 않는다
+        # 받아쓰기 처음 문맥(이름 · 팀 용어). vLLM Whisper turbo 에서는 넣으면 «를, 를, 를…»로 무너져(10/27 실측) 기본은 끔
+        self.stt_prompt = stt_prompt
         self._states: dict[str, dict] = {}
 
     def state_for(self, agent_id: str) -> dict:
@@ -274,7 +277,7 @@ class Orchestrator:
                 loop.call_soon_threadsafe(progress.put_nowait, (done, total))
 
             work = asyncio.ensure_future(asyncio.to_thread(transcribe, path, self.stt, on_progress, stop, self.diarizer,
-                                                        stt_prompt(list(names))))
+                                                        stt_prompt(list(names)) if self.stt_prompt else ""))
             while True:
                 getter = asyncio.ensure_future(progress.get())
                 finished, _ = await asyncio.wait({work, getter}, return_when=asyncio.FIRST_COMPLETED)
