@@ -256,3 +256,10 @@ def test_meeting_node_v4_waiting_answer_goes_to_question():
     node = NODES["meeting"]
     assert node.version >= 4
     assert "물어보고 알려 주겠다" in node.prompt and "보류에 넣지 않는다" in node.prompt
+
+
+def test_meeting_node_v5_one_item_one_place():
+    from agent_host.flow import NODES
+
+    node = NODES["meeting"]
+    assert node.version >= 5 and "한 항목은 한 칸에만" in node.prompt

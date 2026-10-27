@@ -101,6 +101,8 @@ class Orchestrator:
                                 "engine": heard.engine if heard else None, "failed": heard.failed() if heard else None}
             if heard:
                 message["transcript"] = heard.text()
+        # 녹음 턴은 그 녹음만 보고 정리한다. 같은 방의 앞 회의록을 넘기면 모델이 그대로 베낀다(10/27 실측)
+        since = len(self.store.messages(conversation_id)) if audio else 0
         self.store.add_message(conversation_id, message)
         self.store.set_title_if_empty(conversation_id, text.strip()[:30])
         tools = self._tools_for(preset)
@@ -184,7 +186,7 @@ class Orchestrator:
         try:
             while True:
                 messages = [{"role": "system", "content": system}]
-                messages += self._for_llm(self.store.messages(conversation_id))
+                messages += self._for_llm(self.store.messages(conversation_id)[since:])
                 end = None
                 trace.llm_calls += 1
                 try:

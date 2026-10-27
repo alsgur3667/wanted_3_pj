@@ -460,3 +460,14 @@ async def test_disconnect_stops_transcription_and_removes_audio(store, conv, tmp
     await asyncio.sleep(1.5)                                          # 멈추지 않으면 이 사이에 5조각을 다 보낸다
     assert att.get(rec["id"]) is None
     assert len(calls) <= 2                                            # 남은 조각을 계속 보내지 않는다
+
+
+async def test_audio_turn_does_not_send_earlier_history(store, conv, tmp_path):
+    # 같은 방에서 다시 정리하면 앞 회의록을 베꼈다(10/27): 녹음 턴은 그 녹음만 보고 정리한다
+    store.add_message(conv, {"role": "user", "content": "@매니저 지난 회의 정리"})
+    store.add_message(conv, {"role": "assistant", "content": "옛 회의록: 결정 — 쿠폰 여러 장 허용"})
+    orch, llm, _, rec = _audio_setup(store, tmp_path, [TurnEnd("정리", [])], [{"text": "가"}])
+    await collect(orch.run_turn(conv, "@매니저 회의 정리해 줘", "non_dev", audio=[rec]))
+    messages, _ = llm.calls[0]
+    assert all("옛 회의록" not in str(m.get("content")) for m in messages)
+    assert "[00:00] 가" in messages[-1]["content"]
