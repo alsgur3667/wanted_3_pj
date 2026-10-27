@@ -234,6 +234,7 @@
   - `test_run_writes_new_files_each_time`: 같은 입력으로 두 번 → 서로 다른 두 쌍의 json · md, 앞 파일 내용이 그대로
   - `test_result_header_has_conditions`: md 머리에 엔진 · 모델 · 녹음 이름 · 길이 · 커밋 해시 · GPU 메모
   - `test_audio_without_ref_skips_cer`: 정답 글이 없으면 `cer` 는 null, 나머지는 잰다
+  - `test_ref_found_in_meetings_folder`: `local/stt/01-coupon.m4a` 의 정답 글을 `local/stt/01-coupon.ref.txt` → 없으면 `docs/tests/stt/meetings/01-coupon.ref.txt` 순서로 찾는다
   - 대시보드: STT 결과 저장 · 목록 · 이상한 모양 거절(시나리오 시험과 같은 방식)
 - [ ] **Step 2: 실패 확인** — `PYTHONUTF8=1 python -m pytest scripts/tests/test_compare_stt.py -q` · `cd server && PYTHONUTF8=1 python -m pytest tests/test_dashboard_sources.py tests/test_dashboard_app.py -q` → FAIL
 - [ ] **Step 3: 구현** — engines.yaml 처음 목록: `turbo`(vLLM 8230) · `large-v3`(vLLM 8230, 모델만 바꿈) · `faster-whisper`(speaches) · `openai`(유료 API, 키는 환경 변수 `STT_COMPARE_OPENAI_KEY`). 주소는 터널 기준 `http://127.0.0.1:8230/v1`. README 에 녹음 · 정답 글 두는 법과 잴 때 #97 에 시작 · 종료 남기기를 적는다. 대시보드 화면은 시나리오 «실행 비교»와 같은 표(엔진별 CER · 처리 시간 비율 · 실패 조각)
