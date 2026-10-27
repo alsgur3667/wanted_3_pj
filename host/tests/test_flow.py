@@ -199,12 +199,12 @@ def test_빠진_정보_판단은_디자인과_기능_요청을_가린다():
 
 def test_진행_보고_노드는_글로_확인받지_않고_바로_승인_카드를_띄운다():
     """S3P-dev-progress-01(C5 10/26): 도구 대신 «전송할지 확인해 주세요»라고 글로 물었다. 승인 카드는 도구가 띄운다."""
-    assert "바로" in NODES["report"].prompt and NODES["report"].label == "report@2"
+    assert "바로" in NODES["report"].prompt and NODES["report"].label == "report@3"
 
 
 def test_진행_답변_노드는_PR_목록도_본다():
     """S3-2(C5 10/26): 리뷰 대기 PR 을 볼 도구가 없었다."""
-    assert allowed(NODES["status"], "tracker__list_pulls") and NODES["status"].label == "status@2"
+    assert allowed(NODES["status"], "tracker__list_pulls") and NODES["status"].label == "status@3"
     assert "list_pulls" in NODES["status"].prompt
 
 

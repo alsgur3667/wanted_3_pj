@@ -103,7 +103,7 @@ def test_프로젝트_밖에서는_쓸_수_없다():
 def test_목록(setup):
     _, _, ctx = setup
     out = run("list_tasks", ctx())
-    assert out["table"]["rows"] == [["#3", "로그인 버튼", "열림", "u3"]]
+    assert out["table"]["rows"] == [["#3", "로그인 버튼", "열림", "아직 끝나지 않음", "u3"]]
     with pytest.raises(ToolError, match="연결되지 않았다"):
         run("list_tasks", ctx(tracker=None))
 
@@ -173,7 +173,7 @@ def test_비슷한_항목_찾기는_승인_없이_닫힌_것까지(setup):
     tracker = SearchTracker()
     out = run("search_tasks", ctx(tracker=tracker), query="쿠폰")
     assert tracker.query == "쿠폰"
-    assert out["table"]["rows"] == [["#2", "쿠폰을 쓰면 배송비까지 할인됨", "닫힘", "u2"]]
+    assert out["table"]["rows"] == [["#2", "쿠폰을 쓰면 배송비까지 할인됨", "닫힘", "끝남", "u2"]]
     assert "«쿠폰»" in out["summary"]
 
 
@@ -229,7 +229,7 @@ def test_열린_PR_보기는_승인_없이_리뷰_대기를_보인다(setup):
     _, _, ctx = setup
     assert not spec("list_pulls").requires_approval
     out = run("list_pulls", ctx(tracker=PullTracker()))
-    assert out["table"]["rows"] == [["#10", "주문 내역 정렬 옵션", "리뷰 대기", "p10"]] and "PR" in out["summary"]
+    assert out["table"]["rows"] == [["#10", "주문 내역 정렬 옵션", "리뷰 대기", "검토 기다림", "p10"]] and "PR" in out["summary"]
 
 
 # ---------- 회의록 저장(회의 서기) ----------
