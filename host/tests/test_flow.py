@@ -263,3 +263,11 @@ def test_meeting_node_v5_one_item_one_place():
 
     node = NODES["meeting"]
     assert node.version >= 5 and "한 항목은 한 칸에만" in node.prompt
+
+
+def test_meeting_node_v6_owner_only_when_named():
+    from agent_host.flow import NODES
+
+    node = NODES["meeting"]
+    assert node.version >= 6
+    assert "이름이 불린 사람만 담당" in node.prompt and "올린 사람" in node.prompt

@@ -7,7 +7,9 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date
+from difflib import SequenceMatcher
 
 from agent_host.spec import Agent, ToolContext, ToolError, tool
 from agent_host.trackers import TrackerError
@@ -123,6 +125,42 @@ def _minutes_where(where: str) -> str:
     return MINUTES_WHERE[where]
 
 
+_SECTION = re.compile(r"^\s*(?:#+\s*)?(배경|결정|보류|할 일|질문)\s*$")
+_NOISE = re.compile(r"\[[0-9:]+\]|[\s\.,·()\[\]«»\-—:]")
+SAME_ITEM = 0.6  # 결정 줄과 보류 줄이 이만큼 비슷하면 같은 항목으로 본다
+
+
+def _same(a: str, b: str) -> bool:
+    a, b = _NOISE.sub("", a), _NOISE.sub("", b)
+    return bool(a and b) and (a in b or b in a or SequenceMatcher(None, a, b).ratio() >= SAME_ITEM)
+
+
+def dedupe_minutes(body: str) -> str:
+    """보류에 있는 항목을 결정에서 뺀다(10/27 «다크 모드는 나중에 논의»를 두 칸에 적음). 결정이 비면 «없음»."""
+    lines = body.split("\n")
+    sections, current = {}, None
+    for i, line in enumerate(lines):
+        m = _SECTION.match(line)
+        if m:
+            current = m.group(1)
+            sections.setdefault(current, [])
+        elif current and line.lstrip().startswith("- "):
+            sections[current].append(i)
+    held = [lines[i].lstrip()[2:] for i in sections.get("보류", [])]
+    drop = {i for i in sections.get("결정", []) if any(_same(lines[i].lstrip()[2:], h) for h in held)}
+    if not drop:
+        return body
+    kept = sections["결정"] and all(i in drop for i in sections["결정"])
+    out = []
+    for i, line in enumerate(lines):
+        if i in drop:
+            if kept and i == min(drop):
+                out.append("- 없음")
+            continue
+        out.append(line)
+    return "\n".join(out)
+
+
 def _minutes_title(title: str) -> str:
     """«[회의록] 제목». 모델이 이미 붙였으면 한 번만(10/27 «[회의록] [회의록]»)."""
     title = title.strip()
@@ -135,7 +173,7 @@ def preview_minutes(ctx: ToolContext, title: str, body: str, where: str = "issue
     tracker = _tracker(ctx)
     return {"summary": f"{tracker.where()}에 회의록을 남긴다",
             "table": {"columns": ["항목", "내용"], "rows": [["저장 위치", _minutes_where(where)],
-                                                          ["제목", _minutes_title(title)], ["내용", _short(body)]]}}
+                                                          ["제목", _minutes_title(title)], ["내용", _short(dedupe_minutes(body))]]}}
 
 
 @tool(requires_approval=True, preview=preview_minutes)
@@ -146,7 +184,7 @@ def save_minutes(ctx: ToolContext, title: str, body: str, where: str = "issue") 
     _minutes_where(where)
     tracker = _tracker(ctx)
     try:
-        item = tracker.create_item(_minutes_title(title), body, labels=(MINUTES_LABEL,))
+        item = tracker.create_item(_minutes_title(title), dedupe_minutes(body), labels=(MINUTES_LABEL,))
     except TrackerError as e:
         raise ToolError(str(e)) from e
     return {"summary": f"{tracker.where()}에 회의록을 남겼다: {item.key} {item.title}",

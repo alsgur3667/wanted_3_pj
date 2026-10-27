@@ -266,3 +266,41 @@ def test_save_minutes_does_not_double_prefix(setup):
     tracker = FakeTracker()
     run("save_minutes", ctx(tracker), title="[회의록] 10/27 쿠폰 회의", body="결정: …")
     assert tracker.made[0][0] == "[회의록] 10/27 쿠폰 회의"
+
+
+# ---------- 회의록 결정 · 보류 중복 빼기(10/27 #36 · #40) ----------
+
+def test_dedupe_removes_held_item_from_decisions():
+    from agents.tracker.agent import dedupe_minutes
+
+    body = ("## 결정\n- 결제하기 버튼은 화면 하단에 고정한다. [00:00]\n"
+            "- 다크모드는 이번 범위에서 제외하고 나중에 따로 논의한다. [01:22]\n\n"
+            "## 보류\n- 다크모드는 나중에 따로 논의한다. [01:22]\n")
+    out = dedupe_minutes(body)
+    assert "결제하기 버튼" in out and out.count("다크모드") == 1
+    assert out.index("다크모드") > out.index("## 보류")
+
+
+def test_dedupe_plain_headers_and_empty_decisions():
+    from agents.tracker.agent import dedupe_minutes
+
+    body = ("결정\n- 쿠폰 여러 장 화면(8번 이슈)은 보류된 상태이므로 작업에서 제외한다. [00:25]\n\n"
+            "보류\n- 쿠폰 여러 장 화면(8번 이슈)은 보류한다. [00:25]\n")
+    out = dedupe_minutes(body)
+    assert out.count("8번 이슈") == 1
+    assert "결정\n- 없음" in out
+
+
+def test_dedupe_keeps_different_items():
+    from agents.tracker.agent import dedupe_minutes
+
+    body = ("## 결정\n- 쿠폰은 한 장만 적용한다. 두 번째 쿠폰을 고르면 앞에 선택한 쿠폰이 빠진다. [00:28]\n"
+            "- 금요일 정기 배포에 포함한다. [00:28]\n\n## 보류\n- 쿠폰 여러 장 사용 가능 여부는 다음 달에 다시 논의한다. [00:28]\n")
+    assert dedupe_minutes(body) == body
+
+
+def test_save_minutes_saves_deduped_body(setup):
+    _, _, ctx = setup
+    tracker = FakeTracker()
+    run("save_minutes", ctx(tracker), title="리뷰", body="## 결정\n- 다크모드는 나중에 논의한다.\n\n## 보류\n- 다크모드는 나중에 논의한다.\n")
+    assert tracker.made[0][1].count("다크모드") == 1
