@@ -1,13 +1,16 @@
-"""작업 도구 연결(어댑터): GitHub Issues · Jira Cloud · Notion 데이터베이스 · Slack 채널.
+"""작업 도구 연결(어댑터): GitHub Issues · Jira Cloud · Notion 데이터베이스 · Confluence 스페이스 · Slack 채널.
 
 매니저와 직원은 «항목 보기 · 만들기 · 댓글 달기» 세 동작만 안다. 어디에 쓰는지는 사람마다 고른
-연결(tracker)이 정한다. Slack은 보관소가 아니라 대화 도구라서, 항목 = 채널 메시지, 댓글 = 스레드 답글이다. 토큰은 host/.env에만 두고 DB · 화면에 내보내지 않는다.
+연결(tracker)이 정한다. Slack은 보관소가 아니라 대화 도구라서, 항목 = 채널 메시지, 댓글 = 스레드 답글이다.
+Confluence는 문서 위키라서 항목 = 스페이스의 페이지, 댓글 = 페이지 댓글이다.
+토큰은 host/.env 나 앱 설정(윈도우 자격 증명 관리자, credentials.py)에만 두고 DB · 화면에 내보내지 않는다.
 HTTP는 함수 하나(`http`)로 모아 시험에서 가짜로 바꾼다.
 """
 
 from __future__ import annotations
 
 import base64
+import html
 import json
 import os
 import re
@@ -17,11 +20,13 @@ import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-KINDS = {"none": "연결 안 함", "github": "GitHub", "jira": "Jira", "notion": "Notion", "slack": "Slack"}
+KINDS = {"none": "연결 안 함", "github": "GitHub", "jira": "Jira", "notion": "Notion", "confluence": "Confluence",
+         "slack": "Slack"}
 TARGET_HINTS = {
     "github": "저장소 owner/name",
     "jira": "프로젝트 키(예: SHOP)",
     "notion": "데이터베이스 ID(데이터베이스 주소의 32자리)",
+    "confluence": "스페이스 키(예: SHOP)",
     "slack": "채널 ID(예: C0123ABCD, 채널 정보 맨 아래)",
 }
 NOTION_VERSION = "2022-06-28"
@@ -239,6 +244,52 @@ class JiraTracker(_Base):
         return f"{self.base}/browse/{key}"
 
 
+class ConfluenceTracker(_Base):
+    """Confluence Cloud 스페이스. Jira 와 같은 아틀라시안 사이트 주소 · 이메일 · API 토큰(Basic 인증)을 쓴다."""
+
+    name = "Confluence"
+
+    def __init__(self, space_key: str, base_url: str, email: str, token: str, http: Http = urllib_http):
+        super().__init__(space_key.strip().upper(), http)
+        self.site = base_url.rstrip("/")
+        self.api = f"{self.site}/wiki/rest/api"
+        self.auth = base64.b64encode(f"{email}:{token}".encode()).decode()
+
+    def _headers(self) -> dict:
+        return {"Authorization": f"Basic {self.auth}", "Accept": "application/json"}
+
+    def where(self) -> str:
+        return f"Confluence 스페이스 {self.target}"
+
+    def _item(self, page: dict) -> Item:
+        return Item(str(page["id"]), page.get("title", ""), f"{self.site}/wiki{(page.get('_links') or {}).get('webui', '')}")
+
+    def list_items(self, limit: int = 10) -> list[Item]:
+        cql = urllib.parse.quote(f'space = "{self.target}" and type = page order by created desc')
+        data = self._call("GET", f"{self.api}/content/search?cql={cql}&limit={limit}")
+        return [self._item(p) for p in data.get("results", [])]
+
+    def create_item(self, title: str, body: str, labels: tuple[str, ...] = ()) -> Item:   # 라벨은 GitHub 만 쓴다
+        page = self._call("POST", f"{self.api}/content", {
+            "type": "page", "title": title, "space": {"key": self.target},
+            "body": {"storage": {"value": _storage(body), "representation": "storage"}}})
+        return self._item(page)
+
+    def comment(self, ref: str, body: str) -> str:
+        page_id = ref.strip()
+        if not page_id.isdigit():
+            raise TrackerError(f"Confluence 페이지 ID가 아니다: {ref}")
+        self._call("POST", f"{self.api}/content", {
+            "type": "comment", "container": {"id": page_id, "type": "page"},
+            "body": {"storage": {"value": _storage(body), "representation": "storage"}}})
+        return f"{self.site}/wiki/pages/viewpage.action?pageId={page_id}"
+
+
+def _storage(text: str) -> str:
+    """글을 Confluence 저장 형식(XHTML)으로. 줄마다 문단, 특수 문자는 이스케이프."""
+    return "".join(f"<p>{html.escape(line)}</p>" for line in (text or "").splitlines() or [""])
+
+
 class SlackTracker(_Base):
     """Slack 채널. 봇 토큰(chat:write, channels:history)으로 메시지를 쓰고 읽는다.
     Slack API는 실패해도 HTTP 200에 {"ok": false, "error": ...}를 준다."""
@@ -302,6 +353,8 @@ def make_tracker(kind: str, target: str, env: Mapping[str, str] = os.environ, ht
         return NotionTracker(target, env["NOTION_TOKEN"], http)
     if kind == "slack":
         return SlackTracker(target, env["SLACK_BOT_TOKEN"], http)
+    if kind == "confluence":
+        return ConfluenceTracker(target, env["JIRA_BASE_URL"], env["JIRA_EMAIL"], env["JIRA_API_TOKEN"], http)
     return JiraTracker(target, env["JIRA_BASE_URL"], env["JIRA_EMAIL"], env["JIRA_API_TOKEN"], http)
 
 
@@ -309,7 +362,22 @@ ENV_KEYS = {
     "github": ["GITHUB_TOKEN"],
     "notion": ["NOTION_TOKEN"],
     "jira": ["JIRA_BASE_URL", "JIRA_EMAIL", "JIRA_API_TOKEN"],
+    "confluence": ["JIRA_BASE_URL", "JIRA_EMAIL", "JIRA_API_TOKEN"],   # Jira 와 같은 아틀라시안 계정
     "slack": ["SLACK_BOT_TOKEN"],
+}
+
+# 앱 설정의 토큰 입력칸. secret 은 저장 뒤 다시 보여 주지 않는다(주소 · 이메일은 보여 준다)
+_ATLASSIAN = [
+    {"key": "JIRA_BASE_URL", "label": "아틀라시안 사이트 주소(예: https://팀.atlassian.net)", "secret": False},
+    {"key": "JIRA_EMAIL", "label": "아틀라시안 계정 이메일", "secret": False},
+    {"key": "JIRA_API_TOKEN", "label": "아틀라시안 API 토큰", "secret": True},
+]
+CREDENTIAL_FIELDS = {
+    "github": [{"key": "GITHUB_TOKEN", "label": "GitHub 토큰(Issues · Pull requests 읽기 · 쓰기)", "secret": True}],
+    "notion": [{"key": "NOTION_TOKEN", "label": "Notion 통합 토큰(데이터베이스에 통합을 연결)", "secret": True}],
+    "jira": _ATLASSIAN,
+    "confluence": _ATLASSIAN,
+    "slack": [{"key": "SLACK_BOT_TOKEN", "label": "Slack 봇 토큰(chat:write · channels:history)", "secret": True}],
 }
 
 

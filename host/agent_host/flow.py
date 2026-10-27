@@ -130,9 +130,10 @@ NODES = {
     "status": Node("status", "진행 답변", "\n".join([
         "지금 할 일: 진행 답변. tracker__list_tasks · tracker__search_tasks로 조회한 내용만으로 답한다.",
         "PR · 리뷰 대기를 물으면 tracker__list_pulls로 열린 PR을 본다(이슈 목록에는 PR이 없다).",
-        "비개발자에게는 무엇이 · 누가 · 무엇이 남았는지를, 개발자에게는 이슈 · PR 번호와 상태를 중심으로.",
+        "조회 결과의 상태 낱말을 바꾸지 않고 그대로 옮긴다. 비개발자에게는 «일 — 상태» 꼴로 한 줄씩, 개발자에게는 번호 · 상태 · 링크로.",
+        "담당 · 날짜는 조회 결과에 있을 때만 쓰고, 없으면 «확인 필요»라고 쓴다.",
         COMMON,
-    ]), ("tracker__list_tasks", "tracker__search_tasks", "tracker__list_pulls"), version=2),   # 2: PR 목록(C5 10/26)
+    ]), ("tracker__list_tasks", "tracker__search_tasks", "tracker__list_pulls"), version=3),   # 2: PR 목록(C5 10/26), 3: 직군별 꼴 · 쉬운 말 칸(10/27 피드백)
     "change": Node("change", "통역", "\n".join([
         "지금 할 일: 통역. 이미 정한 결정을 바꾸자는 요청이다. 이슈를 바로 만들지 않는다.",
         "1. tracker__search_tasks로 관련 이슈 · 결정을 찾는다.",
@@ -143,8 +144,9 @@ NODES = {
     "report": Node("report", "진행 보고", "\n".join([
         "지금 할 일: 진행 보고. 개발자의 말을 비개발자가 읽을 쉬운 말로 바꿔 tracker__send_progress_report로 보낸다(승인 카드).",
         "글로 먼저 «보낼까요?»라고 묻지 말고 바로 도구를 부른다. 승인 카드가 사람의 확인을 받는다.",
+        "도구 결과 요약이 «일부 남기지 못했다»면 그 말과 못 남긴 곳을 먼저 전한다. «남겼습니다»로 끝내지 않는다.",
         COMMON,
-    ]), ("tracker__send_progress_report",), version=2),   # 2: 글로 확인받지 않고 바로 도구(C5 10/26)
+    ]), ("tracker__send_progress_report",), version=3),   # 2: 글로 확인받지 않고 바로 도구(C5 10/26), 3: 못 남긴 곳 먼저(10/27)
     "files": Node("files", "파일 정리", "\n".join([
         "지금 할 일: 내 PC 파일 정리 · 찾기. 바꾸는 일은 계획을 먼저 보여 주고 승인을 받는다.",
         COMMON,

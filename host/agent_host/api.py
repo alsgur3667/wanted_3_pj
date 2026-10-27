@@ -42,7 +42,8 @@ from agent_host.store import Store, effective_settings, missing_required, valida
 from agent_host.summary import build_summary, validate_summary
 from agent_host.team import TeamService, default_source
 from agent_host.trace import TraceLog
-from agent_host.trackers import KINDS, TARGET_HINTS, configured, urllib_http
+from agent_host.credentials import CredentialError, Credentials, default_keyring
+from agent_host.trackers import CREDENTIAL_FIELDS, ENV_KEYS, KINDS, TARGET_HINTS, TrackerError, configured, urllib_http
 
 HEADER = "X-Agent-Host"
 ACCOUNT = "X-Agency-Account"  # 지금 앱을 쓰는 사람(데모 계정 id). 비밀번호 없이 고르기만 한다
@@ -119,9 +120,16 @@ class Connection(BaseModel):
     target: str = ""
 
 
+class CredentialBody(BaseModel):
+    values: dict[str, str] = {}
+
+
+_AUTO = object()   # credential_ring 기본값: 로컬 호스트면 윈도우 자격 증명 관리자, 서버 · 시험이면 없음
+
+
 def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracker_env=None,
                tracker_http=urllib_http, model_probe=None, gpu_probe=None, ocr=None, picker=pick,
-               flow: bool = False, require_token: bool | None = None, stt=None) -> FastAPI:
+               flow: bool = False, require_token: bool | None = None, stt=None, credential_ring=_AUTO) -> FastAPI:
     host_dir = Path(host_dir)
     if str(host_dir) not in sys.path:
         sys.path.insert(0, str(host_dir))  # 에이전트가 fileflow·agent_host를 import한다
@@ -134,7 +142,13 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     attachments = Attachments(Path(db_path).parent / "uploads", **({"ocr": ocr} if ocr else {}))
     attachments.sweep_audio()   # 지난번에 보내지 못하고 남은 녹음(1시간 넘은 것)을 지운다
     approvals = ApprovalBroker()
-    env = os.environ if tracker_env is None else tracker_env
+    if require_token is None:
+        require_token = os.environ.get("AGENT_HOST_BIND", "127.0.0.1") not in ("127.0.0.1", "localhost")
+    # 작업 도구 토큰: host/.env 위에 앱 설정에서 넣은 값(윈도우 자격 증명 관리자)을 얹는다. 서버 호스트는 받지 않는다
+    if credential_ring is _AUTO:
+        credential_ring = default_keyring() if tracker_env is None and not require_token else None
+    managed = {k for keys in ENV_KEYS.values() for k in keys}
+    env = Credentials(os.environ if tracker_env is None else tracker_env, credential_ring, managed)
     teams = TeamService(team_source or default_source())
     workspace = Workspace(store, teams, env=env, http=tracker_http)
     restore_team_project(store, teams, DEFAULT_PRESET)
@@ -146,9 +160,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
                                 diarizer=diarizer_from_env(os.environ) if stt_from_env(os.environ) or stt else None,
                                 stt_prompt=os.environ.get("STT_PROMPT") == "1")
 
-    # 서버 호스트(바인딩이 127.0.0.1 밖)는 로그인 토큰으로 사람을 정한다. 로컬 호스트는 지금처럼 계정 헤더만 본다
-    if require_token is None:
-        require_token = os.environ.get("AGENT_HOST_BIND", "127.0.0.1") not in ("127.0.0.1", "localhost")
+    # 서버 호스트(바인딩이 127.0.0.1 밖)는 로그인 토큰으로 사람을 정한다. 로컬 호스트는 지금처럼 계정 헤더만 본다(위에서 정함)
 
     app = FastAPI(title="Agent Host")
 
@@ -521,6 +533,59 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         return [{"id": k, "name": v, "hint": TARGET_HINTS.get(k, ""), "ready": ready.get(k, True)}
                 for k, v in KINDS.items()]
 
+    def credentials_view() -> dict:
+        """도구별 입력칸과 저장 여부. 비밀값은 내보내지 않고, 주소 · 이메일만 값을 보여 준다."""
+        kinds = {}
+        for kind, fields in CREDENTIAL_FIELDS.items():
+            rows = []
+            for f in fields:
+                row = {**f, "saved": env.source(f["key"]) != "none", "source": env.source(f["key"])}
+                if not f["secret"] and env.get(f["key"]):
+                    row["value"] = env[f["key"]]
+                rows.append(row)
+            kinds[kind] = rows
+        return {"writable": env.writable, "kinds": kinds}
+
+    @app.get("/credentials")
+    async def get_credentials(request: Request):
+        account_or_401(request)
+        return credentials_view()
+
+    @app.put("/credentials/{kind}")
+    async def put_credentials(kind: str, body: CredentialBody, request: Request):
+        """앱 설정에서 넣은 토큰을 저장한다(빈 값은 지운다). 내 PC 호스트만 받는다."""
+        account_or_401(request)
+        if kind not in CREDENTIAL_FIELDS:
+            raise HTTPException(404, f"모르는 작업 도구: {kind}")
+        allowed = {f["key"] for f in CREDENTIAL_FIELDS[kind]}
+        unknown = [k for k in body.values if k not in allowed]
+        if unknown:
+            raise HTTPException(422, f"이 도구의 입력칸이 아니다: {', '.join(unknown)}")
+        if require_token or not env.writable:
+            raise HTTPException(403, "이 호스트에서는 앱으로 토큰을 저장할 수 없다(내 PC 호스트에서 넣거나 host/.env 를 쓴다)")
+        try:
+            for key, value in body.values.items():
+                env.save(key, value)
+        except CredentialError as e:
+            raise HTTPException(500, str(e)) from e
+        return credentials_view()
+
+    @app.post("/projects/{project_id}/connection/check")
+    async def check_connection(project_id: str, request: Request):
+        """내 작업 도구로 실제 한 번 읽어 본다. 실패하면 이유를 그대로 돌려준다(토큰 값은 담지 않는다)."""
+        me = account_or_401(request)
+        project = project_or_404(project_id)
+
+        def probe() -> dict:
+            tracker = workspace.tracker(project, me)
+            tracker.list_items(1)
+            return {"ok": True, "message": f"연결됨 · {tracker.where()}"}
+
+        try:
+            return await asyncio.to_thread(probe)
+        except TrackerError as e:
+            return {"ok": False, "message": str(e)}
+
     @app.get("/projects")
     async def list_projects(request: Request):
         return store.list_projects(account_or_401(request))
@@ -537,7 +602,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
 
     @app.put("/projects/{project_id}/connection")
     async def set_connection(project_id: str, body: Connection, request: Request):
-        """내가 이 프로젝트에서 쓰는 작업 도구(GitHub · Jira · Notion · Slack)를 고른다."""
+        """내가 이 프로젝트에서 쓰는 작업 도구(GitHub · Jira · Notion · Confluence · Slack)를 고른다."""
         project_or_404(project_id)
         if body.tracker not in KINDS:
             raise HTTPException(422, f"모르는 작업 도구: {body.tracker}")

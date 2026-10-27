@@ -41,6 +41,45 @@ def _short(text: str) -> str:
     return text if len(text) <= PREVIEW_CHARS else text[:PREVIEW_CHARS] + "…"
 
 
+# 상태를 비개발자가 읽을 말로(10/27 강사 피드백). 모델에게 맡기면 «닫힘 → 고쳐졌다», «보류 → 개발 중»으로 해석해 버려서
+# 코드가 정해 둔 말로만 바꾼다. 모르는 상태는 지어내지 않고 그대로 둔다
+_PLAIN = [
+    (("보류",), "보류(일정 정해지지 않음)"),
+    (("pr 병합",), "반영됨"),
+    (("pr 닫힘",), "반영하지 않고 닫힘"),
+    (("리뷰 대기", "pr 열림"), "검토 기다림"),
+    (("작성 중",), "작성 중"),
+    (("닫힘", "done", "완료", "closed", "resolved"), "끝남"),
+    (("in progress", "진행 중", "진행중"), "진행 중"),
+    (("to do", "todo", "해야 할 일", "backlog"), "아직 시작 전"),
+    (("열림", "open"), "아직 끝나지 않음"),
+]
+
+
+def plain_state(state: str) -> str:
+    text = (state or "").strip().lower()
+    if not text:
+        return "상태 확인 필요"
+    for words, plain in _PLAIN:
+        if any(w in text for w in words):
+            return plain
+    return state.strip()
+
+
+def _non_dev(ctx: ToolContext) -> bool:
+    account = ctx.services.store.get_account(ctx.author) if ctx.author and ctx.services else None
+    return bool(account) and account.get("role") == "non_dev"
+
+
+def _rows(ctx: ToolContext, items) -> dict:
+    """조회 결과 표. 비개발자에게는 원래 상태 칸(닫힘 · 열림 · 라벨)을 아예 넘기지 않는다 — 작은 모델이 그 칸을
+    «고쳐졌다 · 진행 중»으로 해석해 버렸다(10/27 서버 모델 시험). 개발자에게는 번호와 원래 상태를 그대로."""
+    if _non_dev(ctx):
+        return {"columns": ["일", "상태", "번호", "주소"], "rows": [[i.title, plain_state(i.state), i.key, i.url] for i in items]}
+    return {"columns": ["항목", "제목", "상태", "쉬운 말", "주소"],
+            "rows": [[i.key, i.title, i.state, plain_state(i.state), i.url] for i in items]}
+
+
 @tool
 def list_tasks(ctx: ToolContext, limit: int = 10) -> dict:
     """말한 사람이 이 프로젝트에서 고른 작업 도구(GitHub 이슈 · Jira · Notion 데이터베이스 · Slack 채널)의 최근 항목을 본다."""
@@ -52,7 +91,7 @@ def list_tasks(ctx: ToolContext, limit: int = 10) -> dict:
     if not items:
         return {"summary": f"{tracker.where()}에 항목이 없다", "table": None}
     return {"summary": f"{tracker.where()}의 최근 항목 {len(items)}개",
-            "table": {"columns": ["항목", "제목", "상태", "주소"], "rows": [[i.key, i.title, i.state, i.url] for i in items]}}
+            "table": _rows(ctx, items)}
 
 
 @tool
@@ -66,7 +105,8 @@ def list_pulls(ctx: ToolContext, limit: int = 10) -> dict:
     if not items:
         return {"summary": f"{tracker.where()}에 열린 PR이 없다", "table": None}
     return {"summary": f"{tracker.where()}의 열린 PR {len(items)}개",
-            "table": {"columns": ["PR", "제목", "상태", "주소"], "rows": [[i.key, i.title, i.state, i.url] for i in items]}}
+            "table": {"columns": ["PR", "제목", "상태", "쉬운 말", "주소"],
+                      "rows": [[i.key, i.title, i.state, plain_state(i.state), i.url] for i in items]}}
 
 
 @tool
@@ -82,7 +122,7 @@ def search_tasks(ctx: ToolContext, query: str, limit: int = 10) -> dict:
     if not items:
         return {"summary": f"{tracker.where()}에서 «{query}»로 찾은 항목이 없다", "table": None}
     return {"summary": f"{tracker.where()}에서 «{query}»로 찾은 항목 {len(items)}개(닫힌 것 포함)",
-            "table": {"columns": ["항목", "제목", "상태", "주소"], "rows": [[i.key, i.title, i.state, i.url] for i in items]}}
+            "table": _rows(ctx, items)}
 
 
 def preview_create(ctx: ToolContext, title: str, body: str) -> dict:
@@ -299,9 +339,12 @@ def send_progress_report(ctx: ToolContext, plain: str, detail: str = "", ref: st
     if not rows:
         rows.append(["작업 도구", "고른 사람이 없다 — 채널에만 남김"])
     ctx.services.post_to_channel(project["id"], REPORT_CHANNEL, f"📣 {name} 님 진행 보고\n\n{plain}", by=ctx.author)
+    missed = [where for where, result in rows if result.startswith(("남기지 못함", "남기지 않음"))]
     rows.insert(0, ["#진행 채널", "남김"])
-    return {"summary": "진행 보고를 #진행 채널과 팀원들의 작업 도구에 남겼다",
-            "table": {"columns": ["어디에", "결과"], "rows": rows}}
+    # 한 곳이라도 못 남겼으면 요약이 먼저 말한다 — 모델이 «남겼습니다»라고 하지 않게(S3P-dev-progress, 10/26)
+    summary = (f"일부 남기지 못했다: {', '.join(missed)}. #진행 채널에는 남겼다" if missed
+               else "진행 보고를 #진행 채널과 팀원들의 작업 도구에 남겼다")
+    return {"summary": summary, "table": {"columns": ["어디에", "결과"], "rows": rows}}
 
 
 AGENT = Agent(

@@ -390,6 +390,40 @@ class ChatController extends ChangeNotifier {
     }
   }
 
+  /// 도구별 토큰 입력칸과 저장 여부(내 PC 호스트). null 이면 아직 못 읽었다
+  Map<String, dynamic>? credentials;
+
+  Future<void> loadCredentials() async {
+    try {
+      credentials = await local.credentials();
+    } on HostException {
+      credentials = null;
+    }
+    notifyListeners();
+  }
+
+  /// 토큰을 저장한다(빈 값은 지운다). 실패하면 메시지를 돌려준다. 저장 뒤 도구 준비 여부도 다시 읽는다
+  Future<String?> saveCredentials(String kind, Map<String, String> values) async {
+    try {
+      credentials = await local.saveCredentials(kind, values);
+      await _loadTrackers();
+      notifyListeners();
+      return null;
+    } on HostException catch (e) {
+      return e.message;
+    }
+  }
+
+  /// 내 작업 도구로 실제 한 번 읽어 본다. (성공 여부, 사용자에게 보일 문장)
+  Future<(bool, String)> checkConnection(String projectId) async {
+    try {
+      final r = await client.checkConnection(projectId);
+      return (r['ok'] == true, r['message'] as String? ?? '');
+    } on HostException catch (e) {
+      return (false, e.message);
+    }
+  }
+
   /// 고르기 창으로 이미지를 붙인다(최대 4장). 실패하면 메시지를 돌려준다.
   Future<String?> attachImages() async {
     try {

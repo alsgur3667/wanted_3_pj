@@ -3,6 +3,8 @@ uvicorn==0.54.0
 openai==3.35.1
 pyyaml==6.0.2
 python-dotenv==1.2.4
+# 앱 설정에서 넣은 작업 도구 토큰을 윈도우 자격 증명 관리자에 둔다(서버 리눅스는 저장소가 없어 .env 만 쓴다)
+keyring==25.6.0
 pytest==9.1.1
 httpx==0.28.1
 # 파일 내용 검색(파일 정리기): PDF 글자, 오피스 XML 안전 파싱, 이미지 OCR(CPU, 약 1GB)
