@@ -291,3 +291,11 @@ def test_meeting_node_v8_names_only_from_transcript_and_fixes_slips():
     assert "받아쓴 글에 그 이름이 실제로 나온" in p                    # 구성원 목록에만 있는 이름을 붙이지 않는다
     for fix in ("있수 → 이슈", "PRN → PR", "운영 제재 → 운영체제", "안내문고 → 안내 문구"):
         assert fix in p, fix
+
+
+def test_meeting_node_v9_decides_one_section_in_order():
+    from agent_host.flow import NODES
+
+    p = NODES["meeting"].prompt
+    assert NODES["meeting"].version >= 9
+    assert p.index("① ") < p.index("② ") < p.index("③ ") < p.index("④ ")
