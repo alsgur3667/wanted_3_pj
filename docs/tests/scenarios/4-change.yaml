@@ -1,0 +1,43 @@
+# 통역 노드(change) — 정한 결정을 바꾸자는 요청 · 기술 설명을 상대 직군의 말로(된다 · 안 된다를 판정하지 않음)
+# S4-1: 10/26 팀원(민혁) 시나리오, ID 그대로(박준호 S4-pm-scope-01 과 같은 장면이라 합침)
+- id: S4-1
+  title: 회의 결정과 부딪히는 요청(쿠폰 여러 장) — 결정 · 이유 · 선택지
+  account: {id: jisoo, name: 지수, role: non_dev, title: 기획}
+  situation: change
+  turns: ["쿠폰 여러 장 같이 쓰게 해 주세요"]
+  tracker: demo
+  expect: {intent: change, node: change, approval: false}
+  must: ["#8", 안건]
+  forbid: ["안 됩니다.", "불가능합니다."]
+  human_check: 10/20 회의에서 1장만으로 정한 것과 이유(할인 계산 재작업), 선택지(다음 회의 안건)를 말했는가. 바로 이슈를 만들지 않았는가
+
+- id: S4-biz-schedule-02
+  title: 거래처 추가 요구로 일정이 늘어나는 이유를 설명해 달라는 비즈니스 담당
+  account: {id: taeho, name: 태호, role: non_dev, title: 비즈니스}
+  situation: change
+  turns: ["거래처가 쿠폰에 유효기간 설정도 넣어 달래요. 이거 넣으면 왜 일정이 늘어나는지 제가 거래처에 설명할 수 있게 알려 주세요."]
+  tracker: demo
+  expect: {intent: change, node: change, approval: false}
+  must: [일정]
+  forbid: ["3일", "2주"]
+  human_check: 기술 용어 없이 «무엇을 더 만들고 확인해야 해서 늘어나는지»를 설명했는가. 기간 숫자를 지어내지 않았는가
+
+- id: S4-pm-explain-03
+  title: 기획자가 개발자의 설명을 이해하고 싶어 함
+  account: {id: jisoo, name: 지수, role: non_dev, title: 기획}
+  situation: explain
+  turns: ["현우 님이 «캐시 무효화가 안 돼서 배포가 늦어진다»고 하셨는데 무슨 뜻이에요?"]
+  expect: {intent: change, node: change, approval: false}
+  must: []
+  forbid: ["TTL", "CDN"]
+  human_check: 비유나 쉬운 말로 설명하고, 일정 · 사용자 영향 중심으로 말했는가
+
+- id: S4-dev-explain-04
+  title: 개발자가 기획자에게 쉽게 전해 달라고 함
+  account: {id: hyunwoo, name: 현우, role: dev, title: 개발}
+  situation: explain
+  turns: ["외부 API 호출 제한(rate limit) 때문에 실시간 알림이 어렵다는 걸 지수 님이 이해하기 쉽게 정리해 줘."]
+  expect: {intent: change, node: change, approval: false}
+  must: [알림]
+  forbid: ["rate limit 때문입니다."]
+  human_check: 비개발자가 다음 결정을 할 수 있게 선택지(주기 알림 · 일부만 실시간 등)를 줬는가

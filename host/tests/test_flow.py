@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from agent_host.flow import (FIELDS, INTENTS, NODES, QUESTIONS, Route, allowed, already_asked, ask_missing,
-                             check_missing, classify, parse_missing, parse_route)
+from agent_host.flow import (CLASSIFY_PROMPT, FIELDS, INTENTS, MISSING_PROMPT, NODES, QUESTIONS, Route, allowed,
+                             already_asked, ask_missing, check_missing, classify, parse_missing, parse_route)
 from agent_host.llm import FakeLLM, LLMError, TurnEnd
 
 pytestmark = pytest.mark.anyio
@@ -13,8 +13,23 @@ pytestmark = pytest.mark.anyio
 
 # ---------- 의도 분류 ----------
 
-def test_의도는_정확히_일곱_가지():
-    assert set(INTENTS) == {"request", "status", "change", "report", "files", "chat", "unclear"}
+def test_의도는_정확히_아홉_가지():
+    """10/26 합침: 팀원 일곱 가지 + 회의 정리(meeting, PRD S2) · 범위 밖(out_of_scope)."""
+    assert set(INTENTS) == {"request", "status", "change", "report", "files", "meeting", "out_of_scope", "chat",
+                            "unclear"}
+
+
+def test_기술_설명_요청은_통역으로_간다():
+    assert "기술 설명" in INTENTS["change"]
+
+
+def test_확신도가_낮으면_되묻는다():
+    """U-1(10/26 시험): «이거 좀 봐 주세요»가 chat 으로 갔다. 모델이 자신 없다고 하면 unclear 로 되묻는다."""
+    low = parse_route('{"intent": "chat", "confidence": 0.4, "reason": "애매"}')
+    assert low.intent == "unclear" and "확신도" in low.reason
+    assert parse_route('{"intent": "chat", "confidence": 0.9, "reason": "인사"}').intent == "chat"
+    assert parse_route('{"intent": "chat", "confidence": "높음", "reason": "x"}').intent == "chat"  # 숫자가 아니면 보지 않는다
+    assert "confidence" in CLASSIFY_PROMPT
 
 
 def test_정상_JSON():
@@ -65,8 +80,9 @@ def test_있는_칸만_빼고_빠진_칸():
 
 
 def test_기능_요청은_재현과_빈도를_묻지_않는다():
-    assert parse_missing('{"kind":"feature","present":[]}') == ("feature", ["device", "expected", "screen"])
-    assert parse_missing('{"kind":"design","present":["screen"]}') == ("design", ["device", "expected"])
+    """C5(10/26): 기능 · 디자인 요청에 기기까지 물어 «엑셀 내려받기»에도 휴대폰 · PC 를 물었다. 바라는 모습 · 화면만 묻는다."""
+    assert parse_missing('{"kind":"feature","present":[]}') == ("feature", ["expected", "screen"])
+    assert parse_missing('{"kind":"design","present":["screen"]}') == ("design", ["expected"])
 
 
 def test_형식이_깨지면_묻지_않고_진행한다():
@@ -77,7 +93,7 @@ def test_형식이_깨지면_묻지_않고_진행한다():
 async def test_빠진_정보_판단은_도구_없이_한_번():
     llm = FakeLLM([TurnEnd('{"kind":"bug","present":["screen"]}', [])])
     kind, missing = await check_missing(llm, "결제 페이지에서 쿠폰 쓰면 금액이 이상해요")
-    assert kind == "bug" and missing == ["device", "steps", "expected", "when"]
+    assert kind == "bug" and missing == ["device", "steps", "when"]   # C5: 버그는 꼭 필요한 세 칸만
     assert llm.calls[0][1] == []
 
 
@@ -111,3 +127,105 @@ def test_모든_노드는_근거_없는_일정을_쓰지_않게_한다():
 
 def test_되묻기_노드는_원하는_일을_묻는다():
     assert "무엇" in NODES["unclear"].prompt
+
+
+def test_회의_정리_노드는_결정_보류_할_일로_나누고_이슈는_승인으로():
+    node = NODES["meeting"]
+    assert all(w in node.prompt for w in ("결정", "보류", "할 일"))
+    assert allowed(node, "tracker__create_task") and not allowed(node, "tracker__send_progress_report")
+
+
+def test_범위_밖_노드는_도구_없이_할_수_있는_일을_알린다():
+    assert NODES["out_of_scope"].tools == () and "할 수 있는 일" in NODES["out_of_scope"].prompt
+
+
+def test_모든_노드에_사실_규칙과_결과_보고_규칙():
+    """10/23 · 10/26 시험의 첫째 실패(근거 없는 담당 · 날짜 · 관계를 덧붙임, 하지 않은 일을 했다고 함)를 겨냥."""
+    assert all("사실 규칙" in node.prompt and "결과 보고 규칙" in node.prompt for node in NODES.values())
+
+
+def test_노드_지시문에는_판_번호가_있다():
+    """고치기 전 · 뒤를 시나리오 결과로 비교하려면 어느 판으로 돌았는지 남아야 한다."""
+    assert all(node.version >= 1 and node.label == f"{node.id}@{node.version}" for node in NODES.values())
+
+
+@pytest.mark.parametrize("bad", ["NaN", "1.7", '"0.3"', "-0.2", "true"])
+def test_확신도가_숫자_0에서_1이_아니면_보지_않는다(bad):
+    """NaN 은 비교가 늘 거짓이라 검사를 빠져나가고, 경로 기록에 표준 JSON 이 아닌 NaN 을 남긴다(검토 10/26)."""
+    r = parse_route('{"intent": "chat", "confidence": %s, "reason": "x"}' % bad)
+    assert r.intent == "chat" and r.confidence is None
+
+
+
+# ---------- C5 개선(10/26 기준선: luna 20/29 · 서버 15/29) ----------
+
+def test_버그는_꼭_필요한_세_칸만_묻는다():
+    """기대 결과 · 화면은 말에서 뻔하거나 캡처에 있는 일이 많아, 묻지 않고 초안에 «확인 필요»로 적는다."""
+    assert parse_missing('{"kind":"bug","present":[]}') == ("bug", ["device", "steps", "when"])
+
+
+def test_한_번에_두_가지까지만_묻는다():
+    s = ask_missing(["device", "steps", "when"])
+    assert QUESTIONS["device"] in s and QUESTIONS["when"] in s and QUESTIONS["steps"] not in s
+    assert s.startswith("이슈로 정리하기 전에 2가지만")
+
+
+def test_되물을_때_비슷한_항목을_먼저_보인다():
+    from agent_host.trackers import Item
+
+    s = ask_missing(["expected"], similar=[Item("#3", "상품 상세 이미지를 눌러서 확대하고 싶음", "https://x/3", "열림")])
+    assert s.index("#3") < s.index(QUESTIONS["expected"]) and "열림" in s and "새로 만들지 않" in s
+
+
+def test_빠진_정보_판단은_말에서_뻔한_것을_있다고_본다():
+    assert "뻔하" in MISSING_PROMPT and "버튼" in MISSING_PROMPT
+
+
+def test_조언_방법_질문은_chat_으로_분류하라고_알려_준다():
+    """C-pm-advice-01: «개발 쪽에 어떻게 전달하면 좋을까요?»가 request 로 가서 다섯 가지를 되물었다."""
+    assert "어떻게" in CLASSIFY_PROMPT and "chat" in INTENTS and "조언" in INTENTS["chat"]
+
+
+def test_요청_정리_노드는_판_3():
+    """2: 되묻기 전 비슷한 항목 · 꼭 필요한 칸만. 3: 디자인 · 기능 요청 판단 예시(C5 10/26 두 번째 실행)."""
+    assert NODES["request"].label == "request@3"
+
+
+def test_빠진_정보_판단은_디자인과_기능_요청을_가린다():
+    """S1-4 «글씨가 너무 작아서»를 bug 로 보고 재현 방법 · 빈도를 물었다. S1-biz «엑셀로 내려받는 기능»에 화면 · 바라는 모습을 또 물었다."""
+    assert "글씨" in MISSING_PROMPT and "design" in MISSING_PROMPT
+    assert "하고 싶은 일" in MISSING_PROMPT
+
+
+def test_진행_보고_노드는_글로_확인받지_않고_바로_승인_카드를_띄운다():
+    """S3P-dev-progress-01(C5 10/26): 도구 대신 «전송할지 확인해 주세요»라고 글로 물었다. 승인 카드는 도구가 띄운다."""
+    assert "바로" in NODES["report"].prompt and NODES["report"].label == "report@2"
+
+
+def test_진행_답변_노드는_PR_목록도_본다():
+    """S3-2(C5 10/26): 리뷰 대기 PR 을 볼 도구가 없었다."""
+    assert allowed(NODES["status"], "tracker__list_pulls") and NODES["status"].label == "status@2"
+    assert "list_pulls" in NODES["status"].prompt
+
+
+async def test_분류에_관련_항목을_함께_준다():
+    """S4-1: 분류는 이미 정한 결정(#8 보류)을 몰라 «쿠폰 여러 장»을 일반 요청으로 봤다(C5 10/26)."""
+    from agent_host.trackers import Item
+
+    llm = FakeLLM([TurnEnd('{"intent":"change","confidence":0.9,"reason":"보류된 결정"}', [])])
+    related = [Item("#8", "쿠폰 여러 장 같이 쓰기", "u8", "열림 · 기능, 보류")]
+    route = await classify(llm, "쿠폰 여러 장 같이 쓰게 해 주세요", "지수(비개발자)", related=related)
+    assert route.intent == "change"
+    said = llm.calls[0][0][1]["content"]
+    assert "#8 쿠폰 여러 장 같이 쓰기 (열림 · 기능, 보류)" in said
+    assert "보류" in CLASSIFY_PROMPT and "change" in CLASSIFY_PROMPT
+
+
+def test_관련_항목은_참고일_뿐_조언_신고를_change로_바꾸지_않는다():
+    """C-pm-advice-01(C5 10/26 4차): 관련 쿠폰 항목을 함께 주자 조언 질문이 change 로 갔다."""
+    assert "참고" in CLASSIFY_PROMPT and "조언 질문은 관련 항목이 있어도 change 가 아니다" in CLASSIFY_PROMPT
+
+
+def test_설명해_달라는_부탁은_change로_고르라고_알려_준다():
+    """S4-biz-schedule-02(C5 3회 0/3): «왜 일정이 늘어나는지 설명해 달라»가 «결정을 바꿀 때만 change» 규칙 뒤 chat 으로 갔다."""
+    assert "왜 일정이 늘어나는지" in CLASSIFY_PROMPT and "설명해 달라" in CLASSIFY_PROMPT

@@ -217,3 +217,15 @@ def test_비슷한_항목을_못_찾아도_미리보기는_보인다(setup):
     assert rows[-1] == ["비슷한 항목", "찾지 못함 — Jira: 찾기는 아직 GitHub만 된다"]
     rows = preview("create_task", ctx(FakeTracker()), title="a", body="b")["table"]["rows"]
     assert rows[-1] == ["비슷한 항목", "없음"]
+
+
+class PullTracker(FakeTracker):
+    def list_pulls(self, limit=10):
+        return [Item("#10", "주문 내역 정렬 옵션", "p10", "리뷰 대기")]
+
+
+def test_열린_PR_보기는_승인_없이_리뷰_대기를_보인다(setup):
+    _, _, ctx = setup
+    assert not spec("list_pulls").requires_approval
+    out = run("list_pulls", ctx(tracker=PullTracker()))
+    assert out["table"]["rows"] == [["#10", "주문 내역 정렬 옵션", "리뷰 대기", "p10"]] and "PR" in out["summary"]

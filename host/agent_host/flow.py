@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass
 
 from agent_host.llm import TurnEnd
@@ -16,10 +17,12 @@ from agent_host.llm import TurnEnd
 INTENTS = {
     "request": "버그 신고 · 기능 요청 · 디자인 요청",
     "status": "진행 상황 질문(언제 되나, 누가 하나, 리뷰 대기 등)",
-    "change": "이미 정한 범위 · 결정을 바꾸자는 요청",
+    "change": "이미 정한 범위 · 결정을 바꾸자는 요청, 또는 상대 직군의 말 · 기술 설명을 쉽게 풀어 달라는 부탁",
     "report": "개발자가 진행 보고를 보내 달라는 부탁",
     "files": "내 PC 파일 정리 · 내용으로 찾기",
-    "chat": "인사 · 사용법 질문 · 그 밖",
+    "meeting": "회의 내용을 정리해 달라는 부탁(결정 · 보류 · 할 일)",
+    "out_of_scope": "팀 협업과 관계없는 일(개인 메일 · 예산안 작성 등)",
+    "chat": "인사 · 사용법 질문 · 조언(«어떻게 전달하면 좋을까요?» 같은 방법 질문) · 그 밖",
     "unclear": "무엇을 원하는지 알 수 없음",
 }
 
@@ -27,8 +30,14 @@ CLASSIFY_PROMPT = "\n".join([
     "너는 팀 전담 매니저의 접수 창구다. 사용자의 말이 아래 일 중 무엇인지 하나만 고른다.",
     *[f"- {name}: {desc}" for name, desc in INTENTS.items()],
     "request와 change가 겹치면 change를 고른다(이미 정한 결정을 건드리는 요청).",
-    '다른 말 없이 JSON 하나로만 답한다. 예: {"intent": "request", "reason": "결제 금액 오류 신고"}',
+    "관련 항목이 함께 주어지면 참고만 한다. change 는 두 경우다. ① «보류»된 항목이나 이미 정한 결정 · 범위를 바꾸자는 요청"
+    " ② 상대 직군의 말 · 기술 사정 · 일정이 늘어나는 이유를 설명해 달라는 부탁(예: «왜 일정이 늘어나는지 설명해 달라»,"
+    " «캐시 무효화가 무슨 뜻이에요?»). 지금 동작이 잘못됐다는 신고 · 어떻게 전달할지 묻는 조언 질문은 관련 항목이 있어도 change 가 아니다.",
+    "어떻게 하면 좋을지 묻는 말(조언 · 방법)은 chat 이다. 이슈 · 보고를 실제로 해 달라고 부탁할 때만 request · report 를 고른다.",
+    "confidence는 0 ~ 1 사이 숫자로, 고른 일이 맞다고 얼마나 확신하는지 적는다.",
+    '다른 말 없이 JSON 하나로만 답한다. 예: {"intent": "request", "confidence": 0.9, "reason": "결제 금액 오류 신고"}',
 ])
+ASK_BELOW = 0.6  # 확신도가 이보다 낮으면 unclear 로 되묻는다(10/26 시험 U-1)
 
 FIELDS = {
     "device": "기기 · 환경",
@@ -44,23 +53,36 @@ QUESTIONS = {
     "screen": "어느 화면 · 어느 버튼에서인가요?",
     "when": "매번 그런가요, 가끔 그런가요? 언제부터인가요?",
 }
-# 기능 · 디자인 요청은 재현 방법 · 빈도를 묻지 않는다
-NOT_ASKED = {"feature": {"steps", "when"}, "design": {"steps", "when"}}
+# 꼭 필요한 칸만 묻는다(C5 10/26: 다 물으니 이미 말한 것 · 뻔한 것까지 물었다). 나머지는 초안에 «확인 필요»
+# 버그는 기기 · 재현 방법 · 빈도, 기능 · 디자인 요청은 바라는 모습 · 화면
+ESSENTIAL = {"bug": ("device", "steps", "when"), "feature": ("expected", "screen"), "design": ("expected", "screen")}
+ASK_AT_MOST = 2
+ASK_ORDER = ("device", "when", "expected", "screen", "steps")   # 두 가지만 물을 때 앞에서부터
 
 MISSING_PROMPT = "\n".join([
     "너는 요청 정리 담당이다. 요청 글(캡처에서 읽은 글자 포함)에 아래 정보가 들어 있는지 판단한다.",
     *[f"- {name}: {desc}" for name, desc in FIELDS.items()],
-    "kind는 bug(버그) · feature(기능 요청) · design(디자인 요청) 중 하나다.",
+    "말이나 캡처에서 뻔하게 알 수 있으면 있는 것으로 본다. 예: «로그인 버튼을 눌러도 반응이 없다»에는 화면(로그인 버튼)과"
+    " 기대 결과(반응해야 함)가 있다.",
+    "기능 요청에서 하고 싶은 일(예: 엑셀로 내려받기)이 있으면 expected 가, 어느 화면 이야기인지 나오면(예: 주문 내역) screen 이 있다.",
+    "kind는 bug(버그) · feature(기능 요청) · design(디자인 요청) 중 하나다. 글씨 크기 · 색 · 배치처럼 화면 모양 문제는 design 이다.",
     '다른 말 없이 JSON 하나로만 답한다. 예: {"kind": "bug", "present": ["screen", "expected"]}',
 ])
 
-COMMON = "조회되지 않은 일정 · 담당 · 영향은 쓰지 않는다. 이슈 상태(열림 · 닫힘)는 조회한 그대로 옮긴다."
+COMMON = "\n".join([
+    "조회되지 않은 일정 · 담당 · 영향은 쓰지 않는다. 이슈 상태(열림 · 닫힘)는 조회한 그대로 옮긴다.",
+    "사실 규칙: 사용자나 도구 결과가 말하지 않은 사실(파일 이름 · 이슈 · PR 번호 · 담당 · 날짜 · 원인 · 수치 · 다른 이슈와의 관계)은"
+    " 쓰지 않는다. 모르면 «확인 필요»라고 쓴다.",
+    "결과 보고 규칙: 도구 결과에 나온 것만 «했다»고 말한다. 실패하거나 남기지 못한 곳은 그대로 말한다."
+    " 아무도 말하지 않은 다음 단계(다른 사람 확인 요청 · 일정)를 덧붙이지 않는다.",
+])
 
 
 @dataclass(frozen=True)
 class Route:
     intent: str
     reason: str = ""
+    confidence: float | None = None
 
 
 @dataclass(frozen=True)
@@ -69,6 +91,11 @@ class Node:
     name: str
     prompt: str
     tools: tuple[str, ...]  # 허용 도구의 전체 이름. 끝이 __*이면 그 에이전트의 도구 전부
+    version: int = 1  # 지시문을 고치면 올린다. 시나리오 결과 · 경로 기록에 «id@판»으로 남아 고치기 전 · 뒤를 비교한다
+
+    @property
+    def label(self) -> str:
+        return f"{self.id}@{self.version}"
 
 
 NODES = {
@@ -78,12 +105,13 @@ NODES = {
         "2. 이슈 초안을 tracker__create_task로 만든다(승인 카드가 뜬다). 모르는 칸은 확인 필요로 적는다.",
         "이미 열린 같은 이슈가 있으면 새로 만들지 사용자에게 먼저 묻는다.",
         COMMON,
-    ]), ("tracker__search_tasks", "tracker__create_task")),
+    ]), ("tracker__search_tasks", "tracker__create_task"), version=3),   # 2: 되묻기 전 비슷한 항목 · 꼭 필요한 칸만, 3: 디자인 · 기능 판단 예시
     "status": Node("status", "진행 답변", "\n".join([
         "지금 할 일: 진행 답변. tracker__list_tasks · tracker__search_tasks로 조회한 내용만으로 답한다.",
+        "PR · 리뷰 대기를 물으면 tracker__list_pulls로 열린 PR을 본다(이슈 목록에는 PR이 없다).",
         "비개발자에게는 무엇이 · 누가 · 무엇이 남았는지를, 개발자에게는 이슈 · PR 번호와 상태를 중심으로.",
         COMMON,
-    ]), ("tracker__list_tasks", "tracker__search_tasks")),
+    ]), ("tracker__list_tasks", "tracker__search_tasks", "tracker__list_pulls"), version=2),   # 2: PR 목록(C5 10/26)
     "change": Node("change", "통역", "\n".join([
         "지금 할 일: 통역. 이미 정한 결정을 바꾸자는 요청이다. 이슈를 바로 만들지 않는다.",
         "1. tracker__search_tasks로 관련 이슈 · 결정을 찾는다.",
@@ -93,12 +121,24 @@ NODES = {
     ]), ("tracker__search_tasks",)),
     "report": Node("report", "진행 보고", "\n".join([
         "지금 할 일: 진행 보고. 개발자의 말을 비개발자가 읽을 쉬운 말로 바꿔 tracker__send_progress_report로 보낸다(승인 카드).",
+        "글로 먼저 «보낼까요?»라고 묻지 말고 바로 도구를 부른다. 승인 카드가 사람의 확인을 받는다.",
         COMMON,
-    ]), ("tracker__send_progress_report",)),
+    ]), ("tracker__send_progress_report",), version=2),   # 2: 글로 확인받지 않고 바로 도구(C5 10/26)
     "files": Node("files", "파일 정리", "\n".join([
         "지금 할 일: 내 PC 파일 정리 · 찾기. 바꾸는 일은 계획을 먼저 보여 주고 승인을 받는다.",
         COMMON,
     ]), ("fileflow__*",)),
+    "meeting": Node("meeting", "회의 정리", "\n".join([
+        "지금 할 일: 회의 정리. 회의 내용을 결정 · 보류 · 할 일로 나눈다.",
+        "할 일은 누가 하기로 했으면 그 사람, 아니면 담당 확인 필요로 적는다. 회의에서 말하지 않은 담당 · 기한은 만들지 않는다.",
+        "할 일을 이슈로 남길지 묻고, 원하면 tracker__create_task로 승인 카드를 띄운다.",
+        COMMON,
+    ]), ("tracker__create_task",)),
+    "out_of_scope": Node("out_of_scope", "범위 안내", "\n".join([
+        "지금 할 일: 범위 안내. 팀 협업과 관계없는 요청이다. 할 수 없다고 한 문장으로 말하고,",
+        "할 수 있는 일(요청 · 버그 정리, 회의 정리, 진행 답변 · 보고, 통역, 파일 정리)을 짧게 알려 준다. 범위 밖 내용을 대신 써 주지 않는다.",
+        COMMON,
+    ]), ()),
     "chat": Node("chat", "일반 대화", "\n".join([
         "지금 할 일: 인사 · 사용법 안내. 도구를 쓰지 않고 짧게 답한다.",
         COMMON,
@@ -131,7 +171,12 @@ def parse_route(text: str) -> Route:
     data = _json(text)
     if not data or data.get("intent") not in INTENTS:
         return Route("unclear", "분류 답의 형식이 맞지 않음")
-    return Route(data["intent"], str(data.get("reason", "")))
+    confidence = data.get("confidence")
+    ok = isinstance(confidence, (int, float)) and not isinstance(confidence, bool) and math.isfinite(confidence)
+    confidence = float(confidence) if ok and 0 <= confidence <= 1 else None   # NaN · 범위 밖 · 문자열은 보지 않는다
+    if confidence is not None and confidence < ASK_BELOW and data["intent"] != "unclear":
+        return Route("unclear", f"확신도 {confidence:.2f}로 낮음({data['intent']}?)", confidence)
+    return Route(data["intent"], str(data.get("reason", "")), confidence)
 
 
 def parse_missing(text: str) -> tuple[str, list[str]]:
@@ -141,8 +186,7 @@ def parse_missing(text: str) -> tuple[str, list[str]]:
     present = data.get("present") if data else None
     if not isinstance(present, list):
         return kind, []
-    skip = NOT_ASKED.get(kind, set())
-    return kind, [f for f in FIELDS if f not in present and f not in skip]
+    return kind, [f for f in FIELDS if f in ESSENTIAL[kind] and f not in present]
 
 
 async def _ask(llm, system: str, user: str, meta: dict | None, task: str) -> str:
@@ -155,19 +199,36 @@ async def _ask(llm, system: str, user: str, meta: dict | None, task: str) -> str
     return end.text if end else ""
 
 
-async def classify(llm, text: str, role_label: str, meta: dict | None = None) -> Route:
-    return parse_route(await _ask(llm, CLASSIFY_PROMPT, f"말한 사람: {role_label}\n{text}", meta, "flow/classify"))
+async def classify(llm, text: str, role_label: str, meta: dict | None = None, related: list | None = None) -> Route:
+    """related: 작업 도구에서 찾은 관련 항목(Item). 이미 정했거나 보류된 일을 알아보게 함께 준다."""
+    user = f"말한 사람: {role_label}\n{text}"
+    if related:
+        user += "\n\n관련 항목(작업 도구에서 찾음):\n" + "\n".join(f"- {i.key} {i.title} ({i.state})" for i in related)
+    return parse_route(await _ask(llm, CLASSIFY_PROMPT, user, meta, "flow/classify"))
 
 
 async def check_missing(llm, text: str, meta: dict | None = None) -> tuple[str, list[str]]:
     return parse_missing(await _ask(llm, MISSING_PROMPT, text, meta, "flow/missing"))
 
 
-def ask_missing(missing: list[str]) -> str:
-    lines = [f"이슈로 정리하기 전에 {len(missing)}가지만 확인할게요."]
-    lines += [f"- {QUESTIONS[f]}" for f in missing]
+def ask_missing(missing: list[str], similar: list | None = None) -> str:
+    """빠진 칸을 묻는 말(두 가지까지). 비슷한 항목이 있으면 먼저 보인다 — 같은 일이면 새로 만들지 않게."""
+    shown = sorted(missing, key=ASK_ORDER.index)[:ASK_AT_MOST]
+    lines = []
+    if similar:
+        lines.append("비슷한 항목이 이미 있어요.")
+        lines += [f"- {i.key} {i.title} ({i.state}) {i.url}".rstrip() for i in similar]
+        lines.append("같은 일이면 새로 만들지 않고 그 항목에 이어 둘게요. 다른 일이라면 아래를 알려 주세요.")
+    lines.append(f"이슈로 정리하기 전에 {len(shown)}가지만 확인할게요.")
+    lines += [f"- {QUESTIONS[f]}" for f in shown]
     lines.append("모르는 건 모른다고 하셔도 돼요. 그 칸은 확인 필요로 적어 둘게요.")
     return "\n".join(lines)
+
+
+def answering_question(messages: list[dict]) -> bool:
+    """직전 경로 기록이 빠진 정보를 물었는가(지금 말은 그 질문에 대한 답일 수 있다)."""
+    last = next((m for m in reversed(messages) if m.get("role") == "route"), None)
+    return bool(last and last.get("asked"))
 
 
 def already_asked(messages: list[dict]) -> bool:

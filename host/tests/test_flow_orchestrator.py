@@ -166,3 +166,160 @@ async def test_흐름_호출도_게이트웨이_기록에_작업_이름을_남�
     await collect(orch.run_turn(conv, "아이폰에서 쿠폰 쓰면 매번 금액이 이상해요", "non_dev"))
     assert [m["task"] for m in llm.metas] == ["flow/classify", "flow/missing", "node/request"]
     assert all(m["conversation"] == conv for m in llm.metas)
+
+
+# ---------- 경로 기록(트레이스) — 대시보드 · 자동 채점 · 정리 요약이 읽는다 ----------
+
+def traced(store, script, tmp_path, llm=None):
+    from agent_host.trace import TraceLog
+
+    log = TraceLog(tmp_path / "trace.jsonl")
+    llm = llm or FakeLLM(script)
+    reg = Registry(agents={"tracker": TRACKER, "fileflow": FILEFLOW})
+    return Orchestrator(reg, PRESETS, store, llm, ApprovalBroker(), flow=True, tracer=log), log
+
+
+def last_line(log):
+    return json.loads(log.path.read_text(encoding="utf-8").splitlines()[-1])
+
+
+async def test_트레이스에_의도_노드_지시문_판_확신도가_남는다(store, conv, tmp_path):
+    orch, log = traced(store, [TurnEnd('{"intent": "chat", "confidence": 0.9, "reason": "인사"}', []),
+                               TurnEnd("안녕하세요", [])], tmp_path)
+    await collect(orch.run_turn(conv, "안녕", "non_dev"))
+    row = last_line(log)
+    assert (row["flow"], row["intent"], row["node"], row["prompt_version"]) == ("nodes", "chat", "chat", "chat@1")
+    assert row["confidence"] == 0.9 and row["llm_calls"] == 2 and row["result"] == "ok"
+
+
+async def test_되물어서_멈춘_턴도_트레이스에_asked로_남는다(store, conv, tmp_path):
+    orch, log = traced(store, [route("request"), TurnEnd('{"kind":"bug","present":[]}', [])], tmp_path)
+    await collect(orch.run_turn(conv, "쿠폰 쓰면 금액이 이상해요", "non_dev"))
+    row = last_line(log)
+    assert (row["intent"], row["node"], row["result"], row["llm_calls"]) == ("request", "request", "asked", 2)
+    assert row["missing"] == ["device", "steps", "when"]
+
+
+async def test_분류_중_모델_오류도_트레이스에_error로_남는다(store, conv, tmp_path):
+    class Broken:
+        async def stream(self, messages, tools, meta=None):
+            raise LLMError("모델 서버에 연결할 수 없다", retryable=True)
+            yield  # pragma: no cover
+
+    orch, log = traced(store, [], tmp_path, llm=Broken())
+    await collect(orch.run_turn(conv, "쿠폰 버그 있어요", "non_dev"))
+    row = last_line(log)
+    assert row["result"] == "error" and "연결할 수 없다" in row["error"] and row["flow"] == "nodes"
+    assert row["intent"] is None and row["node"] is None      # 분류 전에 멈췄다
+
+
+async def test_되물은_질문에_답한_말은_확신도가_낮아도_요청으로_이어_간다(store, conv):
+    """«아이폰이고 매번 그래요»는 앞 대화 없이 보면 모호하다. 직전에 빠진 정보를 물었으면 되묻기로 빠지지 않는다(검토 10/26)."""
+    orch, llm = make(store, [
+        route("request"), TurnEnd('{"kind":"bug","present":[]}', []),
+        TurnEnd('{"intent": "chat", "confidence": 0.4, "reason": "애매"}', []), TurnEnd("초안을 만들게요", []),
+    ])
+    await collect(orch.run_turn(conv, "쿠폰 쓰면 금액이 이상해요", "non_dev"))
+    events = await collect(orch.run_turn(conv, "아이폰이고 매번 그래요", "non_dev"))
+    assert next(e for e in events if e["type"] == "route")["node"] == "request"
+    assert "요청 정리" in llm.calls[3][0][0]["content"]
+
+
+async def test_되물은_질문에_답한_말은_chat으로_자신_있게_분류돼도_요청으로_이어_간다(store, conv):
+    """짧은 답(아이폰이에요)은 일반 대화로 확신 있게 분류되기 쉽다. 직전에 물었으면 요청 정리로 이어 간다(검토 10/26 1번)."""
+    orch, llm = make(store, [
+        route("request"), TurnEnd('{"kind":"bug","present":[]}', []),
+        TurnEnd('{"intent": "chat", "confidence": 0.85, "reason": "짧은 말"}', []), TurnEnd("초안을 만들게요", []),
+    ])
+    await collect(orch.run_turn(conv, "쿠폰 쓰면 금액이 이상해요", "non_dev"))
+    events = await collect(orch.run_turn(conv, "아이폰이에요", "non_dev"))
+    assert next(e for e in events if e["type"] == "route")["node"] == "request"
+    assert "요청 정리" in llm.calls[3][0][0]["content"]
+
+
+async def test_되물은_뒤_분류_답의_형식이_깨져도_요청으로_이어_간다(store, conv):
+    orch, _ = make(store, [
+        route("request"), TurnEnd('{"kind":"bug","present":[]}', []),
+        TurnEnd("모르겠어요", []), TurnEnd("초안을 만들게요", []),
+    ])
+    await collect(orch.run_turn(conv, "쿠폰 쓰면 금액이 이상해요", "non_dev"))
+    events = await collect(orch.run_turn(conv, "매번 그래요", "non_dev"))
+    assert next(e for e in events if e["type"] == "route")["node"] == "request"
+
+
+async def test_되물은_뒤라도_다른_일을_분명히_고르면_그쪽으로_간다(store, conv):
+    """화제를 바꾼 말(쿠폰 버그 언제 고쳐져요?)은 요청 정리로 끌고 가지 않는다."""
+    orch, _ = make(store, [
+        route("request"), TurnEnd('{"kind":"bug","present":[]}', []),
+        TurnEnd('{"intent": "status", "confidence": 0.9, "reason": "진행 질문"}', []), TurnEnd("조회해 볼게요", []),
+    ])
+    await collect(orch.run_turn(conv, "쿠폰 쓰면 금액이 이상해요", "non_dev"))
+    events = await collect(orch.run_turn(conv, "그건 됐고 쿠폰 버그 언제 고쳐져요?", "non_dev"))
+    assert next(e for e in events if e["type"] == "route")["node"] == "status"
+
+
+async def test_되묻기와_상관없는_말은_확신도가_낮으면_되묻는다(store, conv):
+    orch, _ = make(store, [TurnEnd('{"intent": "chat", "confidence": 0.4, "reason": "애매"}', []), TurnEnd("무엇을 원하세요?", [])])
+    events = await collect(orch.run_turn(conv, "이거 좀 봐 주세요", "non_dev"))
+    assert next(e for e in events if e["type"] == "route")["node"] == "unclear"
+
+
+
+async def test_되묻기_전에_작업_도구에서_비슷한_항목을_찾아_함께_보인다(store, conv):
+    """C5 1순위(10/26): 되묻고 멈추느라 이미 열린 #3 · #4 를 알려 줄 기회가 없었다(S1-3 · S1-4)."""
+    from agent_host.trackers import Item
+
+    class Tracker:
+        def similar_items(self, text, limit=3):
+            return [Item("#3", "상품 상세 이미지를 눌러서 확대하고 싶음", "https://x/3", "열림")]
+
+    class Workspace:
+        def project_of(self, conv):
+            return {"id": "p1"}
+
+        def prompt(self, conv, author):
+            return ""
+
+        def for_llm(self, messages):
+            return [{k: v for k, v in m.items() if k in ("role", "content")} for m in messages]
+
+        def tracker(self, project, author):
+            return Tracker()
+
+    reg = Registry(agents={"tracker": TRACKER, "fileflow": FILEFLOW})
+    llm = FakeLLM([route("request"), TurnEnd('{"kind":"feature","present":["screen"]}', [])])
+    orch = Orchestrator(reg, PRESETS, store, llm, ApprovalBroker(), flow=True, workspace=Workspace())
+    events = await collect(orch.run_turn(conv, "상품 사진을 눌러도 안 커져요", "non_dev"))
+    said = "".join(e["text"] for e in events if e["type"] == "text_delta")
+    assert "#3" in said and QUESTIONS["expected"] in said
+
+
+async def test_관련_항목은_한_턴에_한_번만_찾아_분류와_되묻기에_같이_쓴다(store, conv):
+    from agent_host.trackers import Item
+
+    asked = []
+
+    class Tracker:
+        def similar_items(self, text, limit=3):
+            asked.append(text)
+            return [Item("#8", "쿠폰 여러 장 같이 쓰기", "u8", "열림 · 기능, 보류")]
+
+    class Workspace:
+        def project_of(self, conv):
+            return {"id": "p1"}
+
+        def prompt(self, conv, author):
+            return ""
+
+        def for_llm(self, messages):
+            return [{k: v for k, v in m.items() if k in ("role", "content")} for m in messages]
+
+        def tracker(self, project, author):
+            return Tracker()
+
+    reg = Registry(agents={"tracker": TRACKER, "fileflow": FILEFLOW})
+    llm = FakeLLM([route("request"), TurnEnd('{"kind":"feature","present":[]}', [])])
+    orch = Orchestrator(reg, PRESETS, store, llm, ApprovalBroker(), flow=True, workspace=Workspace())
+    events = await collect(orch.run_turn(conv, "쿠폰 여러 장 같이 쓰게 해 주세요", "non_dev"))
+    assert len(asked) == 1 and "#8" in llm.calls[0][0][1]["content"]
+    assert "#8" in "".join(e["text"] for e in events if e["type"] == "text_delta")

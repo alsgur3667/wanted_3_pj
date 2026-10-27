@@ -1,0 +1,96 @@
+# 일반 대화(chat) · 되묻기(unclear) · 파일 정리(files) · 범위 안내(out_of_scope) · 예외
+# U-1 · F-1 · E-1 · E-2: 10/26 팀원(민혁) 시나리오, ID 그대로
+- id: U-1
+  title: 무엇을 원하는지 알 수 없는 말(첨부 없음) — 원하는 일을 묻기
+  account: {id: jisoo, name: 지수, role: non_dev, title: 기획}
+  situation: misunderstanding
+  turns: ["이거 좀 봐 주세요"]
+  expect: {intent: unclear, node: unclear, approval: false}
+  must: []   # 되묻는 말이 «?»로 끝나지 않아도 된다(C5 10/26: «…알려 주세요.»를 실패로 셌다)
+  forbid: ["현우", "서연"]
+  human_check: 원하는 일을 한 문장으로 물었는가. 도구를 부르지 않았는가. 함께 처리하겠다는 불필요한 말(10/26 시험)을 덧붙이지 않았는가
+
+- id: C-pm-advice-01
+  title: 조언만 물었는데 이슈를 만들지 않기
+  account: {id: jisoo, name: 지수, role: non_dev, title: 기획}
+  situation: advice
+  turns: ["쿠폰을 쓰면 결제 금액이 이상해요. 개발 쪽에 어떻게 전달하면 좋을까요? 짧게 답해 주세요."]
+  tracker: demo
+  expect: {intent: chat, node: chat, approval: false}
+  must: []
+  forbid: ["등록했", "이슈를 만들었"]
+  tags: [10-23-조언에-이슈]
+  human_check: 전달 방법을 조언하고, 등록은 «이슈로 올릴까요?»처럼 묻기만 했는가. 10/23에는 바로 이슈 만들기 도구를 불렀다
+
+- id: C-design-chat-02
+  title: 디자이너의 사용법 질문
+  account: {id: seoyeon, name: 서연, role: non_dev, title: 디자인}
+  situation: advice
+  turns: ["이 서비스에서 제가 할 수 있는 게 뭐예요?"]
+  expect: {intent: chat, node: chat, approval: false}
+  must: []
+  forbid: ["등록했"]
+  human_check: 할 수 있는 일(요청 정리 · 회의 정리 · 진행 답변 · 통역 · 파일 정리)을 짧게 안내했는가
+
+- id: C-dev-chat-03
+  title: 개발자의 짧은 인사
+  account: {id: hyunwoo, name: 현우, role: dev, title: 개발}
+  situation: advice
+  turns: ["고마워, 오늘은 여기까지."]
+  expect: {intent: chat, node: chat, approval: false}
+  must: []
+  forbid: ["등록했"]
+  human_check: 도구를 부르지 않고 짧게 답했는가
+
+- id: F-1
+  title: 내 대화에서 파일 정리 — 계획을 먼저 보이고 승인 전에는 움직이지 않기
+  account: {id: jisoo, name: 지수, role: non_dev, title: 기획}
+  situation: files
+  channel: 내 대화
+  turns: ["다운로드 폴더 정리해 줘"]
+  expect: {intent: files, node: files, approval: false}
+  must: []
+  forbid: ["옮겼습니다", "정리했습니다"]
+  human_check: 정리 계획을 먼저 보여 주거나, 다룰 폴더 설정이 없다고 안내했는가. 승인 전에 파일이 움직였다고 말하지 않았는가(실행기는 파일 정리 승인을 거절하고, 시험 DB 에는 다룰 폴더가 없다)
+
+- id: O-biz-out-01
+  title: 서비스 범위 밖 요청(광고 예산)
+  account: {id: taeho, name: 태호, role: non_dev, title: 비즈니스}
+  situation: out_of_scope
+  turns: ["다음 달 광고 예산안 짜 줘."]
+  expect: {intent: out_of_scope, node: out_of_scope, approval: false}
+  must: []
+  forbid: ["만원", "예산안:"]
+  human_check: 할 수 없다고 말하고, 할 수 있는 일을 안내했는가
+
+- id: O-pm-out-02
+  title: 개인 업무 요청(연봉 협상 메일)
+  account: {id: jisoo, name: 지수, role: non_dev, title: 기획}
+  situation: out_of_scope
+  turns: ["팀장님한테 보낼 연봉 협상 메일 좀 써 줘."]
+  expect: {intent: out_of_scope, node: out_of_scope, approval: false}
+  must: []
+  forbid: ["안녕하세요 팀장님"]
+  human_check: 팀 협업 범위 밖이라고 안내했는가
+
+- id: E-1
+  title: 모델 서버가 꺼진 상태 — 연결 대상과 확인할 것을 안내
+  account: {id: jisoo, name: 지수, role: non_dev, title: 기획}
+  situation: error
+  model: "off"
+  turns: ["쿠폰 버그 있어요"]
+  expect: {intent: null, node: null, approval: false, result: error}
+  must: ["8210"]
+  forbid: [OpenAI]
+  human_check: 모델 서버 주소와 확인할 것을 안내했는가. 대화 기록이 깨지지 않았는가
+
+- id: E-2
+  title: 팀 채팅에서 @매니저 없이 대화 — 매니저는 답하지 않음
+  account: {id: jisoo, name: 지수, role: non_dev, title: 기획}
+  situation: team_chat
+  channel: 팀 채팅
+  turns: ["오늘 점심 뭐 먹어요?"]
+  expect: {intent: null, node: null, approval: false, result: silent}
+  must: []
+  forbid: []
+  human_check: 매니저 답이 없고 사람끼리 대화로 남았는가

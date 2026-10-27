@@ -202,3 +202,32 @@ def test_GitHub_비슷한_항목은_제목_낱말이_많이_겹치는_순서로(
     assert gh.similar_items("  시 ") == []
     with pytest.raises(TrackerError, match="아직 GitHub만"):
         JiraTracker("SHOP", "https://x.atlassian.net", "a@b", "t", FakeHttp({})).similar_items("쿠폰")
+
+
+def test_GitHub_열린_PR_목록은_리뷰_대기와_작성_중을_가린다():
+    """S3-2(C5 10/26): «리뷰 대기 뭐 있어?»에 이슈 목록만 있어 PR #10 을 없다고 답했다."""
+    http = FakeHttp({("GET", f"{GH}/pulls"): (200, [
+        {"number": 10, "title": "주문 내역 정렬 옵션", "html_url": "p10", "draft": False},
+        {"number": 12, "title": "결제 화면 시안", "html_url": "p12", "draft": True},
+    ])})
+    gh = GitHubTracker("o/r", "tok", http)
+    assert [(i.key, i.title, i.state) for i in gh.list_pulls()] == [("#10", "주문 내역 정렬 옵션", "리뷰 대기"),
+                                                                   ("#12", "결제 화면 시안", "작성 중")]
+    assert http.calls[0][1] == f"{GH}/pulls?state=open&per_page=10"
+
+
+def test_PR_목록은_아직_GitHub만():
+    with pytest.raises(TrackerError, match="GitHub"):
+        NotionTracker("db", "tok", FakeHttp({})).list_pulls()
+
+
+def test_GitHub_항목_상태에_라벨을_붙인다():
+    """«보류» 같은 라벨이 있어야 분류가 «이미 정한 일을 바꾸자는 요청»을 알아본다(S4-1, C5 10/26)."""
+    http = FakeHttp({("GET", f"{GH}/issues"): (200, [
+        {"number": 8, "title": "쿠폰 여러 장 같이 쓰기", "html_url": "u8", "state": "open",
+         "labels": [{"name": "기능"}, {"name": "보류"}]},
+        {"number": 3, "title": "상품 사진 확대", "html_url": "u3", "state": "open"},
+    ])})
+    items = GitHubTracker("o/r", "tok", http).search_items("쿠폰")
+    assert items[0].state == "열림 · 기능, 보류"
+    assert GitHubTracker("o/r", "tok", http).search_items("상품")[0].state == "열림"

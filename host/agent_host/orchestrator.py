@@ -16,7 +16,8 @@ from pydantic import ValidationError
 
 from agent_host.approvals import ApprovalBroker
 from agent_host.attachments import content_for_llm
-from agent_host.flow import NODES, Node, allowed, already_asked, ask_missing, check_missing, classify
+from agent_host.flow import (NODES, Node, Route, allowed, already_asked, answering_question, ask_missing,
+                             check_missing, classify)
 from agent_host.llm import LLM, LLMError, ToolCall
 from agent_host.presets import DEFAULT_PRESET, Preset
 from agent_host.registry import SEPARATOR, Registry
@@ -91,22 +92,43 @@ class Orchestrator:
         if self.flow:
             # 2 의도 분류 → 노드. 요청 정리 노드는 빠진 정보를 한 대화에 한 번만 되묻는다
             asked: list[str] = []
+            _checked_missing = False
             try:
-                route = await classify(self.llm, content_for_llm(message), self._role_label(preset, author), meta)
+                # 관련 항목은 한 턴에 한 번 찾아 분류(결정 변경 알아보기)와 되묻기(비슷한 항목 보이기)에 같이 쓴다
+                related = await self._similar(project, author, content_for_llm(message))
+                route = await classify(self.llm, content_for_llm(message), self._role_label(preset, author), meta,
+                                       related=related)
+                if route.intent in ("unclear", "chat") and answering_question(
+                        self.store.messages(conversation_id)[:-1]):
+                    # 분류는 지금 말 하나만 본다. 직전에 빠진 정보를 물었으면 이 말은 그 답이라 요청 정리로 이어 간다.
+                    # 짧은 답(아이폰이에요)은 chat으로 자신 있게, 형식이 깨지면 확신도 없는 unclear로 온다.
+                    # 다른 일(status 등)을 분명히 고르면 화제를 바꾼 것이라 그대로 둔다. 원치 않는 이슈는 승인 카드에서 거절된다
+                    route = Route("request", "되물은 질문에 답함", route.confidence)
                 node = NODES[route.intent]
                 if route.intent == "request" and not already_asked(self.store.messages(conversation_id)):
                     _, asked = await check_missing(self.llm, content_for_llm(message), meta)
+                    _checked_missing = True
             except LLMError as e:
-                yield {"type": "error", "message": str(e), "retryable": e.retryable}
+                error = {"type": "error", "message": str(e), "retryable": e.retryable}
+                trace.flow, trace.node = "nodes", None   # 분류 전에 멈춤
+                trace.see(error)
+                self._write_trace(trace)
+                yield error
                 yield {"type": "done"}
                 return
+            # 경로 기록: 분류 결과를 그대로 옮긴다(route 이벤트 모양은 바꾸지 않는다)
+            trace.flow, trace.intent, trace.confidence = "nodes", route.intent, route.confidence
+            trace.node, trace.prompt_version, trace.missing = node.id, node.label, list(asked)
+            trace.llm_calls += 2 if _checked_missing else 1   # 분류 · 빠진 정보 판단
             self.store.add_message(conversation_id, {"role": "route", "intent": route.intent, "node": node.id,
                                                      "reason": route.reason, "asked": asked})
             yield {"type": "route", "intent": route.intent, "node": node.id, "reason": route.reason}
             if asked:
-                question = ask_missing(asked)
+                question = ask_missing(asked, related)
                 yield {"type": "text_delta", "text": question}
                 self.store.add_message(conversation_id, {"role": "assistant", "content": question})
+                trace.result = "asked"
+                self._write_trace(trace)
                 yield {"type": "done"}
                 return
             system = f"{system}\n\n{node.prompt}"
@@ -157,8 +179,7 @@ class Orchestrator:
                         trace.see(event)
                         yield event
         finally:
-            if self.tracer is not None:
-                self.tracer.safe_write(trace.finish())
+            self._write_trace(trace)
             # 연결이 끊기면 대기 중인 승인은 거절로 끝낸다. 실행되지 않는 쪽이 안전하다
             self.approvals.deny_all(opened)
             # 결과 없는 도구 호출이 기록에 남으면 다음 턴에 LLM이 요청을 거부한다
@@ -179,6 +200,20 @@ class Orchestrator:
             return self.workspace.for_llm(messages)
         keys = ("role", "content", "tool_calls", "tool_call_id")
         return [{**{k: v for k, v in m.items() if k in keys}, "content": content_for_llm(m)} for m in messages]
+
+    async def _similar(self, project: dict | None, author: str | None, text: str) -> list:
+        """되묻기 전에 이 사람의 작업 도구에서 비슷한 항목을 찾는다(C5 10/26). 못 찾거나 도구가 없으면 빈 목록."""
+        if not self.workspace or not project:
+            return []
+        try:
+            tracker = self.workspace.tracker(project, author)
+            return list(await asyncio.to_thread(tracker.similar_items, text))[:3]
+        except Exception:  # noqa: BLE001 — 찾기 실패가 되묻기를 막지 않게
+            return []
+
+    def _write_trace(self, trace: TurnTrace) -> None:
+        if self.tracer is not None:
+            self.tracer.safe_write(trace.finish())
 
     def _role_label(self, preset: Preset, author: str | None) -> str:
         account = self.store.get_account(author) if author else None

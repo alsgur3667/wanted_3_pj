@@ -5,7 +5,10 @@ const num = (v) => (v == null ? "—" : Number(v).toLocaleString("ko-KR"));
 const ms = (v) => (v == null ? "—" : v >= 1000 ? `${(v / 1000).toFixed(1)}초` : `${v}ms`);
 const api = async (p, opt) => { const r = await fetch(p, opt); if (!r.ok) throw new Error(`${p} ${r.status}`); return r.json(); };
 const kst = (ts) => { if (!ts) return "—"; const d = new Date(ts); return d.toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }); };
-const NODE = { intake: "접수", minutes: "회의 서기", status: "보고", progress: "진행 알림", interpret: "통역", chat: "대화", ask: "되묻기", out_of_scope: "범위 안내" };
+// 노드 이름(호스트 flow.py). 옛 실행 결과(intake · minutes …)도 읽히게 옛 이름도 둔다
+const NODE = { request: "요청 정리", status: "진행 답변", change: "통역", report: "진행 보고", files: "파일 정리", meeting: "회의 정리",
+  out_of_scope: "범위 안내", chat: "대화", unclear: "되묻기", "(흐름 없음)": "흐름 없음(꺼짐 · 팀 채팅)",
+  intake: "접수", minutes: "회의 서기", progress: "진행 알림", interpret: "통역", ask: "되묻기" };
 const ROLE = { dev: "개발자", non_dev: "비개발자", "모름": "모름" };
 const TITLES = { overview: "개요", scenarios: "시나리오", calls: "호출과 토큰", system: "시스템", training: "학습 기록" };
 const charts = {};
@@ -74,8 +77,32 @@ async function overview() {
 }
 
 // ---------- 시나리오 ----------
+// 같은 판을 여러 번 돌린 묶음: 라벨 끝의 -r1 · -r2 를 떼고 모은다
+const batch = (label) => String(label || "").replace(/-r\d+$/, "");
+
+function compare(runs) {
+  const ordered = [...runs].sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  const models = [...new Set(ordered.map((r) => r.model))];
+  const palette = [css("--accent"), css("--warn"), css("--pass"), css("--fail")];
+  chart("ch-runs", { type: "line", data: { labels: ordered.map((r) => `${String(r.at).slice(11)} ${r.label}`),
+    datasets: models.map((m, i) => ({ label: m, data: ordered.map((r) => (r.model === m ? r.passed : null)), spanGaps: true,
+      borderColor: palette[i % palette.length], backgroundColor: palette[i % palette.length], tension: 0.2 })) },
+    options: { maintainAspectRatio: false, scales: { x: { ticks: { display: false } }, y: { min: 0, suggestedMax: ordered[0]?.total || 30, title: { display: true, text: "통과 수" } } } } });
+  const groups = [];
+  for (const r of ordered) {
+    let g = groups.find((x) => x.key === batch(r.label) && x.model === r.model);
+    if (!g) groups.push((g = { key: batch(r.label), model: r.model, total: r.total, passed: [], at: r.at }));
+    g.passed.push(r.passed);
+  }
+  $("#sc-compare").innerHTML = table([
+    { t: "묶음", f: (g) => esc(g.key) }, { t: "모델", f: (g) => esc(g.model) }, { t: "실행", r: 1, f: (g) => g.passed.length },
+    { t: "통과 평균", r: 1, f: (g) => `${(g.passed.reduce((a, b) => a + b, 0) / g.passed.length).toFixed(2)} / ${num(g.total)}` },
+    { t: "범위", r: 1, f: (g) => `${Math.min(...g.passed)} ~ ${Math.max(...g.passed)}` }], groups.reverse());
+}
+
 async function scenarios() {
   const runs = await api("/api/runs");
+  if (runs.length) compare(runs);
   const sel = $("#run-select");
   if (!runs.length) { $("#sc-list").innerHTML = `<p class="hint">아직 올린 결과가 없다.</p>`; sel.innerHTML = ""; return; }
   if (!sel.options.length) sel.innerHTML = runs.map((r) => `<option value="${esc(r.file)}">${esc(r.at)} · ${esc(r.label)} (${num(r.passed)}/${num(r.total)})</option>`).join("");
@@ -83,7 +110,7 @@ async function scenarios() {
   const m = run.meta || {};
   $("#run-meta").textContent = `모델 ${m.model ?? "?"} · 흐름 ${m.flow ?? "?"} · 통과 ${run.summary.passed}/${run.summary.total}`;
   $("#sc-nodes").innerHTML = `<h2>노드별 통과</h2>` + bars(Object.entries(run.summary.by_node || {}).map(([n, b]) => [NODE[n] || n, b.passed, b.total]));
-  const labels = { intent: "의도", node: "노드", approval: "승인 카드", must: "반드시", forbid: "금지" };
+  const labels = { intent: "의도", node: "노드", approval: "승인 카드", result: "결과", must: "반드시", forbid: "금지" };
   $("#sc-checks").innerHTML = `<h2>검사별 통과</h2>` + bars(Object.entries(run.summary.by_check || {}).map(([c, n]) => [labels[c] || c, n, run.summary.total]));
   $("#sc-list").innerHTML = run.scores.map((s, i) => {
     const tr = s.trace || {}, c = s.checks || {};

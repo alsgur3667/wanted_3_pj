@@ -258,7 +258,21 @@ def test_host_service_is_the_shared_team_host_behind_a_token():
                  "AGENT_HOST_AGENTS: tracker", "AGENT_HOST_CLIENT: server-host",
                  "AGENT_HOST_REQUEST_LOG: /logs/host-requests.jsonl", "AGENT_HOST_SUMMARY_LOG: /logs/local-summaries.jsonl",
                  "AGENT_HOST_FLOW: ${HOST_FLOW:-1}",   # 팀원 흐름(main): 0 일 때만 끔
+                 "OPENAI_REASONING_EFFORT: ${HOST_OPENAI_REASONING_EFFORT:-}",   # 유료 API(luna)로 시연할 때 none
                  "http://gateway:8000/v1"):
         assert line in host, line
     assert (REPO / "host" / "Dockerfile").exists()
     assert f"mkdir -p {ops.REMOTE_ROOT}/models {ops.REMOTE_ROOT}/logs {ops.REMOTE_ROOT}/hostdata" in ops.push_script("a", "b", "c")
+
+
+def test_bundle_leaves_out_virtualenvs_and_node_modules(tmp_path):
+    """10/26: host/.venv(약 280MB)가 배포 묶음에 들어갔다. 가상환경 · 내려받은 패키지는 서버로 보내지 않는다."""
+    srv, host = tmp_path / "server", tmp_path / "host"
+    for d in (srv, host / ".venv" / "Lib", host / "venv", host / "node_modules" / "x", host / "agent_host"):
+        d.mkdir(parents=True)
+    (host / ".venv" / "Lib" / "big.py").write_text("x")
+    (host / "venv" / "a.py").write_text("x")
+    (host / "node_modules" / "x" / "i.js").write_text("x")
+    (host / "agent_host" / "api.py").write_text("")
+    names = _names(ops.build_bundle(srv, extra={"host": host}))
+    assert names == {"host/agent_host/api.py"}

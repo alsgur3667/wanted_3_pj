@@ -66,10 +66,13 @@ class FakeLLM:
 
 
 class OpenAILLM:
-    def __init__(self, api_key: str | None, model: str | None, base_url: str | None = None):
+    def __init__(self, api_key: str | None, model: str | None, base_url: str | None = None,
+                 reasoning_effort: str | None = None):
         self.api_key = api_key
         self.model = model
         self.base_url = base_url
+        # 추론 모델의 추론 강도(none · low …). gpt-5.6-luna 는 도구를 쓰려면 none 이어야 한다. 없으면 보내지 않는다(vLLM)
+        self.reasoning_effort = reasoning_effort
         self._client = None
 
     @property
@@ -92,6 +95,8 @@ class OpenAILLM:
         kwargs = {"model": self.model, "messages": messages, "stream": True}
         if tools:
             kwargs["tools"] = tools
+        if self.reasoning_effort:
+            kwargs["reasoning_effort"] = self.reasoning_effort
         if headers := agency_headers(meta):
             kwargs["extra_headers"] = headers
 
