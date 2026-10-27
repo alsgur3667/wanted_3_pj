@@ -49,6 +49,7 @@ class FakeHost {
   final List<String> calls = []; // «메서드 경로» 순서대로(주소 둘 시험용)
   final List<Map<String, dynamic>> bodies = []; // 메시지 · 올리기 · 요약 본문
   bool summaryOn = true;
+  int pickCount = 0;
   final List<Map<String, dynamic>> personal = [];
   Map<String, dynamic> status = {
     'model': {'name': 'qwen', 'where': '127.0.0.1:8210', 'ok': true, 'message': '응답함'},
@@ -93,7 +94,11 @@ class FakeHost {
         if (path == '/agents') return json({'agents': [], 'failures': {}});
         if (path == '/accounts') return json(accounts);
         if (path == '/status') return json(status);
-        if (path == '/pick') return json({'paths': [r'C:\shots\오류 화면.png']});
+        if (path == '/pick') {
+          final kind = (jsonDecode(req.body) as Map)['kind'];
+          pickCount++;
+          return json({'paths': [kind == 'audio' ? 'C:\\rec\\회의$pickCount.m4a' : r'C:\shots\오류 화면.png']});
+        }
         if (path == '/recent') {
           return json([
             {'id': 'c1', 'title': '요청', 'place': '쇼핑앱 · # 요청', 'project_id': 'p1', 'last': '버튼이 안 눌려요', 'at': '2026-10-23T00:00:00+00:00'},

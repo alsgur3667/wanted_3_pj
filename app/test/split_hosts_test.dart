@@ -58,6 +58,30 @@ void main() {
     expect(ctrl.uploadUrl('srv1.png'), 'http://127.0.0.1:8766/uploads/srv1.png');
   });
 
+  test('팀 채팅에 녹음을 붙이면 내 PC 가 복사하고, 앱이 팀 서버에 올려 audio_ids 로 보낸다', () async {
+    final (ctrl, team, local) = await split();
+    await ctrl.open('t1', inProject: 'p1');
+    await ctrl.attachAudio();
+    expect(ctrl.pendingAudio, endsWith('회의1.m4a'));
+    await ctrl.send('@매니저 회의 정리해 줘');
+    expect(local.calls, containsAll(['POST /attachments/prepare', 'GET /uploads/loc1.png']));
+    final message = team.bodies.lastWhere((b) => b.containsKey('text') && b.containsKey('preset_id'));
+    expect(message['audio_ids'], ['srv1.png']);
+    expect(message['text'], '@매니저 회의 정리해 줘');
+    expect(ctrl.pendingAudio, isNull);
+  });
+
+  test('녹음은 하나만: 다시 고르면 앞의 것을 바꾸고, 글이 없으면 (녹음 첨부)로 보낸다', () async {
+    final (ctrl, team, _) = await split();
+    await ctrl.open('t1', inProject: 'p1');
+    await ctrl.attachAudio();
+    await ctrl.attachAudio();
+    expect(ctrl.pendingAudio, endsWith('회의2.m4a'));
+    await ctrl.send('');
+    final message = team.bodies.lastWhere((b) => b.containsKey('text') && b.containsKey('preset_id'));
+    expect(message['text'], '(녹음 첨부)');
+  });
+
   test('로그인하면 정리 요약을 팀 서버에 올리고, 끄면 올리지 않는다', () async {
     final (ctrl, team, local) = await split();
     await ctrl.sendLocalSummary();

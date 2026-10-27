@@ -65,9 +65,20 @@ class RouteItem extends TimelineItem {
     'files': '파일 정리',
     'chat': '일반 대화',
     'unclear': '되묻기',
+    'meeting': '회의 정리',
+    'out_of_scope': '범위 안내',
   };
 
   String get label => labels[node] ?? node;
+}
+
+/// 회의 녹음 받아쓰기 진행 줄. 진행이 올 때마다 같은 줄을 고쳐 쓴다.
+class TranscribeItem extends TimelineItem {
+  TranscribeItem(this.done, this.total);
+  int done;
+  int total;
+
+  String get label => '녹취 중 $done/$total';
 }
 
 class ErrorItem extends TimelineItem {
@@ -114,6 +125,15 @@ class Timeline {
         _finish(e);
       case RouteEvent(:final node):
         items.add(RouteItem(node));
+      case TranscribeProgress(:final done, :final total):
+        final line = items.whereType<TranscribeItem>().lastOrNull;
+        if (line != null && identical(items.last, line)) {
+          line
+            ..done = done
+            ..total = total;
+        } else {
+          items.add(TranscribeItem(done, total));
+        }
       case ErrorEvent(:final message, :final retryable):
         items.add(ErrorItem(message, retryable));
       case Done():
@@ -142,9 +162,11 @@ class Timeline {
     for (final m in messages) {
       switch (m['role']) {
         case 'user':
-          t.addUser(m['content'] as String,
-              author: m['author'] as String?,
-              images: ((m['images'] as List?) ?? const []).cast<Map<String, dynamic>>());
+          final audio = m['audio'] as Map?;
+          t.addUser(m['content'] as String, author: m['author'] as String?, images: [
+            ...((m['images'] as List?) ?? const []).cast<Map<String, dynamic>>(),
+            if (audio != null) {'name': audio['name'] as String? ?? '녹음', 'kind': 'audio'},
+          ]);
         case 'assistant':
           final content = m['content'] as String?;
           if (content != null && content.isNotEmpty) t.items.add(AssistantMessage(content));

@@ -160,10 +160,10 @@ class HostClient {
   }
 
   Stream<HostEvent> send(String conversationId, String text, String presetId,
-      {List<String> images = const [], List<String> imageIds = const []}) async* {
+      {List<String> images = const [], List<String> imageIds = const [], List<String> audioIds = const []}) async* {
     final request = http.Request('POST', _u('/conversations/$conversationId/messages'))
       ..headers.addAll(_headers)
-      ..body = jsonEncode({'text': text, 'preset_id': presetId, 'images': images, 'image_ids': imageIds});
+      ..body = jsonEncode({'text': text, 'preset_id': presetId, 'images': images, 'image_ids': imageIds, 'audio_ids': audioIds});
     final response = await _http.send(request);
     if (response.statusCode >= 400) {
       throw HostException('메시지를 보내지 못했다 (HTTP ${response.statusCode})', response.statusCode);

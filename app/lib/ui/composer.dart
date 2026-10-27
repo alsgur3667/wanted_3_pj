@@ -11,6 +11,7 @@ class Composer extends StatefulWidget {
     required this.hint,
     required this.onSend,
     this.onAttach,
+    this.onAttachAudio,
     this.attachments = const [],
     this.onRemoveAttachment,
   });
@@ -21,6 +22,7 @@ class Composer extends StatefulWidget {
 
   /// null이면 첨부 버튼을 끈다
   final VoidCallback? onAttach;
+  final VoidCallback? onAttachAudio; // 회의 녹음 파일 붙이기(팀 채팅에서 @매니저 와 함께)
 
   /// 붙여 둔 이미지 경로
   final List<String> attachments;
@@ -93,7 +95,7 @@ class _ComposerState extends State<Composer> {
                   for (final path in widget.attachments)
                     InputChip(
                       avatar: Icon(
-                        Icons.image_outlined,
+                        _isAudio(path) ? Icons.graphic_eq : Icons.image_outlined,
                         size: 16,
                         color: c.accent,
                       ),
@@ -121,6 +123,12 @@ class _ComposerState extends State<Composer> {
                   color: c.muted,
                 ),
               ),
+              if (widget.onAttachAudio != null)
+                IconButton(
+                  tooltip: '회의 녹음 붙이기 (m4a · mp3 · wav — 받아써서 회의록으로 정리해요)',
+                  onPressed: widget.enabled ? widget.onAttachAudio : null,
+                  icon: Icon(Icons.audio_file_outlined, size: 20, color: c.muted),
+                ),
               const SizedBox(width: 4),
               Expanded(
                 child: TextField(
@@ -170,3 +178,5 @@ class _ComposerState extends State<Composer> {
     );
   }
 }
+
+bool _isAudio(String path) => RegExp(r'\.(m4a|mp3|wav|webm|ogg)$', caseSensitive: false).hasMatch(path);

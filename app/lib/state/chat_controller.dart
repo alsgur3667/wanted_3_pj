@@ -55,6 +55,7 @@ class ChatController extends ChangeNotifier {
 
   /// 보내기 전에 붙여 둔 이미지 경로(같은 PC). 보낼 때 호스트가 복사하고 OCR로 글자를 읽는다
   List<String> pendingImages = [];
+  String? pendingAudio; // 회의 녹음 경로(내 PC), 한 번에 하나
   static const maxImages = 4;
 
   bool connected = false;
@@ -400,8 +401,24 @@ class ChatController extends ChangeNotifier {
     }
   }
 
+  /// 고르기 창으로 회의 녹음 하나를 붙인다. 다시 고르면 앞의 것을 바꾼다.
+  Future<String?> attachAudio() async {
+    try {
+      final picked = await local.pick('audio');
+      if (picked.isNotEmpty) pendingAudio = picked.first;
+      notifyListeners();
+      return null;
+    } on Exception catch (e) {
+      return '녹음을 고르지 못했다: $e';
+    }
+  }
+
+  /// 입력칸 위에 보이는 첨부(이미지들 + 녹음)
+  List<String> get pendingAttachments => [...pendingImages, ?pendingAudio];
+
   void removePending(String path) {
     pendingImages = pendingImages.where((p) => p != path).toList();
+    if (pendingAudio == path) pendingAudio = null;
     notifyListeners();
   }
 
@@ -412,13 +429,22 @@ class ChatController extends ChangeNotifier {
 
   Future<void> send(String text) async {
     final images = pendingImages;
-    final trimmed = text.trim().isEmpty && images.isNotEmpty ? '(이미지 첨부)' : text.trim();
+    final audio = pendingAudio;
+    final trimmed = text.trim().isNotEmpty
+        ? text.trim()
+        : audio != null
+        ? '(녹음 첨부)'
+        : images.isNotEmpty
+        ? '(이미지 첨부)'
+        : '';
     if (trimmed.isEmpty || !canSend) return;
     _lastText = trimmed;
     busy = true;
     pendingImages = [];
+    pendingAudio = null;
     timeline.addUser(trimmed, author: meId, images: [
       for (final p in images) {'name': p.split(RegExp(r'[\\/]')).last, 'reading': true},
+      if (audio != null) {'name': audio.split(RegExp(r'[\\/]')).last, 'kind': 'audio'},
     ]);
     notifyListeners();
     final id = conversationId!;
@@ -427,8 +453,14 @@ class ChatController extends ChangeNotifier {
       // 팀 호스트가 따로 있으면 경로를 보낼 수 없다: 내 PC 가 읽고(OCR) 앱이 내용을 올린 뒤 id 로 보낸다
       final upload = split && identical(host, client) && images.isNotEmpty;
       final ids = upload ? await _uploadToTeam(images) : const <String>[];
-      await for (final event
-          in host.send(id, trimmed, currentPresetId, images: upload ? const [] : images, imageIds: ids)) {
+      // 녹음은 경로로 보내지 않는다: 내 PC 가 복사한 뒤, 팀 호스트가 따로 있으면 내용을 올린다
+      final audioIds = audio == null
+          ? const <String>[]
+          : split && identical(host, client)
+          ? await _uploadToTeam([audio])
+          : [(await local.prepareImage(audio))['id'] as String];
+      await for (final event in host.send(id, trimmed, currentPresetId,
+          images: upload ? const [] : images, imageIds: ids, audioIds: audioIds)) {
         timeline.apply(event);
         notifyListeners();
       }
