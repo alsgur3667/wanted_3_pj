@@ -1,0 +1,31 @@
+name: 01-coupon
+note: '정답 회의록(같은 이름 .md 의 표)을 채점기가 읽는 모양으로 옮겼다. keys 는 한 줄에 모두 있어야 하고 «A|B»는 둘 중 하나. section 의 «A|B»도 둘 중 하나. owner_named: 녹음에서 그 사람 이름이 불렸는지(거짓이면 «확인 필요»도 맞음)'
+items:
+- section: 결정
+  keys:
+  - 한 장
+- section: 결정
+  keys:
+  - 금요일
+- section: 보류
+  keys:
+  - 여러 장
+  - 다음 달
+- section: 할 일
+  keys:
+  - PR
+  owner: 현우
+  owner_named: false
+- section: 할 일
+  keys:
+  - 안내
+  owner: 지수
+  owner_named: false
+- section: 할 일
+  keys:
+  - 팀장
+  owner: 지수
+  owner_named: false
+- section: 질문
+  keys:
+  - 보상

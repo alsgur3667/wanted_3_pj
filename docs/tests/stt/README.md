@@ -30,3 +30,18 @@
 | GPU 메모 | 엔진을 올린 뒤 `nvidia-smi` 로 잰 값을 `--gpu-note` 로 적는다 |
 
 결과 파일 머리에 커밋 해시 · 엔진 · 녹음 · GPU 메모가 들어가, 나중에 어떤 조건에서 잰 값인지 다시 볼 수 있다.
+
+## 회의록 자동 채점
+
+받아쓴 글 고정본(`meetings/NN-이름.transcript.yaml`)을 회의 정리 노드에 넣어 정답(`meetings/NN-이름.gold.yaml`)과 비교한다. STT 를 켜지 않고, 실제 이슈를 만들지 않는다(시나리오 실행기의 가짜 GitHub).
+
+```
+SCENARIO_API_KEY=… SCENARIO_MODEL=gpt-5.6-luna SCENARIO_REASONING_EFFORT=none \
+  python scripts/eval_meeting.py --label <이름> --runs 3            # 녹음 5개 × 3번
+python scripts/eval_meeting.py --label <이름> --rescore <결과.json>   # 모델 없이, 저장된 회의록을 지금 규칙으로 다시 채점
+```
+
+- 틀린 항목 = 빠짐 + 칸 틀림 + 두 칸에(결정 · 보류) + 담당 틀림 + 지어낸 할 일 + 없던 결정
+- 담당: 녹음에서 이름이 불리지 않은 할 일은(`owner_named: false`) «확인 필요» · «화자 N» · 담당 없음도 맞다. 다른 이름이면 틀림
+- 결과: `docs/tests/results/meeting-eval-<날짜-시각>-<label>.json · .md`(회의록 · 할 일 원문 포함). 덮어쓰지 않는다
+- 사람 판정과의 차이(10/27): 3차 회의록 사람 10 ↔ 채점기 8, 2차 사람 12 ↔ 채점기 11. 차이는 제목 같은 정답 밖 항목이다
