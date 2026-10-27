@@ -108,3 +108,19 @@ def test_rescore_writes_a_new_file_from_saved_minutes(tmp_path):
 def test_owner_after_timestamp_prefix_is_read():
     gold = {"name": "t", "items": [{"section": "할 일", "keys": ["PR"], "owner": "현우", "owner_named": True}]}
     assert em.score(gold, "## 할 일\n- [03:30] 현우: PR 올리기\n", [])["wrong_owner"] == 0
+
+
+def test_guessed_name_in_attendance_is_counted():
+    # 받아쓴 글에 한 번도 나오지 않은 이름을 «참석:»에 붙이면 짐작이다(10/27 spk-v7 01 #1)
+    minutes = "참석: 화자 1 = 지수(단서: 화자 1이 맡겠다고 말함), 화자 2(확인 필요)\n\n## 결정\n- 없음\n"
+    s = em.score({"name": "t", "items": []}, minutes, [], transcript="[00:00] 화자 1: 오늘은 쿠폰 건만")
+    assert s["guessed_names"] == 1 and s["errors"] == 1
+    ok = em.score({"name": "t", "items": []}, "참석: 화자 2 = 현우(단서: «현우 님부터요»)\n", [],
+                  transcript="[00:00] 화자 1: 현우 님부터요")
+    assert ok["guessed_names"] == 0
+
+
+def test_stt_slips_left_in_minutes_are_reported_separately():
+    gold = {"name": "t", "items": [{"section": "할 일", "keys": ["12번"]}, {"section": "할 일", "keys": ["3.2"]}]}
+    s = em.score(gold, "## 할 일\n- 12번 있수 고치고 PRN 올리기\n- 오딩 3.2초 이슈\n", [{"title": "오딩 3.2초", "body": ""}])
+    assert s["stt_slips"] == 4 and s["errors"] == 0                    # 틀린 항목과 따로 센다

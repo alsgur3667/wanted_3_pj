@@ -156,6 +156,7 @@ services:
       STT_MODEL: ${HOST_STT_MODEL:-${STT_MODEL:-openai/whisper-large-v3-turbo}}
       DIARIZE: ${HOST_DIARIZE:-sherpa}   # 회의 녹음 화자 구분. off 면 끔(모델이 없어도 저절로 꺼진다)
       DIARIZE_MODELS: /models/diarize
+      DIARIZE_THRESHOLD: ${HOST_DIARIZE_THRESHOLD:-0.5}   # 화자 나누기 기준값(클수록 덜 나눔)
 
 networks:
   oct3-net:

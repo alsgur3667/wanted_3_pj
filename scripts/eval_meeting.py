@@ -83,10 +83,16 @@ def _owner_ok(item: dict, line: str) -> bool:
     return not named   # 이름이 안 불린 할 일: «확인 필요» · «화자 N» · 담당 없음은 맞고, 다른 이름이면 지어낸 것
 
 
-def score(gold: dict, minutes: str, tasks: list[dict]) -> dict:
+# 받아쓰기가 자주 틀리는 말(10/27 실측). 회의록 · 할 일에 남으면 «받아쓰기 오류»로 따로 센다(틀린 항목에는 넣지 않음)
+SLIPS = ("있수", "피하어", "PRN", "운영 제재", "오딩", "안내문고")
+_ATTEND = re.compile(r"화자\s*\d+\s*=\s*([가-힣]{2,4})")
+
+
+def score(gold: dict, minutes: str, tasks: list[dict], transcript: str = "") -> dict:
+    """transcript(받아쓴 글)를 주면 «참석:»에 붙인 이름이 글에 실제로 나오는지도 본다."""
     sec = sections(minutes)
     details, counts = [], {"missing": 0, "misplaced": 0, "duplicated": 0, "wrong_owner": 0, "invented_tasks": 0,
-                           "extra_decisions": 0}
+                           "extra_decisions": 0, "guessed_names": 0}
     for item in gold["items"]:
         want = item["section"].split("|")
         hits = [(s, line) for s in SECTIONS for line in sec[s] if _has(line, item["keys"])]
@@ -114,8 +120,18 @@ def score(gold: dict, minutes: str, tasks: list[dict]) -> dict:
                  if not _NONE.match(line) and not any(_has(line, i["keys"]) for i in allowed)]
         counts["extra_decisions"] = len(extra)
         details += [f"없던 결정: {line[:60]}" for line in extra]
+    if transcript:   # 받아쓴 글에 한 번도 없는 이름을 화자에 붙이면 짐작(지시문은 부르는 말 · 스스로 밝힘만 단서로 허용)
+        attend = " ".join(sec["참석"]) + " " + " ".join(l for l in minutes.split("\n") if l.strip().startswith("참석"))
+        for name in dict.fromkeys(_ATTEND.findall(attend)):
+            if name not in transcript:
+                counts["guessed_names"] += 1
+                details.append(f"짐작한 이름: {name}")
     counts["errors"] = sum(counts.values())
-    return {**counts, "details": details}
+    text = minutes + "\n" + "\n".join(f"{t.get('title', '')} {t.get('body', '')}" for t in tasks)
+    slips = [w for w in SLIPS for _ in range(text.count(w))]
+    if slips:
+        details.append("받아쓰기 오류 남음: " + " · ".join(dict.fromkeys(slips)))
+    return {**counts, "stt_slips": len(slips), "details": details}
 
 
 def _scenario(name: str, fixture: dict) -> dict:
@@ -128,12 +144,17 @@ def run_meeting(name: str, llm, kind: str = "base") -> dict:
     sys.path.insert(0, str(ROOT / "scripts"))
     import run_scenarios as rs
 
-    out = rs.run_one(_scenario(name, load_fixture(name, kind)), llm, "nodes")
+    fixture = load_fixture(name, kind)
+    out = rs.run_one(_scenario(name, fixture), llm, "nodes")
     calls = out.get("tool_calls") or []
     minutes = next((c["args"].get("body", "") for c in calls if c["name"] == "tracker.save_minutes"), "")
     tasks = [c["args"] for c in calls if c["name"] == "tracker.create_task"]
     return {"minutes": minutes, "tasks": tasks, "reply": out.get("reply", ""), "trace": out.get("trace", {}),
-            **score(load_gold(name), minutes, tasks)}
+            **score(load_gold(name), minutes, tasks, _text(fixture))}
+
+
+def _text(fixture: dict) -> str:
+    return "\n".join(c["text"] for c in fixture["chunks"])
 
 
 def _commit() -> str:
@@ -154,14 +175,17 @@ def summarize(runs: list[dict]) -> dict:
         per_run.setdefault(r["run"], 0)
         per_run[r["run"]] += r["errors"]
     totals = list(per_run.values())
-    return {"meetings": rows, "total_mean": round(statistics.mean(totals), 2) if totals else None, "totals": totals}
+    slips = [r.get("stt_slips", 0) for r in runs]
+    return {"meetings": rows, "total_mean": round(statistics.mean(totals), 2) if totals else None, "totals": totals,
+            "stt_slips_mean": round(statistics.mean(slips) * len(rows), 2) if slips else None}
 
 
 def to_md(data: dict) -> str:
     m, s = data["meta"], data["summary"]
     lines = [f"# 회의록 자동 채점 — {m['at']} · {m['label']}", "",
              f"- 커밋 `{m.get('commit')}` · 노드 `{m.get('node')}` · 모델 {m.get('model')} · 고정본 `{m.get('fixture')}` · {m.get('runs')}회",
-             "- 틀린 항목 = 빠짐 + 칸 틀림 + 두 칸에 + 담당 틀림 + 지어낸 할 일 + 없던 결정. 에이전트가 만든 채점이며 사람 판정을 대신하지 않는다", "",
+             f"- 받아쓰기 오류가 회의록에 남은 수(실행당 합계 평균, 틀린 항목과 따로): {s.get('stt_slips_mean')}",
+             "- 틀린 항목 = 빠짐 + 칸 틀림 + 두 칸에 + 담당 틀림 + 지어낸 할 일 + 없던 결정 + 짐작한 이름. 에이전트가 만든 채점이며 사람 판정을 대신하지 않는다", "",
              "| 녹음 | 실행별 틀린 항목 | 평균 | 범위 |", "|---|---|---|---|"]
     for name, r in s.get("meetings", {}).items():
         lines.append(f"| {name} | {' · '.join(map(str, r['errors']))} | {r['mean']} | {r['min']} ~ {r['max']} |")
@@ -187,7 +211,9 @@ def write_results(data: dict, folder: Path = RESULTS) -> dict[str, Path]:
 def rescore(path: Path) -> dict:
     """저장된 실행의 회의록 · 할 일을 지금 채점 규칙 · 정답으로 다시 채점한다(모델을 부르지 않는다)."""
     old = json.loads(Path(path).read_text(encoding="utf-8"))
-    runs = [{**r, **score(load_gold(r["meeting"]), r["minutes"], r["tasks"])} for r in old["runs"]]
+    kind = old["meta"].get("fixture") or "base"
+    runs = [{**r, **score(load_gold(r["meeting"]), r["minutes"], r["tasks"], _text(load_fixture(r["meeting"], kind)))}
+            for r in old["runs"]]
     meta = {**old["meta"], "rescored_from": Path(path).name, "rescored_commit": _commit()}
     return {"meta": meta, "runs": runs, "summary": summarize(runs)}
 

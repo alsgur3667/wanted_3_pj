@@ -78,3 +78,21 @@ def test_broken_model_does_not_break_startup_and_call_fails_cleanly(tmp_path):
     if diarizer is not None:
         with pytest.raises(DiarizeUnavailable):
             diarizer(wav)
+
+
+def test_threshold_from_env_reaches_engine_process(tmp_path, monkeypatch):
+    (tmp_path / "sherpa-onnx-pyannote-segmentation-3-0").mkdir()
+    (tmp_path / "sherpa-onnx-pyannote-segmentation-3-0" / "model.onnx").write_bytes(b"x")
+    (tmp_path / "emb.onnx").write_bytes(b"x")
+    diarizer = diarizer_from_env({"DIARIZE_MODELS": str(tmp_path), "DIARIZE_THRESHOLD": "0.7"})
+    assert diarizer.threshold == 0.7
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen["cmd"] = cmd
+        return subprocess.CompletedProcess(cmd, 0, stdout="[[0.0, 1.0, 0]]", stderr="")
+
+    monkeypatch.setattr("agent_host.diarize.subprocess.run", fake_run)
+    assert diarizer(tmp_path / "x.wav")[0].speaker == 1
+    assert "0.7" in seen["cmd"]
+    assert diarizer_from_env({"DIARIZE_MODELS": str(tmp_path), "DIARIZE_THRESHOLD": "모름"}).threshold == 0.5

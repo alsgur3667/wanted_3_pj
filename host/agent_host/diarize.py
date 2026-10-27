@@ -59,17 +59,18 @@ HOST_DIR = Path(__file__).resolve().parent.parent
 class SherpaDiarizer:
     """모델 파일 · 패키지만 확인하고, 엔진은 부를 때마다 별도 프로세스(python -m agent_host.diarize)에서 띄운다."""
 
-    def __init__(self, models: Path, speakers: int | None = None, threads: int = THREADS, timeout: float = 3600):
+    def __init__(self, models: Path, speakers: int | None = None, threads: int = THREADS, timeout: float = 3600,
+                 threshold: float = THRESHOLD):
         self.models = Path(models)
         if not (self.models / SEGMENTATION).is_file() or not (self.models / EMBEDDING).is_file():
             raise DiarizeUnavailable(f"화자 구분 모델이 없다: {self.models}")
         if importlib.util.find_spec("sherpa_onnx") is None:
             raise DiarizeUnavailable("sherpa-onnx 가 설치되지 않았다")
-        self.speakers, self.threads, self.timeout = speakers, threads, timeout
+        self.speakers, self.threads, self.timeout, self.threshold = speakers, threads, timeout, threshold
 
     def __call__(self, wav: Path) -> list[Turn]:
         cmd = [sys.executable, "-m", "agent_host.diarize", str(self.models), str(wav), str(self.speakers or 0),
-               str(self.threads)]
+               str(self.threads), str(self.threshold)]
         env = {**os.environ, "PYTHONPATH": str(HOST_DIR), "PYTHONIOENCODING": "utf-8"}
         with _ONE_AT_A_TIME:
             try:
@@ -83,7 +84,8 @@ class SherpaDiarizer:
         return renumber([Turn(float(a), float(b), int(c)) for a, b, c in json.loads(done.stdout)])
 
 
-def _run_engine(models: Path, wav: Path, speakers: int | None, threads: int) -> list[tuple[float, float, int]]:
+def _run_engine(models: Path, wav: Path, speakers: int | None, threads: int,
+                threshold: float = THRESHOLD) -> list[tuple[float, float, int]]:
     """별도 프로세스 안에서 엔진을 띄워 한 녹음을 처리한다."""
     import numpy as np
     import sherpa_onnx as s
@@ -93,7 +95,7 @@ def _run_engine(models: Path, wav: Path, speakers: int | None, threads: int) -> 
             pyannote=s.OfflineSpeakerSegmentationPyannoteModelConfig(model=str(models / SEGMENTATION)),
             num_threads=threads),
         embedding=s.SpeakerEmbeddingExtractorConfig(model=str(models / EMBEDDING), num_threads=threads),
-        clustering=s.FastClusteringConfig(num_clusters=speakers or -1, threshold=THRESHOLD),
+        clustering=s.FastClusteringConfig(num_clusters=speakers or -1, threshold=threshold),
         min_duration_on=0.3, min_duration_off=0.5)
     if not config.validate():
         raise SystemExit("화자 구분 설정이 맞지 않다")
@@ -111,12 +113,16 @@ def diarizer_from_env(env) -> Diarizer | None:
         return None
     speakers = (env.get("DIARIZE_SPEAKERS") or "").strip()
     try:
+        threshold = float(env.get("DIARIZE_THRESHOLD") or THRESHOLD)
+    except ValueError:
+        threshold = THRESHOLD
+    try:
         return SherpaDiarizer(Path(env.get("DIARIZE_MODELS") or "/models/diarize"),
-                              int(speakers) if speakers.isdigit() else None)
+                              int(speakers) if speakers.isdigit() else None, threshold=threshold)
     except DiarizeUnavailable:
         return None
 
 
 if __name__ == "__main__":   # python -m agent_host.diarize <모델 폴더> <wav> <화자 수(0=자동)> <스레드>
-    _models, _wav, _speakers, _threads = sys.argv[1:5]
-    print(json.dumps(_run_engine(Path(_models), Path(_wav), int(_speakers) or None, int(_threads))))
+    _models, _wav, _speakers, _threads, _threshold = sys.argv[1:6]
+    print(json.dumps(_run_engine(Path(_models), Path(_wav), int(_speakers) or None, int(_threads), float(_threshold))))
