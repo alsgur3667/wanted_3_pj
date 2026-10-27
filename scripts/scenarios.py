@@ -10,6 +10,8 @@
   · channel(선택: 요청 · 회의 · 개발 · 진행 · 팀 채팅 · 내 대화) · model(선택: off = 모델 서버가 꺼진 상태)
   · tracker(선택: demo = 시연 저장소와 같은 이슈 · PR, 또는 {issues: [{number, title, state?, body?} …]})
   · images(선택: [{file: 저장소 안 캡처 경로, text: 이미지 속 글자}] — 실행기는 OCR 대신 이 글자를 쓴다)
+  · audio(선택: {name: 녹음 이름, transcript: [30초 조각마다 받아쓴 글 …]} — 실행기는 STT 대신 이 글을 쓴다.
+    «(확인 필요)»로 시작하는 조각은 받아쓰기가 실패한 것으로 친다. 첫 턴에 녹음을 붙인다)
 의도 · 노드 이름은 호스트 흐름(host/agent_host/flow.py)과 같다. 기대 결과는 팀이 정한다.
 """
 from __future__ import annotations
@@ -58,6 +60,8 @@ def markdown_table(items: list[dict]) -> str:
         said = " → ".join(it.get("turns") or [])
         if it.get("images"):
             said += " + 캡처 " + ", ".join(Path(i["file"]).name for i in it["images"])
+        if it.get("audio"):
+            said += f" + 녹음 {it['audio'].get('name', '')}"
         route = f"{exp.get('intent')} → {exp.get('node')}" if exp.get("intent") else "(흐름 없음)"
         done = ["승인 카드" if exp.get("approval") else "승인 카드 없음"] + ([exp["result"]] if exp.get("result") else [])
         who = f"{it['account'].get('name', it['account']['id'])} · {channel_of(it)}"
@@ -116,6 +120,12 @@ def _check(item: dict, where: str) -> list[str]:
     for img in item.get("images") or []:
         if not isinstance(img, dict) or not isinstance(img.get("text"), str) or not (ROOT / str(img.get("file"))).is_file():
             out.append(f"{sid}: «images»는 [{{file: 저장소 안 파일, text: 글자}}] 모양이어야 한다({img})")
+    if "audio" in item:
+        audio = item["audio"]
+        if (not isinstance(audio, dict) or not str(audio.get("name") or "").strip()
+                or not isinstance(audio.get("transcript"), list) or not audio["transcript"]
+                or not all(isinstance(t, str) for t in audio["transcript"])):
+            out.append(f"{sid}: «audio»는 {{name: 녹음 이름, transcript: [조각마다 받아쓴 글 …]}} 모양이어야 한다")
     return out
 
 

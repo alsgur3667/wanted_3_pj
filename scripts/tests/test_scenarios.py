@@ -94,7 +94,7 @@ def test_repo_scenarios_are_valid_and_cover_every_node_and_situation():
     """저장소의 시나리오 세트(docs/tests/scenarios)는 형식이 맞고, 모든 노드 · 상황을 한 번 이상 덮는다."""
     items, problems = sc.load(REPO / "docs" / "tests" / "scenarios")
     assert problems == []
-    assert 20 <= len(items) <= 30
+    assert 20 <= len(items) <= 40   # 10/27 녹음 회의 3개를 더해 32개
     assert sc.coverage(items) == {"nodes": [], "situations": []}
 
 
@@ -135,3 +135,13 @@ def test_repo_yaml_has_no_unquoted_hash_that_would_cut_text():
             if sep and not line.lstrip().startswith("#") and value[:1] not in "\"'[{" and " #" in value:
                 cut.append(f"{f.name}:{n}")
     assert cut == []
+
+
+def test_audio_field_is_checked_and_shown(tmp_path):
+    ok = GOOD + '  audio: {name: 회의.m4a, transcript: ["쿠폰은 한 장만", "(확인 필요)"]}\n'
+    items, problems = sc.load(_write(tmp_path, ok))
+    assert problems == [] and "녹음 회의.m4a" in sc.markdown_table(items)
+    bad = tmp_path / "bad"
+    bad.mkdir()
+    _, problems = sc.load(_write(bad, GOOD + "  audio: {name: 회의.m4a, transcript: 쿠폰}\n"))
+    assert any("audio" in p for p in problems)
