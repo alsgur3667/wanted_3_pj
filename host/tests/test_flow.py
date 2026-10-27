@@ -281,3 +281,13 @@ def test_meeting_node_v7_speaker_names_and_open_questions():
     for words in ("참석:", "단서", "화자 2(확인 필요)", "짐작하지 않는다",    # 화자 → 이름 잇기
                   "할 일이 아니라 질문", "빠짐없이"):                       # 열린 물음 · 결정 빠짐(기준선 10/27)
         assert words in p, words
+
+
+def test_meeting_node_v8_names_only_from_transcript_and_fixes_slips():
+    from agent_host.flow import NODES
+
+    p = NODES["meeting"].prompt
+    assert NODES["meeting"].version >= 8
+    assert "받아쓴 글에 그 이름이 실제로 나온" in p                    # 구성원 목록에만 있는 이름을 붙이지 않는다
+    for fix in ("있수 → 이슈", "PRN → PR", "운영 제재 → 운영체제", "안내문고 → 안내 문구"):
+        assert fix in p, fix

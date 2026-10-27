@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 import math
 from dataclasses import dataclass
 
@@ -68,6 +69,17 @@ MISSING_PROMPT = "\n".join([
     "kind는 bug(버그) · feature(기능 요청) · design(디자인 요청) 중 하나다. 글씨 크기 · 색 · 배치처럼 화면 모양 문제는 design 이다.",
     '다른 말 없이 JSON 하나로만 답한다. 예: {"kind": "bug", "present": ["screen", "expected"]}',
 ])
+
+def _stt_fixes() -> str:
+    """받아쓰기가 자주 틀리는 말(stt_fixes.txt)과 팀 용어(stt_terms.txt)를 회의 정리 지시문 한 줄로."""
+    here = Path(__file__).parent
+    fixes = [line.strip() for line in (here / "stt_fixes.txt").read_text(encoding="utf-8").splitlines()
+             if line.strip() and not line.startswith("#")]
+    terms = [w.strip() for line in (here / "stt_terms.txt").read_text(encoding="utf-8").splitlines()
+             if line.strip() and not line.startswith("#") for w in line.split(",")]
+    return (f"받아쓴 글에는 틀린 말이 섞인다. 회의록에는 바로잡아 적는다: {', '.join(fixes)}."
+            f" 팀 용어: {', '.join(w for w in terms if w)}.")
+
 
 COMMON = "\n".join([
     "조회되지 않은 일정 · 담당 · 영향은 쓰지 않는다. 이슈 상태(열림 · 닫힘)는 조회한 그대로 옮긴다.",
@@ -138,6 +150,7 @@ NODES = {
         "한 항목은 한 칸에만 적는다. 미루기로 한 것은 결정에 다시 쓰지 않는다(«다음 달에 다시 논의한다»는 보류에만).",
         "받아쓴 글에 «화자 N:»이 있으면 같은 번호는 같은 사람이다. 화자가 누구인지 대화의 단서로 잇는다:"
         " 부르는 말(«현우 님부터요» · «민준 님은요?» 바로 다음에 말한 화자), 스스로 이름을 밝힘. 이 두 가지만 단서다.",
+        "이름은 받아쓴 글에 그 이름이 실제로 나온 경우에만 화자에 붙인다. 구성원 목록에만 있고 글에 없는 이름은 쓰지 않는다.",
         "단서가 있으면 회의록 맨 위에 «참석: 화자 1 = 지수(단서: …)»로 적고 담당에 이름을 쓴다."
         " 단서가 없으면 «화자 2(확인 필요)»로 적는다. 녹음을 올린 사람 · 직무 · 말투로 짐작하지 않는다.",
         "화자 표시가 없으면 녹음에서 이름이 불린 사람만 담당으로 적고, «제가 할게요»처럼 이름이 없으면 담당 확인 필요로 적는다.",
@@ -145,11 +158,12 @@ NODES = {
         "누군가의 답을 기다리는 물음(예: 보상할지 팀장에게 물어본다)은 질문에 적는다. 질문이 없으면 «없음»으로 적고 빈 «확인 필요»를 넣지 않는다.",
         "«물어보고 알려 주겠다»처럼 남의 답을 기다리는 일은 할 일과 질문 두 곳에 적고, 보류에 넣지 않는다. 보류는 회의에서 미루기로 한 것만이다.",
         "(확인 필요) 구간은 내용을 지어내지 말고 회의록에 그대로 옮긴다.",
+        _stt_fixes(),
         "녹음을 받아쓴 회의면 회의록은 tracker__save_minutes로 남기고(where는 issue), 할 일은 tracker__create_task로 하나씩 승인 카드를 띄운다. 글로 먼저 묻지 않는다.",
         "글로 붙인 회의 메모면 정리해 보여 주고, 할 일을 이슈로 남길지 먼저 묻는다. 원하면 tracker__create_task로 승인 카드를 띄운다.",
         "할 일 본문에는 회의록 이슈 번호를 적는다.",
         COMMON,
-    ]), ("tracker__create_task", "tracker__save_minutes"), version=7),   # 2: 녹음 시각 · 회의록 저장, 3: 배경 · 보류 · 질문, 4: 답 기다리는 일은 질문, 5: 한 항목은 한 칸, 6: 이름이 불린 사람만 담당, 7: 화자 → 이름 · 열린 물음은 질문 · 결정 빠짐없이(10/27 채점)
+    ]), ("tracker__create_task", "tracker__save_minutes"), version=8),   # 2: 녹음 시각 · 회의록 저장, 3: 배경 · 보류 · 질문, 4: 답 기다리는 일은 질문, 5: 한 항목은 한 칸, 6: 이름이 불린 사람만 담당, 7: 화자 → 이름 · 열린 물음은 질문 · 결정 빠짐없이, 8: 글에 나온 이름만 · 받아쓰기 오류 바로잡기(10/27 채점)
     "out_of_scope": Node("out_of_scope", "범위 안내", "\n".join([
         "지금 할 일: 범위 안내. 팀 협업과 관계없는 요청이다. 할 수 없다고 한 문장으로 말하고,",
         "할 수 있는 일(요청 · 버그 정리, 회의 정리, 진행 답변 · 보고, 통역, 파일 정리)을 짧게 알려 준다. 범위 밖 내용을 대신 써 주지 않는다.",
