@@ -86,7 +86,7 @@ def accuracy(probs: np.ndarray, gold: list[str]) -> float:
     return float(np.mean([INTENTS[p] == g for p, g in zip(probs.argmax(-1), gold)]))
 
 
-def report(model, tok, device, dev, scenarios, gen_test=()) -> dict:
+def report(model, tok, device, dev, scenarios, gen_test=(), human_test=()) -> dict:
     dev_p = predict(model, tok, [t for t, _ in dev], device)
     sc_p = predict(model, tok, [t for _, t, _ in scenarios], device)
     rows = []
@@ -95,7 +95,9 @@ def report(model, tok, device, dev, scenarios, gen_test=()) -> dict:
     return {"dev_acc": accuracy(dev_p, [g for _, g in dev]),
             "scenario_acc": accuracy(sc_p, [g for _, _, g in scenarios]), "scenarios": rows,
             "gen_test_acc": accuracy(predict(model, tok, [t for t, _ in gen_test], device), [g for _, g in gen_test])
-            if gen_test else None}
+            if gen_test else None,
+            "human_test_acc": accuracy(predict(model, tok, [t for t, _ in human_test], device), [g for _, g in human_test])
+            if human_test else None}
 
 
 def main() -> None:
@@ -111,18 +113,20 @@ def main() -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     train, dev, scenarios = read_tsv(HERE / "data" / "train.tsv"), read_tsv(HERE / "data" / "dev.tsv"), read_scenarios()
     gen_test = read_tsv(HERE / "data" / "gen_test.tsv") if (HERE / "data" / "gen_test.tsv").exists() else []
+    # 사람(민혁)이 코딩 에이전트에게 한 말 중 9가지 의도에 맞는 것. 개인 대화라 저장소에 넣지 않고 out/ 에만 둔다
+    human_test = read_tsv(OUT / "human_test.tsv") if (OUT / "human_test.tsv").exists() else []
     if args.gen:
         train += read_tsv(HERE / "data" / "gen_train.tsv")
-    leaked = {t for t, _ in train} & ({t for t, _ in dev + gen_test} | {t for _, t, _ in scenarios})
+    leaked = {t for t, _ in train} & ({t for t, _ in dev + gen_test + human_test} | {t for _, t, _ in scenarios})
     assert not leaked, f"학습 문장이 평가에 섞임: {leaked}"
     near = [(t, x) for t, _ in train + dev for _, x, _ in scenarios if similar(t, x)]
     assert not near, f"시나리오와 거의 같은 문장: {near}"
-    print(f"학습 {len(train)} · dev {len(dev)} · 시나리오 {len(scenarios)} · 생성 시험 {len(gen_test)} · 장치 {device}")
+    print(f"학습 {len(train)} · dev {len(dev)} · 시나리오 {len(scenarios)} · 생성 시험 {len(gen_test)} · 사람 시험 {len(human_test)} · 장치 {device}")
 
     if args.eval_only:
         tok = AutoTokenizer.from_pretrained(OUT)
         model = AutoModelForSequenceClassification.from_pretrained(OUT).to(device)
-        print(json.dumps(report(model, tok, device, dev, scenarios, gen_test), ensure_ascii=False, indent=1))
+        print(json.dumps(report(model, tok, device, dev, scenarios, gen_test, human_test), ensure_ascii=False, indent=1))
         return
 
     base = prepare_base()
@@ -151,10 +155,11 @@ def main() -> None:
             model.save_pretrained(OUT); tok.save_pretrained(OUT)
 
     model = AutoModelForSequenceClassification.from_pretrained(OUT).to(device)
-    final = report(model, tok, device, dev, scenarios, gen_test)
+    final = report(model, tok, device, dev, scenarios, gen_test, human_test)
     final.update(base=BASE, epochs=args.epochs, lr=args.lr, seed=args.seed, gen=args.gen, train=len(train), seconds=round(time.time() - start))
     (OUT / "report.json").write_text(json.dumps(final, ensure_ascii=False, indent=1), encoding="utf-8")
     gen_acc = f" · 생성 시험 {final['gen_test_acc']:.3f}" if gen_test else ""
+    gen_acc += f" · 사람 시험 {final['human_test_acc']:.3f}" if human_test else ""
     print(f"고른 판: dev {final['dev_acc']:.3f} · 시나리오 {final['scenario_acc']:.3f}{gen_acc}")
     for row in final["scenarios"]:
         if row["pred"] != row["gold"]:
