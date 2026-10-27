@@ -357,3 +357,16 @@ def test_no_tasks_creates_only_minutes(setup):
     tracker = FakeTracker()
     run("draft_minutes", draft_ctx(setup, tracker), minutes={**DRAFT, "items": DRAFT["items"][:1]})
     assert len(tracker.made) == 1 and "할 일(업무별)\n- 없음" in tracker.made[0][1]
+
+
+def test_draft_minutes_partial_failure_reports_what_was_made(setup):
+    class Flaky(FakeTracker):
+        def create_item(self, title, body, labels=()):
+            if title == "안내 문구 보내기":
+                raise TrackerError("GitHub: 응답 502")
+            return super().create_item(title, body, labels)
+
+    tracker = Flaky()
+    out = run("draft_minutes", draft_ctx(setup, tracker), minutes=DRAFT)   # 회의록이 생겼으면 오류로 끝내지 않는다
+    assert [t for t, _ in tracker.made] == ["[회의록] 쿠폰 회의", "PR 올리기"]
+    assert "남기지 못함" in str(out["table"]["rows"]) and "create_task" in out["summary"]

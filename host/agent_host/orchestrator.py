@@ -116,8 +116,7 @@ class Orchestrator:
         context = self.workspace.prompt(conv, author) if self.workspace else ""
         system = f"{preset.system_prompt}\n\n{context}" if context else preset.system_prompt
         # 이 턴의 재료: 회의 정리 도구(draft_minutes)가 근거 문장을 받아쓴 글 · 붙인 메모에서 확인한다
-        turn = {"transcript": message.get("transcript") or content_for_llm(message) or "",
-                "duration": (message.get("audio") or {}).get("duration")}
+        turn = self._meeting_material(conversation_id, message)
         place = {"project": project, "author": author, "turn": turn}
         account = self.store.get_account(author) if author else None
         # 게이트웨이 기록용: 첫 호출은 «매니저/프리셋», 도구를 부른 뒤의 호출은 «after/직원.도구»
@@ -262,6 +261,20 @@ class Orchestrator:
             return list(await asyncio.to_thread(tracker.similar_items, text))[:3]
         except Exception:  # noqa: BLE001 — 찾기 실패가 되묻기를 막지 않게
             return []
+
+    def _meeting_material(self, conversation_id: str, message: dict) -> dict:
+        """회의 정리 근거 글. 이 턴에 녹음이 있으면 그 받아쓴 글, 없으면 이 대화의 가장 최근 녹음 받아쓰기,
+        그것도 없으면 최근 사람 말들(글 메모는 «먼저 묻기» 다음 턴에 회의록을 만든다 — 그 턴의 «응 남겨 줘»만 보면 안 된다)."""
+        if message.get("transcript"):
+            return {"transcript": message["transcript"], "duration": (message.get("audio") or {}).get("duration")}
+        earlier = [m for m in self.store.messages(conversation_id) if m.get("role") == "user"][-20:]
+        audio = next((m for m in reversed(earlier) if m.get("transcript")), None)
+        if audio:
+            return {"transcript": audio["transcript"], "duration": (audio.get("audio") or {}).get("duration")}
+        texts = [content_for_llm(m) or "" for m in earlier[-6:]]
+        if not earlier or earlier[-1] is not message:
+            texts.append(content_for_llm(message) or "")
+        return {"transcript": "\n".join(t for t in texts if t), "duration": None}
 
     async def _transcribe(self, record: dict, names: list[str] = ()) -> AsyncIterator[dict]:
         """녹음 하나를 받아쓴다. 진행(transcribe_progress)을 내보내고 끝에 transcript 또는 error 하나. 녹음은 끝나면 지운다."""

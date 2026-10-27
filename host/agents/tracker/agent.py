@@ -230,14 +230,21 @@ def draft_minutes(ctx: ToolContext, minutes: dict) -> dict:
     tracker = _tracker(ctx)
     try:
         head = tracker.create_item(_minutes_title(m.title), m.text, labels=(MINUTES_LABEL,))
-        made = [[head.key, head.title, head.url]]
-        for t in m.tasks:
-            item = tracker.create_item(t["title"], f"{t['body']}\n확인: 회의록 {head.key}")
-            made.append([item.key, item.title, item.url])
     except TrackerError as e:
         raise ToolError(str(e)) from e
-    return {"summary": f"{tracker.where()}에 회의록 {head.key}와 할 일 {len(m.tasks)}개를 남겼다",
-            "table": {"columns": ["항목", "제목", "주소"], "rows": made}}
+    made, failed = [[head.key, head.title, head.url]], []
+    for t in m.tasks:   # 회의록이 생긴 뒤에는 오류로 끝내지 않는다 — 다시 부르면 회의록이 또 생긴다(10/27 검토)
+        try:
+            item = tracker.create_item(t["title"], f"{t['body']}\n확인: 회의록 {head.key}")
+            made.append([item.key, item.title, item.url])
+        except TrackerError as e:
+            failed.append(t["title"])
+            made.append(["남기지 못함", t["title"], str(e)])
+    summary = f"{tracker.where()}에 회의록 {head.key}와 할 일 {len(m.tasks) - len(failed)}개를 남겼다"
+    if failed:
+        summary += (f". 할 일 {len(failed)}개는 남기지 못했다 — draft_minutes 를 다시 부르지 말고 "
+                    f"tracker__create_task 로 그것만 만든다(본문에 «확인: 회의록 {head.key}»)")
+    return {"summary": summary, "table": {"columns": ["항목", "제목", "주소"], "rows": made}}
 
 
 def _destinations(ctx: ToolContext, ref: str) -> list[tuple[str, object, str]]:

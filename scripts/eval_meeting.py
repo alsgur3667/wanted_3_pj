@@ -191,7 +191,7 @@ def _structured(raw: dict, text: str, fixture: dict) -> tuple[str, list[dict]]:
 
     members = [(name, title) for _, name, _, title in DEMO_ACCOUNTS]
 
-    duration = max((c.get("end") or 0 for c in fixture.get("chunks", [])), default=None) or None
+    duration = 30 * len(fixture.get("chunks", [])) - 5   # 호스트 시나리오와 같게: 조각마다 30초 무음 wav
     try:
         m = build(raw, text, list(dict.fromkeys(t for _, t in members)), [n for n, _ in members], duration, dict(members))
     except MinutesError:
@@ -228,7 +228,11 @@ def run_meeting(name: str, llm, kind: str = "base") -> dict:
 
 
 def _text(fixture: dict) -> str:
-    return "\n".join(c["text"] for c in fixture["chunks"])
+    """호스트가 시나리오에서 모델에 주는 것과 같은 받아쓴 글(조각마다 30초, «[mm:ss] 글»)."""
+    sys.path.insert(0, str(HOST))
+    from agent_host.transcribe import clock
+
+    return "\n".join(f"[{clock(30 * i)}] {c['text']}" for i, c in enumerate(fixture["chunks"]))
 
 
 def _commit() -> str:
@@ -307,7 +311,16 @@ def rescore(path: Path) -> dict:
             pass
         return _text(load_fixture(r["meeting"], kind))
 
-    runs = [{**r, **score(load_gold(r["meeting"]), r["minutes"], r["tasks"], transcript(r))} for r in old["runs"]]
+    def redo(r: dict) -> dict:   # 정해진 칸(draft)이 남아 있으면 지금 코드 규칙(minutes.build)으로 회의록을 다시 만든다
+        text = transcript(r)
+        if isinstance(r.get("draft"), dict):
+            fixture = load_fixture(r["meeting"], kind)
+            minutes, tasks = _structured(r["draft"], _text(fixture), fixture)
+            if minutes:
+                return {**r, "minutes": minutes, "tasks": tasks, **score(load_gold(r["meeting"]), minutes, tasks, text)}
+        return {**r, **score(load_gold(r["meeting"]), r["minutes"], r["tasks"], text)}
+
+    runs = [redo(r) for r in old["runs"]]
     meta = {**old["meta"], "rescored_from": Path(path).name, "rescored_commit": _commit()}
     return {"meta": meta, "runs": runs, "summary": summarize(runs)}
 

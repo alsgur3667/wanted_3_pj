@@ -16,6 +16,8 @@ KINDS = ("결정", "보류", "할 일", "질문")
 _DROP = re.compile(r"[\s\.,!?…·~\-—\"'“”‘’()\[\]«»:;]")
 SAME_ITEM = 0.6
 NO_OWNER = "담당 확인 필요"
+MIN_QUOTE = 4   # 이보다 짧은 근거(«네» · «3»)는 어디에나 있어 근거로 치지 않는다
+_REQUEST = re.compile(r"(주세요|주실\s*수|부탁|해\s*줘)")   # 남에게 시키는 말 — 말한 사람이 담당이 아니다
 
 
 class MinutesError(ValueError):
@@ -37,7 +39,7 @@ def _norm(text: str) -> str:
 def _grounded(quote: str, transcript: str) -> bool:
     """근거 문장이 받아쓴 글에 있는지. 공백 · 문장부호를 빼고, 길이의 60%(최소 4글자)가 이어서 겹치면 맞다."""
     q, t = _norm(quote), _norm(transcript)
-    if not q:
+    if len(q) < MIN_QUOTE:
         return False
     need = min(len(q), max(4, int(len(q) * 0.6)))
     return SequenceMatcher(None, q, t, autojunk=False).find_longest_match(0, len(q), 0, len(t)).size >= need
@@ -74,7 +76,12 @@ def _check(raw: dict) -> None:
 
 def _same(a: str, b: str) -> bool:
     a, b = _norm(a), _norm(b)
-    return bool(a and b) and (a in b or b in a or SequenceMatcher(None, a, b).ratio() >= SAME_ITEM)
+    if not a or not b:
+        return False
+    short, long_ = sorted((a, b), key=len)
+    if short in long_ and len(short) >= 6 and len(short) / len(long_) >= 0.5:   # 짧은 «쿠폰»이 «쿠폰은 한 장만»을 지우지 않게
+        return True
+    return SequenceMatcher(None, a, b).ratio() >= SAME_ITEM
 
 
 def build(raw: dict, transcript: str, roles: list[str], names: list[str], duration: float | None = None,
@@ -114,7 +121,10 @@ def build(raw: dict, transcript: str, roles: list[str], names: list[str], durati
         text = str(item["text"]).strip()
         quote = str(item.get("quote") or "")
         sec = _seconds(item.get("time"))
-        time = item.get("time") if sec is not None and (duration is None or 0 <= sec <= duration + 1) else None
+        if duration is None:   # 글 메모: 그 시각이 글에 실제로 있을 때만(모델이 지어낸 시각을 남기지 않게)
+            time = item.get("time") if sec is not None and str(item.get("time")) in transcript else None
+        else:
+            time = item.get("time") if sec is not None and 0 <= sec <= duration + 1 else None
         if item.get("time") and time is None:
             notes.append(f"«{text[:20]}» 시각 {item.get('time')} 지움(녹음 밖)")
         ok = _grounded(quote, transcript)
@@ -140,13 +150,17 @@ def build(raw: dict, transcript: str, roles: list[str], names: list[str], durati
     tasks = []
     for i in (x for x in kept if x["kind"] == "할 일"):
         owner = (i.get("owner") or "").strip()
-        if owner and owner in names and owner not in transcript:
-            owner = ""   # 받아쓴 글에 없는 이름
-        if owner in roles:
-            owner = f"{owner}(추정)"
-        owner = owner or who(i.get("speaker"))
+        owner_role = owner if owner in roles else None
+        if owner and not owner_role and owner not in transcript:
+            notes.append(f"할 일 «{i['text'][:20]}» 담당 «{owner}» 지움(회의에서 나오지 않음)")
+            owner = ""
+        if owner_role:
+            owner = f"{owner_role}(추정)"
         sp = speakers.get(i.get("speaker")) if isinstance(i.get("speaker"), int) else None
-        group = (sp or {}).get("role") or titles.get(owner) or NO_OWNER
+        if not owner:   # 남에게 시킨 말이면 말한 사람이 담당이 아니다
+            asked = _REQUEST.search(f"{i.get('quote') or ''} {i['text']}")
+            owner = NO_OWNER if asked else who(i.get("speaker"))
+        group = titles.get(owner) or owner_role or (None if owner == NO_OWNER else (sp or {}).get("role")) or NO_OWNER
         due = (i.get("due") or "").strip() or None
         body = "\n".join([f"무엇을: {i['text']}", f"담당: {owner}", f"기한: {due or '확인 필요'}",
                           f"근거: «{i.get('quote') or ''}»" + (f" [{i['time']}]" if i["time"] else "")])

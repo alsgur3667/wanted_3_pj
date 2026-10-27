@@ -110,3 +110,49 @@ def test_decision_also_in_hold_removed():
                        "time": "00:39"})
     m = make(r)
     assert m.text.count("여러 장은 다음 달") == 1
+
+
+# ---------- 검토 반영(10/27) ----------
+
+def test_group_follows_owner_not_speaker():
+    r = raw()
+    r["items"][3].update(owner="현우")                       # 기획(화자 1)이 말했지만 현우(개발)의 일
+    t = TRANSCRIPT + "\n[01:15] 화자 1: 현우 님 부탁해요."
+    m = build(r, t, ROLES, NAMES, 90.0, {"현우": "개발", "지수": "기획"})
+    assert next(x for x in m.tasks if x["title"] == "고객센터 안내 문구 보내기")["group"] == "개발"
+    r2 = raw()
+    r2["items"][3].update(owner="디자인")
+    assert next(x for x in make(r2).tasks if x["title"] == "고객센터 안내 문구 보내기")["group"] == "디자인"
+
+
+def test_request_to_someone_else_is_not_owned_by_speaker():
+    r = raw()
+    r["items"][3].update(quote="안내 문구 좀 보내 주세요")
+    t = TRANSCRIPT + "\n[01:15] 화자 1: 안내 문구 좀 보내 주세요."
+    owner = next(x for x in build(r, t, ROLES, NAMES, 90.0).tasks if x["title"] == "고객센터 안내 문구 보내기")["owner"]
+    assert owner == "담당 확인 필요"
+
+
+def test_owner_not_spoken_is_dropped_even_if_not_member():
+    r = raw()
+    r["items"][2].update(owner="김철수")
+    assert next(x for x in make(r).tasks if "PR" in x["title"])["owner"] != "김철수"
+
+
+def test_dedupe_does_not_remove_decision_for_short_hold():
+    r = raw()
+    r["items"].append({"kind": "보류", "text": "쿠폰", "speaker": 1, "quote": "쿠폰", "time": "00:00"})
+    assert "쿠폰은 한 장만" in make(r).text
+
+
+def test_too_short_quote_is_not_grounded():
+    r = raw()
+    r["items"][0]["quote"] = "네"
+    line = next(l for l in make(r).text.splitlines() if "쿠폰은 한 장만" in l)
+    assert "확인 필요" in line
+
+
+def test_memo_time_not_in_text_dropped():
+    memo = "쿠폰은 한 장만 쓰기로 했다. 현우가 PR 을 올린다."
+    r = {"title": "메모", "items": [{"kind": "결정", "text": "쿠폰은 한 장만", "quote": "쿠폰은 한 장만 쓰기로", "time": "12:34"}]}
+    assert "12:34" not in build(r, memo, ROLES, NAMES, None).text
