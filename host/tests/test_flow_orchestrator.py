@@ -425,3 +425,38 @@ async def test_trace_records_meeting(store, conv, tmp_path):
     await collect(orch.run_turn(conv, "@매니저 회의 정리해 줘", "non_dev", audio=[rec]))
     row = last_line(log)
     assert (row["intent"], row["node"], row["prompt_version"]) == ("meeting", "meeting", NODES["meeting"].label)
+
+
+async def test_disconnect_stops_transcription_and_removes_audio(store, conv, tmp_path):
+    import asyncio
+    import time
+
+    import httpx
+
+    from agent_host.attachments import Attachments
+    from agent_host.transcribe import SttClient
+
+    orch, _, att, rec = _audio_setup(store, tmp_path, [TurnEnd("정리", [])], [{"text": "가"}])
+    calls = []
+
+    def slow(request):
+        calls.append(1)
+        time.sleep(0.2)
+        return httpx.Response(200, json={"text": "가"})
+
+    # 40초 녹음(2조각)보다 긴 녹음으로 바꿔 끼운다: 150초 → 5조각
+    import subprocess
+    src = tmp_path / "긴 회의.m4a"
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=150",
+                    str(src)], check=True)
+    att.remove(rec["id"])
+    rec = att.add_bytes("긴 회의.m4a", src.read_bytes())
+    orch.stt = SttClient("http://stt/v1", "m", http=httpx.Client(transport=httpx.MockTransport(slow)))
+    gen = orch.run_turn(conv, "@매니저 회의 정리해 줘", "non_dev", audio=[rec])
+    async for event in gen:
+        if event["type"] == "transcribe_progress":
+            break
+    await gen.aclose()                                                # 앱이 연결을 끊음
+    await asyncio.sleep(1.5)                                          # 멈추지 않으면 이 사이에 5조각을 다 보낸다
+    assert att.get(rec["id"]) is None
+    assert len(calls) <= 2                                            # 남은 조각을 계속 보내지 않는다

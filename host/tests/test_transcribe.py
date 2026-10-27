@@ -130,3 +130,20 @@ def test_stt_from_env():
     client = stt_from_env({"STT_BASE_URL": "http://stt:8000/v1/", "STT_MODEL": "m"})
     assert client.base_url == "http://stt:8000/v1" and client.model == "m"
     assert stt_from_env({"STT_BASE_URL": "http://x/v1"}).model == "openai/whisper-large-v3-turbo"
+
+
+@needs_ffmpeg
+def test_stop_event_halts_between_chunks(tmp_path):
+    import threading
+
+    client, calls = fake_stt([{"text": "가"}])
+    stop = threading.Event()
+    with pytest.raises(TranscribeError, match="멈췄"):
+        transcribe(tone(tmp_path, 65), client, on_progress=lambda done, total: stop.set(), stop=stop)
+    assert len(calls) == 1
+
+
+def test_503_while_model_loads_is_unavailable():
+    client, _ = fake_stt([503])
+    with pytest.raises(SttUnavailable):
+        client.transcribe_chunk(b"RIFF")

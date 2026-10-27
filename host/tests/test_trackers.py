@@ -255,3 +255,15 @@ def test_github_label_rejected_retries_without():
 def test_other_trackers_accept_labels():
     http = FakeHttp({("POST", "https://slack.com/api/chat.postMessage"): (200, {"ok": True, "ts": "1.2", "channel": "C1"})})
     SlackTracker("C1", "tok", http).create_item("회의록", "본문", labels=("회의록",))
+
+
+def test_github_does_not_retry_on_server_error():
+    calls = []
+
+    def http(method, url, headers, body):
+        calls.append(body)
+        return 500, None
+
+    with pytest.raises(TrackerError):
+        GitHubTracker("o/r", "tok", http).create_item("[회의록] a", "본문", labels=("회의록",))
+    assert len(calls) == 1                                                   # 회의록 이슈가 둘 생기지 않게

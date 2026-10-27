@@ -28,7 +28,8 @@ from pydantic import BaseModel, ValidationError
 from agent_host.approvals import ApprovalBroker
 from agent_host.attachments import MAX_IMAGES, AttachmentError, Attachments
 from agent_host.picker import pick
-from agent_host.transcribe import stt_from_env
+from agent_host import attachments as att_mod
+from agent_host.transcribe import AUDIO_EXT, stt_from_env
 from agent_host.llm import LLM
 from agent_host.orchestrator import Orchestrator
 from agent_host.presets import DEFAULT_PRESET, load_presets
@@ -130,6 +131,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     store = Store(db_path)
     store.ensure_demo(DEFAULT_PRESET)
     attachments = Attachments(Path(db_path).parent / "uploads", **({"ocr": ocr} if ocr else {}))
+    attachments.sweep_audio()   # 지난번에 보내지 못하고 남은 녹음(1시간 넘은 것)을 지운다
     approvals = ApprovalBroker()
     env = os.environ if tracker_env is None else tracker_env
     teams = TeamService(team_source or default_source())
@@ -307,15 +309,8 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     async def get_conversation(conversation_id: str):
         return {"conversation": conversation_or_404(conversation_id), "messages": store.messages(conversation_id)}
 
-    @app.post("/conversations/{conversation_id}/messages")
-    async def send_message(conversation_id: str, body: NewMessage, request: Request):
-        conv = conversation_or_404(conversation_id)
-        preset_or_422(body.preset_id)
-        author = account_of(request)
-        if body.images and require_token:
-            raise HTTPException(403, "서버 호스트는 경로로 첨부하지 않는다. 이미지를 먼저 올린다(POST /uploads)")
-        if len(body.images) + len(body.image_ids) > MAX_IMAGES:
-            raise HTTPException(422, f"이미지는 한 번에 {MAX_IMAGES}장까지 첨부한다")
+    async def check_attachments(conv: dict, body: NewMessage) -> tuple[list[dict], list[dict]]:
+        """메시지의 이미지 · 녹음을 확인한다. 틀리면 HTTPException(422) — 부르는 쪽이 녹음을 지운다."""
         try:
             images = [await asyncio.to_thread(attachments.add, p) for p in body.images]
         except AttachmentError as e:
@@ -324,6 +319,8 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
             found = attachments.get(attachment_id)
             if found is None:
                 raise HTTPException(422, f"올리지 않은 첨부다: {attachment_id[:40]}")
+            if found.get("kind", "image") != "image":
+                raise HTTPException(422, f"이미지가 아니다: {found.get('name', '')}")
             images.append(found)
         if len(body.audio_ids) > 1:
             raise HTTPException(422, "녹음은 한 번에 하나만 보낸다")
@@ -336,9 +333,27 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
                 raise HTTPException(422, f"녹음이 아니다: {found.get('name', '')}")
             audio.append(found)
         if audio and conv["kind"] == "team" and not mentions_manager(body.text):
-            for a in audio:
-                attachments.remove(a["id"])   # 받아쓰지 않을 녹음은 서버에 남기지 않는다
             raise HTTPException(422, "녹음은 @매니저 와 함께 보낸다(예: @매니저 회의 정리해 줘)")
+        return images, audio
+
+    @app.post("/conversations/{conversation_id}/messages")
+    async def send_message(conversation_id: str, body: NewMessage, request: Request):
+        conv = conversation_or_404(conversation_id)
+        preset_or_422(body.preset_id)
+        author = account_of(request)
+        if body.images and require_token:
+            raise HTTPException(403, "서버 호스트는 경로로 첨부하지 않는다. 이미지를 먼저 올린다(POST /uploads)")
+        if len(body.images) + len(body.image_ids) > MAX_IMAGES:
+            raise HTTPException(422, f"이미지는 한 번에 {MAX_IMAGES}장까지 첨부한다")
+        try:
+            images, audio = await check_attachments(conv, body)
+        except HTTPException:
+            for attachment_id in [*body.audio_ids, *body.image_ids]:
+                found = attachments.get(attachment_id)
+                if found and found.get("kind") == "audio":
+                    attachments.remove(attachment_id)   # 거절한 녹음은 서버에 남기지 않는다
+            raise
+
 
         if conv["kind"] == "team" and not mentions_manager(body.text):
             # 팀 채팅은 사람끼리 대화한다. @매니저로 부를 때만 매니저가 답한다
@@ -377,6 +392,11 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
 
     @app.post("/uploads", status_code=201)
     async def upload_image(body: UploadBody):
+        audio = Path(body.name or "").suffix.lower() in AUDIO_EXT
+        limit = att_mod.AUDIO_MAX_BYTES if audio else att_mod.MAX_BYTES
+        if len(body.data) > limit * 4 // 3 + 8:   # base64 를 풀기 전에 크기부터(풀면 메모리를 크게 쓴다)
+            raise HTTPException(413, att_mod.AUDIO_TOO_BIG if audio else "이미지가 너무 크다(15MB까지)")
+        await asyncio.to_thread(attachments.sweep_audio)   # 보내지 못하고 남은 녹음 청소
         try:
             data = base64.b64decode(body.data, validate=True)
             return await asyncio.to_thread(attachments.add_bytes, body.name, data, body.text, body.error)
@@ -386,11 +406,18 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
             raise HTTPException(422, str(e)) from e
 
     @app.get("/uploads/{attachment_id}")
-    async def upload(attachment_id: str):
+    async def upload(attachment_id: str, request: Request):
         path = attachments.path(attachment_id)
-        if path is None:
+        info = attachments.get(attachment_id) if path else None
+        # 이미지 미리보기는 <img>로 그려 헤더 없이 연다. 녹음은 앱(헤더 있음)이 팀 서버에 올릴 때만 내준다
+        if path is None or ((info or {}).get("kind") == "audio" and request.headers.get(HEADER) != "1"):
             raise HTTPException(404, "첨부가 없다")
         return FileResponse(path)
+
+    @app.delete("/uploads/{attachment_id}", status_code=204)
+    async def delete_upload(attachment_id: str):
+        """앱이 팀 서버에 올린 뒤 내 PC 호스트의 녹음 복사본을 지운다."""
+        attachments.remove(attachment_id)
 
     @app.post("/pick")
     async def pick_files(body: PickBody):

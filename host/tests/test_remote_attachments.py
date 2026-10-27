@@ -113,3 +113,45 @@ def test_audio_with_manager_reaches_meeting_turn(tmp_path, monkeypatch):
     assert any(e.get("type") == "route" and e.get("intent") == "meeting" for e in events)
     assert any(e.get("type") == "error" and "받아쓰기 서버가 꺼져 있어요" in e.get("message", "") for e in events)
     assert c.get(f"/uploads/{audio}").status_code == 404 and llm.calls == []
+
+
+def _audio_files(tmp_path):
+    return [f for f in (tmp_path / "uploads").iterdir() if f.suffix in (".m4a", ".wav")]
+
+
+def test_uploads_get_hides_audio_and_delete_removes(tmp_path, monkeypatch):
+    c, _ = make(tmp_path, monkeypatch, require_token=False)
+    head = {**H, "X-Agency-Account": "jisoo"}
+    _, audio = _team_and_audio(c, head)
+    assert c.get(f"/uploads/{audio}").status_code == 404            # 녹음은 헤더 없이 열리지 않는다
+    assert c.get(f"/uploads/{audio}", headers=head).status_code == 200   # 앱(헤더 있음)은 팀 서버에 올리려고 읽는다
+    assert c.delete(f"/uploads/{audio}", headers=head).status_code == 204
+    assert _audio_files(tmp_path) == []
+
+
+def test_rejected_message_removes_its_audio(tmp_path, monkeypatch):
+    c, _ = make(tmp_path, monkeypatch, require_token=False)
+    head = {**H, "X-Agency-Account": "jisoo"}
+    team, a = _team_and_audio(c, head)
+    _, b = _team_and_audio(c, head)
+    r = c.post(f"/conversations/{team}/messages", headers=head, json={"text": "@매니저 정리", "audio_ids": [a, b]})
+    assert r.status_code == 422 and _audio_files(tmp_path) == []
+
+
+def test_image_ids_reject_audio_id(tmp_path, monkeypatch):
+    c, _ = make(tmp_path, monkeypatch, require_token=False)
+    head = {**H, "X-Agency-Account": "jisoo"}
+    team, audio = _team_and_audio(c, head)
+    r = c.post(f"/conversations/{team}/messages", headers=head, json={"text": "@매니저 봐 줘", "image_ids": [audio]})
+    assert r.status_code == 422 and "이미지가 아니다" in r.json()["detail"]
+    assert _audio_files(tmp_path) == []
+
+
+def test_too_big_upload_rejected_before_decode(tmp_path, monkeypatch):
+    from agent_host import attachments as att_mod
+
+    monkeypatch.setattr(att_mod, "AUDIO_MAX_BYTES", 100)
+    c, _ = make(tmp_path, monkeypatch, require_token=False)
+    head = {**H, "X-Agency-Account": "jisoo"}
+    r = c.post("/uploads", headers=head, json={"name": "회의.m4a", "data": base64.b64encode(b"\x00" * 1000).decode()})
+    assert r.status_code == 413 and "100MB" in r.json()["detail"]

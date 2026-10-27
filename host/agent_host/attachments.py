@@ -64,6 +64,24 @@ class Attachments:
             return self._remember({"id": stored, "name": name, "kind": "audio", "text": "", "error": None})
         return self._remember({"id": stored, "name": name, "kind": "image", "text": (text or "")[:20000], "error": error})
 
+    def sweep_audio(self, max_age: float = 3600) -> int:
+        """올렸지만 받아쓰지 않은 채 오래된 녹음을 지운다(보내기 실패 · 앱 종료). 지운 개수."""
+        import time
+
+        gone, now = 0, time.time()
+        for meta in self.folder.glob("*.json"):
+            try:
+                info = json.loads(meta.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if info.get("kind") == "audio" and now - meta.stat().st_mtime > max_age:
+                try:
+                    self.remove(info["id"])
+                    gone += 1
+                except OSError:
+                    pass
+        return gone
+
     def remove(self, attachment_id: str) -> None:
         """첨부를 지운다(녹음은 받아쓴 뒤). 없으면 조용히 넘어간다."""
         path = self.path(attachment_id)

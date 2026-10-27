@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 from collections.abc import AsyncIterator
 
 from pydantic import ValidationError
@@ -85,13 +86,17 @@ class Orchestrator:
             # 녹음 턴: 분류하지 않고 회의 정리로 간다. 받아쓰기는 메시지를 저장하기 전에 끝낸다(받아쓴 글을 함께 남긴다)
             yield {"type": "route", "intent": "meeting", "node": "meeting", "reason": "녹음 첨부"}
             heard = None
-            async for event in self._transcribe(audio[0]):
-                if event["type"] == "transcript":
-                    heard = event["result"]
-                elif event["type"] == "error":
-                    failure = event
-                else:
-                    yield event
+            listening = self._transcribe(audio[0])
+            try:
+                async for event in listening:
+                    if event["type"] == "transcript":
+                        heard = event["result"]
+                    elif event["type"] == "error":
+                        failure = event
+                    else:
+                        yield event
+            finally:
+                await listening.aclose()   # 앱이 연결을 끊어도 받아쓰기를 멈추고 녹음을 지운다
             message["audio"] = {"name": audio[0].get("name", ""), "duration": heard.duration if heard else None,
                                 "engine": heard.engine if heard else None, "failed": heard.failed() if heard else None}
             if heard:
@@ -249,6 +254,8 @@ class Orchestrator:
 
     async def _transcribe(self, record: dict) -> AsyncIterator[dict]:
         """녹음 하나를 받아쓴다. 진행(transcribe_progress)을 내보내고 끝에 transcript 또는 error 하나. 녹음은 끝나면 지운다."""
+        stop = threading.Event()
+        work = getter = None
         try:
             path = self.attachments.path(record["id"]) if self.attachments else None
             if self.stt is None:
@@ -261,7 +268,7 @@ class Orchestrator:
             def on_progress(done: int, total: int) -> None:
                 loop.call_soon_threadsafe(progress.put_nowait, (done, total))
 
-            work = asyncio.ensure_future(asyncio.to_thread(transcribe, path, self.stt, on_progress))
+            work = asyncio.ensure_future(asyncio.to_thread(transcribe, path, self.stt, on_progress, stop))
             while True:
                 getter = asyncio.ensure_future(progress.get())
                 finished, _ = await asyncio.wait({work, getter}, return_when=asyncio.FIRST_COMPLETED)
@@ -279,8 +286,23 @@ class Orchestrator:
         except TranscribeError as e:
             yield {"type": "error", "message": str(e), "retryable": isinstance(e, SttUnavailable)}
         finally:
-            if self.attachments:
-                self.attachments.remove(record["id"])
+            stop.set()
+            if getter is not None and not getter.done():
+                getter.cancel()
+
+            def forget(_=None) -> None:
+                if work is not None and work.done() and not work.cancelled():
+                    work.exception()   # 멈춘 뒤의 오류는 버린다(«never retrieved» 경고 막기)
+                if self.attachments:
+                    try:
+                        self.attachments.remove(record["id"])
+                    except OSError:
+                        pass   # 다른 프로그램이 잡고 있으면 다음 청소(sweep_audio)가 지운다
+
+            if work is not None and not work.done():
+                work.add_done_callback(forget)   # 스레드가 조각 하나를 끝내고 멈춘 뒤 지운다(ffmpeg 가 파일을 잡고 있을 수 있다)
+            else:
+                forget()
 
     def _write_trace(self, trace: TurnTrace) -> None:
         if self.tracer is not None:

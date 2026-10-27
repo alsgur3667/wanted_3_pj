@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import subprocess
 import tempfile
+import threading
 import time
 import wave
 from collections.abc import Callable
@@ -25,6 +26,7 @@ LANGUAGE = "ko"
 UNREADABLE = "이 녹음 파일을 읽지 못했어요(m4a · mp3 · wav · webm · ogg 만 됩니다)"
 UNAVAILABLE = "받아쓰기 서버가 꺼져 있어요. 켠 뒤 다시 보내 주세요"
 ALL_FAILED = "받아쓰기에 실패했어요"
+STOPPED = "받아쓰기를 멈췄어요"
 
 
 class TranscribeError(Exception):
@@ -106,17 +108,23 @@ class SttClient:
                                 files={"file": ("chunk.wav", wav, "audio/wav")})
         except (httpx.ConnectError, httpx.ConnectTimeout) as e:
             raise SttUnavailable(UNAVAILABLE) from e
+        if r.status_code == 503:   # vLLM 이 모델을 올리는 중(약 1분)
+            raise SttUnavailable(UNAVAILABLE)
         r.raise_for_status()
         return str(r.json().get("text", ""))
 
 
-def transcribe(path: Path, client: SttClient, on_progress: Callable[[int, int], None] | None = None) -> Transcript:
-    """녹음 하나를 받아쓴다. 조각 하나가 실패하면 그 조각만 «확인 필요», 서버가 꺼졌거나 전부 실패하면 오류."""
+def transcribe(path: Path, client: SttClient, on_progress: Callable[[int, int], None] | None = None,
+               stop: threading.Event | None = None) -> Transcript:
+    """녹음 하나를 받아쓴다. 조각 하나가 실패하면 그 조각만 «확인 필요», 서버가 꺼졌거나 전부 실패하면 오류.
+    stop 이 켜지면(앱이 연결을 끊음) 다음 조각을 보내지 않고 멈춘다."""
     began = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="stt-") as work:
         chunks = split(Path(path), Path(work))
         segments = []
         for i, (start, end, f) in enumerate(chunks, 1):
+            if stop is not None and stop.is_set():
+                raise TranscribeError(STOPPED)
             try:
                 segments.append(Segment(start, end, client.transcribe_chunk(f.read_bytes()), True))
             except SttUnavailable:

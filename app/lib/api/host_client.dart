@@ -135,9 +135,14 @@ class HostClient {
 
   /// 저장된 첨부의 내용(바이트)
   Future<List<int>> download(String id) async {
-    final r = await _http.get(_u('/uploads/$id'));
+    final r = await _http.get(_u('/uploads/$id'), headers: _headers); // 녹음은 헤더가 있어야 내준다
     if (r.statusCode >= 400) throw HostException('첨부를 읽지 못했다 (HTTP ${r.statusCode})', r.statusCode);
     return r.bodyBytes;
+  }
+
+  /// 저장된 첨부를 지운다(팀 서버에 올린 뒤 내 PC 의 녹음 복사본)
+  Future<void> deleteUpload(String id) async {
+    await _json(_http.delete(_u('/uploads/$id'), headers: _headers));
   }
 
   /// 팀 서버 호스트: 이미지 내용과 읽은 글자를 올린다 → {id, name, text, error}
@@ -166,7 +171,16 @@ class HostClient {
       ..body = jsonEncode({'text': text, 'preset_id': presetId, 'images': images, 'image_ids': imageIds, 'audio_ids': audioIds});
     final response = await _http.send(request);
     if (response.statusCode >= 400) {
-      throw HostException('메시지를 보내지 못했다 (HTTP ${response.statusCode})', response.statusCode);
+      // 호스트의 안내(예: 녹음은 @매니저 와 함께 보낸다)를 그대로 보인다
+      final raw = utf8.decode(await response.stream.toBytes(), allowMalformed: true);
+      Object? detail;
+      try {
+        final body = jsonDecode(raw);
+        detail = body is Map ? body['detail'] : null;
+      } on FormatException {
+        detail = null;
+      }
+      throw HostException(detail?.toString() ?? '메시지를 보내지 못했다 (HTTP ${response.statusCode})', response.statusCode);
     }
     await for (final (type, data) in parseSse(response.stream)) {
       yield HostEvent.fromSse(type, jsonDecode(data) as Map<String, dynamic>);

@@ -171,3 +171,17 @@ def test_pick_audio_kind_allowed(tmp_path):
     client, _ = client_with(tmp_path, picker=lambda kind: asked.append(kind) or ["C:\회의.m4a"])
     assert client.post("/pick", headers=H, json={"kind": "audio"}).json() == {"paths": ["C:\회의.m4a"]}
     assert asked == ["audio"]
+
+
+def test_sweep_removes_old_audio_only(tmp_path):
+    import os
+    import time
+
+    att = Attachments(tmp_path / "uploads", ocr=lambda: FakeOCR())
+    rec = att.add_bytes("회의.m4a", b"\x00" * 10)
+    img = att.add_bytes("a.png", PNG)
+    old = time.time() - 7200
+    for f in (tmp_path / "uploads").iterdir():
+        os.utime(f, (old, old))
+    assert att.sweep_audio(max_age=3600) == 1
+    assert att.get(rec["id"]) is None and att.get(img["id"]) is not None

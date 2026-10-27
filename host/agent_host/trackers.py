@@ -31,7 +31,11 @@ Http = Callable[[str, str, dict, object], tuple[int, object]]
 
 
 class TrackerError(Exception):
-    """보관소에 읽거나 쓰지 못했다. 메시지는 사용자에게 그대로 보인다."""
+    """보관소에 읽거나 쓰지 못했다. 메시지는 사용자에게 그대로 보인다. status 는 HTTP 응답 코드(있으면)."""
+
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
 
 
 @dataclass(frozen=True)
@@ -71,7 +75,7 @@ class _Base:
             return data
         reason = {401: "토큰이 틀렸거나 만료됐다", 403: "토큰에 권한이 없다(읽기 · 쓰기 권한을 확인한다)",
                   404: f"대상을 찾지 못했다: {self.target}"}.get(status, f"응답 {status}")
-        raise TrackerError(f"{self.name}: {reason}")
+        raise TrackerError(f"{self.name}: {reason}", status)
 
     def _headers(self) -> dict:
         raise NotImplementedError
@@ -140,8 +144,10 @@ class GitHubTracker(_Base):
             try:
                 i = self._call("POST", url, {"title": title, "body": body, "labels": list(labels)})
                 return Item(f"#{i['number']}", i["title"], i["html_url"], "열림")
-            except TrackerError:
-                pass   # 라벨을 붙일 권한 · 라벨이 없으면 라벨 없이 남긴다(회의록이 안 남는 것보다 낫다)
+            except TrackerError as e:
+                if e.status != 422:   # 시간 초과 · 5xx 는 이미 만들어졌을 수 있어 다시 만들지 않는다
+                    raise
+                # 라벨을 붙일 수 없으면(422) 라벨 없이 남긴다(회의록이 안 남는 것보다 낫다)
         i = self._call("POST", url, {"title": title, "body": body})
         return Item(f"#{i['number']}", i["title"], i["html_url"], "열림")
 
