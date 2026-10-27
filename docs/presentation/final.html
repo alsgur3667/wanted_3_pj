@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Agency 최종 발표</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+/* 만화 스타일: 따뜻한 회색 바탕 위 흰 칸(굵은 검은 테두리), 초록 생각 구름에 제목, 졸라맨 그림.
+   한 칸에 한 생각, 글은 짧게. 그림 · 구름 · 졸라맨은 모두 이 파일 안의 SVG로 직접 그렸다 */
+:root{
+  --paper:#E7E3DC; --panel:#fff; --ink:#151515; --ink2:#55524C; --mut:#8C877E;
+  --cloud:#8FB47F; --cloud-ink:#1E3317; --sky:#8DB4E2; --red:#D2453B; --ok:#3F8F5A;
+  --hand:"Gaegu","Pretendard Variable",sans-serif;
+  --font:"Pretendard Variable","Pretendard","Malgun Gothic",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#000;font-family:var(--font);word-break:keep-all;-webkit-font-smoothing:antialiased;color:var(--ink)}
+#stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#deck{width:1600px;height:900px;position:relative;transform-origin:center center;flex:none}
+.slide{position:absolute;inset:0;overflow:hidden;opacity:0;pointer-events:none;transition:opacity .45s ease;background:var(--paper)}
+.slide.on{opacity:1;pointer-events:auto}
+
+/* 칸 */
+.frame{position:absolute;inset:44px 52px;background:var(--panel);border:6px solid var(--ink);border-radius:6px;overflow:hidden}
+.panels{position:absolute;inset:44px 52px;display:grid;gap:22px}
+.panel{position:relative;background:var(--panel);border:6px solid var(--ink);border-radius:6px;overflow:hidden}
+.frame:has(.slash){overflow:visible}
+/* 사선 칸 나눔: 두 선 사이를 바탕색으로 채우고, 칸 테두리(6px) 밖까지 덮어 위 · 아래 테두리를 끊어 두 칸으로 보이게 한다 */
+.slash{position:absolute;top:-7px;bottom:-7px;left:-6px;width:calc(100% + 12px);height:calc(100% + 14px);pointer-events:none;z-index:0}
+.slash .gap{fill:var(--paper);stroke:none}
+.slash .edge{fill:none;stroke:var(--ink);stroke-width:6;vector-effect:non-scaling-stroke}
+.pg{position:absolute;right:76px;bottom:58px;font-family:var(--hand);font-size:26px;color:var(--mut)}
+
+/* 글 */
+.hand{font-family:var(--hand)}
+h1{font-family:var(--hand);font-weight:700;letter-spacing:-.01em;line-height:1.05}
+h2{font-family:var(--hand);font-weight:700;font-size:68px;line-height:1.15;letter-spacing:-.01em}
+.lead{font-size:30px;line-height:1.6;color:var(--ink2)}
+.note{font-size:20px;color:var(--mut);line-height:1.5}
+.big{font-family:var(--hand);font-weight:700;line-height:1}
+
+/* 초록 생각 구름: SVG 구름 위에 글 */
+.cloud{position:absolute;display:grid;place-items:center}
+.cloud svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.cloud span{position:relative;font-family:var(--hand);font-weight:700;color:var(--cloud-ink);text-align:center;line-height:1.1;margin-bottom:8%}
+
+/* 말풍선 */
+.say{position:absolute;background:#fff;border:5px solid var(--ink);border-radius:28px;padding:18px 26px;font-family:var(--hand);font-size:38px;line-height:1.25}
+.say::after{content:"";position:absolute;width:26px;height:26px;background:#fff;border-right:5px solid var(--ink);border-bottom:5px solid var(--ink);bottom:-17px;left:50px;transform:rotate(45deg)}
+.say.r::after{left:auto;right:50px}
+
+/* 졸라맨 */
+.fig{position:absolute;overflow:visible}
+/* 졸라맨은 스크립트가 부분(팔 · 입 · 눈 · 역기)을 나눠 직접 그린다. 그래야 부분마다 움직일 수 있다 */
+.fig path,.fig circle,.fig ellipse,.fig rect{fill:none;stroke:#151515;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
+.fig .w{fill:#fff}
+.fig g,.fig path,.fig ellipse{transform-box:fill-box}
+.fig .arms-down,.fig .face-down{opacity:0}
+
+/* 장이 열려 있을 때만 움직인다 */
+.on .fig .whole{animation:bob 2.6s ease-in-out infinite alternate}
+.on .fig .pose-lift{animation:none}
+.on .fig .eyes{transform-origin:50% 50%;animation:blink 4.2s infinite}
+@keyframes bob{to{transform:translateY(-5px)}}
+@keyframes blink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.1)}}
+/* 역기: 올렸다(웃음) 내렸다(힘줌) */
+.on .fig .bar{animation:bar 2.4s ease-in-out infinite}
+.on .fig .arms-up,.on .fig .face-up{animation:upState 2.4s infinite}
+.on .fig .arms-down,.on .fig .face-down{animation:downState 2.4s infinite}
+@keyframes bar{0%,38%{transform:translateY(0)}50%,88%{transform:translateY(98px)}100%{transform:translateY(0)}}
+@keyframes upState{0%,43%{opacity:1}45%,93%{opacity:0}95%,100%{opacity:1}}
+@keyframes downState{0%,43%{opacity:0}45%,93%{opacity:1}95%,100%{opacity:0}}
+/* 손 흔들기 · 가리키기 · 팔 흔들기 */
+.on .fig .wave-arm{transform-origin:0% 100%;animation:wave .9s ease-in-out infinite alternate}
+@keyframes wave{from{transform:rotate(-14deg)}to{transform:rotate(12deg)}}
+.on .fig .point-arm{transform-origin:0% 100%;animation:point 1.1s ease-in-out infinite alternate}
+@keyframes point{from{transform:rotate(-7deg)}to{transform:rotate(6deg)}}
+.on .fig .swing-l{transform-origin:100% 0%;animation:swingL 1.6s ease-in-out infinite alternate}
+.on .fig .swing-r{transform-origin:0% 0%;animation:swingR 1.6s ease-in-out infinite alternate}
+@keyframes swingL{from{transform:rotate(5deg)}to{transform:rotate(-5deg)}}
+@keyframes swingR{from{transform:rotate(-5deg)}to{transform:rotate(5deg)}}
+/* 말하기: 입이 열렸다 닫혔다 */
+.on .fig .mouth{transform-origin:50% 50%;animation:talk .32s ease-in-out infinite alternate}
+@keyframes talk{from{transform:scaleY(.25)}to{transform:scaleY(1)}}
+.on .fig .talk-arm{transform-origin:0% 100%;animation:point 1.4s ease-in-out infinite alternate}
+/* 생각: 물음표가 들썩, 눈이 옆을 본다 */
+.on .fig .qmark{transform-origin:50% 50%;animation:qmark 1.3s ease-in-out infinite alternate}
+@keyframes qmark{from{transform:translateY(0) rotate(-6deg)}to{transform:translateY(-8px) rotate(8deg)}}
+.on .fig .look{animation:look 3s ease-in-out infinite}
+@keyframes look{0%,20%{transform:translateX(0)}35%,60%{transform:translateX(5px)}75%,100%{transform:translateX(0)}}
+/* 걱정: 땀방울이 흘러내린다 */
+.on .fig .drop{animation:drop 1.8s ease-in infinite}
+@keyframes drop{0%{transform:translateY(0);opacity:0}15%{opacity:1}100%{transform:translateY(30px);opacity:0}}
+body.static .fig *{animation:none!important}
+@media (prefers-reduced-motion:reduce){.fig *{animation:none!important}}
+
+/* 사진 · 화면 */
+.shot{position:absolute;border:5px solid var(--ink);border-radius:8px;overflow:hidden;background:#fff}
+.shot img{display:block;width:100%;height:100%;object-fit:cover}
+.cap{position:absolute;font-size:19px;color:var(--mut)}
+
+/* ---------- 움직임 (animata의 Per-Character Rise · Spring Scale In · Counter · Typing · Swap Text · Double Underline을 CSS로) ---------- */
+.ch{display:inline-block;opacity:0;transform:translateY(.45em) rotate(-4deg)}
+.on .ch{animation:ch .5s cubic-bezier(.2,.8,.2,1.2) forwards;animation-delay:calc(var(--i)*28ms + var(--d,0ms))}
+@keyframes ch{to{opacity:1;transform:none}}
+.pop{opacity:0;transform:scale(.6)}
+.on .pop{animation:pop .6s cubic-bezier(.2,.9,.25,1.35) forwards;animation-delay:var(--d,0ms)}
+@keyframes pop{to{opacity:1;transform:none}}
+.up{opacity:0;transform:translateY(18px)}
+.on .up{animation:up .55s ease forwards;animation-delay:var(--d,0ms)}
+@keyframes up{to{opacity:1;transform:none}}
+.draw{stroke-dasharray:var(--len,800);stroke-dashoffset:var(--len,800)}
+.on .draw{animation:draw .7s ease forwards;animation-delay:var(--d,0ms)}
+@keyframes draw{to{stroke-dashoffset:0}}
+.swap{display:inline-grid}
+.swap>*{grid-area:1/1}
+.on .swap .a{animation:out .35s ease forwards;animation-delay:var(--d,1600ms)}
+.swap .b{opacity:0}
+.on .swap .b{animation:up .5s ease forwards;animation-delay:calc(var(--d,1600ms) + 250ms)}
+@keyframes out{to{opacity:0;transform:translateY(-10px)}}
+.grow{transform-origin:left center;transform:scaleX(0)}
+.on .grow{animation:grow .8s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:var(--d,0ms)}
+@keyframes grow{to{transform:none}}
+.caret::after{content:"";display:inline-block;width:3px;height:.9em;background:currentColor;margin-left:4px;vertical-align:-.1em;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+body.static .ch,body.static .pop,body.static .up,body.static .swap .b,body.static .grow{opacity:1;transform:none;animation:none!important}
+body.static .draw{stroke-dashoffset:0;animation:none!important}
+body.static .swap .a{opacity:0;animation:none!important}
+body.static .caret::after{display:none}
+@media (prefers-reduced-motion:reduce){
+  .ch,.pop,.up,.swap .b,.grow{opacity:1!important;transform:none!important;animation:none!important}
+  .draw{stroke-dashoffset:0!important;animation:none!important}
+  .swap .a{opacity:0!important;animation:none!important}
+}
+
+/* 흐름 도식 · 시험 기록 */
+.flowbox,.node{position:absolute;background:#fff;border:5px solid var(--ink);border-radius:16px;padding:10px 18px;display:grid;gap:2px;text-align:center}
+.flowbox b,.node b{font-family:var(--hand);font-size:40px;line-height:1.05}
+.flowbox span,.node span{font-size:19px;color:var(--ink2)}
+.node{left:680px;width:380px;height:62px;padding:6px 18px;grid-template-columns:150px 1fr;align-items:center;text-align:left;border-width:4px;border-radius:12px}
+.node b{font-size:34px}
+.tests{position:absolute;left:70px;right:70px;top:150px;display:grid;gap:12px}
+.tests .row{display:grid;grid-template-columns:110px 520px 120px 1fr;align-items:center;gap:20px;border-bottom:3px dashed #CFCAC1;padding-bottom:10px;font-size:26px}
+.tests .row b{font-family:var(--hand);font-size:40px}
+.tests .row span:last-child{color:var(--ink2);font-size:24px}
+.st{font-style:normal;font-family:var(--hand);font-weight:700;font-size:34px;text-align:center;border:4px solid currentColor;border-radius:10px;padding:0 8px;transform:rotate(-4deg)}
+.st.ok{color:var(--ok)} .st.half{color:#C08A1E} .st.no{color:var(--red)}
+
+/* ---------- 조작 ---------- */
+#ui{position:fixed;right:18px;bottom:16px;display:flex;gap:8px;align-items:center;opacity:0;transition:opacity .3s;z-index:5;font-family:var(--font)}
+body.ui #ui{opacity:1}
+#ui button{background:rgba(0,0,0,.6);color:#fff;border:0;border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer}
+#pg{color:#fff;background:rgba(0,0,0,.6);border-radius:8px;padding:8px 12px;font-size:14px}
+#bar{position:fixed;left:0;bottom:0;height:4px;background:var(--cloud);z-index:5;transition:width .3s}
+#hint{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:rgba(0,0,0,.7);color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;z-index:6;transition:opacity .6s}
+#hint.hide{opacity:0}
+body.idle{cursor:none}
+</style>
+</head>
+<body>
+
+<!-- 다시 쓰는 그림 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="cloud" viewBox="0 0 300 210">
+      <g fill="#8FB47F">
+        <circle cx="78" cy="98" r="52"/><circle cx="135" cy="66" r="60"/><circle cx="200" cy="78" r="55"/>
+        <circle cx="236" cy="122" r="44"/><circle cx="160" cy="128" r="50"/><circle cx="96" cy="136" r="40"/>
+        <circle cx="44" cy="186" r="11"/><circle cx="20" cy="204" r="6"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<div id="stage"><div id="deck">
+
+<!-- 1 표지 -->
+<section class="slide on" data-title="표지">
+  <div class="frame">
+    <svg class="slash" viewBox="0 0 100 100" preserveAspectRatio="none"><path class="gap" d="M70 0L73 0L58 100L55 100Z"/><path class="edge" d="M70 0L55 100"/><path class="edge" d="M73 0L58 100"/></svg>
+    <h1 style="position:absolute;left:90px;top:120px;font-size:150px" data-split>AI Agency</h1>
+    <p class="lead up" style="position:absolute;left:96px;top:300px;--d:600ms">소통 오류와 기록 누락을 줄이는,<br>팀 전담 AI 매니저</p>
+    <svg class="fig pop" style="left:600px;top:450px;width:220px;height:300px;--d:400ms"><use href="#f-wave"/></svg>
+    <div class="cloud pop" style="left:1060px;top:190px;width:330px;height:230px;--d:900ms"><svg><use href="#cloud"/></svg><span style="font-size:52px">최종 발표</span></div>
+    <p class="hand" style="position:absolute;left:96px;bottom:40px;font-size:30px;color:var(--ink2)">고민혁, 박준호 · 2026. 11. 2.</p>
+  </div>
+</section>
+
+<!-- 2 목차 -->
+<section class="slide" data-title="목차">
+  <div class="frame">
+    <svg class="slash" viewBox="0 0 100 100" preserveAspectRatio="none"><path class="gap" d="M40 0L43 0L31 100L28 100Z"/><path class="edge" d="M40 0L28 100"/><path class="edge" d="M43 0L31 100"/></svg>
+    <svg class="fig pop" style="left:110px;top:330px;width:250px;height:340px"><use href="#f-talk"/></svg>
+    <div class="cloud pop" style="left:120px;top:90px;width:280px;height:196px;--d:300ms"><svg><use href="#cloud"/></svg><span style="font-size:60px">목차</span></div>
+    <ol class="hand" style="position:absolute;left:740px;top:150px;font-size:54px;line-height:1.75;list-style:none">
+      <li class="up" style="--d:400ms">1. 왜 어려웠나</li>
+      <li class="up" style="--d:500ms">2. 어떻게 풀었나</li>
+      <li class="up" style="--d:600ms">3. 무엇을 만들었나</li>
+      <li class="up" style="--d:700ms">4. 직접 돌려 보니</li>
+      <li class="up" style="--d:800ms">5. 남은 것과 우리가 일한 방식</li>
+    </ol>
+  </div>
+</section>
+
+<!-- 3 문제: 세 칸 만화 -->
+<section class="slide" data-title="문제">
+  <div class="panels" style="grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr 150px">
+    <div class="panel">
+      <div class="say up" style="left:40px;top:50px;--d:200ms">로그인 버튼이<br>안 눌려요</div>
+      <svg class="fig" style="left:150px;top:330px;width:200px;height:270px"><use href="#f-talk"/></svg>
+      <p class="hand" style="position:absolute;left:30px;bottom:20px;font-size:28px;color:var(--mut)">기획자</p>
+    </div>
+    <div class="panel">
+      <div class="say r up" style="left:40px;top:50px;--d:900ms">어떤 기기요?<br>언제부터요?</div>
+      <svg class="fig" style="left:150px;top:330px;width:200px;height:270px"><use href="#f-think"/></svg>
+      <p class="hand" style="position:absolute;left:30px;bottom:20px;font-size:28px;color:var(--mut)">개발자</p>
+    </div>
+    <div class="panel">
+      <div class="say up" style="left:40px;top:50px;--d:1600ms">…그거<br>어디에 적었더라?</div>
+      <svg class="fig" style="left:150px;top:330px;width:200px;height:270px"><use href="#f-sad"/></svg>
+      <p class="hand" style="position:absolute;left:30px;bottom:20px;font-size:28px;color:var(--mut)">일주일 뒤</p>
+    </div>
+    <div class="panel" style="grid-column:1/-1;display:flex;align-items:center;justify-content:space-around">
+      <span class="big up" style="font-size:58px;--d:2100ms">요청 분산</span>
+      <span class="big up" style="font-size:58px;--d:2250ms">기록 누락</span>
+      <span class="big up" style="font-size:58px;--d:2400ms">언어 차이</span>
+    </div>
+  </div>
+  <p class="cap" style="left:60px;bottom:12px;font-size:16px">팀원이 주변 개발자 · 비개발자에게 모은 실무 의견 11개 중 7개(10/16) · 정식 사용자 조사는 아님</p>
+</section>
+
+<!-- 4 근거 숫자 -->
+<section class="slide" data-title="근거">
+  <div class="frame">
+    <p class="big" style="position:absolute;left:110px;top:120px;font-size:300px"><span data-count="116">116</span></p>
+    <h2 style="position:absolute;left:120px;top:470px" data-split>건의 외부 자료가 같은 불편을 말합니다</h2>
+    <p class="lead up" style="position:absolute;left:124px;top:590px;--d:900ms">원문 확인 100건, 국내 자료 50건, 2023년 이후 113건</p>
+    <svg class="fig pop" style="left:1200px;top:150px;width:240px;height:320px;--d:500ms"><use href="#f-point"/></svg>
+    <p class="cap" style="left:124px;bottom:36px">출처: 팀 조사 자료 docs/research/data/evidence.csv(10/19~20 수집, 팀원 의견 11행 제외)</p>
+  </div>
+</section>
+
+<!-- 5 해결 방식 -->
+<section class="slide" data-title="해결 방식">
+  <div class="frame">
+    <div class="cloud pop" style="left:80px;top:60px;width:330px;height:230px"><svg><use href="#cloud"/></svg><span style="font-size:52px">해결 방식</span></div>
+    <div class="hand" style="position:absolute;left:120px;right:120px;top:380px;display:flex;align-items:center;justify-content:space-between;font-size:76px;font-weight:700">
+      <span class="up" style="--d:300ms">요청</span><span class="up" style="--d:380ms;color:var(--mut)">→</span>
+      <span class="up" style="--d:460ms">이해</span><span class="up" style="--d:540ms;color:var(--mut)">→</span>
+      <span class="up" style="--d:620ms">정리</span><span class="up" style="--d:700ms;color:var(--mut)">→</span>
+      <span class="up" style="--d:780ms;position:relative">승인
+        <svg style="position:absolute;left:-36px;top:-26px;width:220px;height:150px;overflow:visible" viewBox="0 0 220 150"><path class="draw" style="--len:620;--d:1300ms" d="M110 8C40 6 8 40 14 78s70 66 120 60 84-40 72-80S150 2 96 12" fill="none" stroke="#D2453B" stroke-width="6" stroke-linecap="round"/></svg>
+      </span><span class="up" style="--d:860ms;color:var(--mut)">→</span>
+      <span class="up" style="--d:940ms">기록</span>
+    </div>
+    <p class="hand up" style="position:absolute;left:0;right:0;top:600px;text-align:center;font-size:54px;--d:1800ms">AI는 정리하고, 결정은 사람이 합니다</p>
+  </div>
+</section>
+
+<!-- 6 구분: 만든 것 -->
+<section class="slide" data-title="만든 것">
+  <div class="frame">
+    <svg class="slash" viewBox="0 0 100 100" preserveAspectRatio="none"><path class="gap" d="M58 0L61 0L47 100L44 100Z"/><path class="edge" d="M58 0L44 100"/><path class="edge" d="M61 0L47 100"/></svg>
+    <svg class="fig pop" style="left:160px;top:250px;width:420px;height:500px"><use href="#f-lift"/></svg>
+    <div class="cloud pop" style="left:880px;top:200px;width:480px;height:330px;--d:400ms"><svg><use href="#cloud"/></svg><span style="font-size:76px">2주 동안<br>만든 것</span></div>
+  </div>
+</section>
+
+<!-- 7 앱 한 화면 -->
+<section class="slide" data-title="앱 화면">
+  <div class="frame">
+    <h2 style="position:absolute;left:80px;top:46px;font-size:60px" data-split>팀이 함께 쓰는 데스크톱 앱</h2>
+    <div class="shot up" style="left:80px;top:150px;width:960px;height:600px;--d:300ms"><img src="../screenshots/2026-10-23-home-dashboard.webp" alt="AI Agency 앱 홈 화면"></div>
+    <ul class="hand" style="position:absolute;left:1100px;top:200px;list-style:none;font-size:42px;line-height:1.3;display:grid;gap:56px">
+      <li class="up" style="--d:700ms">프로젝트마다<br>채널과 팀 채팅</li>
+      <li class="up" style="--d:900ms">직원 목록과<br>모델 · GPU 상태</li>
+      <li class="up" style="--d:1100ms">기획자 · 개발자 ·<br>디자이너 보기</li>
+    </ul>
+    <p class="cap" style="left:84px;bottom:20px">10/23 앱 화면 · 최근 대화와 GPU 숫자는 시연용 값</p>
+  </div>
+</section>
+
+<!-- 8 사람마다 작업 도구 -->
+<section class="slide" data-title="작업 도구">
+  <div class="frame">
+    <h2 style="position:absolute;left:80px;top:60px" data-split>새 도구로 옮기지 않고, 각자 쓰던 곳으로</h2>
+    <svg class="fig pop" style="left:100px;top:260px;width:220px;height:300px;--d:200ms"><use href="#f-smile"/></svg>
+    <svg class="fig pop" style="left:460px;top:260px;width:220px;height:300px;--d:300ms"><use href="#f-think"/></svg>
+    <svg class="fig pop" style="left:820px;top:260px;width:220px;height:300px;--d:400ms"><use href="#f-wave"/></svg>
+    <p class="hand up" style="position:absolute;left:100px;width:220px;top:610px;text-align:center;font-size:40px;--d:700ms">기획자<br><b style="font-size:56px">Notion</b></p>
+    <p class="hand up" style="position:absolute;left:460px;width:220px;top:610px;text-align:center;font-size:40px;--d:800ms">개발자<br><b style="font-size:56px">GitHub</b></p>
+    <p class="hand up" style="position:absolute;left:820px;width:220px;top:610px;text-align:center;font-size:40px;--d:900ms">디자이너<br><b style="font-size:56px">Slack</b></p>
+    <p class="hand up" style="position:absolute;left:1170px;top:360px;width:250px;font-size:40px;line-height:1.3;color:var(--ink2);--d:1100ms">Jira도<br>연결됩니다</p>
+  </div>
+</section>
+
+<!-- 9 시연 S1: 요청이 이슈가 되기까지 -->
+<section class="slide" data-title="시연">
+  <div class="frame">
+    <div class="cloud pop" style="left:60px;top:40px;width:300px;height:210px"><svg><use href="#cloud"/></svg><span style="font-size:46px">직접<br>돌려 보니</span></div>
+    <div class="shot up" style="left:110px;top:300px;width:300px;height:533px;--d:200ms"><img src="assets/final/coupon-capture.png" alt="쿠폰 금액이 이상한 결제 화면 캡처" style="object-fit:contain"></div>
+    <div class="say up" style="left:470px;top:110px;font-size:40px;--d:500ms">결제 페이지에서 쿠폰 쓰면<br>금액이 이상해요</div>
+    <p class="hand up" style="position:absolute;left:480px;top:330px;font-size:34px;color:var(--ink2);--d:1100ms">캡처에서 글자 13줄을 읽고</p>
+    <p class="big" style="position:absolute;left:470px;top:410px;font-size:72px">
+      <span class="swap" style="--d:2200ms"><span class="a" style="color:var(--mut)">이슈 초안…</span><span class="b">쿠폰 적용 시 금액 계산 오류</span></span>
+    </p>
+    <p class="hand up" style="position:absolute;left:480px;top:540px;font-size:34px;color:var(--ink2);--d:2900ms">사람이 승인하자</p>
+    <p class="big pop" style="position:absolute;left:470px;top:610px;font-size:120px;color:var(--ok);--d:3400ms">#11 등록</p>
+    <p class="cap" style="left:480px;bottom:34px">10/26 시험 실행 · 시연용 가상 팀 저장소(쇼핑앱) · 서버 모델 Qwen3-VL-8B</p>
+  </div>
+</section>
+
+<!-- 10 승인 카드 화면 -->
+<section class="slide" data-title="승인 카드">
+  <div class="frame">
+    <h2 style="position:absolute;left:80px;top:56px" data-split>쓰기 전에는 꼭 사람에게 묻습니다</h2>
+    <div class="shot up" style="left:80px;top:170px;width:960px;height:690px;--d:300ms;border-bottom:0;border-radius:8px 8px 0 0"><img src="assets/final/s1-approved.jpg" alt="승인 카드와 이슈 #11 생성 결과가 보이는 채팅 화면" style="object-position:top"></div>
+    <div class="say r up" style="left:1080px;top:260px;font-size:40px;--d:900ms">승인하면<br>그때 만들어요</div>
+    <svg class="fig pop" style="left:1180px;top:470px;width:220px;height:300px;--d:1100ms"><use href="#f-smile"/></svg>
+  </div>
+</section>
+
+<!-- 11 돌려 보고 고친 것 -->
+<section class="slide" data-title="고친 것">
+  <div class="panels" style="grid-template-columns:1fr 1fr;grid-template-rows:130px 1fr">
+    <div class="panel" style="grid-column:1/-1;display:flex;align-items:center;padding-left:50px">
+      <h2 style="font-size:58px" data-split>돌려 보니, 모델이 비슷한 이슈 찾기를 건너뛰었습니다</h2>
+    </div>
+    <div class="panel">
+      <p class="hand" style="position:absolute;left:40px;top:28px;font-size:34px;color:var(--mut)">고치기 전</p>
+      <div class="say up" style="left:60px;top:110px;--d:500ms">바로 만들게요!</div>
+      <svg class="fig" style="left:110px;top:300px;width:200px;height:280px"><use href="#f-wave"/></svg>
+      <p class="hand up" style="position:absolute;left:340px;top:360px;width:300px;font-size:36px;line-height:1.35;--d:900ms">지난번 닫힌<br>비슷한 이슈 #2를<br>안 봤어요</p>
+    </div>
+    <div class="panel">
+      <p class="hand" style="position:absolute;left:40px;top:28px;font-size:34px;color:var(--mut)">고친 뒤</p>
+      <div class="up" style="position:absolute;left:60px;right:60px;top:110px;border:5px solid var(--ink);border-radius:18px;padding:26px 30px;font-size:30px;line-height:1.7;--d:1400ms">
+        <b>GitHub 이슈를 만들까요?</b><br>
+        제목 쿠폰 적용 시 금액 계산 오류<br>
+        <span style="color:var(--red);font-weight:700">비슷한 항목 #2 배송비 할인 버그 (닫힘)</span>
+      </div>
+      <p class="hand up" style="position:absolute;left:60px;right:40px;top:420px;font-size:38px;line-height:1.35;--d:1900ms">모델에 맡기지 않고<br>승인 카드가 직접 찾아 보여 줍니다</p>
+    </div>
+  </div>
+  <p class="cap" style="left:60px;bottom:12px;font-size:16px">PR #86 · 시연 저장소에서 쿠폰 금액으로 찾으면 #2가 나오는 것을 확인</p>
+</section>
+
+<!-- 12 흐름 도식: 모델에게 다 맡기지 않고 길을 나눔 -->
+<section class="slide" data-title="흐름 도식">
+  <div class="frame">
+    <h2 style="position:absolute;left:70px;top:36px;font-size:56px" data-split>모델에게 다 맡기지 않고, 길을 나눴습니다</h2>
+    <svg style="position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none" viewBox="0 0 1484 800" preserveAspectRatio="none">
+      <g fill="none" stroke="#151515" stroke-width="4" stroke-linecap="round">
+        <path class="draw" style="--len:80;--d:500ms" d="M270 450H330"/>
+        <path class="draw" style="--len:400;--d:900ms" d="M560 450C620 450 610 206 680 206"/>
+        <path class="draw" style="--len:330;--d:960ms" d="M560 450C620 450 610 284 680 284"/>
+        <path class="draw" style="--len:260;--d:1020ms" d="M560 450C620 450 610 362 680 362"/>
+        <path class="draw" style="--len:200;--d:1080ms" d="M560 450C620 450 610 440 680 440"/>
+        <path class="draw" style="--len:200;--d:1140ms" d="M560 450C620 450 610 518 680 518"/>
+        <path class="draw" style="--len:260;--d:1200ms" d="M560 450C620 450 610 596 680 596"/>
+        <path class="draw" style="--len:330;--d:1260ms" d="M560 450C620 450 610 674 680 674"/>
+        <path class="draw" style="--len:400;--d:1700ms" d="M1060 206C1110 206 1100 450 1150 450"/>
+        <path class="draw" style="--len:200;--d:1700ms" d="M1060 284C1110 284 1100 450 1150 450"/>
+        <path class="draw" style="--len:200;--d:1700ms" d="M1060 362C1110 362 1100 450 1150 450"/>
+        <path class="draw" style="--len:200;--d:1700ms" d="M1060 440C1110 440 1100 450 1150 450"/>
+        <path class="draw" style="--len:200;--d:1700ms" d="M1060 518C1110 518 1100 450 1150 450"/>
+        <path class="draw" style="--len:200;--d:1700ms" d="M1060 596C1110 596 1100 450 1150 450"/>
+        <path class="draw" stroke-dasharray="10 12" style="--len:2000;--d:1700ms" d="M870 704C870 790 230 790 160 500"/>
+      </g>
+    </svg>
+    <div class="flowbox pop" style="left:60px;top:395px;width:210px;--d:200ms"><b>말한 사람</b><span>기획 · 개발 · 디자인</span></div>
+    <div class="flowbox pop" style="left:330px;top:395px;width:230px;--d:500ms;background:#E9F1E4"><b>무슨 일인가</b><span>의도 분류 7가지</span></div>
+    <div class="node up" style="top:180px;--d:900ms"><b>요청 정리</b><span>찾기 · 이슈 만들기(승인)</span></div>
+    <div class="node up" style="top:258px;--d:960ms"><b>진행 답변</b><span>조회만</span></div>
+    <div class="node up" style="top:336px;--d:1020ms"><b>통역</b><span>관련 결정 찾기만</span></div>
+    <div class="node up" style="top:414px;--d:1080ms"><b>진행 보고</b><span>보고 보내기(승인)</span></div>
+    <div class="node up" style="top:492px;--d:1140ms"><b>파일 정리</b><span>내 PC 파일</span></div>
+    <div class="node up" style="top:570px;--d:1200ms"><b>일반 대화</b><span>도구 없음</span></div>
+    <div class="node up" style="top:648px;--d:1260ms;border-style:dashed"><b>되묻기</b><span>빠진 것만 한 번</span></div>
+    <div class="flowbox pop" style="left:1150px;top:395px;width:270px;--d:1900ms"><b>결과 전달</b><span>쓰기는 승인 카드 뒤에</span></div>
+    <p class="hand up" style="position:absolute;left:70px;top:150px;width:520px;font-size:34px;line-height:1.35;color:var(--ink2);--d:2300ms">노드마다 쓸 수 있는<br>도구를 코드로 정했습니다</p>
+    <p class="hand up" style="position:absolute;left:400px;top:560px;font-size:28px;line-height:1.3;color:var(--mut);--d:2600ms">되물으면 다음 말은<br>다시 처음부터</p>
+    <p class="cap" style="left:1150px;bottom:30px;width:300px">설계 문서 2026-10-26 · PR #90<br>앱에는 처리 단계가 한 줄로 보입니다</p>
+  </div>
+</section>
+
+<!-- 13 시험 기록: 실제 모델로 시나리오 -->
+<section class="slide" data-title="시험 기록">
+  <div class="frame">
+    <h2 style="position:absolute;left:70px;top:36px;font-size:56px" data-split>실제 모델로 시나리오를 돌려 봤습니다</h2>
+    <div class="tests">
+      <div class="row up" style="--d:300ms"><b>S1-1</b><span>쿠폰 쓰면 금액이 이상해요 + 캡처</span><i class="st ok">통과</i><span>기기 · 빈도를 먼저 되물음</span></div>
+      <div class="row up" style="--d:450ms"><b>S1-2</b><span>아이폰이고 매번 그래요</span><i class="st half">일부</i><span>찾는 낱말이 많아 #2를 놓침 → 낱말 1~2개로</span></div>
+      <div class="row up" style="--d:600ms"><b>S3-1</b><span>쿠폰 버그 언제 고쳐져요?</span><i class="st no">실패</i><span>없는 담당을 지어냄 → 사실 규칙으로 고침</span></div>
+      <div class="row up" style="--d:750ms"><b>S3-2</b><span>이번 주 리뷰 대기 뭐 있어?</span><i class="st no">실패</i><span>PR 볼 도구가 없음 → PR 목록 도구로 고침</span></div>
+      <div class="row up" style="--d:900ms"><b>S4-1</b><span>쿠폰 여러 장 같이 쓰게 해 주세요</span><i class="st no">실패</i><span>결정을 몰라 요청으로 봄 → 보류 항목을 함께 줘 고침</span></div>
+      <div class="row up" style="--d:1050ms"><b>U-1</b><span>이거 좀 봐 주세요(첨부 없음)</span><i class="st half">일부</i><span>쓸데없는 말을 덧붙임 → 서버 모델은 아직 실패</span></div>
+    </div>
+    <p class="hand up" style="position:absolute;left:70px;top:690px;font-size:46px;--d:1700ms">고친 뒤 29개로 늘려 3번씩: 유료 API 28.3 · 서버 모델 20.7</p>
+    <p class="cap" style="left:74px;bottom:24px">10/26 첫 시험 6개(서버 Qwen3-VL-8B) → 재시험 29개 · 3회 평균(PR #95) · docs/testing/scenarios.md</p>
+  </div>
+</section>
+
+<!-- 14 서버 메모리 -->
+<section class="slide" data-title="GPU 메모리">
+  <div class="frame">
+    <div class="cloud pop" style="left:70px;top:50px;width:330px;height:230px"><svg><use href="#cloud"/></svg><span style="font-size:48px">GPU 메모리<br>줄이기</span></div>
+    <p class="hand up" style="position:absolute;left:484px;top:180px;font-size:48px;color:var(--mut)">지금 설정 <s>12.7GB</s> 에서</p>
+    <p class="big pop" style="position:absolute;left:470px;top:260px;font-size:220px;--d:900ms">9.8GB</p>
+    <p class="lead up" style="position:absolute;left:480px;top:520px;font-size:36px;--d:2000ms">속도(초당 약 140토큰)와 캡처 읽기는 그대로</p>
+    <p class="lead up" style="position:absolute;left:480px;top:590px;font-size:30px;--d:2300ms">실행 옵션만 바꿨고, 서버 적용은 팀이 정합니다(#14)</p>
+    <p class="cap" style="left:484px;bottom:36px">Qwen3-VL-8B AWQ · RTX 4090 GPU 1 · 10/23 실측</p>
+  </div>
+</section>
+
+<!-- 15 OCR 고르기 -->
+<section class="slide" data-title="OCR">
+  <div class="frame">
+    <h2 style="position:absolute;left:80px;top:56px" data-split>캡처 읽기는 PC 안에서</h2>
+    <div style="position:absolute;left:80px;top:200px;display:grid;grid-template-columns:520px 160px;gap:22px 40px;align-items:baseline;font-size:34px;color:var(--ink2)">
+      <span class="up" style="--d:300ms">서버 Qwen3-VL 2B</span><b class="hand up" style="font-size:56px;--d:300ms">94%</b>
+      <span class="up" style="--d:420ms">서버 Qwen3-VL 4B</span><b class="hand up" style="font-size:56px;--d:420ms">96%</b>
+      <span class="up" style="--d:540ms">서버 PaddleOCR-VL</span><b class="hand up" style="font-size:56px;--d:540ms">99%</b>
+      <span class="up" style="--d:660ms;color:var(--ink);font-weight:700">내 PC PaddleOCR</span><b class="hand up" style="font-size:56px;color:var(--ok);--d:660ms">99%</b>
+    </div>
+    <p class="hand up" style="position:absolute;left:80px;top:620px;font-size:50px;--d:1200ms">정확도는 같고, 파일은 서버로 나가지 않습니다</p>
+    <p class="cap" style="left:84px;bottom:36px">한국어 시험 이미지 3장 글자 일치율 · 10/23 실측 · 내 PC는 CPU로 장당 6~10초</p>
+  </div>
+</section>
+
+<!-- 16 홍보 페이지 -->
+<section class="slide" data-title="홍보 페이지">
+  <div class="frame">
+    <h2 style="position:absolute;left:80px;top:56px" data-split>누구나 보고, 받아 볼 수 있게</h2>
+    <div class="shot up" style="left:80px;top:170px;width:1000px;height:563px;--d:300ms"><img src="assets/final/site-hero.jpg" alt="AI Agency 홍보 페이지 첫 화면"></div>
+    <p class="hand up" style="position:absolute;left:1130px;top:220px;font-size:42px;line-height:1.4;--d:800ms">홍보 페이지<br>Vercel 배포</p>
+    <p class="hand up" style="position:absolute;left:1130px;top:420px;font-size:42px;line-height:1.4;--d:1000ms">Windows 앱<br>v0.1.0 다운로드</p>
+    <p class="cap" style="left:84px;bottom:36px">ai-agency-site-rouge.vercel.app · 앱은 같은 PC의 호스트가 필요한 시연용 빌드</p>
+  </div>
+</section>
+
+<!-- 17 남은 것 -->
+<section class="slide" data-title="남은 것">
+  <div class="frame">
+    <svg class="slash" viewBox="0 0 100 100" preserveAspectRatio="none"><path class="gap" d="M36 0L39 0L29 100L26 100Z"/><path class="edge" d="M36 0L26 100"/><path class="edge" d="M39 0L29 100"/></svg>
+    <svg class="fig pop" style="left:110px;top:330px;width:240px;height:330px"><use href="#f-think"/></svg>
+    <div class="cloud pop" style="left:150px;top:80px;width:300px;height:210px;--d:300ms"><svg><use href="#cloud"/></svg><span style="font-size:50px">아직<br>못 한 것</span></div>
+    <ul class="hand" style="position:absolute;left:660px;top:190px;list-style:none;font-size:52px;line-height:1.3;display:grid;gap:56px">
+      <li class="up" style="--d:500ms">☐ 회의 녹음 → 결정과 할 일<br><span style="font-size:34px;color:var(--mut)">녹음을 글로 바꾸는 연결 전</span></li>
+      <li class="up" style="--d:700ms">☐ 이번 주 어디까지 됐어?<br><span style="font-size:34px;color:var(--mut)">보고 담당 만드는 중</span></li>
+      <li class="up" style="--d:900ms">☐ 서버 모델 보완<br><span style="font-size:34px;color:var(--mut)">29개 중 20.7개 통과(유료 API 28.3)</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- 18 우리가 일한 방식 -->
+<section class="slide" data-title="일한 방식">
+  <div class="frame">
+    <h2 style="position:absolute;left:80px;top:60px" data-split>우리 팀이 먼저, 같은 규칙으로 썼습니다</h2>
+    <div class="hand" style="position:absolute;left:80px;right:80px;top:270px;display:flex;justify-content:space-between;text-align:center">
+      <p class="up" style="--d:300ms"><b class="big" style="font-size:150px" data-count="31">31</b><br><span style="font-size:40px">PR 병합</span></p>
+      <p class="up" style="--d:450ms"><b class="big" style="font-size:150px" data-count="32">32</b><br><span style="font-size:40px">이슈 완료</span></p>
+      <p class="up" style="--d:600ms"><b class="big" style="font-size:150px" data-count="410">410</b><br><span style="font-size:40px">자동 시험</span></p>
+      <p class="up" style="--d:750ms"><b class="big" style="font-size:150px" data-count="10">10</b><br><span style="font-size:40px">개발 기록</span></p>
+    </div>
+    <p class="lead up" style="position:absolute;left:80px;top:640px;--d:1200ms">AGENTS.md 하나로 두 사람의 AI 도구가 같은 절차로 일하고, 서로의 PR을 검토했습니다</p>
+    <p class="cap" style="left:84px;bottom:36px">10/26 기준 · 자동 시험은 호스트 375 + 앱 35</p>
+  </div>
+</section>
+
+<!-- 19 마무리 -->
+<section class="slide" data-title="마무리">
+  <div class="frame">
+    <svg class="slash" viewBox="0 0 100 100" preserveAspectRatio="none"><path class="gap" d="M72 0L75 0L63 100L60 100Z"/><path class="edge" d="M72 0L60 100"/><path class="edge" d="M75 0L63 100"/></svg>
+    <h2 style="position:absolute;left:100px;top:200px;font-size:76px;line-height:1.2" data-split>말로 한 요청이</h2>
+    <h2 style="position:absolute;left:100px;top:300px;font-size:76px;line-height:1.2;--d:400ms" data-split>근거 있는 기록이 되는 협업</h2>
+    <p class="lead up" style="position:absolute;left:106px;top:470px;--d:1200ms">AI Agency · 팀 전담 AI 매니저</p>
+    <div class="cloud pop" style="left:1110px;top:150px;width:320px;height:224px;--d:1400ms"><svg><use href="#cloud"/></svg><span style="font-size:56px">질문<br>받습니다</span></div>
+    <svg class="fig pop" style="left:1170px;top:420px;width:230px;height:320px;--d:1600ms"><use href="#f-wave"/></svg>
+  </div>
+</section>
+
+</div></div>
+
+<div id="ui"><button id="prev" aria-label="이전 장">‹</button><span id="pg"></span><button id="next" aria-label="다음 장">›</button><button id="fs">전체 화면</button></div>
+<div id="bar"></div>
+<div id="hint">← → 넘기기 · F 전체 화면 · 주소 끝에 ?static을 붙이면 움직임 없이</div>
+
+<script>
+(() => {
+  const slides = [...document.querySelectorAll('.slide')];
+  const deck = document.getElementById('deck');
+  const pg = document.getElementById('pg');
+  const bar = document.getElementById('bar');
+  const isStatic = new URLSearchParams(location.search).has('static') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (isStatic) document.body.classList.add('static');
+
+
+  // 졸라맨: <use href="#f-자세">를 부분(팔 · 입 · 눈 · 역기)이 나뉜 그림으로 바꾼다
+  const base = '<path class="w" d="M42 86q-9 54-5 94h46q4-40-5-94z"/><path d="M51 180v30M69 180v30"/><circle class="w" cx="60" cy="50" r="33"/>';
+  const eyes = '<g class="eyes"><path d="M48 44v7M72 44v7"/></g>';
+  const smile = '<path d="M47 62q13 12 26 0"/>';
+  const armL = '<path class="swing-l" d="M42 98q-18 30-12 54"/>';
+  const armR = '<path class="swing-r" d="M78 98q18 30 12 54"/>';
+  const FIG = {
+    smile: ['-40 -40 200 270', base + eyes + smile + armL + armR],
+    wave: ['-40 -40 200 270', base + eyes + '<path d="M45 61q15 14 30 0"/>' + armL + '<g class="wave-arm"><path d="M78 98q24-14 32-56"/><path d="M106 34l8-10M114 46l12-4"/></g>'],
+    talk: ['-40 -40 200 270', base + '<g class="eyes"><path d="M48 42v7M72 42v7"/></g><ellipse class="w mouth" cx="60" cy="64" rx="8" ry="7"/>' + armL + '<path class="talk-arm" d="M78 98q26 4 40-20"/>'],
+    think: ['-40 -40 200 270', base + '<g class="look"><path d="M47 46h8M66 46h8"/></g><path d="M50 64h20"/>' + armL + '<path d="M78 98q20 4 6-24"/><g class="qmark"><path d="M110 -6q14-14 26 0t-10 20v8M126 36v2"/></g>'],
+    sad: ['-40 -40 200 270', base + '<g class="eyes"><path d="M48 46v6M72 46v6"/></g><path d="M48 68q12-10 24 0"/>' + armL + armR + '<path class="drop" d="M96 30q6 10 0 16q-6-6 0-16z"/>'],
+    point: ['-40 -40 200 270', base + eyes + smile + armL + '<g class="point-arm"><path d="M78 100q22-4 36-20"/><path d="M112 82l40-60"/></g>'],
+    lift: ['-60 -70 240 300', base
+      + '<g class="face-up">' + eyes + '<path d="M44 58q16 18 32 0"/></g>'
+      + '<g class="face-down"><path d="M46 46l7-3M67 43l7 3"/><path d="M48 64l6-3 6 3 6-3 6 3"/></g>'
+      + '<g class="arms-up"><path d="M42 98q-24-36-24-104M78 98q24-36 24-104"/></g>'
+      + '<g class="arms-down"><path d="M42 98q-30 18-24-6M78 98q30 18 24-6"/></g>'
+      + '<g class="bar"><path d="M-24 -6h168"/><rect class="w" x="-44" y="-32" width="20" height="52" rx="4"/><rect class="w" x="144" y="-32" width="20" height="52" rx="4"/></g>'],
+  };
+  document.querySelectorAll('svg.fig').forEach(svg => {
+    const pose = svg.querySelector('use').getAttribute('href').replace('#f-', '');
+    const [vb, body] = FIG[pose];
+    svg.setAttribute('viewBox', vb);
+    svg.setAttribute('aria-hidden', 'true');
+    svg.innerHTML = `<g class="whole pose-${pose}">${body}</g>`;
+  });
+
+  // 글자 하나씩 올라오는 제목: data-split 글자를 span으로 나눈다(화면 읽기용 원문은 aria-label로)
+  document.querySelectorAll('[data-split]').forEach(el => {
+    const text = el.textContent;
+    el.setAttribute('aria-label', text);
+    el.innerHTML = [...text].map((c, k) => c === ' ' ? ' ' : `<span class="ch" aria-hidden="true" style="--i:${k}">${c}</span>`).join('');
+  });
+
+  // 숫자 세기: 장이 열릴 때 0부터 올라간다
+  function count(slide) {
+    slide.querySelectorAll('[data-count]').forEach(el => {
+      const end = +el.dataset.count;
+      if (isStatic) { el.textContent = end; return; }
+      const t0 = performance.now(), dur = 1100;
+      const tick = now => {
+        const p = Math.min(1, (now - t0) / dur);
+        el.textContent = Math.round(end * (1 - Math.pow(1 - p, 3)));
+        if (p < 1) requestAnimationFrame(tick);
+      };
+      el.textContent = 0;
+      requestAnimationFrame(tick);
+    });
+  }
+
+  let i = Math.max(0, Math.min(slides.length - 1, (parseInt(location.hash.slice(1)) || 1) - 1));
+  function fit() { deck.style.transform = `scale(${Math.min(innerWidth / 1600, innerHeight / 900)})`; }
+  function show(n) {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((el, k) => el.classList.toggle('on', k === i));
+    count(slides[i]);
+    pg.textContent = `${i + 1} / ${slides.length}`;
+    bar.style.width = `${((i + 1) / slides.length) * 100}%`;
+    history.replaceState(null, '', `${location.search}#${i + 1}`);
+  }
+  const toggleFs = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  addEventListener('resize', fit);
+  addEventListener('keydown', e => {
+    if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); show(i + 1); }
+    if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); show(i - 1); }
+    if (e.key === 'Home') show(0);
+    if (e.key === 'End') show(slides.length - 1);
+    if (e.key === 'f' || e.key === 'F') toggleFs();
+  });
+  addEventListener('hashchange', () => show((parseInt(location.hash.slice(1)) || 1) - 1));
+  document.getElementById('prev').onclick = () => show(i - 1);
+  document.getElementById('next').onclick = () => show(i + 1);
+  document.getElementById('fs').onclick = toggleFs;
+  let t;
+  addEventListener('mousemove', () => {
+    document.body.classList.add('ui'); document.body.classList.remove('idle');
+    clearTimeout(t); t = setTimeout(() => { document.body.classList.remove('ui'); document.body.classList.add('idle'); }, 2000);
+  });
+  document.getElementById('stage').addEventListener('click', e => { if (!e.target.closest('a,button')) show(i + 1); });
+  addEventListener('contextmenu', e => { e.preventDefault(); show(i - 1); });
+  setTimeout(() => document.getElementById('hint').classList.add('hide'), 3500);
+  fit(); show(i);
+})();
+</script>
+</body>
+</html>
