@@ -471,3 +471,23 @@ async def test_audio_turn_does_not_send_earlier_history(store, conv, tmp_path):
     messages, _ = llm.calls[0]
     assert all("옛 회의록" not in str(m.get("content")) for m in messages)
     assert "[00:00] 가" in messages[-1]["content"]
+
+
+async def test_audio_turn_passes_diarizer_and_notes_fallback(store, conv, tmp_path):
+    from agent_host.diarize import Turn
+
+    orch, llm, _, rec = _audio_setup(store, tmp_path, [TurnEnd("정리", [])], [{"text": "가"}, {"text": "나"}])
+    orch.diarizer = lambda wav: [Turn(0, 20, 1), Turn(20.5, 40, 2)]
+    await collect(orch.run_turn(conv, "@매니저 회의 정리해 줘", "non_dev", audio=[rec]))
+    assert "화자 1: 가" in llm.calls[0][0][-1]["content"] and "화자 2: 나" in llm.calls[0][0][-1]["content"]
+
+
+async def test_audio_turn_diarizer_failure_is_noted(store, conv, tmp_path):
+    orch, llm, _, rec = _audio_setup(store, tmp_path, [TurnEnd("정리", [])], [{"text": "가"}, {"text": "나"}])
+
+    def broken(wav):
+        raise RuntimeError("모델 오류")
+
+    orch.diarizer = broken
+    await collect(orch.run_turn(conv, "@매니저 회의 정리해 줘", "non_dev", audio=[rec]))
+    assert "화자 구분 없이 받아썼어요" in llm.calls[0][0][-1]["content"]

@@ -47,8 +47,8 @@ def fake_stt(replies):
 def test_split_makes_30s_chunks_with_offsets(tmp_path):
     work = tmp_path / "work"
     work.mkdir()
-    chunks = split(tone(tmp_path, 65), work)
-    assert [round(start) for start, _, _ in chunks] == [0, 30, 60]
+    chunks, _ = split(tone(tmp_path, 65), work)
+    assert [round(c[0]) for c in chunks] == [0, 30, 60]
     assert chunks[-1][1] == pytest.approx(65, abs=0.1)
 
 
@@ -178,7 +178,68 @@ def test_split_cuts_at_pause(tmp_path):
                     "aevalsrc=if(between(t\,25\,27)\,0\,0.5*sin(2*PI*440*t)):d=47:s=16000", str(path)], check=True)
     work = tmp_path / "work"
     work.mkdir()
-    chunks = split(path, work)
+    chunks, _ = split(path, work)
     assert len(chunks) == 2
     assert 25 <= chunks[1][0] <= 27                                   # 25 ~ 27초의 쉼에서 자른다
     assert chunks[-1][1] == pytest.approx(47, abs=0.1)
+
+
+# ---------- 화자 경계에서 자르기(품질 설계 2절) ----------
+
+from agent_host.diarize import Turn  # noqa: E402
+
+
+def test_plan_chunks_cuts_at_turns_and_merges_same_speaker():
+    from agent_host.transcribe import plan_chunks
+
+    turns = [Turn(0, 10, 1), Turn(10.5, 20, 1), Turn(20, 28, 2)]
+    assert plan_chunks(28, turns, []) == [(0, 20, 1), (20, 28, 2)]
+
+
+def test_plan_chunks_splits_long_monologue():
+    from agent_host.transcribe import plan_chunks
+
+    silences = [(s - 0.5, s + 0.5) for s in range(25, 180, 25)]
+    chunks = plan_chunks(190, [Turn(0, 180, 1), Turn(180.5, 190, 2)], silences)
+    assert all(b - a <= 30 for a, b, _ in chunks)
+    assert {s for a, b, s in chunks if b <= 180} == {1} and chunks[-1][2] == 2
+
+
+def test_plan_chunks_attaches_short_turn():
+    from agent_host.transcribe import plan_chunks
+
+    chunks = plan_chunks(30, [Turn(0, 10, 1), Turn(10.2, 10.8, 2), Turn(11, 20, 1), Turn(20.5, 30, 2)], [])
+    assert [s for _, _, s in chunks] == [1, 2] and chunks[0][1] > 20
+
+
+def test_one_speaker_or_none_falls_back_to_silence_cuts():
+    from agent_host.transcribe import choose_cuts, plan_chunks
+
+    expected = [(a, b, None) for a, b in zip(choose_cuts(65, []), choose_cuts(65, [])[1:])]
+    assert plan_chunks(65, [], []) == expected
+    assert plan_chunks(65, [Turn(0, 65, 1)], []) == expected
+
+
+def test_text_labels_speaker_changes_only():
+    from agent_host.transcribe import Segment, Transcript
+
+    t = Transcript([Segment(0, 20, "가", True, 1), Segment(20, 25, "나", True, 2), Segment(25, 30, "다", True, 2)],
+                   30, 1, "m", diarized=True)
+    assert t.text() == "[00:00] 화자 1: 가\n[00:20] 화자 2: 나\n[00:25] 다"
+    assert t.speakers() == 2
+
+
+@needs_ffmpeg
+def test_diarizer_used_and_error_falls_back(tmp_path):
+    client, _ = fake_stt([{"text": "가"}, {"text": "나"}])
+    two = lambda wav: [Turn(0, 20, 1), Turn(20.5, 40, 2)]   # noqa: E731
+    result = transcribe(tone(tmp_path, 40), client, diarizer=two)
+    assert [s.speaker for s in result.segments] == [1, 2] and result.diarized is True
+
+    def broken(wav):
+        raise RuntimeError("모델 오류")
+
+    client, _ = fake_stt([{"text": "가"}, {"text": "나"}])
+    result = transcribe(tone(tmp_path, 40, "b.m4a"), client, diarizer=broken)
+    assert all(s.speaker is None for s in result.segments) and result.diarized is False
+    assert result.text().startswith("(화자 구분 없이 받아썼어요)")

@@ -290,3 +290,11 @@ def test_bundle_leaves_out_virtualenvs_and_node_modules(tmp_path):
     (host / "agent_host" / "api.py").write_text("")
     names = _names(ops.build_bundle(srv, extra={"host": host}))
     assert names == {"host/agent_host/api.py"}
+
+
+def test_compose_host_mounts_diarize_models():
+    import yaml
+
+    host = yaml.safe_load((SERVER_DIR / "compose.yml").read_text(encoding="utf-8"))["services"]["host"]
+    assert "../models/diarize:/models/diarize:ro" in host["volumes"]
+    assert host["environment"]["DIARIZE_MODELS"] == "/models/diarize"
