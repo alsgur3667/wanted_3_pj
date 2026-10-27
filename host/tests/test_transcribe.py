@@ -243,3 +243,29 @@ def test_diarizer_used_and_error_falls_back(tmp_path):
     result = transcribe(tone(tmp_path, 40, "b.m4a"), client, diarizer=broken)
     assert all(s.speaker is None for s in result.segments) and result.diarized is False
     assert result.text().startswith("(화자 구분 없이 받아썼어요)")
+
+
+# ---------- 용어 문맥(prompt, 품질 설계 4절) ----------
+
+def test_prompt_sent_and_capped():
+    client, calls = fake_stt([{"text": "가"}])
+    client.transcribe_chunk(b"RIFF", prompt="이슈, PR, 운영체제, " + "가" * 300)
+    body = calls[0].read().decode("utf-8", "replace")
+    assert 'name="prompt"' in body and "이슈, PR, 운영체제" in body
+    sent = body.split('name="prompt"', 1)[1].split("\r\n\r\n", 1)[1].split("\r\n--", 1)[0]
+    assert len(sent) <= 200
+
+
+def test_prompt_rejected_then_dropped():
+    client, calls = fake_stt([400, {"text": "가"}, {"text": "나"}])
+    assert client.transcribe_chunk(b"RIFF", prompt="이슈") == "가"            # 거절되면 prompt 없이 다시
+    assert client.transcribe_chunk(b"RIFF", prompt="이슈") == "나"
+    bodies = [c.read().decode("utf-8", "replace") for c in calls]
+    assert 'name="prompt"' in bodies[0] and all('name="prompt"' not in b for b in bodies[1:])
+
+
+def test_terms_file_has_team_words():
+    from agent_host.transcribe import stt_prompt
+
+    p = stt_prompt(["지수", "현우"])
+    assert p.startswith("지수, 현우") and "이슈" in p and "PR" in p and len(p) <= 200

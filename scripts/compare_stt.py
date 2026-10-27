@@ -105,7 +105,8 @@ def _commit() -> str:
         return "unknown"
 
 
-def run(engines: list[dict], audio_dir: Path, gpu_note: str = "", client_for=make_client, diarizer=None) -> dict:
+def run(engines: list[dict], audio_dir: Path, gpu_note: str = "", client_for=make_client, diarizer=None,
+        prompt: str = "") -> dict:
     """녹음 폴더의 녹음을 엔진마다 받아쓴다. 실패한 엔진 · 녹음은 error 로 남기고 다음으로 간다."""
     audios = sorted(p for p in Path(audio_dir).iterdir() if p.suffix.lower() in AUDIO_EXT)
     rows = []
@@ -115,7 +116,7 @@ def run(engines: list[dict], audio_dir: Path, gpu_note: str = "", client_for=mak
             ref = find_ref(audio)
             row = {"engine": engine["name"], "model": engine["model"], "audio": audio.name}
             try:
-                t = transcribe(audio, client, diarizer=diarizer)
+                t = transcribe(audio, client, diarizer=diarizer, prompt=prompt)
                 hyp = " ".join(s.text for s in t.segments if s.ok)
                 row.update(duration=round(t.duration, 2), elapsed=round(t.elapsed, 2),
                            rtf=round(t.elapsed / t.duration, 4) if t.duration else None,
@@ -190,6 +191,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--only", default="", help="엔진 이름(쉼표로 여러 개)")
     ap.add_argument("--gpu-note", default="", help="nvidia-smi 로 잰 값 등 조건 메모")
     ap.add_argument("--upload", default="", help="대시보드 주소(예: http://127.0.0.1:8240)")
+    ap.add_argument("--prompt", default="", help="쉼표로 이은 이름(예: 지수,현우,민준). 주면 이름 + 팀 용어(stt_terms.txt)를 처음 문맥으로")
     ap.add_argument("--diarize", default="", help="화자 구분 모델 폴더(예: local/diarize). 주면 화자 경계로 자르고 화자 정확도를 잰다")
     a = ap.parse_args(argv)
     engines = load_engines(Path(a.engines))
@@ -207,7 +209,11 @@ def main(argv: list[str] | None = None) -> int:
         if diarizer is None:
             print("화자 구분 모델을 불러오지 못했다:", a.diarize)
             return 2
-    data = run(engines, Path(a.audio), a.gpu_note, diarizer=diarizer)
+    from agent_host.transcribe import stt_prompt
+
+    prompt = stt_prompt([n.strip() for n in a.prompt.split(",")]) if a.prompt else ""
+    data = run(engines, Path(a.audio), a.gpu_note, diarizer=diarizer, prompt=prompt)
+    data["meta"]["prompt"] = prompt or None
     data["meta"]["diarize"] = "sherpa-onnx" if diarizer else None
     paths = write_results(data)
     print("결과:", paths["md"])

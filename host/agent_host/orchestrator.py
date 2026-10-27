@@ -24,7 +24,7 @@ from agent_host.presets import DEFAULT_PRESET, Preset
 from agent_host.registry import SEPARATOR, Registry
 from agent_host.spec import ToolContext, ToolError
 from agent_host.trace import TraceLog, TurnTrace
-from agent_host.transcribe import UNAVAILABLE, SttClient, SttUnavailable, TranscribeError, transcribe
+from agent_host.transcribe import UNAVAILABLE, SttClient, SttUnavailable, TranscribeError, stt_prompt, transcribe
 from agent_host.store import Store, effective_settings, missing_required
 
 
@@ -88,7 +88,8 @@ class Orchestrator:
             # 녹음 턴: 분류하지 않고 회의 정리로 간다. 받아쓰기는 메시지를 저장하기 전에 끝낸다(받아쓴 글을 함께 남긴다)
             yield {"type": "route", "intent": "meeting", "node": "meeting", "reason": "녹음 첨부"}
             heard = None
-            listening = self._transcribe(audio[0])
+            members = (self.workspace.project_of(conv) or {}).get("members", []) if self.workspace else []
+            listening = self._transcribe(audio[0], [m.get("name", "") for m in members if isinstance(m, dict)])
             try:
                 async for event in listening:
                     if event["type"] == "transcript":
@@ -256,7 +257,7 @@ class Orchestrator:
         except Exception:  # noqa: BLE001 — 찾기 실패가 되묻기를 막지 않게
             return []
 
-    async def _transcribe(self, record: dict) -> AsyncIterator[dict]:
+    async def _transcribe(self, record: dict, names: list[str] = ()) -> AsyncIterator[dict]:
         """녹음 하나를 받아쓴다. 진행(transcribe_progress)을 내보내고 끝에 transcript 또는 error 하나. 녹음은 끝나면 지운다."""
         stop = threading.Event()
         work = getter = None
@@ -272,7 +273,8 @@ class Orchestrator:
             def on_progress(done: int, total: int) -> None:
                 loop.call_soon_threadsafe(progress.put_nowait, (done, total))
 
-            work = asyncio.ensure_future(asyncio.to_thread(transcribe, path, self.stt, on_progress, stop, self.diarizer))
+            work = asyncio.ensure_future(asyncio.to_thread(transcribe, path, self.stt, on_progress, stop, self.diarizer,
+                                                        stt_prompt(list(names))))
             while True:
                 getter = asyncio.ensure_future(progress.get())
                 finished, _ = await asyncio.wait({work, getter}, return_when=asyncio.FIRST_COMPLETED)

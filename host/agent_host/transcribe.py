@@ -189,6 +189,17 @@ def split(path: Path, workdir: Path, seconds: int = CHUNK_SECONDS, ffmpeg: str =
     return chunks, diarized
 
 
+PROMPT_CHARS = 200  # Whisper 처음 문맥은 224 토큰까지라 글자로 넉넉히 자른다
+TERMS = Path(__file__).with_name("stt_terms.txt")
+
+
+def stt_prompt(names: list[str] = (), terms: Path = TERMS) -> str:
+    """받아쓰기 처음 문맥: 구성원 이름 + 팀 용어(stt_terms.txt). 사람 이름 · 용어를 바르게 적게 돕는다."""
+    words = [w.strip() for line in Path(terms).read_text(encoding="utf-8").splitlines()
+             if line.strip() and not line.startswith("#") for w in line.split(",")] if Path(terms).is_file() else []
+    return ", ".join(dict.fromkeys([*[n for n in names if n], *[w for w in words if w]]))[:PROMPT_CHARS]
+
+
 class SttClient:
     """OpenAI 형식 받아쓰기 주소에 조각 하나씩 보낸다."""
 
@@ -197,14 +208,20 @@ class SttClient:
         self.model = model
         self._http = http or httpx.Client(timeout=60)
         self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+        self.prompt_ok = True  # 엔진이 prompt 칸을 거절하면(4xx) 그 뒤로는 넣지 않는다
 
-    def transcribe_chunk(self, wav: bytes) -> str:
+    def transcribe_chunk(self, wav: bytes, prompt: str = "") -> str:
+        data = {"model": self.model, "language": LANGUAGE, "response_format": "json"}
+        if prompt and self.prompt_ok:
+            data["prompt"] = prompt[:PROMPT_CHARS]
         try:
-            r = self._http.post(f"{self.base_url}/audio/transcriptions", headers=self._headers,
-                                data={"model": self.model, "language": LANGUAGE, "response_format": "json"},
+            r = self._http.post(f"{self.base_url}/audio/transcriptions", headers=self._headers, data=data,
                                 files={"file": ("chunk.wav", wav, "audio/wav")})
         except (httpx.ConnectError, httpx.ConnectTimeout) as e:
             raise SttUnavailable(UNAVAILABLE) from e
+        if "prompt" in data and r.status_code in (400, 422):
+            self.prompt_ok = False
+            return self.transcribe_chunk(wav)
         if r.status_code == 503:   # vLLM 이 모델을 올리는 중(약 1분)
             raise SttUnavailable(UNAVAILABLE)
         r.raise_for_status()
@@ -212,7 +229,7 @@ class SttClient:
 
 
 def transcribe(path: Path, client: SttClient, on_progress: Callable[[int, int], None] | None = None,
-               stop: threading.Event | None = None, diarizer=None) -> Transcript:
+               stop: threading.Event | None = None, diarizer=None, prompt: str = "") -> Transcript:
     """녹음 하나를 받아쓴다. 조각 하나가 실패하면 그 조각만 «확인 필요», 서버가 꺼졌거나 전부 실패하면 오류.
     stop 이 켜지면(앱이 연결을 끊음) 다음 조각을 보내지 않고 멈춘다."""
     began = time.monotonic()
@@ -223,7 +240,7 @@ def transcribe(path: Path, client: SttClient, on_progress: Callable[[int, int], 
             if stop is not None and stop.is_set():
                 raise TranscribeError(STOPPED)
             try:
-                segments.append(Segment(start, end, client.transcribe_chunk(f.read_bytes()), True, who))
+                segments.append(Segment(start, end, client.transcribe_chunk(f.read_bytes(), prompt), True, who))
             except SttUnavailable:
                 raise
             except (httpx.HTTPError, ValueError):
