@@ -5,3 +5,8 @@ server/.env
 server_pull/
 __pycache__/
 .pytest_cache/
+
+# 의도 분류기 학습 환경 · 결과 모델
+ml/intent/.venv/
+ml/intent/out/
+ml/intent/base/
