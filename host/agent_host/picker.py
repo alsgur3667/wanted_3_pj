@@ -19,6 +19,10 @@ root = tk.Tk(); root.withdraw(); root.attributes("-topmost", True)
 if sys.argv[1] == "folder":
     p = filedialog.askdirectory(title="폴더 고르기", parent=root)
     out = [p] if p else []
+elif sys.argv[1] == "audio":
+    p = filedialog.askopenfilename(title="회의 녹음 고르기", parent=root,
+               filetypes=[("녹음", "*.m4a *.mp3 *.wav *.webm *.ogg")])
+    out = [p] if p else []
 else:
     out = list(filedialog.askopenfilenames(title="이미지 고르기", parent=root,
                filetypes=[("이미지", "*.png *.jpg *.jpeg *.bmp *.webp *.gif")]))
@@ -27,8 +31,8 @@ print(json.dumps(out))
 
 
 def pick(kind: str, timeout: float = 600) -> list[str]:
-    """kind: images · folder. 취소하면 빈 목록."""
-    if kind not in ("images", "folder"):
+    """kind: images · folder · audio(녹음 하나). 취소하면 빈 목록."""
+    if kind not in ("images", "folder", "audio"):
         raise ValueError(f"모르는 종류: {kind}")
     try:
         done = subprocess.run([sys.executable, "-c", SCRIPT, kind], capture_output=True, text=True,

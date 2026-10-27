@@ -65,3 +65,38 @@ def test_올리기는_이미지만_크기와_이름을_확인한다(tmp_path, mo
     team = c.get("/projects", headers=head).json()[0]["team_chat_id"]
     r = c.post(f"/conversations/{team}/messages", headers=head, json={"text": "x", "image_ids": ["0" * 32 + ".png"]})
     assert r.status_code == 422                                            # 올리지 않은 id
+
+
+# ---------- 녹음 첨부(회의 서기) ----------
+
+def _team_and_audio(c, head):
+    up = c.post("/uploads", headers=head, json={"name": "회의.m4a", "data": base64.b64encode(b"\x00" * 64).decode()})
+    assert up.status_code == 201
+    return c.get("/projects", headers=head).json()[0]["team_chat_id"], up.json()["id"]
+
+
+def test_message_with_audio_without_manager_rejected(tmp_path, monkeypatch):
+    c, _ = make(tmp_path, monkeypatch, require_token=False)
+    head = {**H, "X-Agency-Account": "jisoo"}
+    team, audio = _team_and_audio(c, head)
+    r = c.post(f"/conversations/{team}/messages", headers=head, json={"text": "회의 녹음이에요", "audio_ids": [audio]})
+    assert r.status_code == 422 and "녹음은 @매니저 와 함께 보낸다" in r.json()["detail"]
+    assert c.get(f"/uploads/{audio}").status_code == 404            # 서버에 남기지 않는다
+
+
+def test_message_rejects_two_audios(tmp_path, monkeypatch):
+    c, _ = make(tmp_path, monkeypatch, require_token=False)
+    head = {**H, "X-Agency-Account": "jisoo"}
+    team, a = _team_and_audio(c, head)
+    _, b = _team_and_audio(c, head)
+    r = c.post(f"/conversations/{team}/messages", headers=head, json={"text": "@매니저 회의 정리", "audio_ids": [a, b]})
+    assert r.status_code == 422
+
+
+def test_message_rejects_image_id_in_audio_ids(tmp_path, monkeypatch):
+    c, _ = make(tmp_path, monkeypatch, require_token=False)
+    head = {**H, "X-Agency-Account": "jisoo"}
+    team = c.get("/projects", headers=head).json()[0]["team_chat_id"]
+    image = c.post("/uploads", headers=head, json={"name": "a.png", "data": base64.b64encode(PNG).decode()}).json()["id"]
+    r = c.post(f"/conversations/{team}/messages", headers=head, json={"text": "@매니저 정리", "audio_ids": [image]})
+    assert r.status_code == 422 and "녹음이 아니다" in r.json()["detail"]

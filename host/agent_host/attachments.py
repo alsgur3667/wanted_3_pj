@@ -1,4 +1,4 @@
-"""채팅 첨부 이미지: 복사해 두고, 이미지 속 글자를 OCR로 읽어 매니저가 근거로 쓰게 한다.
+"""채팅 첨부: 이미지는 복사해 두고 글자를 OCR로 읽어 매니저가 근거로 쓰게 한다. 녹음은 받아쓰기 전까지 잠깐 둔다.
 
 비개발자는 오류 화면을 캡처해서 올린다. 매니저(LLM)는 그림을 직접 보지 않고 OCR로 읽은 글자를 받는다.
 원본은 내 PC의 호스트 데이터 폴더에만 복사해 둔다(`uploads/`). 앱은 `/uploads/<id>`로 미리보기를 그린다.
@@ -13,11 +13,15 @@ import uuid
 from collections.abc import Callable
 from pathlib import Path
 
+from agent_host.transcribe import AUDIO_EXT
+
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".bmp", ".webp", ".gif"}
 MAX_BYTES = 15 * 1024 * 1024
+AUDIO_MAX_BYTES = 100 * 1024 * 1024  # 약 2시간. 녹음은 받아쓴 뒤 지운다
 MAX_IMAGES = 4
 OCR_CHARS = 2000  # 이미지 한 장에서 LLM에 넘기는 글자 수
-ID_PATTERN = re.compile(r"^[0-9a-f]{32}\.(png|jpg|jpeg|bmp|webp|gif)$")
+ID_PATTERN = re.compile(r"^[0-9a-f]{32}\.(png|jpg|jpeg|bmp|webp|gif|m4a|mp3|wav|webm|ogg)$")
+AUDIO_TOO_BIG = "100MB 넘는 녹음은 나눠서 올려 주세요"
 
 
 class AttachmentError(Exception):
@@ -39,28 +43,48 @@ class Attachments:
     def add(self, source: str) -> dict:
         """이미지를 복사하고 글자를 읽는다. {id, name, text, error}."""
         path = Path(source)
-        if path.suffix.lower() not in IMAGE_EXT:
-            raise AttachmentError(f"이미지만 첨부할 수 있다: {path.name}")
+        audio = self._check(path.name, None)
         if not path.is_file():
             raise AttachmentError(f"파일이 없다: {source}")
-        if path.stat().st_size > MAX_BYTES:
-            raise AttachmentError(f"이미지가 너무 크다(15MB까지): {path.name}")
+        self._check(path.name, path.stat().st_size)
         stored = f"{uuid.uuid4().hex}{path.suffix.lower()}"
         shutil.copyfile(path, self.folder / stored)
+        if audio:
+            return self._remember({"id": stored, "name": path.name, "kind": "audio", "text": "", "error": None})
         text, error = self._read(self.folder / stored)
-        return self._remember({"id": stored, "name": path.name, "text": text, "error": error})
+        return self._remember({"id": stored, "name": path.name, "kind": "image", "text": text, "error": error})
 
     def add_bytes(self, name: str, data: bytes, text: str = "", error: str | None = None) -> dict:
         """앱이 올린 이미지 내용을 저장한다(서버 호스트). 글자는 로컬 호스트가 이미 읽어 함께 보낸다."""
         name = re.split(r"[\\/]", name or "")[-1].strip() or "image"   # 경로가 붙어 오면 마지막 이름만
-        suffix = Path(name).suffix.lower()
-        if suffix not in IMAGE_EXT:
-            raise AttachmentError(f"이미지만 첨부할 수 있다: {name}")
-        if len(data) > MAX_BYTES:
-            raise AttachmentError(f"이미지가 너무 크다(15MB까지): {name}")
-        stored = f"{uuid.uuid4().hex}{suffix}"
+        audio = self._check(name, len(data))
+        stored = f"{uuid.uuid4().hex}{Path(name).suffix.lower()}"
         (self.folder / stored).write_bytes(data)
-        return self._remember({"id": stored, "name": name, "text": (text or "")[:20000], "error": error})
+        if audio:
+            return self._remember({"id": stored, "name": name, "kind": "audio", "text": "", "error": None})
+        return self._remember({"id": stored, "name": name, "kind": "image", "text": (text or "")[:20000], "error": error})
+
+    def remove(self, attachment_id: str) -> None:
+        """첨부를 지운다(녹음은 받아쓴 뒤). 없으면 조용히 넘어간다."""
+        path = self.path(attachment_id)
+        if path is not None:
+            path.unlink(missing_ok=True)
+        if ID_PATTERN.match(attachment_id):
+            (self.folder / f"{attachment_id}.json").unlink(missing_ok=True)
+
+    @staticmethod
+    def _check(name: str, size: int | None) -> bool:
+        """첨부할 수 있는 종류 · 크기인지 본다. 녹음이면 True."""
+        suffix = Path(name).suffix.lower()
+        if suffix in AUDIO_EXT:
+            if size is not None and size > AUDIO_MAX_BYTES:
+                raise AttachmentError(AUDIO_TOO_BIG)
+            return True
+        if suffix not in IMAGE_EXT:
+            raise AttachmentError(f"이미지나 녹음만 첨부할 수 있다: {name}")
+        if size is not None and size > MAX_BYTES:
+            raise AttachmentError(f"이미지가 너무 크다(15MB까지): {name}")
+        return False
 
     def get(self, attachment_id: str) -> dict | None:
         """저장해 둔 첨부의 이름 · 글자. 없거나 모양이 틀리면 None."""

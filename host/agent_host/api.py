@@ -64,6 +64,7 @@ class NewMessage(BaseModel):
     preset_id: str = DEFAULT_PRESET
     images: list[str] = []  # 첨부 이미지 경로(같은 PC). 호스트가 복사하고 OCR로 글자를 읽는다
     image_ids: list[str] = []  # 이미 올린 첨부(POST /uploads). 서버 호스트는 이것만 받는다
+    audio_ids: list[str] = []  # 올린 회의 녹음(POST /uploads), 한 번에 하나. 받아쓴 뒤 지운다
 
 
 class PrepareBody(BaseModel):
@@ -322,6 +323,20 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
             if found is None:
                 raise HTTPException(422, f"올리지 않은 첨부다: {attachment_id[:40]}")
             images.append(found)
+        if len(body.audio_ids) > 1:
+            raise HTTPException(422, "녹음은 한 번에 하나만 보낸다")
+        audio = []
+        for attachment_id in body.audio_ids:
+            found = attachments.get(attachment_id)
+            if found is None:
+                raise HTTPException(422, f"올리지 않은 첨부다: {attachment_id[:40]}")
+            if found.get("kind") != "audio":
+                raise HTTPException(422, f"녹음이 아니다: {found.get('name', '')}")
+            audio.append(found)
+        if audio and conv["kind"] == "team" and not mentions_manager(body.text):
+            for a in audio:
+                attachments.remove(a["id"])   # 받아쓰지 않을 녹음은 서버에 남기지 않는다
+            raise HTTPException(422, "녹음은 @매니저 와 함께 보낸다(예: @매니저 회의 정리해 줘)")
 
         if conv["kind"] == "team" and not mentions_manager(body.text):
             # 팀 채팅은 사람끼리 대화한다. @매니저로 부를 때만 매니저가 답한다
@@ -377,7 +392,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     @app.post("/pick")
     async def pick_files(body: PickBody):
         """같은 PC에 Windows 고르기 창을 띄운다(이미지 여러 장 또는 폴더 하나). 취소하면 빈 목록."""
-        if body.kind not in ("images", "folder"):
+        if body.kind not in ("images", "folder", "audio"):
             raise HTTPException(422, f"모르는 종류: {body.kind}")
         return {"paths": await asyncio.to_thread(picker, body.kind)}
 
