@@ -259,3 +259,10 @@ def test_save_minutes_preview_shows_where(setup):
     rows = preview("save_minutes", ctx(tracker), title="10/28 쿠폰 회의", body="결정: …")["table"]["rows"]
     assert ["저장 위치", "이슈"] in rows
     assert tracker.made == []
+
+
+def test_save_minutes_does_not_double_prefix(setup):
+    _, _, ctx = setup
+    tracker = FakeTracker()
+    run("save_minutes", ctx(tracker), title="[회의록] 10/27 쿠폰 회의", body="결정: …")
+    assert tracker.made[0][0] == "[회의록] 10/27 쿠폰 회의"

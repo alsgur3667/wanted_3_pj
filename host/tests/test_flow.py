@@ -239,3 +239,12 @@ def test_meeting_node_has_save_minutes():
     for words in ("녹음 시각", "확인 필요", "save_minutes"):
         assert words in node.prompt
     assert node.version >= 2
+
+
+def test_meeting_node_v3_rules():
+    from agent_host.flow import NODES
+
+    node = NODES["meeting"]
+    assert node.version >= 3
+    for words in ("배경", "다음에 다시", "보류", "질문이 없으면 «없음»"):
+        assert words in node.prompt

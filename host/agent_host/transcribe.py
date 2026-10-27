@@ -1,13 +1,15 @@
 """회의 녹음 받아쓰기: 녹음 파일 하나 → 시각이 붙은 글.
 
 설계: docs/superpowers/specs/2026-10-27-meeting-stt-design.md
-- Whisper 는 한 번에 30초까지 듣는다. ffmpeg 로 30초씩 잘라(16kHz 모노 wav) 조각마다 보내고, 조각 시작 시각을 붙인다.
+- Whisper 는 한 번에 30초까지 듣는다. ffmpeg 로 16kHz 모노 wav 로 바꾸면서 쉼(무음)을 찾고, 30초 안쪽의 쉼에서 잘라
+  조각마다 보낸다. 말하는 도중에 자르면 Whisper 가 잘린 끝말을 버려 문장이 빠진다(10/27 실측). 쉼이 없으면 30초에서 자른다.
 - 엔진은 OpenAI 형식 받아쓰기 주소(`/audio/transcriptions`)면 무엇이든 된다(서버 vLLM Whisper · speaches · 유료 API).
 - 파일이 어디서 왔는지(올린 파일 · 앱에서 직접 녹음)는 모른다. 호스트의 다른 코드에도 기대지 않는다.
 """
 
 from __future__ import annotations
 
+import re
 import subprocess
 import tempfile
 import threading
@@ -21,6 +23,10 @@ import httpx
 
 AUDIO_EXT = {".m4a", ".mp3", ".wav", ".webm", ".ogg"}
 CHUNK_SECONDS = 30
+MIN_CHUNK = 10.0  # 쉼에서 자르더라도 이보다 짧은 조각은 만들지 않는다
+SILENCE_DB = "-35dB"  # 이보다 작은 소리가
+SILENCE_MIN = 0.3  # 이만큼(초) 이어지면 쉼으로 본다
+_SILENCE = re.compile(r"silence_(start|end): (-?[0-9.]+)")
 LANGUAGE = "ko"
 
 UNREADABLE = "이 녹음 파일을 읽지 못했어요(m4a · mp3 · wav · webm · ogg 만 됩니다)"
@@ -72,23 +78,61 @@ class Transcript:
         return sum(not seg.ok for seg in self.segments)
 
 
+def choose_cuts(duration: float, silences: list[tuple[float, float]], max_len: float = CHUNK_SECONDS,
+                min_len: float = MIN_CHUNK) -> list[float]:
+    """자를 자리(0 과 끝 포함). 조각마다 [시작+min_len, 시작+max_len] 안에서 가장 늦은 쉼을 고른다.
+    쉼이 그 끝을 덮으면 끝에서, 아니면 쉼 가운데에서 자른다. 쉼이 없으면 max_len 에서 자른다."""
+    cuts, start = [0], 0
+    while duration - start > max_len:
+        lo, hi = start + min_len, start + max_len
+        points = [hi if s <= hi <= e else min(max((s + e) / 2, lo), hi) for s, e in silences if e >= lo and s <= hi]
+        start = max(points) if points else hi
+        cuts.append(start)
+    cuts.append(duration)
+    return cuts
+
+
 def split(path: Path, workdir: Path, seconds: int = CHUNK_SECONDS, ffmpeg: str = "ffmpeg") -> list[tuple[float, float, Path]]:
-    """녹음을 seconds 초씩 잘라 workdir 에 wav 로 둔다. [(시작, 끝, 조각 경로)]."""
-    cmd = [ffmpeg, "-nostdin", "-v", "error", "-i", str(path), "-ac", "1", "-ar", "16000",
-           "-f", "segment", "-segment_time", str(seconds), "-c:a", "pcm_s16le", str(Path(workdir) / "c%04d.wav")]
+    """녹음을 쉼에서 seconds 초 이하로 잘라 workdir 에 wav 로 둔다. [(시작, 끝, 조각 경로)]."""
+    full = Path(workdir) / "full.wav"
+    cmd = [ffmpeg, "-nostdin", "-hide_banner", "-nostats", "-i", str(path),
+           "-af", f"silencedetect=noise={SILENCE_DB}:d={SILENCE_MIN}", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le",
+           str(full)]
     try:
         done = subprocess.run(cmd, capture_output=True, timeout=600)
     except FileNotFoundError as e:
         raise TranscribeError("받아쓰기 준비 도구(ffmpeg)가 설치되지 않았어요") from e
-    files = sorted(Path(workdir).glob("c*.wav"))
-    if done.returncode != 0 or not files:
+    except subprocess.TimeoutExpired as e:
+        raise TranscribeError(UNREADABLE) from e
+    if done.returncode != 0 or not full.is_file():
         raise TranscribeError(UNREADABLE)
-    chunks, start = [], 0.0
-    for f in files:
-        with wave.open(str(f)) as w:
-            length = w.getnframes() / w.getframerate()
-        chunks.append((start, start + length, f))
-        start += length
+    try:
+        with wave.open(str(full)) as w:
+            rate, frames = w.getframerate(), w.getnframes()
+            duration = frames / rate
+            if not frames:
+                raise TranscribeError(UNREADABLE)
+            silences, opened = [], None
+            for kind, value in _SILENCE.findall(done.stderr.decode("utf-8", "replace")):
+                if kind == "start":
+                    opened = max(float(value), 0.0)
+                elif opened is not None:
+                    silences.append((opened, float(value)))
+                    opened = None
+            if opened is not None:
+                silences.append((opened, duration))
+            cuts = choose_cuts(duration, silences, seconds)
+            chunks = []
+            for i, (a, b) in enumerate(zip(cuts, cuts[1:])):
+                w.setpos(int(a * rate))
+                piece = Path(workdir) / f"c{i:04d}.wav"
+                with wave.open(str(piece), "wb") as out:
+                    out.setparams(w.getparams())
+                    out.writeframes(w.readframes(int((b - a) * rate)))
+                chunks.append((a, b, piece))
+    except wave.Error as e:
+        raise TranscribeError(UNREADABLE) from e
+    full.unlink(missing_ok=True)
     return chunks
 
 

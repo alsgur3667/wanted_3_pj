@@ -147,3 +147,38 @@ def test_503_while_model_loads_is_unavailable():
     client, _ = fake_stt([503])
     with pytest.raises(SttUnavailable):
         client.transcribe_chunk(b"RIFF")
+
+
+# ---------- 말이 끊긴 곳에서 자르기(10/27 경계에서 문장이 빠짐) ----------
+
+def test_choose_cuts_prefers_silence():
+    from agent_host.transcribe import choose_cuts
+
+    assert choose_cuts(65, [(27, 28), (50, 51)]) == [0, 27.5, 50.5, 65]
+
+
+def test_choose_cuts_falls_back_to_30s_without_silence():
+    from agent_host.transcribe import choose_cuts
+
+    assert choose_cuts(65, []) == [0, 30, 60, 65]
+    assert choose_cuts(20, [(5, 6)]) == [0, 20]
+
+
+def test_choose_cuts_ignores_too_early_silence_and_clips_long_silence():
+    from agent_host.transcribe import choose_cuts
+
+    assert choose_cuts(65, [(3, 4)]) == [0, 30, 60, 65]               # 10초도 안 된 조각은 만들지 않는다
+    assert choose_cuts(85, [(0, 85)]) == [0, 30, 60, 85]              # 통째로 조용하면 30초씩
+
+
+@needs_ffmpeg
+def test_split_cuts_at_pause(tmp_path):
+    path = tmp_path / "pause.wav"
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
+                    "aevalsrc=if(between(t\,25\,27)\,0\,0.5*sin(2*PI*440*t)):d=47:s=16000", str(path)], check=True)
+    work = tmp_path / "work"
+    work.mkdir()
+    chunks = split(path, work)
+    assert len(chunks) == 2
+    assert 25 <= chunks[1][0] <= 27                                   # 25 ~ 27초의 쉼에서 자른다
+    assert chunks[-1][1] == pytest.approx(47, abs=0.1)

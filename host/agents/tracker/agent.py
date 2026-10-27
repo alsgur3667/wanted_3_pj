@@ -123,11 +123,19 @@ def _minutes_where(where: str) -> str:
     return MINUTES_WHERE[where]
 
 
+def _minutes_title(title: str) -> str:
+    """«[회의록] 제목». 모델이 이미 붙였으면 한 번만(10/27 «[회의록] [회의록]»)."""
+    title = title.strip()
+    while title.startswith("[회의록]"):
+        title = title[len("[회의록]"):].strip()
+    return f"[회의록] {title}"
+
+
 def preview_minutes(ctx: ToolContext, title: str, body: str, where: str = "issue") -> dict:
     tracker = _tracker(ctx)
     return {"summary": f"{tracker.where()}에 회의록을 남긴다",
             "table": {"columns": ["항목", "내용"], "rows": [["저장 위치", _minutes_where(where)],
-                                                          ["제목", f"[회의록] {title}"], ["내용", _short(body)]]}}
+                                                          ["제목", _minutes_title(title)], ["내용", _short(body)]]}}
 
 
 @tool(requires_approval=True, preview=preview_minutes)
@@ -138,7 +146,7 @@ def save_minutes(ctx: ToolContext, title: str, body: str, where: str = "issue") 
     _minutes_where(where)
     tracker = _tracker(ctx)
     try:
-        item = tracker.create_item(f"[회의록] {title}", body, labels=(MINUTES_LABEL,))
+        item = tracker.create_item(_minutes_title(title), body, labels=(MINUTES_LABEL,))
     except TrackerError as e:
         raise ToolError(str(e)) from e
     return {"summary": f"{tracker.where()}에 회의록을 남겼다: {item.key} {item.title}",
