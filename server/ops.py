@@ -73,9 +73,9 @@ def _check_service(svc: str) -> str:
     return svc
 
 
-# 켤 때 GPU 에서 잡을 양: vLLM 서비스는 «비율 × 전체», stt 는 고정 MiB. 기본값은 compose.yml 과 같게 둔다
+# 켤 때 GPU 에서 잡을 양: 모두 vLLM 이라 «비율 × 전체». 기본값은 compose.yml 과 같게 둔다
 GPU_NEED = {"llm": ("LLM_GPU_UTIL", "0.35"), "vision": ("VISION_GPU_UTIL", "0.35"),
-            "embed": ("EMBED_GPU_UTIL", "0.10"), "stt": ("STT_NEED_MIB", "4000")}
+            "embed": ("EMBED_GPU_UTIL", "0.10"), "stt": ("STT_GPU_UTIL", "0.15")}
 
 
 def gpu_guard_script(svc: str) -> str:
@@ -84,10 +84,7 @@ def gpu_guard_script(svc: str) -> str:
     동작: 서버 .env 에서 OCT3_GPU 와 그 서비스의 필요량 값을 읽는다(.env 를 실행하지 않고 글자로만 읽음).
           vLLM 은 켜는 순간 «비율 × 전체 메모리»를 잡으므로, 지금 남은 메모리가 그보다 작으면 켜지 않는다."""
     var, default = GPU_NEED[_check_service(svc)]
-    if var == "STT_NEED_MIB":                       # stt 는 vLLM 이 아니라 필요량을 MiB 로 직접 적는다
-        need = f"NEED=${var}"
-    else:                                           # vLLM: 비율 × 전체 메모리
-        need = f"NEED=$(awk -v u=\"${var}\" -v t=\"$TOTAL\" 'BEGIN{{printf \"%d\", u*t}}')"
+    need = f"NEED=$(awk -v u=\"${var}\" -v t=\"$TOTAL\" 'BEGIN{{printf \"%d\", u*t}}')"   # 비율 × 전체 메모리
     query = 'nvidia-smi -i "$OCT3_GPU" --query-gpu={} --format=csv,noheader,nounits | tr -d " "'
     return "; ".join([
         _env_value("OCT3_GPU", "1"),

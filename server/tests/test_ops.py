@@ -152,9 +152,23 @@ def test_up_force_skips_gpu_check():
     assert "nvidia-smi" not in ops.compose_cmd("up", "llm", force=True)
 
 
-def test_gpu_guard_uses_fixed_need_for_stt():
+def test_gpu_guard_uses_ratio_for_stt():
+    # stt 도 vLLM(Whisper) 이라 «비율 × 전체»로 잡는다
     script = ops.gpu_guard_script("stt")
-    assert "STT_NEED_MIB" in script and "GPU_UTIL" not in script
+    assert "STT_GPU_UTIL" in script and "STT_NEED_MIB" not in script
+
+
+def test_compose_stt_uses_vllm_whisper():
+    import yaml
+
+    compose = yaml.safe_load((SERVER_DIR / "compose.yml").read_text(encoding="utf-8"))
+    stt, llm, host = compose["services"]["stt"], compose["services"]["llm"], compose["services"]["host"]
+    assert stt["image"] == "${STT_IMAGE:-" + llm["image"] + "}"   # 기본은 llm 과 같은 vLLM, speaches 로 바꿀 자리
+    assert "${STT_MODEL:-openai/whisper-large-v3-turbo}" in stt["command"]
+    assert "--gpu-memory-utilization ${STT_GPU_UTIL:-0.15}" in stt["command"]
+    assert "--max-model-len 448" in stt["command"]
+    assert host["environment"]["STT_BASE_URL"] == "${HOST_STT_BASE_URL:-http://stt:8000/v1}"
+    assert host["environment"]["STT_MODEL"] == "${HOST_STT_MODEL:-${STT_MODEL:-openai/whisper-large-v3-turbo}}"
 
 
 def test_gpu_guard_stops_with_numbers_when_short():
