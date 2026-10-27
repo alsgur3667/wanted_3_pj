@@ -176,3 +176,24 @@ def test_task_whose_owner_is_left_for_later_is_not_owned_by_speaker():
                        "quote": "담당자 정해지면 하는 걸로", "time": "01:20"})
     task = next(x for x in build(r, t, ROLES, NAMES, 90.0).tasks if "마케팅" in x["title"])
     assert task["owner"] == "담당 확인 필요"
+
+
+def test_hold_with_self_commitment_also_makes_task():
+    # 02: «쿠폰 표시는 제가 기획 쪽에서 확인해 볼게요. 오늘은 정하지 말고 보류해요» → 보류 + 할 일(10/27, 13판에서 10번 중 9번 놓침)
+    t = TRANSCRIPT + "\n[01:30] 화자 1: 쿠폰 표시는 제가 기획 쪽에서 한 번 확인해 볼게요. 오늘은 정하지 말고 보류해요."
+    r = raw()
+    r["items"].append({"kind": "보류", "text": "쿠폰 표시를 이번에 뺄지", "speaker": 1,
+                       "quote": "오늘은 정하지 말고 보류해요", "time": "01:30"})
+    m = build(r, t, ROLES, NAMES, 100.0)
+    hold = m.text.split("\n보류", 1)[1].split("할 일(업무별)", 1)[0]
+    task = next(x for x in m.tasks if "쿠폰 표시" in x["title"])
+    assert "쿠폰 표시" in hold and task["owner"] == "기획(추정)" and task["group"] == "기획"
+
+
+def test_hold_with_commitment_not_duplicated_when_task_exists():
+    t = TRANSCRIPT + "\n[01:30] 화자 1: 쿠폰 표시는 제가 확인해 볼게요. 오늘은 보류해요."
+    r = raw()
+    r["items"] += [{"kind": "보류", "text": "쿠폰 표시를 이번에 뺄지", "speaker": 1, "quote": "오늘은 보류해요", "time": "01:30"},
+                   {"kind": "할 일", "text": "쿠폰 표시를 이번에 뺄지 확인", "speaker": 1, "quote": "쿠폰 표시는 제가 확인해 볼게요",
+                    "time": "01:30"}]
+    assert sum("쿠폰 표시" in x["title"] for x in build(r, t, ROLES, NAMES, 100.0).tasks) == 1

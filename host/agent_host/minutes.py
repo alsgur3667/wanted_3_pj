@@ -19,6 +19,7 @@ NO_OWNER = "담당 확인 필요"
 MIN_QUOTE = 4   # 이보다 짧은 근거(«네» · «3»)는 어디에나 있어 근거로 치지 않는다
 # 사람만 안 정한 일(«담당자 정해지면 · 누가 할지는 다음 회의에서»)은 보류가 아니라 할 일(담당 확인 필요) — 10/27 팀 기준
 _OWNER_LATER = re.compile(r"(담당자?\s*(가|는|를)?\s*정해지면|누가\s*할지)")
+_COMMIT = re.compile(r"(확인해\s*볼게요|알아\s*볼게요|찾아\s*볼게요|살펴\s*볼게요|확인해\s*보겠|알아보겠|확인할게요)")   # 스스로 맡는 말
 _REQUEST = re.compile(r"(주세요|주실\s*수|부탁|해\s*줘)")   # 남에게 시키는 말 — 말한 사람이 담당이 아니다
 
 
@@ -139,6 +140,19 @@ def build(raw: dict, transcript: str, roles: list[str], names: list[str], durati
             if i["kind"] == "보류":
                 notes.append(f"보류 «{i['text'][:20]}» → 할 일(사람만 정하지 않음)")
             i.update(kind="할 일", owner=NO_OWNER, speaker=None)   # 말한 사람이 담당이 아니다
+
+    for i in list(items):   # 보류이면서 «제가 확인해 볼게요»처럼 스스로 맡은 일 → 보류는 두고 할 일도(10/27 02)
+        if i["kind"] != "보류":
+            continue
+        said = next((ln for ln in transcript.splitlines() if _grounded(i.get("quote") or "", ln)), "")
+        if not _COMMIT.search(f"{said} {i.get('quote') or ''}"):
+            continue
+        title = f"{i['text']} 확인"
+        if any(x["kind"] == "할 일" and (_same(x["text"], title) or _same(x["text"], i["text"])) for x in items):
+            continue
+        notes.append(f"보류 «{i['text'][:20]}»에 스스로 맡은 말이 있어 할 일도 만듦")
+        items.append({"kind": "할 일", "text": title, "speaker": i.get("speaker"), "quote": i.get("quote"),
+                      "time": i["time"], "grounded": i["grounded"]})
 
     # 결정 · 보류에 같은 항목이 있으면 결정에서 뺀다
     holds = [i["text"] for i in items if i["kind"] == "보류"]
