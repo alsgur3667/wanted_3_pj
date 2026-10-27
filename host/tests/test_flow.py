@@ -248,3 +248,11 @@ def test_meeting_node_v3_rules():
     assert node.version >= 3
     for words in ("배경", "다음에 다시", "보류", "질문이 없으면 «없음»"):
         assert words in node.prompt
+
+
+def test_meeting_node_v4_waiting_answer_goes_to_question():
+    from agent_host.flow import NODES
+
+    node = NODES["meeting"]
+    assert node.version >= 4
+    assert "물어보고 알려 주겠다" in node.prompt and "보류에 넣지 않는다" in node.prompt
