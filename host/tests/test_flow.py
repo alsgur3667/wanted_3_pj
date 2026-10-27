@@ -246,7 +246,7 @@ def test_meeting_node_v3_rules():
 
     node = NODES["meeting"]
     assert node.version >= 3
-    for words in ("배경", "다음에 다시", "보류", "질문이 없으면 «없음»"):
+    for words in ("배경", "다음에 다시", "보류"):   # «질문이 없으면 없음»은 12판부터 minutes.py 가 지킨다(test_minutes)
         assert words in node.prompt
 
 
@@ -278,8 +278,8 @@ def test_meeting_node_v7_speaker_names_and_open_questions():
 
     p = NODES["meeting"].prompt
     assert NODES["meeting"].version >= 7
-    for words in ("참석:", "단서", "화자 2(확인 필요)", "짐작하지 않는다",    # 화자 → 이름 잇기
-                  "할 일이 아니라 질문", "빠짐없이"):                       # 열린 물음 · 결정 빠짐(기준선 10/27)
+    for words in ("단서", "짐작하지 않는다",    # 화자 → 이름 잇기(«참석:» · «화자 N(확인 필요)» 모양은 12판부터 minutes.py)
+                  "할 일이 아니라 질문", "빠짐없이"):   # 열린 물음 · 결정 빠짐(기준선 10/27)
         assert words in p, words
 
 
@@ -308,7 +308,7 @@ def test_meeting_node_v11_limits_fixes_and_names():
 
     p = NODES["meeting"].prompt
     assert NODES["meeting"].version >= 11
-    for words in ("의견 · 답을 달라는 말은 ④", "구성원 목록에만 있고 글에 없는 이름", "회의록 맨 위에",
+    for words in ("의견 · 답을 달라는 말은 ④", "받아쓴 글에 그 이름이 실제로 나온",   # 목록에만 있는 이름 · 참석 위치는 12판부터 minutes.py
                   "받아쓴 녹음일 때, 문맥상 말이 안 될 때만 바로잡는다"):
         assert words in p, words
     assert "미루는 말(③의 신호)" not in p
@@ -319,3 +319,14 @@ def test_stt_fixes_missing_file_does_not_break_import(tmp_path, monkeypatch):
 
     monkeypatch.setattr(flow, "_HERE", tmp_path)
     assert flow._stt_fixes() == ""
+
+
+def test_meeting_node_v12_uses_draft_minutes():
+    from agent_host.flow import NODES, allowed
+
+    node = NODES["meeting"]
+    p = node.prompt
+    assert node.version >= 12 and allowed(node, "tracker__draft_minutes")
+    for words in ("tracker__draft_minutes", "quote", "role", "구성원 직함", "how"):
+        assert words in p, words
+    assert p.index("tracker__draft_minutes") < p.index("tracker__save_minutes")   # 글 회의록은 실패했을 때만
