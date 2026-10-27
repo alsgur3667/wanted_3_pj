@@ -34,3 +34,12 @@
 | [docs/devlog/](docs/devlog/) | 날짜별 개발 기록 |
 | [docs/retro/](docs/retro/) | 날짜별 회고 |
 | [docs/research/README.md](docs/research/README.md) | 프로젝트 근거 자료 — 협업 · AI 활용 불편 |
+
+## 발표 · 설명 자료
+
+| 자료 | 무엇을 보여 주나 | 다시 만들기 |
+|---|---|---|
+| [docs/prompts/manager-prompts.html](docs/prompts/manager-prompts.html) | 매니저가 질문을 처리하는 단계 — 어떤 역할의 모델(OCR · STT · LLM)이 무엇을 받고 돌려주는지, 지시문 원문, 활용하는 모델 | `python scripts/build_prompt_viewer.py` ([안내](docs/prompts/README.md)) |
+| [docs/planning/2026-10-29-role-results.md](docs/planning/2026-10-29-role-results.md) | 같은 일에 개발자 · 비개발자가 받는 답과 각자 얻는 것(실제 답) | — |
+| [docs/tests/role-pairs/README.md](docs/tests/role-pairs/README.md) | 직군별 답 품질 측정 — 비개발자 답 20/36 → 34/36 | `python scripts/eval_roles.py` |
+| [docs/planning/2026-10-27-mid-check.md](docs/planning/2026-10-27-mid-check.md) | 10/27 중간 점검 자료 — 사용자 플로우 · 데이터 · 프롬프트 | — |

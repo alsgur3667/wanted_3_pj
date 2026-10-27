@@ -1,0 +1,201 @@
+<!doctype html>
+<!-- 매니저 지시문 페이지 틀. scripts/build_prompt_viewer.py 가 데이터 자리(script id="data")에 녹화 데이터를 넣어 docs/prompts/manager-prompts.html 을 만든다 -->
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>매니저 지시문과 답</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* 왼쪽 질문 목록 + 가운데 단계 카드 + 아래 설명 패널. 색: 사람 주황 · 코드 파랑 · AI 보라 */
+:root{--ink:#203347;--muted:#607589;--line:#dce5ed;--bg:#f4f7fa;--paper:#ffffff;--blue:#205f9d;--purple:#7150bd;--orange:#b26a00;
+--ai:#f0eaff;--code:#eaf3fe;--human:#fff1d9;--pre:#f3f6f9;--sel:#e6eef7;
+--font:"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;--mono:Consolas,"Malgun Gothic",monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ink:#e2e9f0;--muted:#98a9ba;--line:#2c3a48;--bg:#121a22;--paper:#18222c;--blue:#7fb3e6;--purple:#b9a2ef;--orange:#f0b45a;--ai:#2a2340;--code:#17293d;--human:#3a2d14;--pre:#1f2b37;--sel:#1f3247;color-scheme:dark}}
+:root[data-theme="dark"]{--ink:#e2e9f0;--muted:#98a9ba;--line:#2c3a48;--bg:#121a22;--paper:#18222c;--blue:#7fb3e6;--purple:#b9a2ef;--orange:#f0b45a;--ai:#2a2340;--code:#17293d;--human:#3a2d14;--pre:#1f2b37;--sel:#1f3247;color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.6}
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between;
+ background:var(--paper);border-bottom:1px solid var(--line);padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--paper)}
+.brand b{font-size:1.15rem}.brand span{color:var(--muted);font-size:.85rem;margin-left:8px}
+.tabs{display:flex;flex-wrap:wrap;gap:4px}
+.tabs button{border:0;background:transparent;color:var(--ink);font:inherit;font-size:.9rem;padding:6px 12px;border-radius:6px;cursor:pointer}
+.tabs button[aria-selected="true"]{background:var(--sel);color:var(--blue);font-weight:700}
+.layout{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:calc(100% - 52px)}
+aside{border-right:1px solid var(--line);background:var(--paper);padding:14px 10px}
+aside h6{margin:4px 8px 8px;font-size:.8rem;color:var(--muted);font-weight:600}
+.qbtn{display:grid;grid-template-columns:22px 1fr;gap:2px 6px;width:100%;text-align:left;border:0;background:transparent;color:var(--ink);font:inherit;padding:8px;border-radius:6px;cursor:pointer}
+.qbtn small{grid-column:2;color:var(--muted);font-size:.78rem;line-height:1.3}
+.qbtn .n{color:var(--muted);font-size:.8rem;padding-top:2px}
+.qbtn b{font-size:.9rem;line-height:1.35}
+.qbtn[aria-current="true"]{background:var(--sel)}
+main{padding-block:18px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));min-width:0}
+.crumb{color:var(--muted);font-size:.82rem}
+h1{font-size:1.45rem;margin:2px 0 10px;text-wrap:balance}
+.said{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-bottom:12px}
+.said span{color:var(--muted);font-size:.8rem;margin-right:10px}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:.82rem;color:var(--muted);margin:6px 0 10px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;border:1px solid var(--line)}
+.board{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:14px}
+.board p.hint{margin:0 0 10px;color:var(--muted);font-size:.82rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px 22px;counter-reset:s}
+.card{position:relative;text-align:left;border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;font:inherit;color:var(--ink);cursor:pointer;min-height:104px}
+.card:not(:last-child)::after{content:"→";position:absolute;right:-17px;top:40%;color:var(--muted);font-size:.9rem}
+.card.human{background:var(--human);border-color:color-mix(in srgb,var(--orange) 45%,var(--line))}
+.card.code{background:var(--code);border-color:color-mix(in srgb,var(--blue) 35%,var(--line))}
+.card.ai{background:var(--ai);border-color:color-mix(in srgb,var(--purple) 40%,var(--line))}
+.card[aria-pressed="true"]{outline:3px solid var(--blue);outline-offset:1px}
+.card:focus-visible,.qbtn:focus-visible,.tabs button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.card .k{display:flex;justify-content:space-between;font-size:.74rem;color:var(--muted);font-weight:600}
+.card .t{display:block;font-weight:700;font-size:.98rem;line-height:1.35;margin:4px 0}
+.card .s{display:block;font-size:.8rem;color:var(--muted);line-height:1.4;word-break:break-all}
+.panel{margin-top:14px;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.panel h2{font-size:1.08rem;margin:0 0 4px}
+.panel .does{margin:0 0 10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}
+.chip{font-size:.78rem;background:var(--ai);border:1px solid var(--line);border-radius:999px;padding:2px 10px}
+.io{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.io>div{min-width:0}
+.io h3,.panel h3{font-size:.85rem;color:var(--muted);margin:6px 0 4px}
+pre{white-space:pre-wrap;word-break:break-word;font-family:var(--mono);font-size:.82rem;line-height:1.55;background:var(--pre);border-radius:6px;padding:10px 12px;margin:0 0 10px;max-height:460px;overflow:auto}
+pre.out{border-left:3px solid var(--purple)}
+details{margin:6px 0 10px}details summary{cursor:pointer;color:var(--blue);font-size:.88rem}
+.view[hidden]{display:none}
+.list{display:grid;gap:12px}
+.item{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.item h3{margin:0 0 2px;font-size:1rem}
+.item .where{color:var(--muted);font-size:.8rem;font-family:var(--mono);margin-bottom:6px}
+.tag{display:inline-block;font-size:.75rem;background:var(--code);color:var(--blue);border-radius:4px;padding:1px 8px;margin-right:6px}
+.rec{display:inline-block;font-size:.75rem;background:var(--human);color:var(--orange);border-radius:4px;padding:1px 8px;margin-left:6px;font-weight:700}
+.intro{max-width:72ch;color:var(--muted)}
+table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:600}
+.tw{overflow-x:auto;background:var(--paper);border:1px solid var(--line);border-radius:10px}
+@media (max-width:820px){.layout{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line)}.io{grid-template-columns:1fr}.card:not(:last-child)::after{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head><body>
+<script id="data" type="application/json">/*DATA*/</script>
+<header class="top">
+  <div class="brand"><b>@매니저</b><span id="sub">지시문과 실제 답</span></div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-view="flow" aria-selected="true">질문별 흐름</button>
+    <button role="tab" data-view="models" aria-selected="false">활용하는 모델</button>
+    <button role="tab" data-view="prompts" aria-selected="false">지시문 원문</button>
+    <button role="tab" data-view="outputs" aria-selected="false">결과물 형식</button>
+    <button role="tab" data-view="findings" aria-selected="false">눈에 띈 것 · 다음 작업</button>
+  </nav>
+</header>
+
+<div class="layout">
+  <aside>
+    <h6>어떤 질문인가요?</h6>
+    <div id="qlist"></div>
+  </aside>
+  <main>
+    <section class="view" id="v-flow">
+      <div class="crumb" id="crumb"></div>
+      <h1 id="qtitle"></h1>
+      <div class="said" id="said"></div>
+      <div class="legend"><span><i style="background:var(--human)"></i>사람</span><span><i style="background:var(--code)"></i>코드</span><span><i style="background:var(--ai)"></i>AI 모델 — 카드에 역할(LLM · STT · OCR)을 적음</span></div>
+      <div class="board">
+        <p class="hint">번호 순서대로 진행된다. 카드를 누르면 아래에 그 단계에서 모델이 받은 것과 돌려준 것이 나온다. 보라 카드의 모델은 팀 서버 · 내 PC 에서 도는 우리 모델이 맡는 자리다(«활용하는 모델» 탭). <span id="cond"></span></p>
+        <div class="grid" id="grid"></div>
+      </div>
+      <div class="panel" id="panel"></div>
+    </section>
+
+    <section class="view" id="v-models" hidden>
+      <h1>활용하는 모델 — 역할별</h1>
+      <p class="intro">매니저의 «AI»는 한 모델이 아니라 역할이 다른 모델 여럿이다. 모두 팀 서버나 내 PC 에서 돌리는 우리 모델이 기본이다. LLM 자리만 시연 · 서버 장애 때 GPT(유료 API)로 바꿔 끼울 수 있고, 지시문 · 흐름은 같다. 어느 LLM 을 쓸지는 호스트 설정(.env 의 OPENAI_MODEL · OPENAI_BASE_URL)이 정한다.</p>
+      <div class="tw"><table><thead><tr><th>역할</th><th>언제 부르나</th><th>받는 것 → 내는 것</th><th>어디서 도나</th><th>우리 모델</th><th>시연 · 장애 때</th></tr></thead><tbody id="mtable"></tbody></table></div>
+    </section>
+
+    <section class="view" id="v-prompts" hidden>
+      <h1>지시문 원문</h1>
+      <p class="intro">노드에서 모델을 부를 때마다 ① 직군 말투 → ② 팀 맥락 → ③ 노드 지시문 → ④ 공통 규칙을 이어 붙여 하나로 보낸다. 의도 분류 · 빠진 정보 확인은 이것과 따로, 짧은 전용 지시문 하나만 쓴다.</p>
+      <div class="list" id="plist"></div>
+    </section>
+
+    <section class="view" id="v-outputs" hidden>
+      <h1>결과물 형식은 도구 설명이 정한다</h1>
+      <p class="intro">이슈 본문 · 보고 글 · 회의록 칸을 어떤 모양으로 채울지는 노드 지시문보다 아래 도구 설명에 적혀 있다. 모델은 이 글을 읽고 도구 인자를 채운다. 여기에 없는 규칙(비개발자 보고 글의 개발 용어 금지 등)은 코드가 따로 검사한다.</p>
+      <div class="list" id="olist"></div>
+    </section>
+
+    <section class="view" id="v-findings" hidden>
+      <h1>녹화에서 눈에 띈 것</h1>
+      <p class="intro">녹화를 보고 적은 것과 그에 대한 결정이다(docs/prompts/notes.yaml). 질문별 흐름 탭에서 해당 질문을 열면 실제 모습을 볼 수 있다.</p>
+      <div class="list" id="flist"></div>
+      <h1 style="margin-top:28px">다음에 할 수 있는 작업</h1>
+      <div class="tw"><table><thead><tr><th></th><th>작업</th><th>하는 일</th><th>고치는 것</th><th>시간</th></tr></thead><tbody id="ntable"></tbody></table></div>
+      <p class="intro" style="margin-top:10px" id="recommend"></p>
+    </section>
+  </main>
+</div>
+
+<script>
+const D = JSON.parse(document.getElementById('data').textContent);
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t ?? '').replace(/[&<>]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
+let qi = 0, si = 0;
+
+function renderList() {
+  $('#qlist').innerHTML = D.questions.map((q, i) =>
+    `<button class="qbtn" data-i="${i}" aria-current="${i === qi}"><span class="n">${String(i + 1).padStart(2, '0')}</span>` +
+    `<b>${esc(q.node)}</b><small>${esc(q.who)}<br>${esc(q.text.length > 26 ? q.text.slice(0, 26) + '…' : q.text)}</small></button>`).join('');
+}
+function renderQ() {
+  const q = D.questions[qi];
+  $('#crumb').textContent = `${q.node} · ${q.who} · AI 모델: ${q.count}`;
+  $('#qtitle').textContent = `«${q.text.length > 34 ? q.text.slice(0, 34) + '…' : q.text}»`;
+  $('#said').innerHTML = `<span>보낸 말</span>${esc(q.text)}`;
+  $('#grid').innerHTML = q.steps.map((s, i) =>
+    `<button class="card ${s.who}" data-i="${i}" aria-pressed="${i === si}"><span class="k"><span>${esc(s.kind)}</span><span>${String(i + 1).padStart(2, '0')}</span></span>` +
+    `<span class="t">${esc(s.title)}</span><span class="s">${esc(s.sub)}</span></button>`).join('');
+  renderStep();
+}
+function blocks(list, cls) { return (list || []).map(([h, t]) => `<h3>${esc(h)}</h3><pre class="${cls || ''}">${esc(t)}</pre>`).join(''); }
+function renderStep() {
+  const s = D.questions[qi].steps[si];
+  let h = `<div class="crumb">${si + 1} / ${D.questions[qi].steps.length} · ${esc(s.kind)}</div><h2>${esc(s.title)}</h2><p class="does">${esc(s.does)}</p>`;
+  if (s.who === 'ai' && s.layers) {   // LLM 호출: 지시문 칩 · 받은 것 · 돌려준 것. STT · OCR 카드는 아래 blocks 로
+    h += `<div class="chips">${s.layers.map((l) => `<span class="chip">${esc(l)}</span>`).join('')}</div>`;
+    h += `<details><summary>이 호출에서 모델이 받은 지시문 전체 보기</summary><pre>${esc(s.system)}</pre></details>`;
+    h += `<div class="io"><div><h3 style="font-size:.95rem;color:var(--ink)">모델이 받은 것(이번에 새로 붙은 부분)</h3>${blocks(s.got) || '<p class="intro">(앞 호출과 같은 대화)</p>'}</div>` +
+         `<div><h3 style="font-size:.95rem;color:var(--ink)">모델이 돌려준 것</h3>${blocks(s.out, 'out') || '<p class="intro">(빈 답)</p>'}</div></div>`;
+  } else {
+    h += blocks(s.blocks);
+  }
+  $('#panel').innerHTML = h;
+}
+function renderStatic() {
+  const m = D.meta || {};
+  $('#sub').textContent = `지시문과 실제 답 · ${m.at || ''} 녹화`;
+  $('#cond').textContent = (m.base_url === 'openai' ? '이 녹화는 시연 설정이라 LLM 자리를 예비 모델(GPT)로 채웠다. ' : 'LLM 자리는 팀 서버 LLM 이다. ') + 'OCR · STT 결과는 시험용으로 미리 정한 값을 넣었다.' + (m.commit ? ` 코드 ${m.commit}.` : '');
+  $('#recommend').textContent = D.recommend || '';
+  $('#mtable').innerHTML = D.models.map((m) => `<tr><td><b>${esc(m.role)}</b></td><td>${esc(m.when)}</td><td>${esc(m.io)}</td><td>${esc(m.where)}</td><td>${esc(m.ours)}</td><td>${esc(m.spare)}</td></tr>`).join('');
+  let g = '';
+  $('#plist').innerHTML = D.prompts.map((p) => {
+    const head = p.group !== g ? `<h2 style="margin:10px 0 0;font-size:1.05rem">${esc(p.group)}</h2>` : '';
+    g = p.group;
+    return head + `<div class="item"><h3>${esc(p.name)}</h3><div class="where">${esc(p.where)}</div><pre>${esc(p.text)}</pre></div>`;
+  }).join('');
+  $('#olist').innerHTML = D.outputs.map((o) => `<div class="item"><h3>${esc(o.name)}</h3><div class="where">${esc(o.where)}</div><pre>${esc(o.text)}</pre></div>`).join('');
+  $('#flist').innerHTML = D.findings.map((f) => `<div class="item"><h3><span class="tag">${esc(f.tag)}</span>${esc(f.what)}</h3><p style="margin:4px 0 0">${esc(f.detail)}</p>${f.decision ? `<p style="margin:6px 0 0"><b>결정</b> ${esc(f.decision)}</p>` : ''}</div>`).join('');
+  $('#ntable').innerHTML = D.nexts.map((n) => `<tr><td><b>${esc(n.k)}</b></td><td>${esc(n.what)}${n.rec ? '<span class="rec">권장</span>' : ''}</td><td>${esc(n.how)}</td><td>${esc(n.fix)}</td><td>${esc(n.time)}</td></tr>`).join('');
+}
+function show(view) {
+  document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === view)));
+  document.querySelectorAll('.view').forEach((v) => { v.hidden = v.id !== 'v-' + view; });
+  try { localStorage.setItem('view', view); } catch (e) {}
+}
+document.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) show(b.dataset.view); });
+$('#qlist').addEventListener('click', (e) => { const b = e.target.closest('.qbtn'); if (!b) return; qi = +b.dataset.i; si = firstAi(); renderList(); renderQ(); show('flow'); });
+$('#grid').addEventListener('click', (e) => { const b = e.target.closest('.card'); if (!b) return; si = +b.dataset.i;
+  document.querySelectorAll('.card').forEach((c) => c.setAttribute('aria-pressed', String(c === b))); renderStep(); });
+function firstAi() { const i = D.questions[qi].steps.findIndex((s) => s.who === 'ai'); return i < 0 ? 0 : i; }
+si = firstAi();
+renderList(); renderQ(); renderStatic();
+const hash = location.hash.slice(1);
+if (['models', 'flow', 'prompts', 'outputs', 'findings'].includes(hash)) show(hash);
+if (/^q\d+$/.test(hash)) { qi = Math.min(+hash.slice(1), D.questions.length) - 1; si = firstAi(); renderList(); renderQ(); }
+</script>
+</body></html>
