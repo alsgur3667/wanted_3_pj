@@ -1,0 +1,16 @@
+# 받아쓰기 엔진 목록 — scripts/compare_stt.py 가 읽는다. 주소는 내 PC 에서 터널(ops.py tunnel stt)을 연 기준
+# 키는 파일에 적지 않는다: api_key_env 에 환경 변수 이름만 적는다
+engines:
+  - name: turbo                     # 기본 엔진(서버 vLLM, compose 의 stt 기본값)
+    base_url: http://127.0.0.1:8230/v1
+    model: openai/whisper-large-v3-turbo
+  - name: large-v3                  # 같은 vLLM 자리에 STT_MODEL=openai/whisper-large-v3 로 올린 뒤 잰다
+    base_url: http://127.0.0.1:8230/v1
+    model: openai/whisper-large-v3
+  - name: faster-whisper            # speaches 로 올린 뒤 잰다(STT_IMAGE · command 를 바꿈, #14 결정 자료)
+    base_url: http://127.0.0.1:8230/v1
+    model: Systran/faster-whisper-large-v3
+  - name: openai                    # 유료 API. 녹음이 외부로 나가니 시험용 대본 녹음만 쓴다
+    base_url: https://api.openai.com/v1
+    model: whisper-1
+    api_key_env: STT_COMPARE_OPENAI_KEY

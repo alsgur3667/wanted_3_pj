@@ -90,3 +90,15 @@ def test_너무_큰_결과는_거절(logs):
 def test_시스템_기록(logs):
     d = client(logs).get("/api/system").json()
     assert d["records"][0]["gpus"][0]["temp_c"] == 55
+
+
+def test_받아쓰기_비교_올리기와_보기(tmp_path):
+    from tests.test_dashboard_sources import STT
+
+    c = client(tmp_path)
+    r = c.post("/api/stt", json=STT)
+    assert r.status_code == 201
+    name = r.json()["file"]
+    assert c.get("/api/stt").json()[0]["engine"] == "turbo"
+    assert c.get(f"/api/stt/{name}").json()["runs"][0]["audio"] == "01-coupon.m4a"
+    assert c.post("/api/stt", json={"meta": {}}).status_code == 400
