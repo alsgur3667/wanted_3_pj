@@ -29,6 +29,7 @@ from agent_host.approvals import ApprovalBroker
 from agent_host.attachments import MAX_IMAGES, AttachmentError, Attachments
 from agent_host.picker import pick
 from agent_host import attachments as att_mod
+from agent_host.diarize import diarizer_from_env
 from agent_host.transcribe import AUDIO_EXT, stt_from_env
 from agent_host.llm import LLM
 from agent_host.orchestrator import Orchestrator
@@ -141,7 +142,9 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     tracer = TraceLog(os.environ.get("AGENT_HOST_TRACE") or Path(db_path).parent / "trace.jsonl")
     orchestrator = Orchestrator(registry, presets, store, llm, approvals, workspace=workspace, flow=flow,
                                 tracer=tracer, client=os.environ.get("AGENT_HOST_CLIENT") or "local-host",
-                                stt=stt if stt is not None else stt_from_env(os.environ), attachments=attachments)
+                                stt=stt if stt is not None else stt_from_env(os.environ), attachments=attachments,
+                                diarizer=diarizer_from_env(os.environ) if stt_from_env(os.environ) or stt else None,
+                                stt_prompt=os.environ.get("STT_PROMPT") == "1")
 
     # 서버 호스트(바인딩이 127.0.0.1 밖)는 로그인 토큰으로 사람을 정한다. 로컬 호스트는 지금처럼 계정 헤더만 본다
     if require_token is None:

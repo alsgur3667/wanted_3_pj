@@ -304,6 +304,7 @@ def _run_one(sc, llm, flow, acc, create_app, Store, TestClient) -> dict:
         place = channel_of(sc)
         h = {"X-Agent-Host": "1", "X-Agency-Account": acc["id"]}
         reply, args, results, cards, approval = "", [], [], [], False
+        calls = []                             # [{name: «직원.도구», args}] — 회의록 채점(eval_meeting.py)이 쓴다
         names: dict[str, str] = {}             # 도구 호출 id → «직원.도구»
         approved, denied = [], []
         with TestClient(app, base_url="http://127.0.0.1:8765") as client:
@@ -339,6 +340,7 @@ def _run_one(sc, llm, flow, acc, create_app, Store, TestClient) -> dict:
                         elif e["type"] == "tool_call":
                             args.append(e.get("args"))
                             names[e.get("call_id")] = f"{e.get('agent')}.{e.get('tool')}"
+                            calls.append({"name": names[e.get("call_id")], "args": e.get("args") or {}})
                         elif e["type"] == "tool_result":
                             results.append({k: e.get(k) for k in ("ok", "summary", "error")})
                         elif e["type"] == "approval_request":
@@ -355,7 +357,7 @@ def _run_one(sc, llm, flow, acc, create_app, Store, TestClient) -> dict:
         lines = trace_path.read_text(encoding="utf-8").splitlines() if trace_path.exists() else []
         trace = json.loads(lines[-1]) if lines else {}
     return {"reply": reply.strip(), "tool_args": args, "tool_results": results, "cards": cards, "approval": approval,
-            "approved": approved, "denied": denied, "trace": trace}
+            "approved": approved, "denied": denied, "trace": trace, "tool_calls": calls}
 
 
 def _write_aggregate(label: str, prefixes: list[str]) -> int:

@@ -191,6 +191,62 @@ def save_minutes(ctx: ToolContext, title: str, body: str, where: str = "issue") 
             "table": {"columns": ["항목", "주소"], "rows": [[item.key, item.url]]}}
 
 
+def _built(ctx: ToolContext, minutes: dict):
+    """정해진 칸 회의록을 코드 규칙으로 확인 · 고친다. 틀리면 무엇이 틀렸는지 ToolError 로(두 번째부터는 글 회의록으로 안내)."""
+    from agent_host.minutes import MinutesError, build
+
+    project = _project(ctx)
+    members = project.get("members") or []
+    turn = ctx.turn if ctx.turn is not None else {}
+    try:
+        return build(minutes, turn.get("transcript") or "", list(dict.fromkeys(m.get("title") for m in members if m.get("title"))),
+                     [m.get("name") for m in members if m.get("name")], turn.get("duration"),
+                     {m["name"]: m["title"] for m in members if m.get("name") and m.get("title")})
+    except MinutesError as e:
+        turn["draft_failures"] = turn.get("draft_failures", 0) + 1
+        if turn["draft_failures"] >= 2:
+            raise ToolError(f"{e}. 두 번 틀렸으니 tracker__save_minutes 로 글 회의록을 남기고 할 일은 tracker__create_task 로 만든다") from e
+        raise ToolError(f"{e}. 고쳐서 다시 부른다") from e
+
+
+def preview_draft(ctx: ToolContext, minutes: dict) -> dict:
+    m = _built(ctx, minutes)
+    rows = [["회의록", _minutes_title(m.title)], ["내용", _short(m.text)]]
+    rows += [[f"할 일 · {t['group']}", f"{t['title']} — {t['owner']}" + (f" · {t['due']}" if t["due"] else "")] for t in m.tasks]
+    rows += [["코드가 고친 것", n] for n in m.notes[:5]]
+    return {"summary": f"회의록 하나와 할 일 {len(m.tasks)}개를 남긴다", "table": {"columns": ["항목", "내용"], "rows": rows}}
+
+
+@tool(requires_approval=True, preview=preview_draft)
+def draft_minutes(ctx: ToolContext, minutes: dict) -> dict:
+    """녹음 · 회의 메모를 정해진 칸(JSON)으로 정리해 회의록과 할 일을 한 번에 남긴다(승인 카드 한 장).
+    minutes = {"title": "날짜 · 주제", "background": ["왜 모였는지(문제 · 숫자) [분:초]"],
+      "speakers": [{"speaker": 번호, "name": 이름 또는 null, "role": 구성원 직함 또는 null, "how": "name|role|unknown",
+                    "evidence": 그렇게 본 단서}],
+      "items": [{"kind": "결정|보류|할 일|질문", "text": 내용, "speaker": 말한 화자 번호, "owner": 담당(아는 경우만),
+                 "due": 기한(말한 경우만), "quote": 받아쓴 글에서 그대로 옮긴 짧은 근거, "time": "분:초"}]}.
+    규칙(근거 확인 · 글에 없는 이름 지움 · 직무 추정 표시 · 담당 채움 · 결정과 보류 중복 · 업무별 묶기)은 이 도구가 지킨다."""
+    m = _built(ctx, minutes)
+    tracker = _tracker(ctx)
+    try:
+        head = tracker.create_item(_minutes_title(m.title), m.text, labels=(MINUTES_LABEL,))
+    except TrackerError as e:
+        raise ToolError(str(e)) from e
+    made, failed = [[head.key, head.title, head.url]], []
+    for t in m.tasks:   # 회의록이 생긴 뒤에는 오류로 끝내지 않는다 — 다시 부르면 회의록이 또 생긴다(10/27 검토)
+        try:
+            item = tracker.create_item(t["title"], f"{t['body']}\n확인: 회의록 {head.key}")
+            made.append([item.key, item.title, item.url])
+        except TrackerError as e:
+            failed.append(t["title"])
+            made.append(["남기지 못함", t["title"], str(e)])
+    summary = f"{tracker.where()}에 회의록 {head.key}와 할 일 {len(m.tasks) - len(failed)}개를 남겼다"
+    if failed:
+        summary += (f". 할 일 {len(failed)}개는 남기지 못했다 — draft_minutes 를 다시 부르지 말고 "
+                    f"tracker__create_task 로 그것만 만든다(본문에 «확인: 회의록 {head.key}»)")
+    return {"summary": summary, "table": {"columns": ["항목", "제목", "주소"], "rows": made}}
+
+
 def _destinations(ctx: ToolContext, ref: str) -> list[tuple[str, object, str]]:
     """진행 보고를 남길 구성원들의 작업 도구. (누구의 어디, 도구 또는 오류, 남기는 방법).
     ref는 말한 사람의 도구 항목이라 그 도구에서만 댓글로 쓰고, 나머지는 새 항목으로 쓴다."""
@@ -252,5 +308,5 @@ AGENT = Agent(
     id="tracker",
     name="작업 도구 담당",
     description="사람마다 고른 GitHub · Jira · Notion · Slack에서 할 일을 보고 만들고, 개발 진행을 쉬운 말로 팀에 알린다.",
-    tools=[list_tasks, list_pulls, search_tasks, create_task, send_progress_report, save_minutes],
+    tools=[list_tasks, list_pulls, search_tasks, create_task, send_progress_report, save_minutes, draft_minutes],
 )

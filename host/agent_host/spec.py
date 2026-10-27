@@ -41,6 +41,7 @@ class ToolContext:
     project: dict | None = None
     author: str | None = None
     services: Any = None
+    turn: dict | None = None  # 이 턴의 재료(회의 정리: {"transcript": 받아쓴 글 · 붙인 메모, "duration": 녹음 길이})
 
 
 class ToolError(Exception):

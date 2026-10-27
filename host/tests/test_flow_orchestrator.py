@@ -471,3 +471,69 @@ async def test_audio_turn_does_not_send_earlier_history(store, conv, tmp_path):
     messages, _ = llm.calls[0]
     assert all("옛 회의록" not in str(m.get("content")) for m in messages)
     assert "[00:00] 가" in messages[-1]["content"]
+
+
+async def test_audio_turn_passes_diarizer_and_notes_fallback(store, conv, tmp_path):
+    from agent_host.diarize import Turn
+
+    orch, llm, _, rec = _audio_setup(store, tmp_path, [TurnEnd("정리", [])], [{"text": "가"}, {"text": "나"}])
+    orch.diarizer = lambda wav: [Turn(0, 20, 1), Turn(20.5, 40, 2)]
+    await collect(orch.run_turn(conv, "@매니저 회의 정리해 줘", "non_dev", audio=[rec]))
+    assert "화자 1: 가" in llm.calls[0][0][-1]["content"] and "화자 2: 나" in llm.calls[0][0][-1]["content"]
+
+
+async def test_audio_turn_diarizer_failure_is_noted(store, conv, tmp_path):
+    orch, llm, _, rec = _audio_setup(store, tmp_path, [TurnEnd("정리", [])], [{"text": "가"}, {"text": "나"}])
+
+    def broken(wav):
+        raise RuntimeError("모델 오류")
+
+    orch.diarizer = broken
+    await collect(orch.run_turn(conv, "@매니저 회의 정리해 줘", "non_dev", audio=[rec]))
+    assert "화자 구분 없이 받아썼어요" in llm.calls[0][0][-1]["content"]
+
+
+async def test_stt_prompt_off_by_default(store, conv, tmp_path):
+    orch, _, _, rec = _audio_setup(store, tmp_path, [TurnEnd("정리", [])], [{"text": "가"}])
+    assert orch.stt_prompt is False
+    await collect(orch.run_turn(conv, "@매니저 회의 정리해 줘", "non_dev", audio=[rec]))
+
+
+async def test_audio_turn_gives_transcript_to_tool_context(store, conv, tmp_path):
+    from agent_host.llm import ToolCall
+
+    seen = {}
+
+    @tool
+    def draft_minutes(ctx: ToolContext, minutes: dict) -> dict:
+        """시험용."""
+        seen["turn"] = ctx.turn
+        return {"summary": "ok", "table": None}
+
+    orch, _, _, rec = _audio_setup(store, tmp_path, [TurnEnd("", [ToolCall("c1", "tracker__draft_minutes", '{"minutes": {}}')]),
+                                                     TurnEnd("정리", [])], [{"text": "가"}])
+    orch.registry.agents["tracker"] = Agent(id="tracker", name="작업 도구", description="",
+                                            tools=[list_tasks, search_tasks, create_task, draft_minutes])
+    await collect(orch.run_turn(conv, "@매니저 회의 정리해 줘", "non_dev", audio=[rec]))
+    assert seen["turn"]["transcript"].startswith("[00:00] 가") and seen["turn"]["duration"] > 0
+
+
+async def test_next_turn_draft_uses_earlier_meeting_material(store, conv, tmp_path):
+    # 글 메모는 «먼저 묻기» 다음 턴에 회의록을 만든다. 그 턴의 말(«응 남겨 줘»)이 아니라 앞의 메모를 근거로(10/27 검토)
+    from agent_host.llm import ToolCall
+
+    seen = {}
+
+    @tool
+    def draft_minutes(ctx: ToolContext, minutes: dict) -> dict:
+        """시험용."""
+        seen["turn"] = ctx.turn
+        return {"summary": "ok", "table": None}
+
+    orch, llm = make(store, [route("meeting"), TurnEnd("정리했어요. 이슈로 남길까요?", []), route("meeting"),
+                             TurnEnd("", [ToolCall("c1", "tracker__draft_minutes", '{"minutes": {}}')]), TurnEnd("남겼어요", [])])
+    orch.registry.agents["tracker"] = Agent(id="tracker", name="작업 도구", description="",
+                                            tools=[list_tasks, search_tasks, create_task, draft_minutes])
+    await collect(orch.run_turn(conv, "회의 메모 정리해 줘: 쿠폰은 한 장만 쓰기로 했다. 현우가 PR 을 올린다.", "non_dev"))
+    await collect(orch.run_turn(conv, "응 남겨 줘", "non_dev"))
+    assert "쿠폰은 한 장만" in seen["turn"]["transcript"]

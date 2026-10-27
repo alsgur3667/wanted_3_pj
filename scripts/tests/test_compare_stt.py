@@ -91,3 +91,22 @@ def test_ref_found_in_meetings_folder(tmp_path):
 def test_engines_file_lists_four_candidates():
     names = [e["name"] for e in cs.load_engines(cs.ROOT / "docs" / "tests" / "stt" / "engines.yaml")]
     assert names == ["turbo", "large-v3", "faster-whisper", "openai"]
+
+
+def test_speaker_acc_matches_lines_to_speakers():
+    ref = [("지수", "오늘은 쿠폰 건만 빠르게 정리할게요"), ("현우", "네 저도 봤어요 쿠폰을 두 장"),
+           ("지수", "마이너스요 그럼 결제가 되는 거예요"), ("현우", "결제 단계에서 막히긴 해요")]
+    segs = [{"speaker": 1, "text": "오늘은 쿠폰 건만 빠르게 정리할게요"}, {"speaker": 2, "text": "네, 저도 봤어요. 쿠폰을 2장"},
+            {"speaker": 1, "text": "마이너스요? 그럼 결제가 되는 거예요?"}, {"speaker": 2, "text": "결제 단계에서 막히긴 해요."}]
+    assert cs.speaker_acc(ref, segs) == 1.0
+    swapped = [{**s, "speaker": 3 - s["speaker"]} for s in segs]
+    assert cs.speaker_acc(ref, swapped) == 1.0                        # 번호가 바뀌어도 짝을 찾아 잇는다
+    one_wrong = [*segs[:3], {**segs[3], "speaker": 1}]
+    assert cs.speaker_acc(ref, one_wrong) == 0.75
+    assert cs.speaker_acc(ref, [{**s, "speaker": None} for s in segs]) is None
+
+
+def test_speaker_ref_files_exist():
+    for name in ("01-coupon", "02-release-delay", "03-design-review", "04-standup", "05-undecided"):
+        lines = cs.load_speakers(name)
+        assert len(lines) >= 10 and all(who and text for who, text in lines)

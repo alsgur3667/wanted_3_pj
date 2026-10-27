@@ -24,7 +24,7 @@ from agent_host.presets import DEFAULT_PRESET, Preset
 from agent_host.registry import SEPARATOR, Registry
 from agent_host.spec import ToolContext, ToolError
 from agent_host.trace import TraceLog, TurnTrace
-from agent_host.transcribe import UNAVAILABLE, SttClient, SttUnavailable, TranscribeError, transcribe
+from agent_host.transcribe import UNAVAILABLE, SttClient, SttUnavailable, TranscribeError, stt_prompt, transcribe
 from agent_host.store import Store, effective_settings, missing_required
 
 
@@ -51,6 +51,8 @@ class Orchestrator:
         tracer: TraceLog | None = None,
         stt: SttClient | None = None,
         attachments=None,
+        diarizer=None,
+        stt_prompt: bool = False,
     ):
         self.registry = registry
         self.presets = presets
@@ -64,6 +66,9 @@ class Orchestrator:
         self.tracer = tracer        # 경로 기록(턴마다 한 줄). 없으면 남기지 않는다
         self.stt = stt              # 회의 녹음 받아쓰기 엔진. 없으면 녹음 턴은 «서버가 꺼져 있어요»
         self.attachments = attachments  # 받아쓴 녹음을 지울 첨부 보관소
+        self.diarizer = diarizer    # 화자 구분(녹음 → 화자 구간). 없으면 쉼에서 자르고 화자를 붙이지 않는다
+        # 받아쓰기 처음 문맥(이름 · 팀 용어). vLLM Whisper turbo 에서는 넣으면 «를, 를, 를…»로 무너져(10/27 실측) 기본은 끔
+        self.stt_prompt = stt_prompt
         self._states: dict[str, dict] = {}
 
     def state_for(self, agent_id: str) -> dict:
@@ -86,7 +91,8 @@ class Orchestrator:
             # 녹음 턴: 분류하지 않고 회의 정리로 간다. 받아쓰기는 메시지를 저장하기 전에 끝낸다(받아쓴 글을 함께 남긴다)
             yield {"type": "route", "intent": "meeting", "node": "meeting", "reason": "녹음 첨부"}
             heard = None
-            listening = self._transcribe(audio[0])
+            members = (self.workspace.project_of(conv) or {}).get("members", []) if self.workspace else []
+            listening = self._transcribe(audio[0], [m.get("name", "") for m in members if isinstance(m, dict)])
             try:
                 async for event in listening:
                     if event["type"] == "transcript":
@@ -109,7 +115,9 @@ class Orchestrator:
         project = self.workspace.project_of(conv) if self.workspace else None
         context = self.workspace.prompt(conv, author) if self.workspace else ""
         system = f"{preset.system_prompt}\n\n{context}" if context else preset.system_prompt
-        place = {"project": project, "author": author}
+        # 이 턴의 재료: 회의 정리 도구(draft_minutes)가 근거 문장을 받아쓴 글 · 붙인 메모에서 확인한다
+        turn = self._meeting_material(conversation_id, message)
+        place = {"project": project, "author": author, "turn": turn}
         account = self.store.get_account(author) if author else None
         # 게이트웨이 기록용: 첫 호출은 «매니저/프리셋», 도구를 부른 뒤의 호출은 «after/직원.도구»
         meta = {"client": self.client, "account": author, "role": account["role"] if account else None,
@@ -254,7 +262,21 @@ class Orchestrator:
         except Exception:  # noqa: BLE001 — 찾기 실패가 되묻기를 막지 않게
             return []
 
-    async def _transcribe(self, record: dict) -> AsyncIterator[dict]:
+    def _meeting_material(self, conversation_id: str, message: dict) -> dict:
+        """회의 정리 근거 글. 이 턴에 녹음이 있으면 그 받아쓴 글, 없으면 이 대화의 가장 최근 녹음 받아쓰기,
+        그것도 없으면 최근 사람 말들(글 메모는 «먼저 묻기» 다음 턴에 회의록을 만든다 — 그 턴의 «응 남겨 줘»만 보면 안 된다)."""
+        if message.get("transcript"):
+            return {"transcript": message["transcript"], "duration": (message.get("audio") or {}).get("duration")}
+        earlier = [m for m in self.store.messages(conversation_id) if m.get("role") == "user"][-20:]
+        audio = next((m for m in reversed(earlier) if m.get("transcript")), None)
+        if audio:
+            return {"transcript": audio["transcript"], "duration": (audio.get("audio") or {}).get("duration")}
+        texts = [content_for_llm(m) or "" for m in earlier[-6:]]
+        if not earlier or earlier[-1] is not message:
+            texts.append(content_for_llm(message) or "")
+        return {"transcript": "\n".join(t for t in texts if t), "duration": None}
+
+    async def _transcribe(self, record: dict, names: list[str] = ()) -> AsyncIterator[dict]:
         """녹음 하나를 받아쓴다. 진행(transcribe_progress)을 내보내고 끝에 transcript 또는 error 하나. 녹음은 끝나면 지운다."""
         stop = threading.Event()
         work = getter = None
@@ -270,7 +292,8 @@ class Orchestrator:
             def on_progress(done: int, total: int) -> None:
                 loop.call_soon_threadsafe(progress.put_nowait, (done, total))
 
-            work = asyncio.ensure_future(asyncio.to_thread(transcribe, path, self.stt, on_progress, stop))
+            work = asyncio.ensure_future(asyncio.to_thread(transcribe, path, self.stt, on_progress, stop, self.diarizer,
+                                                        stt_prompt(list(names)) if self.stt_prompt else ""))
             while True:
                 getter = asyncio.ensure_future(progress.get())
                 finished, _ = await asyncio.wait({work, getter}, return_when=asyncio.FIRST_COMPLETED)

@@ -246,7 +246,7 @@ def test_meeting_node_v3_rules():
 
     node = NODES["meeting"]
     assert node.version >= 3
-    for words in ("배경", "다음에 다시", "보류", "질문이 없으면 «없음»"):
+    for words in ("배경", "다음에 다시", "보류"):   # «질문이 없으면 없음»은 12판부터 minutes.py 가 지킨다(test_minutes)
         assert words in node.prompt
 
 
@@ -271,3 +271,70 @@ def test_meeting_node_v6_owner_only_when_named():
     node = NODES["meeting"]
     assert node.version >= 6
     assert "이름이 불린 사람만 담당" in node.prompt and "올린 사람" in node.prompt
+
+
+def test_meeting_node_v7_speaker_names_and_open_questions():
+    from agent_host.flow import NODES
+
+    p = NODES["meeting"].prompt
+    assert NODES["meeting"].version >= 7
+    for words in ("단서", "짐작하지 않는다",    # 화자 → 이름 잇기(«참석:» · «화자 N(확인 필요)» 모양은 12판부터 minutes.py)
+                  "할 일이 아니라 질문", "빠짐없이"):   # 열린 물음 · 결정 빠짐(기준선 10/27)
+        assert words in p, words
+
+
+def test_meeting_node_v8_names_only_from_transcript_and_fixes_slips():
+    from agent_host.flow import NODES
+
+    p = NODES["meeting"].prompt
+    assert NODES["meeting"].version >= 8
+    assert "받아쓴 글에 그 이름이 실제로 나온" in p                    # 구성원 목록에만 있는 이름을 붙이지 않는다
+    for fix in ("있수 → 이슈", "PRN → PR", "운영 제재 → 운영체제", "안내문고 → 안내 문구"):
+        assert fix in p, fix
+
+
+def test_meeting_node_v9_decides_one_section_in_order():
+    from agent_host.flow import NODES
+
+    p = NODES["meeting"].prompt
+    assert NODES["meeting"].version >= 9
+    assert p.index("① ") < p.index("② ") < p.index("③ ") < p.index("④ ")
+
+
+def test_meeting_node_v11_limits_fixes_and_names():
+    # 10/27 검토: 받아쓰기 바로잡기가 글 메모에도 걸림 · 목록에만 있는 이름. 10판의 «미루는 말이 있으면 ③»은
+    # 05 를 모두 보류로 보내(8.33) 11판에서 뺐다 — 다시 넣지 않게 함께 본다
+    from agent_host.flow import NODES
+
+    p = NODES["meeting"].prompt
+    assert NODES["meeting"].version >= 11
+    for words in ("의견 · 답을 달라는 말은 ④", "받아쓴 글에 그 이름이 실제로 나온",   # 목록에만 있는 이름 · 참석 위치는 12판부터 minutes.py
+                  "받아쓴 녹음일 때, 문맥상 말이 안 될 때만 바로잡는다"):
+        assert words in p, words
+    assert "미루는 말(③의 신호)" not in p
+
+
+def test_stt_fixes_missing_file_does_not_break_import(tmp_path, monkeypatch):
+    from agent_host import flow
+
+    monkeypatch.setattr(flow, "_HERE", tmp_path)
+    assert flow._stt_fixes() == ""
+
+
+def test_meeting_node_v12_uses_draft_minutes():
+    from agent_host.flow import NODES, allowed
+
+    node = NODES["meeting"]
+    p = node.prompt
+    assert node.version >= 12 and allowed(node, "tracker__draft_minutes")
+    for words in ("tracker__draft_minutes", "quote", "role", "구성원 직함", "how"):
+        assert words in p, words
+    assert p.index("tracker__draft_minutes") < p.index("tracker__save_minutes")   # 글 회의록은 실패했을 때만
+
+
+def test_meeting_node_v13_owner_missing_is_still_task():
+    from agent_host.flow import NODES
+
+    p = NODES["meeting"].prompt
+    assert NODES["meeting"].version >= 13
+    assert "담당자 정해지면" in p and "누가 할지는 다음 회의에서" in p and "일 자체를 미룬 것만" in p
