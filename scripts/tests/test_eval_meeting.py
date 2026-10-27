@@ -171,3 +171,10 @@ def test_role_accuracy_against_script_speakers():
     speakers = [{"speaker": 1, "role": "기획", "how": "role"}, {"speaker": 2, "role": "디자인", "how": "role"}]
     assert em.role_accuracy(speakers, fixture, truth) == {"hits": 1, "misses": 1, "skipped": 0}
     assert em.role_accuracy([{"speaker": 1, "how": "unknown"}], fixture, truth)["skipped"] == 1
+
+
+def test_role_label_in_attendance_is_not_a_guessed_name():
+    # «화자 1 = 기획(추정: …)»의 «기획»은 이름이 아니라 직무 추정이다(10/27 v12 채점에서 48번 잘못 셈)
+    s = em.score({"name": "t", "items": []}, "참석: 화자 1 = 기획(추정: 안내) · 화자 2 = 개발(추정)\n", [],
+                 transcript="[00:00] 화자 1: 오늘은")
+    assert s["guessed_names"] == 0

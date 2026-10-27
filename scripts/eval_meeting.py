@@ -93,8 +93,8 @@ def _slips() -> tuple[str, ...]:
 
 # 회의록 · 할 일에 남으면 «받아쓰기 오류»로 따로 센다(틀린 항목에는 넣지 않음)
 SLIPS = _slips()
-_ATTEND = re.compile(r"화자\s*\d+\s*=\s*([가-힣]{2,4}?)(?:\s*님)?(?=[\s(,·)]|$)")
-_NOT_NAMES = {"확인", "미상", "모름", "없음"}
+_ATTEND = re.compile(r"화자\s*\d+\s*=\s*([가-힣]{2,4}?)(?:\s*님)?(?!\(추정)(?=[\s(,·)]|$)")   # «기획(추정)»은 직무 추정
+_NOT_NAMES = {"확인", "미상", "모름", "없음", "기획", "개발", "디자인", "QA", "비즈니스", "마케팅", "운영"}
 
 
 def score(gold: dict, minutes: str, tasks: list[dict], transcript: str = "") -> dict:
