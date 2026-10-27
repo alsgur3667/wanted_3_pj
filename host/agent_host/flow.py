@@ -70,15 +70,24 @@ MISSING_PROMPT = "\n".join([
     '다른 말 없이 JSON 하나로만 답한다. 예: {"kind": "bug", "present": ["screen", "expected"]}',
 ])
 
+_HERE = Path(__file__).parent
+
+
+def _lines(name: str) -> list[str]:
+    path = _HERE / name
+    if not path.is_file():   # 파일이 빠져도 호스트가 뜨게(10/27 검토)
+        return []
+    return [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip() and not line.startswith("#")]
+
+
 def _stt_fixes() -> str:
-    """받아쓰기가 자주 틀리는 말(stt_fixes.txt)과 팀 용어(stt_terms.txt)를 회의 정리 지시문 한 줄로."""
-    here = Path(__file__).parent
-    fixes = [line.strip() for line in (here / "stt_fixes.txt").read_text(encoding="utf-8").splitlines()
-             if line.strip() and not line.startswith("#")]
-    terms = [w.strip() for line in (here / "stt_terms.txt").read_text(encoding="utf-8").splitlines()
-             if line.strip() and not line.startswith("#") for w in line.split(",")]
-    return (f"받아쓴 글에는 틀린 말이 섞인다. 회의록에는 바로잡아 적는다: {', '.join(fixes)}."
-            f" 팀 용어: {', '.join(w for w in terms if w)}.")
+    """받아쓰기가 자주 틀리는 말(stt_fixes.txt)과 팀 용어(stt_terms.txt)를 회의 정리 지시문 한 줄로. 파일이 없으면 빈 글."""
+    fixes = _lines("stt_fixes.txt")
+    terms = [w.strip() for line in _lines("stt_terms.txt") for w in line.split(",") if w.strip()]
+    if not fixes and not terms:
+        return ""
+    return (f"받아쓴 녹음일 때, 문맥상 말이 안 될 때만 바로잡는다(글로 붙인 메모는 그대로 둔다): {', '.join(fixes)}."
+            f" 팀 용어: {', '.join(terms)}.")
 
 
 COMMON = "\n".join([
@@ -142,7 +151,8 @@ NODES = {
     ]), ("fileflow__*",)),
     "meeting": Node("meeting", "회의 정리", "\n".join([
         "지금 할 일: 회의 정리. 말한 내용을 항목으로 나누고, 항목마다 아래 순서로 칸을 하나만 고른다(한 항목은 한 칸에만).",
-        "① 누가 무엇을 하겠다 · 해 달라(«제가 할게요 · ~까지 올릴게요 · ~해 주세요»)면 할 일. 누가 할지 미뤘어도 할 일이고 담당 확인 필요."
+        "① 누가 무엇을 하겠다 · 해 달라(«제가 할게요 · ~까지 올릴게요 · ~해 주세요»)면 할 일(의견 · 답을 달라는 말은 ④)."
+        " 누가 할지 미뤘어도 할 일이고 담당 확인 필요."
         " «물어보고 알려 주겠다»는 할 일이고, 기다리는 답은 질문에도 적는다(보류에 넣지 않는다).",
         "② 합의해 정한 것(«~로 정할게요 · 좋아요 그럼 · ~로 하죠 · 확정», 바꾼 안을 «괜찮다 · 좋네요»로 받아들임)이면 결정. 빠짐없이 옮긴다."
         " 할 일을 결정에 다시 쓰지 않는다.",
@@ -151,7 +161,8 @@ NODES = {
         "회의록 모양: 참석 · 배경 · 결정 · 보류 · 할 일 · 질문. 배경은 왜 모였는지(문제 · 숫자) 두세 줄. 빈 칸은 «없음»(질문이 없으면 «없음», 빈 «확인 필요» 금지)."
         " 받아쓴 글 앞의 [분:초]는 녹음 시각이고 항목마다 붙인다(예: 결정 — 쿠폰은 한 장만 [03:30]).",
         "화자: «화자 N:»의 같은 번호는 같은 사람이다. 단서는 부르는 말(«현우 님부터요» · «민준 님은요?» 바로 다음에 말한 화자)과 스스로 이름을 밝힘 둘뿐이다."
-        " 이름은 받아쓴 글에 그 이름이 실제로 나온 경우에만 붙인다. 단서가 있으면 «참석: 화자 1 = 지수(단서: …)», 없으면 «화자 2(확인 필요)»."
+        " 이름은 받아쓴 글에 그 이름이 실제로 나온 경우에만 붙인다. 구성원 목록에만 있고 글에 없는 이름은 쓰지 않는다."
+        " 단서가 있으면 회의록 맨 위에 «참석: 화자 1 = 지수(단서: …)», 없으면 «화자 2(확인 필요)»."
         " 녹음을 올린 사람 · 직무 · 말투로 짐작하지 않는다.",
         "담당: 화자 이름이 이어졌으면 그 이름, 화자 표시가 없으면 녹음에서 이름이 불린 사람만 담당으로 적고 «제가 할게요»처럼 이름이 없으면 담당 확인 필요."
         " 회의에서 말하지 않은 담당 · 기한은 만들지 않는다.",
@@ -160,7 +171,7 @@ NODES = {
         " 할 일 본문에는 회의록 이슈 번호를 적는다.",
         "글로 붙인 회의 메모면 정리해 보여 주고, 할 일을 이슈로 남길지 먼저 묻는다. 원하면 tracker__create_task로 승인 카드를 띄운다.",
         COMMON,
-    ]), ("tracker__create_task", "tracker__save_minutes"), version=9),   # 2 ~ 8: 10/27 실측 규칙들, 9: 같은 규칙을 «항목마다 칸 고르는 순서»로 다시 짬(10/27 채점)
+    ]), ("tracker__create_task", "tracker__save_minutes"), version=11),   # 2 ~ 8: 10/27 실측 규칙들, 9: «항목마다 칸 고르는 순서», 10: 빠진 8판 규칙 되살림(05 가 3.67 로 나빠짐), 11: ②는 9판으로 · 바로잡기는 녹음에만 · 목록에만 있는 이름 금지(10/27)
     "out_of_scope": Node("out_of_scope", "범위 안내", "\n".join([
         "지금 할 일: 범위 안내. 팀 협업과 관계없는 요청이다. 할 수 없다고 한 문장으로 말하고,",
         "할 수 있는 일(요청 · 버그 정리, 회의 정리, 진행 답변 · 보고, 통역, 파일 정리)을 짧게 알려 준다. 범위 밖 내용을 대신 써 주지 않는다.",

@@ -299,3 +299,23 @@ def test_meeting_node_v9_decides_one_section_in_order():
     p = NODES["meeting"].prompt
     assert NODES["meeting"].version >= 9
     assert p.index("① ") < p.index("② ") < p.index("③ ") < p.index("④ ")
+
+
+def test_meeting_node_v10_restores_v8_rules_and_limits_fixes():
+    # 10/27 검토: 9판에서 8판 규칙 두 개가 빠짐, 받아쓰기 바로잡기가 글 메모에도 걸림
+    from agent_host.flow import NODES
+
+    p = NODES["meeting"].prompt
+    assert NODES["meeting"].version >= 10
+    for words in ("미루는 말(③의 신호)이 같이 있으면 ③", "한 구간에 결정이 여럿일 수 있다",
+                  "«다음 달에 다시 논의한다»는 보류에만", "의견 · 답을 달라는 말은 ④",
+                  "구성원 목록에만 있고 글에 없는 이름", "회의록 맨 위에",
+                  "받아쓴 녹음일 때, 문맥상 말이 안 될 때만 바로잡는다"):
+        assert words in p, words
+
+
+def test_stt_fixes_missing_file_does_not_break_import(tmp_path, monkeypatch):
+    from agent_host import flow
+
+    monkeypatch.setattr(flow, "_HERE", tmp_path)
+    assert flow._stt_fixes() == ""

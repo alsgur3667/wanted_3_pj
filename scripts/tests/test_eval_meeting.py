@@ -124,3 +124,30 @@ def test_stt_slips_left_in_minutes_are_reported_separately():
     gold = {"name": "t", "items": [{"section": "할 일", "keys": ["12번"]}, {"section": "할 일", "keys": ["3.2"]}]}
     s = em.score(gold, "## 할 일\n- 12번 있수 고치고 PRN 올리기\n- 오딩 3.2초 이슈\n", [{"title": "오딩 3.2초", "body": ""}])
     assert s["stt_slips"] == 4 and s["errors"] == 0                    # 틀린 항목과 따로 센다
+
+
+def test_attendance_regex_strips_nim_and_ignores_check_needed():
+    t = "[00:00] 화자 1: 지수 님 오늘은"
+    s = em.score({"name": "t", "items": []}, "참석: 화자 1 = 지수님(단서), 화자 2 = 확인 필요\n", [], transcript=t)
+    assert s["guessed_names"] == 0
+
+
+def test_slips_come_from_fixes_file_and_english_needs_word_boundary():
+    assert "있수" in em.SLIPS and "PRN" in em.SLIPS
+    s = em.score({"name": "t", "items": []}, "## 배경\n- PRNG 시드 이야기, PRN 올림\n", [])
+    assert s["stt_slips"] == 1
+
+
+def test_slips_mean_is_mean_of_run_totals():
+    runs = [{"meeting": "a", "run": 1, "errors": 0, "stt_slips": 2},
+            {"meeting": "a", "run": 2, "errors": 0, "stt_slips": 4}, {"meeting": "b", "run": 2, "errors": 0, "stt_slips": 0}]
+    assert em.summarize(runs)["stt_slips_mean"] == 3
+
+
+def test_rescore_uses_transcript_saved_with_the_run(tmp_path):
+    saved = {"meta": {"at": "1", "label": "b", "commit": "c", "runs": 1, "fixture": "spk"},
+             "runs": [{"meeting": "01-coupon", "run": 1, "minutes": "참석: 화자 1 = 민준(단서)\n", "tasks": [],
+                       "transcript": "[00:00] 화자 1: 민준 님은요"}], "summary": {}}
+    src = tmp_path / "old.json"
+    src.write_text(__import__("json").dumps(saved, ensure_ascii=False), encoding="utf-8")
+    assert em.rescore(src)["runs"][0]["guessed_names"] == 0              # 지금 고정본이 아니라 그때 받아쓴 글로

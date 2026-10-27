@@ -83,9 +83,17 @@ def _owner_ok(item: dict, line: str) -> bool:
     return not named   # 이름이 안 불린 할 일: «확인 필요» · «화자 N» · 담당 없음은 맞고, 다른 이름이면 지어낸 것
 
 
-# 받아쓰기가 자주 틀리는 말(10/27 실측). 회의록 · 할 일에 남으면 «받아쓰기 오류»로 따로 센다(틀린 항목에는 넣지 않음)
-SLIPS = ("있수", "피하어", "PRN", "운영 제재", "오딩", "안내문고")
-_ATTEND = re.compile(r"화자\s*\d+\s*=\s*([가-힣]{2,4})")
+def _slips() -> tuple[str, ...]:
+    """받아쓰기가 자주 틀리는 말 — 회의 정리 지시문과 같은 파일(host/agent_host/stt_fixes.txt)의 왼쪽 말."""
+    path = HOST / "agent_host" / "stt_fixes.txt"
+    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+    return tuple(line.split("→")[0].strip() for line in lines if "→" in line and not line.startswith("#"))
+
+
+# 회의록 · 할 일에 남으면 «받아쓰기 오류»로 따로 센다(틀린 항목에는 넣지 않음)
+SLIPS = _slips()
+_ATTEND = re.compile(r"화자\s*\d+\s*=\s*([가-힣]{2,4}?)(?:\s*님)?(?=[\s(,·)]|$)")
+_NOT_NAMES = {"확인", "미상", "모름", "없음"}
 
 
 def score(gold: dict, minutes: str, tasks: list[dict], transcript: str = "") -> dict:
@@ -123,12 +131,13 @@ def score(gold: dict, minutes: str, tasks: list[dict], transcript: str = "") -> 
     if transcript:   # 받아쓴 글에 한 번도 없는 이름을 화자에 붙이면 짐작(지시문은 부르는 말 · 스스로 밝힘만 단서로 허용)
         attend = " ".join(sec["참석"]) + " " + " ".join(l for l in minutes.split("\n") if l.strip().startswith("참석"))
         for name in dict.fromkeys(_ATTEND.findall(attend)):
-            if name not in transcript:
+            if name not in _NOT_NAMES and name not in transcript:
                 counts["guessed_names"] += 1
                 details.append(f"짐작한 이름: {name}")
     counts["errors"] = sum(counts.values())
     text = minutes + "\n" + "\n".join(f"{t.get('title', '')} {t.get('body', '')}" for t in tasks)
-    slips = [w for w in SLIPS for _ in range(text.count(w))]
+    slips = [w for w in SLIPS
+             for _ in range(len(re.findall(rf"(?<![A-Za-z]){re.escape(w)}(?![A-Za-z])", text)) if w.isascii() else text.count(w))]
     if slips:
         details.append("받아쓰기 오류 남음: " + " · ".join(dict.fromkeys(slips)))
     return {**counts, "stt_slips": len(slips), "details": details}
@@ -149,8 +158,9 @@ def run_meeting(name: str, llm, kind: str = "base") -> dict:
     calls = out.get("tool_calls") or []
     minutes = next((c["args"].get("body", "") for c in calls if c["name"] == "tracker.save_minutes"), "")
     tasks = [c["args"] for c in calls if c["name"] == "tracker.create_task"]
+    text = _text(fixture)
     return {"minutes": minutes, "tasks": tasks, "reply": out.get("reply", ""), "trace": out.get("trace", {}),
-            **score(load_gold(name), minutes, tasks, _text(fixture))}
+            "transcript": text, **score(load_gold(name), minutes, tasks, text)}   # 받아쓴 글을 함께 남겨 다시 채점 때 쓴다
 
 
 def _text(fixture: dict) -> str:
@@ -175,9 +185,11 @@ def summarize(runs: list[dict]) -> dict:
         per_run.setdefault(r["run"], 0)
         per_run[r["run"]] += r["errors"]
     totals = list(per_run.values())
-    slips = [r.get("stt_slips", 0) for r in runs]
+    slip_runs: dict[int, int] = {}
+    for r in runs:
+        slip_runs[r["run"]] = slip_runs.get(r["run"], 0) + r.get("stt_slips", 0)
     return {"meetings": rows, "total_mean": round(statistics.mean(totals), 2) if totals else None, "totals": totals,
-            "stt_slips_mean": round(statistics.mean(slips) * len(rows), 2) if slips else None}
+            "stt_slips_mean": round(statistics.mean(slip_runs.values()), 2) if slip_runs else None}
 
 
 def to_md(data: dict) -> str:
@@ -212,8 +224,22 @@ def rescore(path: Path) -> dict:
     """저장된 실행의 회의록 · 할 일을 지금 채점 규칙 · 정답으로 다시 채점한다(모델을 부르지 않는다)."""
     old = json.loads(Path(path).read_text(encoding="utf-8"))
     kind = old["meta"].get("fixture") or "base"
-    runs = [{**r, **score(load_gold(r["meeting"]), r["minutes"], r["tasks"], _text(load_fixture(r["meeting"], kind)))}
-            for r in old["runs"]]
+
+    def transcript(r: dict) -> str:   # 그때 받아쓴 글: 결과에 남긴 것 → 그 커밋의 고정본 → (없으면) 지금 고정본
+        if r.get("transcript"):
+            return r["transcript"]
+        suffix = ".transcript.yaml" if kind == "base" else f".transcript-{kind}.yaml"
+        rel = f"docs/tests/stt/meetings/{r['meeting']}{suffix}"
+        try:
+            shown = subprocess.run(["git", "show", f"{old['meta'].get('commit')}:{rel}"], cwd=ROOT, capture_output=True,
+                                   text=True, encoding="utf-8", timeout=10)
+            if shown.returncode == 0:
+                return _text(yaml.safe_load(shown.stdout))
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return _text(load_fixture(r["meeting"], kind))
+
+    runs = [{**r, **score(load_gold(r["meeting"]), r["minutes"], r["tasks"], transcript(r))} for r in old["runs"]]
     meta = {**old["meta"], "rescored_from": Path(path).name, "rescored_commit": _commit()}
     return {"meta": meta, "runs": runs, "summary": summarize(runs)}
 
