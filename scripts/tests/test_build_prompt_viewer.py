@@ -130,3 +130,17 @@ def test_질문마다_서비스_전체_흐름의_같은_상황으로_가는_주�
     other = {**status_entry(), "id": "P-없는-질문"}
     data = pv.page_data({"meta": {"label": "t", "at": "2026-10-27-1800"}, "entries": [status_entry(), other]}, tmp_path)
     assert data["questions"][0]["flow"] == "status-pr/non_dev" and data["questions"][1]["flow"] == ""
+
+
+def test_페이지는_공통_토큰을_쓰고_탭은_그대로_디자인은_드롭다운으로_고른다(tmp_path):
+    """docs/flow/DESIGN.md(10/28): 세 페이지가 shared/tokens.css 의 글꼴 · 색을 쓴다. 위쪽 탭은 정보 화면 메뉴라 탭으로 둔다
+    (오른쪽 위 드롭다운은 portfolio 의 «같은 내용을 다른 디자인으로 보기» 전용)."""
+    out = tmp_path / "p.html"
+    pv.build_page({"meta": {"label": "t", "at": "2026-10-27-1800"}, "entries": [status_entry()]}, out, tmp_path)
+    html = out.read_text(encoding="utf-8")
+    assert "/*TOKENS*/" not in html and "Pretendard Variable" in html
+    assert 'role="tablist"' in html and '<select id="view"' not in html
+    # 오른쪽 위 «디자인»: 같은 단계를 카드 · 표 · 펼치기 · 번호 목록으로(탭과 별개)
+    for d in ("flow", "matrix", "docs", "editorial"):
+        assert f'<option value="{d}">' in html
+    assert "prefers-color-scheme:dark" not in html

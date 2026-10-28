@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[4]
 PAGE_DIR = ROOT / "docs" / "flow" / "portfolio"
 CONTENT = PAGE_DIR / "content.yaml"
 TEMPLATE = Path(__file__).with_name("template.html")
+TOKENS = PAGE_DIR.parent / "shared" / "tokens.css"   # 세 페이지 공통 글꼴 · 색(docs/flow/DESIGN.md)
 EVIDENCE = {"실험": "같은 조건으로 재 봤다", "검토": "자료를 보고 골랐다(재 보지 않음)", "현황": "지금 코드가 하는 일"}
 
 _LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
@@ -116,6 +117,7 @@ def build(content: dict, out: Path) -> Path:
     data = page_data(content)
     page = (TEMPLATE.read_text(encoding="utf-8")
             .replace("{{TITLE}}", html.escape(content["title"]))
+            .replace("/*TOKENS*/", TOKENS.read_text(encoding="utf-8"))
             .replace("/*DATA*/", data_json(data)))
     out.write_text(page, encoding="utf-8", newline="\n")
     return out

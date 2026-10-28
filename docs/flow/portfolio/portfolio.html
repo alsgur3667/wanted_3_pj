@@ -4,16 +4,38 @@
      색 · 글꼴 · 부품 규칙은 docs/flow/DESIGN.md -->
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>왜 이렇게 만들었나 — 매니저(AI) 모델 · 지시문 · 데이터</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
-/* 공통 토큰 — DESIGN.md 2절. 보기마다 --acc(강조색)만 바꾼다 */
-:root{--ink:#1a1f2e;--sub:#5f677a;--line:#e3e6ee;--bg:#f6f7fa;--paper:#fff;--soft:#f1f3f7;
---acc:#2563eb;--acc-soft:#e8f0ff;--ev-exp:#e8f0ff;--ev-exp-ink:#1d4ed8;--ev-now:#f3ecff;--ev-now-ink:#6d28d9;--ev-rev:#f1f3f7;--ev-rev-ink:#5f677a;
---note:#fff6e5;--note-line:#f0b429;--r:14px;--head:56px;
---font:"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;--mono:Consolas,"D2Coding",monospace}
-body[data-current=docs]{--acc:#635bff;--acc-soft:#efeeff}
-body[data-current=flow]{--acc:#5b4bdb;--acc-soft:#ecebff}
-body[data-current=editorial]{--acc:#0a7d5a;--acc-soft:#e6f4ee;--bg:#fff}
+/* docs/flow 세 페이지가 함께 쓰는 글꼴 · 색 · 기본 글자 규칙(docs/flow/DESIGN.md 2절).
+   각 페이지의 생성 도구가 이 파일을 읽어 페이지 <style> 맨 앞에 넣는다. 페이지는 지금처럼 파일 하나로 열린다.
+   값을 바꿀 때는 이 파일만 고치고 세 페이지를 다시 만든다. */
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+:root{
+  --ink:#1a1f2e;--sub:#5f677a;--line:#e3e6ee;--bg:#f6f7fa;--paper:#fff;--soft:#f1f3f7;
+  --acc:#2563eb;--acc-soft:#e8f0ff;
+  --human:#fff3e0;--human-line:#f08c00;--code:#e8f0ff;--code-line:#2563eb;--ai:#f3ecff;--ai-line:#6d28d9;
+  --ev-exp:#e8f0ff;--ev-exp-ink:#1d4ed8;--ev-now:#f3ecff;--ev-now-ink:#6d28d9;--ev-rev:#f1f3f7;--ev-rev-ink:#5f677a;
+  --note:#fff6e5;--note-line:#f0b429;--r:14px;--head:56px;
+  --font:"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --mono:Consolas,"D2Coding",monospace;
+  color-scheme:light;
+}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15.5px;line-height:1.65}
+button,input,select,textarea{font-family:inherit}
+a{color:var(--acc)}
+a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+code,pre,kbd{font-family:var(--mono)}
+/* 오른쪽 위 «디자인» 드롭다운(세 페이지 공통) */
+.pick{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);flex-shrink:0}
+.pick select{font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 30px 6px 12px;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%235f677a' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 10px center;appearance:none;cursor:pointer}
+@media (max-width:900px){.pick>span{display:none}}
+/* 디자인 고르기(오른쪽 위 «디자인» 드롭다운) — body[data-design] 값마다 강조색을 바꾼다. 위쪽 탭(정보 화면 메뉴)과는 별개다 */
+body[data-design=matrix]{--acc:#2563eb;--acc-soft:#e8f0ff}
+body[data-design=docs]{--acc:#635bff;--acc-soft:#efeeff}
+body[data-design=flow]{--acc:#5b4bdb;--acc-soft:#ecebff}
+body[data-design=editorial]{--acc:#0a7d5a;--acc-soft:#e6f4ee;--bg:#fff}
+
+/* 공통 토큰은 docs/flow/shared/tokens.css(DESIGN.md 2절). 보기마다 --acc(강조색)만 바꾼다 */
 *{box-sizing:border-box}html{scroll-padding-top:calc(var(--head) + 16px)}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15.5px;line-height:1.65}
 a{color:var(--acc)}a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
@@ -22,8 +44,6 @@ code{font-family:var(--mono);font-size:.88em;background:var(--soft);padding:1px 
 header.top{position:sticky;top:0;z-index:5;height:var(--head);background:var(--paper);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 20px}
 header.top h1{margin:0;font-size:18px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 header.top h1 small{font-size:12px;color:var(--sub);font-weight:500;margin-left:10px}
-.pick{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);flex-shrink:0}
-.pick select{font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 30px 6px 12px;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%235f677a' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 10px center;appearance:none;cursor:pointer}
 /* 몸통: 왼쪽 목차 + 본문 */
 .shell{display:grid;grid-template-columns:220px minmax(0,1fr);max-width:1320px;margin:0 auto}
 .toc{position:sticky;top:var(--head);align-self:start;height:calc(100vh - var(--head));overflow-y:auto;padding:20px 12px 24px;border-right:1px solid var(--line)}
@@ -69,7 +89,7 @@ td:first-child{min-width:6.5em;font-weight:600}
 .acc{border:1px solid var(--line);border-radius:12px;margin:8px 0;background:var(--paper)}.acc[open]{box-shadow:0 2px 12px rgba(30,40,90,.06)}
 .acc>summary{list-style:none;cursor:pointer;padding:12px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px}.acc>summary::-webkit-details-marker{display:none}
 .acc .t{font-weight:700;font-size:16px}.acc .t .ev{margin-left:6px;vertical-align:1px}.acc .o{grid-column:1;color:var(--sub);font-size:14px}
-.acc .n{grid-row:1/3;grid-column:2;text-align:right}.acc .n b{display:block;font-size:19px;color:var(--acc)}.acc .n span{font-size:11.5px;color:var(--sub)}
+.acc .n{grid-row:1/3;grid-column:2;text-align:right}.acc .n b{display:block;font-size:19px;color:var(--acc)}.acc .n span{font-size:12px;color:var(--sub)}
 .acc .body{padding:0 16px 14px}
 /* 보기 3: 흐름 지도 */
 .map{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:18px;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1.3fr) auto minmax(0,1fr);gap:12px;align-items:center}
@@ -77,7 +97,7 @@ td:first-child{min-width:6.5em;font-weight:600}
 .map .n{border:2px solid;border-radius:12px;padding:8px 12px;font-size:14px;font-weight:700}
 .map .in{border-color:#f08c00;background:#fff3e0}.map .out{border-color:#12a05c;background:#e6f7ef}
 .map button.n{border-color:var(--acc);background:var(--acc-soft);color:var(--ink);font:inherit;font-weight:700;font-size:14px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;text-align:left}
-.map button.n small{color:var(--acc);font-weight:800}.map button.n[aria-pressed=true]{outline:3px solid var(--acc);outline-offset:2px}
+.map button.n small{color:var(--acc);font-weight:800;font-size:12px}.map button.n[aria-pressed=true]{outline:3px solid var(--acc);outline-offset:2px}
 .map .arr{color:#a3abc2;font-size:22px}
 .det{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:20px;display:grid;grid-template-columns:190px minmax(0,1fr);gap:24px;margin-top:12px}
 .det .s{font-size:38px;font-weight:800;color:var(--acc);line-height:1.05;letter-spacing:-.02em}.det .sl{color:var(--sub);font-size:13px;margin:4px 0 10px}.det h3{margin:0 0 10px;font-size:18px}
@@ -88,7 +108,7 @@ td:first-child{min-width:6.5em;font-weight:600}
 .ed .item{display:grid;grid-template-columns:140px minmax(0,1fr);gap:18px;padding:12px 0;border-top:1px solid var(--line)}.ed .item:first-of-type{border-top:0}
 .ed .item .st b{font-size:22px;font-weight:800;display:block;line-height:1.15}.ed .item .st span{font-size:12px;color:var(--sub)}
 .ed .item h3{font-size:16.5px;margin:0 0 4px}.ed .item p{margin:0}.ed .item details{margin-top:6px;font-size:14.5px}.ed .item summary{cursor:pointer;color:var(--acc);font-weight:600}
-body[data-current=editorial] .tbl{border-radius:0;border-left:0;border-right:0}
+body[data-design=editorial] .tbl{border-radius:0;border-left:0;border-right:0}
 /* 좁은 화면: 목차는 머리 아래 가로 띠 */
 @media (max-width:1100px){.d3{grid-template-columns:minmax(0,1fr)}.d3 aside{display:none}}
 @media (max-width:900px){
@@ -105,9 +125,9 @@ body[data-current=editorial] .tbl{border-radius:0;border-left:0;border-right:0}
  .dl{grid-template-columns:minmax(0,1fr);gap:0}.dl dd{margin-bottom:8px}}
 @media print{.toc,.pick{display:none}.shell{grid-template-columns:minmax(0,1fr)}details{open:true}}
 </style></head>
-<body data-current="matrix">
+<body data-design="matrix">
 <header class="top"><h1 id="title"></h1>
-<label class="pick"><span>보기</span><select id="view" aria-label="보기 고르기">
+<label class="pick"><span>디자인</span><select id="view" aria-label="디자인 고르기">
 <option value="matrix">비교표</option><option value="docs">문서 3단</option><option value="flow">흐름 지도</option><option value="editorial">잡지형</option>
 </select></label></header>
 <div class="shell"><nav class="toc" id="toc" aria-label="목차"></nav><main id="app"></main></div>
@@ -186,7 +206,7 @@ let view = "matrix", flowPick = 0;
 function toggleRow(btn) { const open = btn.getAttribute("aria-expanded") === "true"; btn.setAttribute("aria-expanded", String(!open)); document.getElementById(btn.getAttribute("aria-controls")).hidden = open; }
 function render(keep) {
   const y = scrollY;
-  document.body.dataset.current = view;
+  document.body.dataset.design = view;
   document.getElementById("view").value = view;
   document.getElementById("app").innerHTML = VIEWS[view]();
   watch();
