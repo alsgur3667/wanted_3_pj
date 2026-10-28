@@ -1,72 +1,203 @@
 <!doctype html>
-<!-- «왜 이렇게 만들었나» 페이지 틀. build_portfolio.py 가 {{…}} 자리에 content.yaml 내용을 넣어 docs/flow/portfolio/portfolio.html 을 만든다 -->
+<!-- «왜 이렇게 만들었나» 페이지 틀. build_portfolio.py 가 {{TITLE}} 과 /*DATA*/ 자리를 채워 docs/flow/portfolio/portfolio.html 을 만든다.
+     오른쪽 위 «보기» 드롭다운으로 비교표 · 문서 3단 · 흐름 지도 · 잡지형 중 하나를 고른다. 왼쪽 목차는 모든 보기에 있다.
+     색 · 글꼴 · 부품 규칙은 docs/flow/DESIGN.md -->
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{TITLE}}</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
-/* 색은 prompts 페이지와 같다. 근거 표시: 실험 파랑 · 검토 회색 · 현황 보라 */
-:root{--ink:#203347;--muted:#607589;--line:#dce5ed;--bg:#f4f7fa;--paper:#ffffff;--blue:#205f9d;--purple:#7150bd;--orange:#b26a00;
---ai:#f0eaff;--code:#eaf3fe;--human:#fff1d9;--pre:#f3f6f9;--sel:#e6eef7;
---font:"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;--mono:Consolas,"Malgun Gothic",monospace}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ink:#e2e9f0;--muted:#98a9ba;--line:#2c3a48;--bg:#121a22;--paper:#18222c;--blue:#7fb3e6;--purple:#b9a2ef;--orange:#f0b45a;--ai:#2a2340;--code:#17293d;--human:#3a2d14;--pre:#1f2b37;--sel:#1f3247;color-scheme:dark}}
-:root[data-theme="dark"]{--ink:#e2e9f0;--muted:#98a9ba;--line:#2c3a48;--bg:#121a22;--paper:#18222c;--blue:#7fb3e6;--purple:#b9a2ef;--orange:#f0b45a;--ai:#2a2340;--code:#17293d;--human:#3a2d14;--pre:#1f2b37;--sel:#1f3247;color-scheme:dark}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.7}
-a{color:var(--blue)}
-main{min-width:0}
-header{background:var(--paper);border-bottom:1px solid var(--line);padding:18px 16px 14px}
-header .in,.wrap{max-width:1080px;margin:0 auto}
-header h1{margin:0 0 4px;font-size:1.5rem;line-height:1.35}
-header p{margin:0;max-width:68ch}
-header .meta{margin-top:8px;color:var(--muted);font-size:.85rem}
-.wrap{display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px;padding:20px 16px 64px}
-nav{position:sticky;top:16px;align-self:start;display:flex;flex-direction:column;gap:2px}
-nav a{display:block;padding:7px 10px;border-radius:6px;text-decoration:none;color:var(--ink);font-size:.92rem}
-nav a:hover,nav a:focus-visible{background:var(--sel);color:var(--blue)}
-a:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-section{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:20px 22px;margin-bottom:20px;scroll-margin-top:16px}
-section h2{margin:0 0 6px;font-size:1.25rem}
-.lead{margin:0 0 14px;color:var(--muted);max-width:68ch}
-.block{margin-top:18px}
-.block h3{font-size:1.02rem;margin:0 0 6px}
-.block p,.block li{max-width:72ch}
-.block p{margin:0 0 8px}
-ol,ul{margin:0;padding-left:1.4em}
-li{margin-bottom:4px}
-code{font-family:var(--mono);font-size:.88em;background:var(--pre);padding:1px 5px;border-radius:4px;word-break:break-word}
-.choice{border:1px solid var(--line);border-radius:8px;padding:14px 16px}
-.choice h3{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.choice dl{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:6px 14px;margin:8px 0 0}
-.choice dt{color:var(--muted);font-size:.9rem;padding-top:1px}
-.choice dd{margin:0}
-.ev{font-size:.76rem;font-weight:700;border-radius:999px;padding:1px 10px;border:1px solid var(--line)}
-.ev-실험{background:var(--code);color:var(--blue)}
-.ev-검토{background:var(--pre);color:var(--muted)}
-.ev-현황{background:var(--ai);color:var(--purple)}
-.scroll{overflow-x:auto}
-table{border-collapse:collapse;width:100%;font-size:.92rem;min-width:520px}
-caption{text-align:left;color:var(--muted);font-size:.85rem;padding-bottom:6px}
-th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
-th{background:var(--pre);font-weight:700}
-th:first-child,td:first-child{min-width:6.5em}
-.note{background:var(--human);border-radius:8px;padding:12px 16px}
-.note h3{margin-top:0}
-@media (max-width:760px){
- .wrap{grid-template-columns:minmax(0,1fr);gap:12px}
- nav{position:static;flex-direction:row;flex-wrap:wrap}
- section{padding:16px}
- .choice dl{grid-template-columns:1fr;gap:0}
- .choice dd{margin-bottom:8px}
-}
-@media print{nav{display:none}.wrap{grid-template-columns:1fr}section{break-inside:avoid-page}}
+/* 공통 토큰 — DESIGN.md 2절. 보기마다 --acc(강조색)만 바꾼다 */
+:root{--ink:#1a1f2e;--sub:#5f677a;--line:#e3e6ee;--bg:#f6f7fa;--paper:#fff;--soft:#f1f3f7;
+--acc:#2563eb;--acc-soft:#e8f0ff;--ev-exp:#e8f0ff;--ev-exp-ink:#1d4ed8;--ev-now:#f3ecff;--ev-now-ink:#6d28d9;--ev-rev:#f1f3f7;--ev-rev-ink:#5f677a;
+--note:#fff6e5;--note-line:#f0b429;--r:14px;--head:56px;
+--font:"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;--mono:Consolas,"D2Coding",monospace}
+body[data-current=docs]{--acc:#635bff;--acc-soft:#efeeff}
+body[data-current=flow]{--acc:#5b4bdb;--acc-soft:#ecebff}
+body[data-current=editorial]{--acc:#0a7d5a;--acc-soft:#e6f4ee;--bg:#fff}
+*{box-sizing:border-box}html{scroll-padding-top:calc(var(--head) + 16px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15.5px;line-height:1.65}
+a{color:var(--acc)}a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+code{font-family:var(--mono);font-size:.88em;background:var(--soft);padding:1px 5px;border-radius:4px;word-break:break-word}
+/* 머리: 제목 + 오른쪽 위 보기 고르기 */
+header.top{position:sticky;top:0;z-index:5;height:var(--head);background:var(--paper);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 20px}
+header.top h1{margin:0;font-size:18px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header.top h1 small{font-size:12px;color:var(--sub);font-weight:500;margin-left:10px}
+.pick{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);flex-shrink:0}
+.pick select{font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 30px 6px 12px;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%235f677a' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 10px center;appearance:none;cursor:pointer}
+/* 몸통: 왼쪽 목차 + 본문 */
+.shell{display:grid;grid-template-columns:220px minmax(0,1fr);max-width:1320px;margin:0 auto}
+.toc{position:sticky;top:var(--head);align-self:start;height:calc(100vh - var(--head));overflow-y:auto;padding:20px 12px 24px;border-right:1px solid var(--line)}
+.toc .g{font-size:12px;font-weight:700;color:#8a91a3;margin:14px 10px 6px}.toc .g:first-child{margin-top:0}
+.toc a{display:block;padding:6px 10px;border-radius:8px;color:var(--sub);text-decoration:none;font-size:14px;line-height:1.4}
+.toc a:hover{background:var(--acc-soft);color:var(--acc)}.toc a[aria-current=true]{background:var(--acc-soft);color:var(--acc);font-weight:700}
+.toc a.sub{padding-left:22px;font-size:13px}
+main{min-width:0;padding:20px 28px 60px}
+/* 숫자 띠 */
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--paper);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin:0 0 22px}
+.kpis div{padding:12px 16px;border-right:1px solid var(--line)}.kpis div:last-child{border-right:0}
+.kpis b{display:block;font-size:24px;letter-spacing:-.02em;line-height:1.3}.kpis span{font-size:13px;color:var(--sub)}.kpis em{display:block;font-style:normal;font-size:12px;color:var(--acc);font-weight:600}
+/* 근거 표시 */
+.ev{display:inline-block;font-size:12px;font-weight:700;border-radius:6px;padding:1px 8px;white-space:nowrap}
+.ev-실험{background:var(--ev-exp);color:var(--ev-exp-ink)}.ev-현황{background:var(--ev-now);color:var(--ev-now-ink)}.ev-검토{background:var(--ev-rev);color:var(--ev-rev-ink)}
+.evleg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--sub);margin:0 0 10px}
+/* 절 · 공통 블록 */
+.sec{margin:0 0 30px}.sec>h2{font-size:21px;margin:0 0 4px;letter-spacing:-.01em}.sec>.slead{color:var(--sub);margin:0 0 12px;max-width:72ch}
+.blk{margin:12px 0}.blk h3{font-size:16px;margin:0 0 6px}.blk p{margin:0 0 8px;max-width:76ch}.blk ol,.blk ul{margin:0;padding-left:1.4em}.blk li{margin-bottom:4px;max-width:76ch}
+details.fold{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:0 16px}
+details.fold>summary{cursor:pointer;padding:11px 0;font-weight:700;list-style:none;display:flex;justify-content:space-between;gap:12px}details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary::after{content:"펼치기";font-size:12px;color:var(--acc);font-weight:600}details.fold[open]>summary::after{content:"접기"}
+details.fold>.in{padding:0 0 12px}
+.tbl{overflow-x:auto;background:var(--paper);border:1px solid var(--line);border-radius:var(--r)}
+table{border-collapse:collapse;width:100%;font-size:14px;min-width:520px}caption{text-align:left;font-size:13px;color:var(--sub);padding:10px 14px 0}
+th,td{text-align:left;vertical-align:top;padding:9px 14px;border-bottom:1px solid var(--line)}th{background:var(--soft);color:var(--sub);font-weight:600;font-size:13px}tr:last-child td{border-bottom:0}
+td:first-child{min-width:6.5em;font-weight:600}
+.note{background:var(--note);border-left:4px solid var(--note-line);border-radius:0 var(--r) var(--r) 0;padding:12px 16px}.note h3{margin-top:0}
+.dl{display:grid;grid-template-columns:7em minmax(0,1fr);gap:6px 16px;margin:0}.dl dt{color:var(--sub);font-weight:600;font-size:14px}.dl dd{margin:0}
+/* 보기 1: 비교표 */
+.mx{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.mx .row,.mx button.row{display:grid;grid-template-columns:8em minmax(0,1.1fr) 9em minmax(0,1.6fr) 4.5em;gap:14px;padding:12px 18px;border-bottom:1px solid var(--line);align-items:start}
+.mx .row.h{background:var(--soft);color:var(--sub);font-size:13px;font-weight:700}
+.mx button.row{all:unset;box-sizing:border-box;display:grid;grid-template-columns:8em minmax(0,1.1fr) 9em minmax(0,1.6fr) 4.5em;gap:14px;padding:12px 18px;border-bottom:1px solid var(--line);cursor:pointer;width:100%}
+.mx button.row:hover{background:#fafbfd}.mx button.row[aria-expanded=true]{background:var(--acc-soft)}
+.mx .k{font-weight:800}.mx .k i{font-style:normal;color:var(--sub);font-size:12px;margin-left:4px}.mx .st b{display:block;font-size:19px;color:var(--acc);line-height:1.2}.mx .st small{color:var(--sub);font-size:12px}
+.mx .more{padding:4px 18px 16px;border-bottom:1px solid var(--line);background:#fafbfd}
+/* 보기 2: 문서 3단(본문 + 오른쪽 숫자) */
+.d3{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:28px}
+.d3 aside{position:sticky;top:calc(var(--head) + 20px);align-self:start}
+.d3 aside .g{font-size:12px;font-weight:700;color:#8a91a3;margin:0 0 8px}
+.d3 aside .k{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}.d3 aside .k b{display:block;font-size:20px}.d3 aside .k span{font-size:12px;color:var(--sub)}
+.acc{border:1px solid var(--line);border-radius:12px;margin:8px 0;background:var(--paper)}.acc[open]{box-shadow:0 2px 12px rgba(30,40,90,.06)}
+.acc>summary{list-style:none;cursor:pointer;padding:12px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px}.acc>summary::-webkit-details-marker{display:none}
+.acc .t{font-weight:700;font-size:16px}.acc .t .ev{margin-left:6px;vertical-align:1px}.acc .o{grid-column:1;color:var(--sub);font-size:14px}
+.acc .n{grid-row:1/3;grid-column:2;text-align:right}.acc .n b{display:block;font-size:19px;color:var(--acc)}.acc .n span{font-size:11.5px;color:var(--sub)}
+.acc .body{padding:0 16px 14px}
+/* 보기 3: 흐름 지도 */
+.map{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:18px;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1.3fr) auto minmax(0,1fr);gap:12px;align-items:center}
+.map .col{display:flex;flex-direction:column;gap:8px}.map h3{margin:0 0 2px;font-size:12px;color:var(--sub)}
+.map .n{border:2px solid;border-radius:12px;padding:8px 12px;font-size:14px;font-weight:700}
+.map .in{border-color:#f08c00;background:#fff3e0}.map .out{border-color:#12a05c;background:#e6f7ef}
+.map button.n{border-color:var(--acc);background:var(--acc-soft);color:var(--ink);font:inherit;font-weight:700;font-size:14px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;text-align:left}
+.map button.n small{color:var(--acc);font-weight:800}.map button.n[aria-pressed=true]{outline:3px solid var(--acc);outline-offset:2px}
+.map .arr{color:#a3abc2;font-size:22px}
+.det{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:20px;display:grid;grid-template-columns:190px minmax(0,1fr);gap:24px;margin-top:12px}
+.det .s{font-size:38px;font-weight:800;color:var(--acc);line-height:1.05;letter-spacing:-.02em}.det .sl{color:var(--sub);font-size:13px;margin:4px 0 10px}.det h3{margin:0 0 10px;font-size:18px}
+/* 보기 4: 잡지형 */
+.ed-k{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:3px solid var(--ink);border-bottom:1px solid var(--line);margin-bottom:6px}.ed-k div{padding:14px 0}.ed-k b{font-size:28px;font-weight:800;color:var(--acc)}.ed-k span{display:block;font-size:13px;color:var(--sub)}
+.ed{display:grid;grid-template-columns:90px minmax(0,1fr);gap:20px;border-bottom:1px solid var(--line);padding:22px 0}
+.ed .no{font-size:36px;font-weight:800;color:#cfd3db;line-height:1}.ed>div>h2{font-size:23px;margin:0 0 4px;letter-spacing:-.02em}
+.ed .item{display:grid;grid-template-columns:140px minmax(0,1fr);gap:18px;padding:12px 0;border-top:1px solid var(--line)}.ed .item:first-of-type{border-top:0}
+.ed .item .st b{font-size:22px;font-weight:800;display:block;line-height:1.15}.ed .item .st span{font-size:12px;color:var(--sub)}
+.ed .item h3{font-size:16.5px;margin:0 0 4px}.ed .item p{margin:0}.ed .item details{margin-top:6px;font-size:14.5px}.ed .item summary{cursor:pointer;color:var(--acc);font-weight:600}
+body[data-current=editorial] .tbl{border-radius:0;border-left:0;border-right:0}
+/* 좁은 화면: 목차는 머리 아래 가로 띠 */
+@media (max-width:1100px){.d3{grid-template-columns:minmax(0,1fr)}.d3 aside{display:none}}
+@media (max-width:900px){
+ header.top{padding:0 14px}header.top h1 small{display:none}.pick span{display:none}
+ .shell{grid-template-columns:minmax(0,1fr)}
+ .toc{position:sticky;top:var(--head);z-index:4;height:auto;display:flex;gap:4px;overflow-x:auto;white-space:nowrap;padding:8px 10px;border-right:0;border-bottom:1px solid var(--line);background:var(--paper)}
+ .toc .g,.toc a.sub,.toc .also{display:none}.toc a{flex-shrink:0;font-size:13px;padding:5px 10px}
+ html{scroll-padding-top:calc(var(--head) + 64px)}
+ main{padding:16px 14px 50px}
+ .kpis,.ed-k{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis div:nth-child(2){border-right:0}
+ .mx .row.h{display:none}.mx button.row{grid-template-columns:minmax(0,1fr) auto}.mx button.row>:nth-child(2),.mx button.row>:nth-child(4){grid-column:1/-1}
+ .map{grid-template-columns:minmax(0,1fr)}.map .arr{transform:rotate(90deg);justify-self:center}.det{grid-template-columns:minmax(0,1fr)}
+ .ed{grid-template-columns:minmax(0,1fr);gap:4px}.ed .item{grid-template-columns:minmax(0,1fr);gap:4px}
+ .dl{grid-template-columns:minmax(0,1fr);gap:0}.dl dd{margin-bottom:8px}}
+@media print{.toc,.pick{display:none}.shell{grid-template-columns:minmax(0,1fr)}details{open:true}}
 </style></head>
-<body>
-<header><div class="in">
-<h1>{{TITLE}}</h1>
-<p>{{LEAD}}</p>
-<p class="meta">함께 보기: {{SEE_ALSO}} · 내용 기준 {{UPDATED}}</p>
-</div></header>
-<div class="wrap">
-<nav aria-label="절 목록">{{NAV}}</nav>
-<main>{{BODY}}</main>
-</div>
+<body data-current="matrix">
+<header class="top"><h1 id="title"></h1>
+<label class="pick"><span>보기</span><select id="view" aria-label="보기 고르기">
+<option value="matrix">비교표</option><option value="docs">문서 3단</option><option value="flow">흐름 지도</option><option value="editorial">잡지형</option>
+</select></label></header>
+<div class="shell"><nav class="toc" id="toc" aria-label="목차"></nav><main id="app"></main></div>
+<script id="data" type="application/json">/*DATA*/</script>
+<script>
+const D = JSON.parse(document.getElementById("data").textContent);
+const SECS = D.sections, MODELS = SECS.find(s => s.id === "models");
+const CHOICES = MODELS.blocks.filter(b => b.type === "choice"), OTHERS = MODELS.blocks.filter(b => b.type !== "choice");
+const ev = c => `<span class="ev ev-${c.evidence}" title="${D.evidence[c.evidence]}">${c.evidence}</span>`;
+const evLegend = () => `<div class="evleg">${Object.entries(D.evidence).filter(([k]) => CHOICES.some(c => c.evidence === k)).map(([k, v]) => `<span><span class="ev ev-${k}">${k}</span> ${v}</span>`).join("")}</div>`;
+const dl = c => `<dl class="dl"><dt>고른 것</dt><dd>${c.pick}</dd><dt>필요한 일</dt><dd>${c.need}</dd><dt>후보</dt><dd>${c.candidates}</dd><dt>고른 이유</dt><dd>${c.why}</dd><dt>실제로 해 본 것</dt><dd>${c.result}</dd>${c.limit ? `<dt>한계 · 남은 것</dt><dd>${c.limit}</dd>` : ""}</dl>`;
+const kpis = () => `<div class="kpis">${(D.kpis || []).map(k => `<div><b>${k.value}</b><span>${k.label}</span>${k.note ? `<em>${k.note}</em>` : ""}</div>`).join("")}</div>`;
+const items = (b, tag) => tag === "p" ? b.items.map(t => `<p>${t}</p>`).join("") : `<${tag}>${b.items.map(t => `<li>${t}</li>`).join("")}</${tag}>`;
+// 보조 설명(문단 · 순서 · 점 목록)은 제목만 보이게 접는다. 표와 눈에 띄는 상자는 펼쳐 둔다(세로 길이를 줄이려고, DESIGN.md 2-1)
+function block(b) {
+  const tag = { text: "p", steps: "ol", list: "ul" }[b.type];
+  if (tag) return b.title ? `<details class="blk fold"><summary>${b.title}</summary><div class="in">${items(b, tag)}</div></details>` : `<div class="blk">${items(b, tag)}</div>`;
+  if (b.type === "note") return `<div class="blk note">${b.title ? `<h3>${b.title}</h3>` : ""}${items(b, "p")}</div>`;
+  if (b.type === "table") return `<div class="blk">${b.title ? `<h3>${b.title}</h3>` : ""}<div class="tbl"><table>${b.caption ? `<caption>${b.caption}</caption>` : ""}<thead><tr>${b.columns.map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>${b.rows.map(r => `<tr>${r.map(v => `<td>${v}</td>`).join("")}</tr>`).join("")}</tbody></table></div></div>`;
+  return "";
+}
+const head = s => `<h2>${s.title}</h2>${s.lead ? `<p class="slead">${s.lead}</p>` : ""}`;
+const rest = () => SECS.slice(1).map(s => `<section class="sec" id="${s.id}">${head(s)}${s.blocks.map(block).join("")}</section>`).join("");
+
+const VIEWS = {
+  matrix() {
+    return `${kpis()}<section class="sec" id="models">${head(MODELS)}${evLegend()}<div class="mx"><div class="row h"><span>역할</span><span>고른 것</span><span>핵심 숫자</span><span>한 줄 이유</span><span>근거</span></div>
+    ${CHOICES.map((c, i) => `<button class="row" id="m-${i}" aria-expanded="false" aria-controls="mx${i}" onclick="toggleRow(this)"><span class="k">${c.short.k}<i>▾</i></span><span>${c.pick}</span><span class="st"><b>${c.short.stat}</b><small>${c.short.label}</small></span><span>${c.short.one}</span><span>${ev(c)}</span></button>
+    <div class="more" id="mx${i}" hidden>${dl(c)}</div>`).join("")}</div>${OTHERS.map(block).join("")}</section>${rest()}`;
+  },
+  docs() {
+    return `<div class="d3"><div><section class="sec" id="models">${head(MODELS)}${evLegend()}
+    ${CHOICES.map((c, i) => `<details class="acc" id="m-${i}"><summary><span class="t">${c.short.k}${ev(c)}</span><span class="o">${c.short.one}</span><span class="n"><b>${c.short.stat}</b><span>${c.short.label}</span></span></summary><div class="body">${dl(c)}</div></details>`).join("")}
+    ${OTHERS.map(block).join("")}</section>${rest()}</div>
+    <aside aria-label="핵심 숫자"><div class="g">핵심 숫자</div>${(D.kpis || []).map(k => `<div class="k"><b>${k.value}</b><span>${k.label}</span></div>`).join("")}</aside></div>`;
+  },
+  flow() {
+    const m = MODELS.map || { inputs: [], outputs: [] }, c = CHOICES[flowPick];
+    return `${kpis()}<section class="sec" id="models">${head(MODELS)}${evLegend()}<div class="map">
+    <div class="col"><h3>입력</h3>${m.inputs.map(x => `<div class="n in">${x}</div>`).join("")}</div><div class="arr" aria-hidden="true">→</div>
+    <div class="col"><h3>모델 — 누르면 아래에 상세</h3>${CHOICES.map((x, i) => `<button class="n" id="m-${i}" aria-pressed="${i === flowPick}" onclick="flowPick=${i};render(true)">${x.short.k}<small>${x.short.stat}</small></button>`).join("")}</div><div class="arr" aria-hidden="true">→</div>
+    <div class="col"><h3>결과</h3>${m.outputs.map(x => `<div class="n out">${x}</div>`).join("")}</div></div>
+    <div class="det"><div><div class="s">${c.short.stat}</div><div class="sl">${c.short.label}</div>${ev(c)}</div><div><h3>${c.title}</h3>${dl(c)}</div></div>
+    ${OTHERS.map(block).join("")}</section>${rest()}`;
+  },
+  editorial() {
+    const num = i => String(i + 1).padStart(2, "0");
+    return `<div class="ed-k">${(D.kpis || []).map(k => `<div><b>${k.value}</b><span>${k.label}</span></div>`).join("")}</div>
+    <section class="ed" id="models"><div class="no">01</div><div>${head(MODELS)}${evLegend()}${CHOICES.map((c, i) => `<div class="item" id="m-${i}"><div class="st"><b>${c.short.stat}</b><span>${c.short.label}</span></div><div><h3>${c.short.k} ${ev(c)}</h3><p>${c.short.one}</p><details><summary>후보 · 이유 · 한계</summary>${dl(c)}</details></div></div>`).join("")}${OTHERS.map(block).join("")}</div></section>
+    ${SECS.slice(1).map((s, i) => `<section class="ed sec" id="${s.id}"><div class="no">${num(i + 1)}</div><div>${head(s)}${s.blocks.map(block).join("")}</div></section>`).join("")}`;
+  },
+};
+// 왼쪽 목차: 절 + 모델(하위) + 함께 보기. 지금 읽는 절을 표시한다
+function toc() {
+  document.getElementById("toc").innerHTML = `<div class="g">목차</div>${SECS.map(s => `<a href="#${s.id}" data-sec="${s.id}">${s.title}</a>${s.id === "models" ? CHOICES.map((c, i) => `<a class="sub" href="#m-${i}" onclick="openModel(${i})">${c.short.k}</a>`).join("") : ""}`).join("")}
+  <div class="g also">함께 보기</div>${D.see_also.map(s => `<a class="also" href="${s.href}">${s.name}</a>`).join("")}`;
+}
+function openModel(i) {
+  if (view === "flow") { flowPick = i; render(true); return; }
+  const el = document.getElementById("m-" + i);
+  if (!el) return;
+  if (el.tagName === "DETAILS") el.open = true;
+  if (el.matches("button.row") && el.getAttribute("aria-expanded") !== "true") toggleRow(el);
+  if (view === "editorial") el.querySelector("details").open = true;
+}
+// 지금 읽는 절: 머리 아래 선(화면 위 25%)을 지난 절 중 마지막 것. 스크롤할 때마다 위치로 다시 계산한다
+function watch() {
+  const line = innerHeight * 0.25;
+  let cur = SECS[0].id;
+  for (const s of SECS) { const el = document.getElementById(s.id); if (el && el.getBoundingClientRect().top <= line) cur = s.id; }
+  if (innerHeight + scrollY >= document.documentElement.scrollHeight - 2) cur = SECS[SECS.length - 1].id;   // 맨 아래면 마지막 절
+  document.querySelectorAll(".toc a[data-sec]").forEach(a => a.setAttribute("aria-current", String(a.dataset.sec === cur)));
+}
+addEventListener("scroll", watch, { passive: true });   // 절이 다섯 개뿐이라 매번 계산해도 가볍다
+let view = "matrix", flowPick = 0;
+function toggleRow(btn) { const open = btn.getAttribute("aria-expanded") === "true"; btn.setAttribute("aria-expanded", String(!open)); document.getElementById(btn.getAttribute("aria-controls")).hidden = open; }
+function render(keep) {
+  const y = scrollY;
+  document.body.dataset.current = view;
+  document.getElementById("view").value = view;
+  document.getElementById("app").innerHTML = VIEWS[view]();
+  watch();
+  if (keep) scrollTo(0, y);
+}
+document.getElementById("title").innerHTML = `${D.title}<small>${D.updated}</small>`;
+document.getElementById("view").addEventListener("change", e => { view = e.target.value; try { localStorage.setItem("pf-view", view); } catch (err) {} history.replaceState(null, "", "#view=" + view); render(); });
+const fromHash = (location.hash.match(/view=(\w+)/) || [])[1];
+let saved = null; try { saved = localStorage.getItem("pf-view"); } catch (err) {}
+view = VIEWS[fromHash] ? fromHash : (VIEWS[saved] ? saved : "matrix");
+flowPick = Math.max(0, CHOICES.findIndex(c => c.short.k === "LLM"));
+toc(); render();
+</script>
 </body></html>

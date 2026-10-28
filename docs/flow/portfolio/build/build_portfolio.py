@@ -5,6 +5,8 @@
 - 내용은 content.yaml 만 고친다. 페이지(HTML)는 손으로 고치지 않고 이 도구로 다시 만든다
 - 글 안에서는 `코드` · **굵게** · [이름](저장소 경로 또는 https 주소) 세 가지만 쓴다. 나머지 기호는 글자 그대로 나온다
 - 저장소 경로 링크가 가리키는 파일이 없으면 페이지를 만들지 않고 멈춘다(결과 파일 이름을 잘못 적는 일을 막는다)
+- 글은 여기서 HTML 로 바꿔 페이지 안 데이터(JSON)로 넣고, 화면은 template.html 의 스크립트가 그린다.
+  보기는 네 가지(비교표 · 문서 3단 · 흐름 지도 · 잡지형)이고 오른쪽 위 «보기» 드롭다운으로 고른다(10/28 디자인 결정, docs/flow/DESIGN.md)
 - 모델 · 호스트 · 외부 서비스는 부르지 않는다
 """
 
@@ -70,63 +72,51 @@ def broken_links(content: dict, root: Path = ROOT) -> list[str]:
     return missing
 
 
-def choice_html(c: dict) -> str:
-    """모델 하나를 고른 기록: 필요한 일 → 후보 → 고른 것 → 이유 → 실제 결과 → 근거 종류."""
+SHORT = ("k", "stat", "label", "one")
+
+
+def check_choice(c: dict) -> None:
+    """고른 기록 하나를 검사한다. 근거 종류는 정한 낱말, 한 줄 요약 칸(short)은 모든 보기가 먼저 보여 주므로 꼭 있어야 한다."""
     if c.get("evidence") not in EVIDENCE:
         raise ValueError(f"근거 종류는 {', '.join(EVIDENCE)} 중 하나다: {c.get('evidence')!r}")
-    rows = [("필요한 일", c["need"]), ("후보", c["candidates"]), ("고른 것", c["pick"]),
-            ("고른 이유", c["why"]), ("실제로 해 본 것", c["result"])]
-    if c.get("limit"):
-        rows.append(("한계 · 남은 것", c["limit"]))
-    body = "".join(f"<dt>{k}</dt><dd>{inline(v)}</dd>" for k, v in rows)
-    tag = f'<span class="ev ev-{c["evidence"]}" title="{EVIDENCE[c["evidence"]]}">{c["evidence"]}</span>'
-    return f'<article class="choice"><h3>{inline(c["title"])} {tag}</h3><dl>{body}</dl></article>'
+    missing = [k for k in SHORT if not (c.get("short") or {}).get(k)]
+    if missing:
+        raise ValueError(f"short 칸이 비었다({', '.join(missing)}): {c.get('title')!r}")
 
 
-def _table(b: dict) -> str:
-    head = "".join(f"<th>{inline(h)}</th>" for h in b["columns"])
-    rows = "".join("<tr>" + "".join(f"<td>{inline(v)}</td>" for v in r) + "</tr>" for r in b["rows"])
-    cap = f"<caption>{inline(b['caption'])}</caption>" if b.get("caption") else ""
-    return f'<div class="scroll"><table>{cap}<thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table></div>'
+def _html(node):
+    """내용의 모든 글을 HTML 로 바꾼다(칸 이름 · 숫자는 그대로)."""
+    if isinstance(node, str):
+        return inline(node)
+    if isinstance(node, dict):
+        return {k: _html(v) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_html(v) for v in node]
+    return node
 
 
-def block_html(b: dict) -> str:
-    kind = b["type"]
-    title = f"<h3>{inline(b['title'])}</h3>" if b.get("title") and kind != "choice" else ""
-    if kind == "choice":
-        return choice_html(b)
-    if kind == "text":
-        return title + "".join(f"<p>{inline(t)}</p>" for t in b["items"])
-    if kind == "steps":
-        return title + "<ol>" + "".join(f"<li>{inline(t)}</li>" for t in b["items"]) + "</ol>"
-    if kind == "list":
-        return title + "<ul>" + "".join(f"<li>{inline(t)}</li>" for t in b["items"]) + "</ul>"
-    if kind == "table":
-        return title + _table(b)
-    if kind == "note":
-        return f'<aside class="note">{title}' + "".join(f"<p>{inline(t)}</p>" for t in b["items"]) + "</aside>"
-    raise ValueError(f"모르는 블록 종류: {kind}")
-
-
-def body_html(content: dict) -> tuple[str, str]:
-    nav, parts = [], []
+def page_data(content: dict) -> dict:
     for s in content["sections"]:
-        nav.append(f'<a href="#{s["id"]}">{inline(s["title"])}</a>')
-        blocks = "".join(f'<div class="block">{block_html(b)}</div>' for b in s["blocks"])
-        lead = f'<p class="lead">{inline(s["lead"])}</p>' if s.get("lead") else ""
-        parts.append(f'<section id="{s["id"]}"><h2>{inline(s["title"])}</h2>{lead}{blocks}</section>')
-    return "".join(nav), "".join(parts)
+        for b in s["blocks"]:
+            if b["type"] == "choice":
+                check_choice(b)
+    data = _html({k: content.get(k) for k in ("title", "lead", "updated", "kpis", "sections")})
+    data["title_text"] = content["title"]
+    data["evidence"] = EVIDENCE
+    data["see_also"] = [{"name": n, "href": _href(p)} for n, p in (content.get("see_also") or {}).items()]
+    return data
+
+
+def data_json(data: dict) -> str:
+    """script 안에 넣을 JSON. «</» 를 끊어 페이지 글이 스크립트를 닫지 못하게 한다."""
+    return json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
 
 
 def build(content: dict, out: Path) -> Path:
-    nav, body = body_html(content)
+    data = page_data(content)
     page = (TEMPLATE.read_text(encoding="utf-8")
             .replace("{{TITLE}}", html.escape(content["title"]))
-            .replace("{{LEAD}}", inline(content["lead"]))
-            .replace("{{UPDATED}}", html.escape(str(content["updated"])))
-            .replace("{{SEE_ALSO}}", " · ".join(f'<a href="{html.escape(_href(p))}">{html.escape(n)}</a>'
-                                                 for n, p in content["see_also"].items()))
-            .replace("{{NAV}}", nav).replace("{{BODY}}", body))
+            .replace("/*DATA*/", data_json(data)))
     out.write_text(page, encoding="utf-8", newline="\n")
     return out
 

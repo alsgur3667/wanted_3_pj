@@ -1,88 +1,112 @@
 # «왜 이렇게 만들었나» 페이지 내용. 고친 뒤 python docs/flow/portfolio/build/build_portfolio.py 로 portfolio.html 을 다시 만든다.
 # 글 안에서 쓸 수 있는 표시: `코드` · **굵게** · [이름](저장소 경로 또는 https 주소). 저장소 경로 링크는 파일이 없으면 만들기가 멈춘다.
 # 블록 종류: text(문단) · steps(번호 목록) · list(점 목록) · table(columns · rows) · note(눈에 띄는 상자) · choice(모델 고른 기록)
+# choice 의 short 는 한 줄 요약 칸: k(짧은 이름) · stat(핵심 숫자) · label(숫자 설명) · one(한 줄 이유). 모든 보기가 이것을 먼저 보여 준다
 # choice 의 evidence 는 셋 중 하나: 실험(같은 조건으로 재 봄) · 검토(자료를 보고 고름, 재 보지 않음) · 현황(지금 코드가 하는 일)
 
 title: 왜 이렇게 만들었나 — 매니저(AI) 모델 · 지시문 · 데이터
-lead: >-
-  무엇을 만들었는지에 더해, 무엇을 왜 골랐고 어떻게 확인했는지를 모았다. 근거마다 «실험»(같은 조건으로 재 봤다)과
-  «검토»(자료를 보고 골랐고 재 보지는 않았다)를 나눠 적는다. 재 보지 않은 후보를 두고 «더 좋았다»고 쓰지 않는다.
-updated: 2026-10-28 (fix/change-node 기준)
+updated: 2026-10-28 (모델 선정 기록과 대조함)
 see_also:
   서비스 전체 흐름: docs/flow/service-explained/ai-service-explained.html
   지시문과 실제 답: docs/flow/prompts/manager-prompts.html
+  모델 선정 기록(후보별 표): docs/decisions/2026-10-28-model-choice.md
+
+# 페이지 맨 위 숫자(모든 보기에 나온다). note 는 숫자 아래 작은 글
+kpis:
+  - {value: "67 / 78", label: 서버 모델 질문 세트, note: 처음 23}
+  - {value: "31 / 32", label: 서버 모델 시나리오, note: 처음 22}
+  - {value: "6", label: 모델 선정 기록, note: 실험 5 · 현황 1}
+  - {value: "6", label: 코드로 옮긴 판단, note: 모델이 흔들린 곳}
 
 sections:
   - id: models
     title: 1. 모델 선정
-    lead: 일마다 필요한 것, 후보, 고른 모델, 고른 이유, 실제로 해 본 결과를 같은 순서로 적는다.
+    # 흐름 지도 보기의 왼쪽(입력) · 오른쪽(결과). 가운데는 아래 choice 들의 short.k 가 순서대로 들어간다
+    map:
+      inputs: [채팅 말, 오류 화면 캡처, 회의 녹음]
+      outputs: [직군별 답, 이슈 · 회의록, 진행 보고]
     blocks:
       - type: choice
         title: 말 분류 · 도구 고르기 · 답 쓰기(LLM)
-        need: 사람의 말을 일곱 가지 일(요청 · 진행 답변 · 진행 보고 · 회의 정리 · 통역 · 파일 정리 · 일반 대화) 중 하나로 나누고, 작업 도구를 골라 부르고, 직군에 맞는 말로 답한다.
-        candidates: Qwen3-8B AWQ 4비트 · FP8 8비트, 이미지 이해 모델 Qwen3-VL-8B AWQ 4비트(LLM 겸용), 외부 API 의 GPT(`gpt-5.6-luna`)
-        pick: 팀 서버에 띄운 **Qwen3-VL-8B AWQ 4비트**. 시연과 서버 장애 때는 GPT 로 바꾼다.
+        short: {k: LLM, stat: "67 / 78", label: 서버 모델 질문 세트, one: GPU 한 장이라 모델 하나를 일마다 같이 쓴다. 일마다 다른 점은 지시문과 도구다.}
+        need: 사람의 말을 일의 종류로 나누고, 작업 도구를 골라 부르고, 직군에 맞는 말로 답한다.
+        candidates: Qwen3-8B 원본 · FP8 · AWQ 4비트, Qwen3-VL-8B AWQ 4비트, 예비로 외부 API 의 GPT(`gpt-5.6-luna`)
+        pick: 팀 서버의 **Qwen3-VL-8B AWQ 4비트** 하나를 일마다 같이 쓴다. 서버가 꺼졌을 때와 품질 기준선은 GPT.
         why: >-
-          팀 서버 GPU 는 다른 사용자와 나눠 쓰고, 우리 몫은 한 장(여유 약 19GB)이다. 이미지 이해 모델이 LLM 을 겸하면 모델을 하나 덜 띄운다.
-          4비트는 도구 호출 정확도가 원본보다 떨어질 수 있어서, 같은 질문으로 재 보기로 했다([모델 서빙 결정 자료](docs/decisions/2026-10-19-model-serving.md) 4 · 8절).
+          팀 서버에서 우리가 쓰는 GPU 는 한 장(여유 약 19GB)이라 일마다 모델을 따로 띄울 자리가 없다. 일마다 다른 점은 모델이 아니라
+          지시문과 쓸 수 있는 도구다([기록 2절](docs/decisions/2026-10-28-model-choice.md)).
         result: >-
-          같은 질문 세트(질문 13개 × 개발자 · 비개발자 × 3번 = 78)로 쟀다. 서버 모델은 처음 23 / 78 이었고, 지시문과 코드 규칙을 고쳐 67 / 78 이 됐다.
-          GPT 는 같은 세트 1번에 25 / 26, 시나리오 32개는 31 ~ 32 / 32 다. 점수가 오른 과정은 2절에 있다.
-        limit: 서버 모델은 아직 통역(결정을 바꾸자는 말에 이유 · 영향 설명)이 11 / 18 로 가장 낮다. 조회 결과에 없는 사람 이름을 붙이는 일이 3번에 7건 남았다.
-        evidence: 실험
-      - type: choice
-        title: 회의 녹음 받아쓰기(STT)
-        need: 회의 녹음 파일을 글로 받아쓴다. 받아쓴 뒤 녹음은 지운다.
-        candidates: speaches 서버(faster-whisper large-v3, 팀이 처음 정한 것), vLLM 으로 띄우는 Whisper large-v3 · large-v3-turbo
-        pick: 팀 서버 vLLM 의 **Whisper large-v3-turbo**
-        why: >-
-          서버에 이미 있는 vLLM 실행 이미지와 서버 운영 도구(켜고 끄기 · GPU 확인)를 그대로 쓴다. 새로 받을 이미지가 없다.
-          모델 가중치는 같은 Whisper large-v3 계열이고 실행기만 바뀐다([결정 자료](docs/decisions/2026-10-19-model-serving.md) 6절).
-        result: >-
-          14초짜리 한국어 합성 음성을 0.3초에 글자 그대로 받아 적었다(10/21). 사람 녹음 5개로 채점하니 30초씩 고정으로 자를 때
-          글자 오류율(CER, 틀린 글자 비율)이 최고 15.0% 였다. 말 중간에서 잘려 앞뒤 낱말이 깨진 것이라, 쉬는 곳과 화자가 바뀌는 곳에서 자르게 바꿨다([10/27 기록](docs/devlog/2026-10-27-pjh6954.md)).
-          같은 사람 녹음 5개로 실행기도 비교했다(10/27). 글자 오류율 평균은 turbo 2.28%, faster-whisper 3.68%(처음 문맥을 넣으면 2.36%)였다.
-          faster-whisper 는 문맥을 넣었을 때 할 일 문장 하나를 통째로 빠뜨려서 turbo 를 그대로 두었다([비교 결과](docs/tests/results/stt-engines-20261027.md)).
-        limit: 실제 팀 회의 녹음으로는 비교하지 않았다. turbo 에 처음 문맥(팀 용어)을 넣으면 같은 말이 되풀이돼 꺼 두었다(#109).
-        evidence: 실험
-      - type: choice
-        title: 누가 말했는지 나누기(화자 구분)
-        need: 할 일의 담당과 결정을 누가 말했는지 알아야 회의록을 제대로 채운다.
-        candidates: sherpa-onnx(pyannote 3 분할 모델 + 화자 특징 모델, CPU 에서 돎, 토큰 필요 없음), pyannote community-1(공개 모델 중 정확도가 앞섬, Hugging Face 토큰 필요)
-        pick: '**sherpa-onnx**. 엔진을 바꿔 끼울 수 있게 입구(`Diarizer`) 하나로 감쌌다.'
-        why: 토큰 없이 내 PC 의 CPU 에서 돈다. 정확도가 앞선 pyannote 는 같은 입구에 넣어 비교할 후보로 남겼다([설계](docs/superpowers/specs/2026-10-27-meeting-quality-design.md) 2절).
-        result: >-
-          녹음 5개에서 화자 기준값 0.8 로 화자 수가 모두 맞았다. 회의록 채점에서 틀린 항목이 8.1개에서 2.6개로 줄었다(PR #112).
-          1시간 녹음에서는 같은 2 ~ 3명을 12명으로 나눴고 메모리를 1,253MB 썼다([이슈 #108](https://github.com/alsgur3667/wanted_3_pj/issues/108)).
-        limit: 긴 회의의 화자 묶음은 아직 못 고쳤다. pyannote 와는 비교하지 않았다. 10/27 피드백 회의록의 «짧은 녹음 3명이 12명으로»는 1시간 녹음 결과다.
+          GPU 메모리 10.2GB · 초당 약 126토큰(10/21), 설정을 줄여 9.8GB · 약 140토큰(10/23). 질문 세트 78개로 처음 23 / 78 에서
+          지시문과 코드 규칙을 고쳐 67 / 78 이 됐다. 같은 세트에서 GPT 는 77 / 78(10/28 오전, 3번)이다. 오른 과정은 2절에 있다.
+        limit: >-
+          지금은 캡처를 OCR 로 읽어 글만 넘기므로 이 모델의 이미지 기능은 쓰지 않는다. 텍스트 전용 Qwen3-8B AWQ 와 품질을 비교하지 않았다.
+          통역이 11 / 18 로 가장 낮고, 조회 결과에 없는 사람 이름을 붙이는 일이 3번에 7건 남았다.
         evidence: 실험
       - type: choice
         title: 오류 화면 캡처 읽기(OCR)
-        need: 사람이 붙인 오류 화면 캡처에서 글자를 읽는다. LLM 에는 이미지 대신 읽은 글자를 넘긴다.
-        candidates: PaddleOCR PP-OCRv5 의 모바일 글자 찾기 모델, 서버 글자 찾기 모델, 팀 서버에 띄운 Qwen3-VL 8B · 4B · 2B AWQ, PaddleOCR-VL 0.9B
-        pick: '**PaddleOCR PP-OCRv5 한국어**, 서버 글자 찾기 모델, 내 PC 호스트의 CPU'
-        why: 모바일 모델은 빨랐지만 한국어를 거의 못 읽었다. 서버 모델은 원본 크기에서 한 장에 14초가 걸려, 긴 변을 736px 로 줄였다.
+        short: {k: OCR, stat: 98.7%, label: 글자 정확도(이미지 3장), one: 가장 정확한 축에 들고 캡처가 내 PC 밖으로 나가지 않는다.}
+        need: 사람이 붙인 오류 화면 캡처에서 글자를 읽어 LLM 에 글로 넘긴다.
+        candidates: Qwen3-VL 8B · 4B · 2B AWQ(서버), PaddleOCR-VL 0.9B(서버), PaddleOCR PP-OCRv5(내 PC)
+        pick: '**PaddleOCR PP-OCRv5 한국어**, 내 PC 의 CPU'
+        why: >-
+          한국어 시험 이미지 3장의 글자 정확도가 내 PC PaddleOCR 98.7%, 서버 PaddleOCR-VL 98.5%, Qwen3-VL 8B 97.3% · 4B 94.8% · 2B 94.0% 였다
+          ([비교 기록](docs/tests/ocr/README.md)). 가장 정확한 두 PaddleOCR 중 캡처가 서버로 나가지 않고 서버가 꺼져도 읽는 내 PC 쪽을 골랐다.
         result: >-
-          한 장에 약 3 ~ 5초로 줄었다([10/22 기록](docs/devlog/2026-10-22-alsgur3667.md)). 시연용 캡처 3장은 모두 읽었고, «!» 아이콘 하나만 «2»로 읽었다([시연 자료](docs/demo/README.md)).
-          10/23 한국어 시험 이미지 3장으로 서버 모델과도 비교했다. 글자 정확도는 Qwen3-VL 8B 97.3% · 4B 94.8% · 2B 94.0% · PaddleOCR-VL 98.5%, 내 PC PaddleOCR 98.7% 였다([비교 기록](docs/tests/ocr/README.md)).
-          가장 정확한 두 PaddleOCR 중 캡처가 서버로 나가지 않고 서버가 꺼져도 읽는 내 PC 쪽을 골랐다([10/23 기록](docs/devlog/2026-10-23-alsgur3667.md)).
+          처음에는 모바일 글자 찾기 모델이 한국어를 거의 못 읽었고, 서버 글자 찾기 모델은 원본 크기에서 장당 14초가 걸렸다. 긴 변을 736px 로 줄였다([10/22 기록](docs/devlog/2026-10-22-alsgur3667.md)).
+          시연 캡처 3장은 모두 읽었고 «!» 아이콘 하나만 «2»로 읽었다([시연 자료](docs/demo/README.md)).
         limit: >-
-          서버 모델과는 시험 이미지 3장으로만 비교했다. 속도는 기록마다 3 ~ 5초 · 6 ~ 10초 · 9 ~ 16초로 달라, 10/28에 같은 설정으로 다시 재서
-          대표값을 장당 약 6초(5 ~ 8초, 첫 장은 최대 11초)로 정했다([속도 다시 잼](docs/tests/ocr/README.md)).
+          내 PC 는 느리다. 같은 설정으로 다시 재서 장당 약 6초(5 ~ 8초, 첫 장은 최대 11초)로 정했다([속도 다시 잼](docs/tests/ocr/README.md)).
+          서버 PaddleOCR-VL 은 장당 0.31초다. 서버 모델과는 시험 이미지 3장으로만 비교했다.
+        evidence: 실험
+      - type: choice
+        title: 회의 녹음 받아쓰기(STT)
+        short: {k: STT, stat: 2.28%, label: 글자 오류율 평균, one: 오류율은 비슷했지만 다른 엔진은 할 일 문장 하나를 통째로 빠뜨렸다.}
+        need: 회의 녹음 파일을 글로 받아쓴다. 받아쓴 뒤 녹음은 지운다.
+        candidates: Whisper large-v3-turbo(vLLM), faster-whisper large-v3(speaches 서버)
+        pick: 팀 서버 vLLM 의 **Whisper large-v3-turbo**, 처음 문맥 없이
+        why: >-
+          사람 녹음 5개에서 글자 오류율(CER, 틀린 글자 비율) 평균이 turbo 2.28%, faster-whisper(이름 · 팀 용어를 문맥으로 줌) 2.36% 로 비슷했다.
+          faster-whisper 는 할 일 문장 하나를 통째로 빠뜨렸다. 회의록에서는 할 일을 빠뜨리는 쪽이 더 해롭다고 보고 turbo 를 골랐다([엔진 비교](docs/tests/results/stt-engines-20261027.md)).
+        result: >-
+          turbo 에 문맥을 넣으면 같은 말이 되풀이되며 오류율이 108 ~ 614% 로 무너져, 문맥 없이 쓴다. 녹음을 30초씩 고정으로 자를 때는
+          말 중간에서 잘려 오류율이 최고 15.0% 였다. 쉬는 곳과 화자가 바뀌는 곳에서 자르게 바꿨다([10/27 기록](docs/devlog/2026-10-27-pjh6954.md)).
+        limit: 실제 팀 회의 녹음으로는 아직 재지 않았다. Whisper large-v3 원본과는 비교하지 않았다.
+        evidence: 실험
+      - type: choice
+        title: 누가 말했는지 나누기(화자 구분)
+        short: {k: 화자 구분, stat: 5 / 5, label: 화자 수를 맞힌 녹음, one: 토큰 · GPU 없이 CPU 에서 돈다. 1시간 녹음은 아직 12명으로 나눈다.}
+        need: 할 일의 담당과 결정을 누가 말했는지 알아야 회의록을 제대로 채운다.
+        candidates: sherpa-onnx(pyannote 분할 3.0 + 3D-Speaker 목소리 특징), pyannote community-1
+        pick: '**sherpa-onnx**. 엔진을 바꿔 끼울 수 있게 입구(`Diarizer`) 하나로 감쌌다.'
+        why: Hugging Face 토큰과 PyTorch 없이 CPU 에서 돈다. 정확도가 앞선 pyannote community-1 은 같은 입구에 넣어 비교할 후보로 남겼다.
+        result: >-
+          기준값 0.5 · 0.6 · 0.7 · 0.8 을 녹음 5개로 비교했다. 3명이 말한 녹음을 0.5 는 5명, 0.6 · 0.7 은 4명으로 나눴고([0.5 결과](docs/tests/results/stt-20261027-115307.md)), 0.8 은 화자 수(2 · 2 · 3 · 3 · 2명)를 모두 맞혀 0.8 로 정했다([0.8 결과](docs/tests/results/stt-20261027-124439.md)). 회의록 채점에서 틀린 항목이 8.1개에서
+          2.6개로 줄었다(PR #112). 1시간 녹음에서는 같은 2 ~ 3명을 12명으로 나눴고 메모리를 1,253MB 썼다([이슈 #108](https://github.com/alsgur3667/wanted_3_pj/issues/108)).
+        limit: 긴 회의의 화자 묶음은 아직 못 고쳤다. pyannote 와는 비교하지 않았다. 10/27 피드백 회의록의 «짧은 녹음 3명이 12명으로»는 1시간 녹음 결과다.
         evidence: 실험
       - type: choice
         title: 비슷한 이슈 찾기
+        short: {k: 이슈 찾기, stat: 낱말 겹침, label: 지금 방식, one: 임베딩은 띄워 봤지만 흐름에 연결하지 않았다.}
         need: 새 요청과 비슷한 이슈가 이미 있으면 먼저 알린다. 진행 질문에 관련 이슈를 찾는다.
         candidates: 임베딩 KURE-v1 로 뜻이 비슷한 글 찾기, 낱말이 겹치는 글 찾기
-        pick: 지금은 **낱말 겹침**
-        why: 임베딩 서비스는 서버 설정에만 있고, 지금 흐름은 부르지 않는다.
-        result: 시연 저장소의 이슈 8개 · PR 2개에서는 낱말 겹침으로 찾았다. 10/27 피드백 회의록에는 «임베딩 모델과 벡터 DB 로 찾는다»고 적혔지만 실제 코드와 다르다.
-        limit: 이슈가 많아지거나 같은 뜻을 다른 낱말로 쓰면 못 찾을 수 있다. 임베딩과 비교한 기록은 없다.
+        pick: 지금은 **낱말 겹침**. KURE-v1 은 서버 설정에만 있고 지금 흐름은 부르지 않는다.
+        why: KURE-v1 은 띄워 봤다(10/21). «로그인 버튼이 안 눌려요»에 같은 뜻 이슈가 1위(0.867)로 나왔고 GPU 메모리는 약 1.8GB 였다([서빙 결정 자료](docs/decisions/2026-10-19-model-serving.md) 2-1절). 흐름에 연결하지는 않았다.
+        result: 시연 저장소의 이슈 8개 · PR 2개에서는 낱말 겹침으로 찾는다. 10/27 피드백 회의록에는 «임베딩 모델과 벡터 DB 로 찾는다»고 적혔지만 지금 코드와 다르다.
+        limit: 이슈가 많아지거나 같은 뜻을 다른 낱말로 쓰면 못 찾을 수 있다. 같은 질문으로 두 방식을 비교한 기록은 없다.
         evidence: 현황
+      - type: choice
+        title: 의도 분류를 작은 모델로 떼기(실험, 연결 안 함)
+        short: {k: 의도 분류, stat: 32.5 ~ 36.2%, label: 사람 말투 정확도, one: 한 문장 1.6ms 로 빨랐지만 사람 말투에 약해 연결하지 않았다.}
+        need: 메시지마다 LLM 을 한 번 부르는 의도 분류를 CPU 의 작은 모델로 바꿔 비용과 시간을 줄일 수 있는지 본다.
+        candidates: 지금처럼 대화 LLM 이 분류, KoELECTRA-small 파인튜닝(ONNX int8)
+        pick: 지금처럼 **대화 LLM 이 분류**한다.
+        why: 작은 모델은 14.6MB · 한 문장 1.6ms 였지만, 사람이 실제로 쓴 말 82문장에서는 정확도가 32.5 ~ 36.2% 였다([실험 기록](ml/intent/README.md)). 서버 LLM 의 분류는 시나리오에서 이미 92% 였다.
+        result: 연결하지 않았다. 사람 말투를 버틸 때까지 비용을 줄이는 후보로만 둔다.
+        evidence: 실험
       - type: note
-        title: 검토와 실험을 나눠 적는 이유
+        title: 재 본 것과 재 보지 않은 것
         items:
-          - 후보를 같은 조건으로 재 본 것은 LLM(서버 모델과 GPT), 받아쓰기 실행기(turbo · faster-whisper), OCR(글자 찾기 모델 · 서버 이미지 모델), 화자 구분 기준값이다. pyannote 와 임베딩은 자료를 보고 골랐다. 실제 회의 녹음 · 캡처로 다시 비교할 수 있다.
+          - 같은 조건으로 재 본 것은 LLM(서버 모델과 GPT) · OCR 후보 · 받아쓰기 두 엔진 · 화자 기준값 · 의도 분류 실험이다. Qwen3-8B 텍스트 전용 · pyannote · 임베딩 찾기는 재 보지 않았고, 「5. 앞으로 비교할 것」에 남겼다.
 
   - id: prompts
     title: 2. 지시문 관리와 검증
@@ -134,7 +158,7 @@ sections:
 
   - id: data
     title: 3. 데이터 관리
-    lead: 실제 회사 자료 대신 시연용 가상 팀과 저장소를 만들었다. 무엇을 어디에 두고, 무엇을 잇고 무엇을 구분하는지 적는다.
+    lead: 실제 회사 자료 대신 시연용 가상 팀과 저장소를 만들었다.
     blocks:
       - type: table
         title: 어떤 데이터를 어디에 두나
@@ -160,7 +184,7 @@ sections:
 
   - id: roles
     title: 4. 직군별로 무엇을 얻나
-    lead: 같은 일을 개발자와 비개발자가 각자 이해하고 쓸 수 있게 만드는 것이 목표다(10/27 피드백). 일마다 두 직군이 얻는 것을 나란히 적는다.
+    lead: 같은 일을 개발자와 비개발자가 각자 이해하고 쓸 수 있게 만드는 것이 목표다(10/27 피드백).
     blocks:
       - type: table
         columns: [일, 개발자가 얻는 것, 비개발자가 얻는 것]
