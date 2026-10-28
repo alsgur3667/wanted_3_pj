@@ -199,6 +199,7 @@ class Orchestrator:
         started: set[str] = set()  # 실행을 시작한 도구 호출
         answered: set[str] = set()  # 결과를 저장한 도구 호출
         calls_made = 0
+        looked: set[tuple[str, str]] = set()  # 이번 턴에 실행한 조회(도구 이름, 인자)
         try:
             while True:
                 messages = [{"role": "system", "content": system}]
@@ -234,7 +235,7 @@ class Orchestrator:
                         yield {"type": "done"}
                         return
                     async for event in self._run_call(conversation_id, tool_call, preset, opened, started, answered,
-                                                      place, node):
+                                                      place, node, looked):
                         trace.see(event)
                         yield event
         finally:
@@ -381,6 +382,7 @@ class Orchestrator:
         answered: set[str],
         place: dict | None = None,
         node: Node | None = None,
+        looked: set | None = None,
     ):
         agent_id, _, tool_name = tool_call.name.partition(SEPARATOR)
         try:
@@ -415,6 +417,14 @@ class Orchestrator:
                     yield {"type": "settings_required", "agent": agent.id, "missing": missing}
                     labels = [s.label for s in agent.settings if s.key in missing]
                     result = _fail(f"설정 필요: {', '.join(labels)}")
+
+            if result is None and looked is not None and not spec.requires_approval:
+                # 같은 조회를 한 턴에 다시 부르면 실행하지 않는다. 서버 모델이 같은 찾기를 되풀이하다
+                # 도구 상한(8번)에 걸려 멈췄다(10/28). 기록 도구는 승인 카드가 있어 여기서 막지 않는다
+                key = (tool_call.name, json.dumps(kwargs, sort_keys=True, ensure_ascii=False, default=str))
+                if key in looked:
+                    result = _result(True, summary="이미 같은 조회를 했다. 다시 부르지 말고 앞의 결과로 답한다")
+                looked.add(key)
 
             if result is None:
                 ctx = ToolContext(settings=values, state=self.state_for(agent.id), services=self.workspace,

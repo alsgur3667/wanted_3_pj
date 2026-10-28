@@ -570,3 +570,18 @@ async def test_글_메모를_처음_받은_턴에는_회의록_저장_도구가_
     await collect(orch.run_turn(conv, "응 이슈로 남겨 줘", "non_dev"))
     second = tool_names(llm.calls[3][1])
     assert "tracker__create_task" not in first and "tracker__create_task" in second
+
+
+# ---------- 코드 규칙 ③: 한 턴에 같은 조회를 다시 부르면 실행하지 않고 앞 결과로 답하게 한다(10/28 서버 모델) ----------
+
+async def test_같은_조회를_다시_부르면_실행하지_않고_앞_결과로_답하라고_한다(store, conv):
+    """서버 모델이 진행 답변 · 통역에서 같은 찾기를 되풀이하다 도구 8번 상한에 걸려 멈췄다(5번)."""
+    again = lambda i: ToolCall(f"c{i}", "tracker__search_tasks", '{"query": "쿠폰"}')   # noqa: E731
+    other = ToolCall("c9", "tracker__search_tasks", '{"query": "배송비"}')
+    orch, _ = make(store, [route("status"), TurnEnd("", [again(1)]), TurnEnd("", [again(2)]), TurnEnd("", [other]),
+                           TurnEnd("쿠폰 일은 끝났어요", [])])
+    events = await collect(orch.run_turn(conv, "쿠폰 버그 어떻게 됐어요?", "non_dev"))
+    results = [e for e in events if e["type"] == "tool_result"]
+    assert ran == ["search", "search"]   # «쿠폰» 한 번 · «배송비» 한 번
+    assert results[1]["ok"] and "이미 같은 조회" in results[1]["summary"]
+    assert events[-1] == {"type": "done"} and not any(e["type"] == "error" for e in events)

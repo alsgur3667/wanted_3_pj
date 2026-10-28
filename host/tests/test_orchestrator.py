@@ -236,7 +236,8 @@ async def test_프리셋에_없는_에이전트_도구는_거부(store, conv):
 
 
 async def test_도구_호출_9번째에서_멈춘다(store, conv):
-    script = [TurnEnd("", [call("demo__echo", '{"x":"a"}', f"c{i}")]) for i in range(9)]
+    # 인자를 매번 다르게: 같은 조회를 다시 부르면 실행하지 않는다(10/28 코드 규칙 ③)
+    script = [TurnEnd("", [call("demo__echo", f'{{"x":"a{i}"}}', f"c{i}")]) for i in range(9)]
     orch, _, _ = make(store, script)
     events = await collect(orch.run_turn(conv, "계속", "general"))
     assert len(ran) == 8
