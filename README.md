@@ -28,6 +28,7 @@
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | 시스템 아키텍처 v2 |
 | [docs/server.md](docs/server.md) | GPU 서버 운영 — 배치 규칙, 운영 도구(`server/ops.py`) |
+| [docs/issue-format.md](docs/issue-format.md) | 이슈 본문 형식 — 기본 칸, 팀이 형식 바꾸는 법(앱 설정 · `.agency/team.yaml`) |
 | [docs/tracking/](docs/tracking/) | 일정 보드 내보내기 · 다시 채우기(`scripts/project_board.py`) |
 | [docs/superpowers/specs/](docs/superpowers/specs/) | 설계 스펙 |
 | [docs/superpowers/plans/](docs/superpowers/plans/) | 구현 계획 |

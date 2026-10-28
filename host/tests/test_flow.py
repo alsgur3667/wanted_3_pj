@@ -188,7 +188,7 @@ def test_조언_방법_질문은_chat_으로_분류하라고_알려_준다():
 
 def test_요청_정리_노드는_판_3():
     """2: 되묻기 전 비슷한 항목 · 꼭 필요한 칸만. 3: 디자인 · 기능 요청 판단 예시(C5 10/26 두 번째 실행)."""
-    assert NODES["request"].label == "request@3"
+    assert NODES["request"].label == "request@4"
 
 
 def test_빠진_정보_판단은_디자인과_기능_요청을_가린다():
@@ -359,3 +359,9 @@ def test_meeting_node_v13_owner_missing_is_still_task():
 def test_진행_답변은_개발자에게도_제목을_준다():
     """10/28 직군별 측정: status@3 «개발자에게는 번호 · 상태 · 링크»에서 개발자 답 12번 중 11번이 일 이름 없이 «#10 · 리뷰 대기»만 줬다."""
     assert "번호 · 제목 · 상태 · 링크" in NODES["status"].prompt and NODES["status"].label == "status@4"
+
+
+def test_요청_정리는_칸으로_이슈를_만든다():
+    """10/28 A: 본문 모양은 코드가 정한다. 모델은 kind 와 fields 만 넣는다."""
+    prompt = NODES["request"].prompt
+    assert "kind" in prompt and "fields" in prompt and NODES["request"].label == "request@4"

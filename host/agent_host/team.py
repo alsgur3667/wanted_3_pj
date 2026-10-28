@@ -42,6 +42,7 @@ class Team:
     name: str
     members: tuple[Member, ...]
     guide: dict = field(default_factory=dict)
+    issue_format: dict = field(default_factory=dict)   # 종류(bug · feature · design) → 이슈 본문 형식(issue_format.py)
 
     def member(self, member_id: str) -> Member | None:
         return next((m for m in self.members if m.id == member_id), None)
@@ -76,7 +77,10 @@ def parse_team(text: str) -> Team:
     guide = data.get("guide") or {}
     if not isinstance(guide, dict):
         raise TeamError("team.yaml의 guide(팀 지침)는 항목: 값 형식이어야 한다")
-    return Team(name.strip(), tuple(members), guide)
+    issue_format = data.get("issue_format") or {}
+    if not isinstance(issue_format, dict) or not all(isinstance(v, str) for v in issue_format.values()):
+        raise TeamError("team.yaml의 issue_format(이슈 본문 형식)은 종류: 형식 글 모양이어야 한다(예: bug: |)")
+    return Team(name.strip(), tuple(members), guide, {str(k): v for k, v in issue_format.items()})
 
 
 def team_prompt(team: Team, me_id: str) -> str:

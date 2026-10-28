@@ -458,3 +458,49 @@ def test_찾기_결과_표에_본문_앞부분이_들어간다(setup):
     out = run("search_tasks", ctx(tracker=Noted()), query="쿠폰")
     assert out["table"]["columns"] == ["항목", "제목", "상태", "쉬운 말", "내용", "주소"]
     assert out["table"]["rows"] == [["#8", "쿠폰 여러 장", "열림 · 보류", "보류(일정 정해지지 않음)", "10/20 회의에서 한 주문에 1장만으로 정했다", "u8"]]
+
+
+# ---------- 이슈 본문 형식(10/28 A: 칸만 받고 본문은 코드가 형식으로) ----------
+
+BUG = {"현상": "결제 버튼이 안 눌린다", "화면": "결제", "재현 방법": "1. 장바구니 2. 결제 누름", "근거": "결제 버튼이 안 눌려요"}
+
+
+def test_할_일은_칸을_받아_기본_형식으로_만든다(setup):
+    _, _, ctx = setup
+    tracker = FakeTracker()
+    look = preview("create_task", ctx(tracker), title="결제 버튼 반응 없음", kind="bug", fields=BUG)
+    shown = dict(look["table"]["rows"])["내용"]
+    assert "## 재현 방법\n1. 장바구니 2. 결제 누름" in shown and "## 빈도\n확인 필요" in shown   # 승인 카드에 본문 전체
+    run("create_task", ctx(tracker), title="결제 버튼 반응 없음", kind="버그", fields=BUG)
+    [(title, body)] = tracker.made
+    assert body == shown and "- 요청한 사람: 현우" in body
+
+
+def test_할_일_본문은_팀_형식을_따른다(setup):
+    store, project, ctx = setup
+    store.update_project(project["id"], name=project["name"], guide="", members=[m["id"] for m in project["members"]],
+                         issue_format={"bug": "문제: {현상}\n우선순위: {우선순위}"})
+    tracker = FakeTracker()
+    run("create_task", ctx(tracker), title="결제", kind="bug", fields={"현상": "안 눌림"})
+    assert tracker.made[0][1] == "문제: 안 눌림\n우선순위: 확인 필요"
+
+
+def test_할_일_종류가_틀리면_돌려보낸다(setup):
+    _, _, ctx = setup
+    with pytest.raises(ToolError, match="bug · feature · design"):
+        preview("create_task", ctx(FakeTracker()), title="x", kind="질문", fields={"현상": "y"})
+
+
+def test_칸_없이_본문만_주면_그대로(setup):
+    """회의록의 할 일을 다시 만들 때처럼 형식이 맞지 않는 일은 본문을 그대로 둔다."""
+    _, _, ctx = setup
+    tracker = FakeTracker()
+    run("create_task", ctx(tracker), title="안내 문구 보내기", body="확인: 회의록 #9")
+    assert tracker.made == [("안내 문구 보내기", "확인: 회의록 #9")]
+
+
+def test_칸과_본문을_같이_주면_본문은_메모로_덧붙인다(setup):
+    _, _, ctx = setup
+    tracker = FakeTracker()
+    run("create_task", ctx(tracker), title="결제", kind="bug", fields=BUG, body="#4 와 비슷하다")
+    assert tracker.made[0][1].endswith("## 메모\n#4 와 비슷하다")

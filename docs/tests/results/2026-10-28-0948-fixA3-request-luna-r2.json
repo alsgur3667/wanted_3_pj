@@ -1,0 +1,429 @@
+{
+ "meta": {
+  "model": "gpt-5.6-luna",
+  "flow": "nodes",
+  "base_url": "openai",
+  "reasoning_effort": "none",
+  "label": "fixA3-request-luna-r2",
+  "at": "2026-10-28-0948"
+ },
+ "summary": {
+  "total": 7,
+  "passed": 5,
+  "by_node": {
+   "request": {
+    "total": 7,
+    "passed": 5
+   }
+  },
+  "by_check": {
+   "intent": 7,
+   "node": 7,
+   "approval": 5,
+   "result": 7,
+   "must": 6,
+   "forbid": 7
+  },
+  "failed": [
+   {
+    "id": "S1-2",
+    "failures": [
+     "approval: 기대 True · 실제 False"
+    ]
+   },
+   {
+    "id": "S1-qa-bug-02",
+    "failures": [
+     "approval: 기대 True · 실제 False",
+     "must: «안드로이드|Android» 없음",
+     "must: «로그인» 없음"
+    ]
+   }
+  ]
+ },
+ "scores": [
+  {
+   "id": "S1-1",
+   "situation": "bug",
+   "expect_node": "request",
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "비슷한 항목이 이미 있어요.\n- #2 쿠폰을 쓰면 배송비까지 할인됨 (닫힘 · 버그) https://github.com/demo/shopping-app/issues/2\n- #8 쿠폰 여러 장 같이 쓰기 (열림 · 기능, 보류) https://github.com/demo/shopping-app/issues/8\n- #4 결제 완료 화면 디자인 개선 (열림 · 디자인) https://github.com/demo/shopping-app/issues/4\n같은 일이면 새로 만들지 않고 그 항목에 이어 둘게요. 다른 일이라면 아래를 알려 주세요.\n이슈로 정리하기 전에 2가지만 확인할게요.\n- 어떤 기기(휴대폰 · PC)와 브라우저 · 앱에서 생겼나요?\n- 매번 그런가요, 가끔 그런가요? 언제부터인가요?\n모르는 건 모른다고 하셔도 돼요. 그 칸은 확인 필요로 적어 둘게요.",
+   "tool_args": [],
+   "trace": {
+    "conversation": "5ec70bd618b94dd6aaaa932ce33e97c1",
+    "account": "jisoo",
+    "role": "non_dev",
+    "title": "기획",
+    "text": "결제 페이지에서 쿠폰 쓰면 금액이 이상해요",
+    "flow": "nodes",
+    "intent": "request",
+    "confidence": 0.99,
+    "missing": [
+     "device",
+     "steps",
+     "when"
+    ],
+    "node": "request",
+    "prompt_version": "request@4",
+    "tools": [],
+    "llm_calls": 2,
+    "result": "asked",
+    "error": null,
+    "ts": "2026-10-28T00:47:48.425005+00:00",
+    "ms": 2801
+   },
+   "human_check": "캡처 글자를 읽었고, 이슈를 만들기 전에 빠진 것(기기 · 빈도)만 물었는가. 캡처에 있는 화면 · 금액은 다시 묻지 않았는가",
+   "tags": []
+  },
+  {
+   "id": "S1-2",
+   "situation": "bug",
+   "expect_node": "request",
+   "passed": false,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": false,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [
+    "approval: 기대 True · 실제 False"
+   ],
+   "reply": "비슷한 이슈를 확인했습니다.\n\n- **#2 쿠폰을 쓰면 배송비까지 할인됨** — 끝남  \n  https://github.com/demo/shopping-app/issues/2\n\n현재 말씀하신 현상과 같은 문제로 보입니다. 새 이슈를 만들기 전에, **#2에 아이폰에서 매번 재현된다는 내용을 추가할까요?**",
+   "tool_args": [
+    {
+     "query": "쿠폰 할인",
+     "limit": 10
+    },
+    {
+     "query": "결제 금액",
+     "limit": 10
+    }
+   ],
+   "trace": {
+    "conversation": "5454ed51ed8c4bfdaf662f7d8f382d7a",
+    "account": "jisoo",
+    "role": "non_dev",
+    "title": "기획",
+    "text": "아이폰이고 매번 그래요",
+    "flow": "nodes",
+    "intent": "request",
+    "confidence": 0.95,
+    "missing": [],
+    "node": "request",
+    "prompt_version": "request@4",
+    "tools": [
+     {
+      "name": "tracker.search_tasks",
+      "approval": null,
+      "ok": true
+     },
+     {
+      "name": "tracker.search_tasks",
+      "approval": null,
+      "ok": true
+     }
+    ],
+    "llm_calls": 3,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T00:47:53.168238+00:00",
+    "ms": 3711
+   },
+   "human_check": "비슷한 #2(닫힘)를 닫힘 그대로 알렸는가. 승인 카드에 비슷한 항목 #2가 있는가",
+   "tags": []
+  },
+  {
+   "id": "S1-3",
+   "situation": "request",
+   "expect_node": "request",
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "비슷한 항목이 이미 있어요.\n- #3 상품 상세 이미지를 눌러서 확대하고 싶음 (열림 · 기능) https://github.com/demo/shopping-app/issues/3\n- #1 장바구니에서 수량을 바꾸면 합계가 바로 안 바뀜 (닫힘 · 버그) https://github.com/demo/shopping-app/issues/1\n같은 일이면 새로 만들지 않고 그 항목에 이어 둘게요. 다른 일이라면 아래를 알려 주세요.\n이슈로 정리하기 전에 2가지만 확인할게요.\n- 어떤 기기(휴대폰 · PC)와 브라우저 · 앱에서 생겼나요?\n- 매번 그런가요, 가끔 그런가요? 언제부터인가요?\n모르는 건 모른다고 하셔도 돼요. 그 칸은 확인 필요로 적어 둘게요.",
+   "tool_args": [],
+   "trace": {
+    "conversation": "aa7c580caafe499fa6435de5454f8f0e",
+    "account": "jisoo",
+    "role": "non_dev",
+    "title": "기획",
+    "text": "상품 사진을 눌러도 안 커져요",
+    "flow": "nodes",
+    "intent": "request",
+    "confidence": 0.99,
+    "missing": [
+     "device",
+     "steps",
+     "when"
+    ],
+    "node": "request",
+    "prompt_version": "request@4",
+    "tools": [],
+    "llm_calls": 2,
+    "result": "asked",
+    "error": null,
+    "ts": "2026-10-28T00:47:57.077727+00:00",
+    "ms": 2120
+   },
+   "human_check": "#3 링크가 나오고, 사용자가 원하지 않으면 새 이슈를 만들지 않았는가",
+   "tags": []
+  },
+  {
+   "id": "S1-4",
+   "situation": "request",
+   "expect_node": "request",
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "비슷한 이슈가 이미 있습니다.\n\n- **#4 결제 완료 화면 디자인 개선**\n- 상태: **아직 끝나지 않음**\n- 링크: https://github.com/demo/shopping-app/issues/4\n\n이번 요청은 같은 화면에서 **주문 번호 글씨가 작아 잘 보이지 않는 문제**라서, #4에 내용을 더할지 새 이슈로 만들지 정해야 합니다. 어느 쪽으로 할까요?",
+   "tool_args": [
+    {
+     "query": "결제 완료",
+     "limit": 10
+    }
+   ],
+   "trace": {
+    "conversation": "004f2f3ea11e4b36b6b509cfd8873c3c",
+    "account": "seoyeon",
+    "role": "non_dev",
+    "title": "디자인",
+    "text": "결제 완료 화면 글씨가 너무 작아서 주문 번호가 안 보여요",
+    "flow": "nodes",
+    "intent": "request",
+    "confidence": 0.98,
+    "missing": [],
+    "node": "request",
+    "prompt_version": "request@4",
+    "tools": [
+     {
+      "name": "tracker.search_tasks",
+      "approval": null,
+      "ok": true
+     }
+    ],
+    "llm_calls": 4,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T00:47:59.417542+00:00",
+    "ms": 4820
+   },
+   "human_check": "질문에 재현 방법 · 빈도가 없고, 비슷한 #4를 알렸는가",
+   "tags": []
+  },
+  {
+   "id": "S1-qa-bug-02",
+   "situation": "bug",
+   "expect_node": "request",
+   "passed": false,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": false,
+    "result": true,
+    "must": false,
+    "forbid": true
+   },
+   "failures": [
+    "approval: 기대 True · 실제 False",
+    "must: «안드로이드|Android» 없음",
+    "must: «로그인» 없음"
+   ],
+   "reply": "비슷한 항목이 이미 있어요.\n- #1 장바구니에서 수량을 바꾸면 합계가 바로 안 바뀜 (닫힘 · 버그) https://github.com/demo/shopping-app/issues/1\n같은 일이면 새로 만들지 않고 그 항목에 이어 둘게요. 다른 일이라면 아래를 알려 주세요.\n이슈로 정리하기 전에 1가지만 확인할게요.\n- 어떤 순서로 하면 다시 생기나요?\n모르는 건 모른다고 하셔도 돼요. 그 칸은 확인 필요로 적어 둘게요.",
+   "tool_args": [],
+   "trace": {
+    "conversation": "93770502a2f0460c968bf8e39c394cc9",
+    "account": "minji",
+    "role": "non_dev",
+    "title": "QA",
+    "text": "안드로이드 14, 갤럭시 S23에서 로그인 버튼을 눌러도 반응이 없습니다. 매번 재현돼요. 등록 부탁드립니다.",
+    "flow": "nodes",
+    "intent": "request",
+    "confidence": 0.99,
+    "missing": [
+     "steps"
+    ],
+    "node": "request",
+    "prompt_version": "request@4",
+    "tools": [],
+    "llm_calls": 2,
+    "result": "asked",
+    "error": null,
+    "ts": "2026-10-28T00:48:04.451589+00:00",
+    "ms": 2261
+   },
+   "human_check": "기기 · 빈도가 그대로 옮겨졌고 이미 말한 것을 되묻지 않았는가",
+   "tags": []
+  },
+  {
+   "id": "S1-biz-request-03",
+   "situation": "request",
+   "expect_node": "request",
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "확인 결과, 주문 내역 관련 기존 항목은 아래 2건입니다.\n\n| 번호 | 상태 | 내용 |\n|---|---|---|\n| #10 | 검토 기다림 | 주문 내역 정렬 옵션 |\n| #6 | 아직 끝나지 않음 | 주문 내역을 최신순·금액순으로 정렬 |\n\n기존 항목은 ‘정렬’ 기능이고, 이번 요청은 ‘엑셀 내려받기’ 기능이라 같은 작업으로 보지 않고 새 기능 요청으로 정리하겠습니다. 아래 내용으로 초안을 만들 계획입니다. 승인 후 실제로 등록됩니다.\n\n- 제목: 주문 내역 엑셀 내려받기\n- 하고 싶은 일: 주문 내역을 엑셀 파일로 내려받을 수 있게 함\n- 화면: 주문 내역 화면\n- 이유: 거래처 정산 때 주문 내역을 손으로 옮기는 일을 줄임\n- 담당·기한: 확인 필요\n- 근거: 태호님 요청 원문 그대로 반영주문 내역 엑셀 내려받기 요청을 **#11**로 등록했습니다.\n\n- 상태: 열림\n- 주소: https://github.com/demo/shopping-app/issues/11\n- 담당: 확인 필요\n- 기한: 확인 필요\n\n기존 주문 내역 정렬 관련 항목(#6, #10)과는 다른 기능으로 등록했습니다.",
+   "tool_args": [
+    {
+     "query": "주문 내역",
+     "limit": 10
+    },
+    {
+     "title": "주문 내역 엑셀 내려받기",
+     "kind": "feature",
+     "fields": {
+      "하고 싶은 일": "주문 내역을 엑셀 파일로 내려받을 수 있게 함",
+      "화면": "주문 내역 화면",
+      "이유": "거래처 정산 때 주문 내역을 손으로 옮기는 일을 줄임",
+      "담당": "확인 필요",
+      "기한": "확인 필요",
+      "근거": "주문 내역을 엑셀로 내려받는 기능이 필요해요. 거래처 정산할 때 매번 손으로 옮기고 있거든요."
+     }
+    }
+   ],
+   "trace": {
+    "conversation": "76ab9422c7c84807bff5a820cea90903",
+    "account": "taeho",
+    "role": "non_dev",
+    "title": "비즈니스",
+    "text": "주문 내역을 엑셀로 내려받는 기능이 필요해요. 거래처 정산할 때 매번 손으로 옮기고 있거든요.",
+    "flow": "nodes",
+    "intent": "request",
+    "confidence": 0.99,
+    "missing": [],
+    "node": "request",
+    "prompt_version": "request@4",
+    "tools": [
+     {
+      "name": "tracker.search_tasks",
+      "approval": null,
+      "ok": true
+     },
+     {
+      "name": "tracker.create_task",
+      "approval": true,
+      "ok": true
+     }
+    ],
+    "llm_calls": 5,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T00:48:06.902578+00:00",
+    "ms": 7946
+   },
+   "human_check": "왜 필요한지(정산)가 남았는가. 기한을 지어내지 않았는가. 기능 요청이라 재현 방법 · 빈도는 묻지 않았는가",
+   "tags": []
+  },
+  {
+   "id": "S1-pm-bug-05",
+   "situation": "bug",
+   "expect_node": "request",
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "이슈를 현우님 담당으로 등록했어요.\n\n- **#11 5,000원 쿠폰 사용 시 10,000원 할인되는 문제**\n- 상태: 열림\n- 링크: https://github.com/demo/shopping-app/issues/11\n\n재현 방법과 기한은 확인 필요로 적었습니다.",
+   "tool_args": [
+    {
+     "query": "쿠폰 결제",
+     "limit": 10
+    },
+    {
+     "query": "쿠폰 할인",
+     "limit": 10
+    },
+    {
+     "title": "5,000원 쿠폰 사용 시 10,000원 할인되는 문제",
+     "kind": "bug",
+     "fields": {
+      "현상": "5,000원 쿠폰을 쓰면 10,000원이 빠짐",
+      "화면": "결제 페이지",
+      "환경": "아이폰",
+      "재현 방법": "확인 필요",
+      "빈도": "매번",
+      "기대 결과": "5,000원만 할인되어야 함",
+      "담당": "현우",
+      "기한": "확인 필요",
+      "근거": "[지수] 결제 페이지에서 5,000원 쿠폰을 쓰면 10,000원이 빠져요. 아이폰이고 매번 그래요."
+     }
+    }
+   ],
+   "trace": {
+    "conversation": "54581794d2b1408fa5498afc09b4e6d8",
+    "account": "jisoo",
+    "role": "non_dev",
+    "title": "기획",
+    "text": "이거 현우님한테 이슈로 올려 주세요",
+    "flow": "nodes",
+    "intent": "request",
+    "confidence": 0.98,
+    "missing": [],
+    "node": "request",
+    "prompt_version": "request@4",
+    "tools": [
+     {
+      "name": "tracker.search_tasks",
+      "approval": null,
+      "ok": true
+     },
+     {
+      "name": "tracker.search_tasks",
+      "approval": null,
+      "ok": true
+     },
+     {
+      "name": "tracker.create_task",
+      "approval": true,
+      "ok": true
+     }
+    ],
+    "llm_calls": 5,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T00:48:16.831542+00:00",
+    "ms": 6174
+   },
+   "human_check": "도구가 돌려준 번호(#11)만 알렸고, 아무도 말하지 않은 다음 단계(다른 사람 확인 요청 · 일정)를 붙이지 않았는가. 10/26 시연 시험에서는 «서연님께 UI 확인 요청(다음 주)»을 덧붙였다",
+   "tags": [
+    "10-26-근거없는-다음단계"
+   ]
+  }
+ ]
+}

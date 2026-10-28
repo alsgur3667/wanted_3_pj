@@ -16,6 +16,7 @@ from collections.abc import Mapping
 from agent_host.attachments import content_for_llm
 from agent_host.store import Store
 from agent_host.team import ROLES, TeamService
+from agent_host.issue_format import custom_fields_line, merged_formats
 from agent_host.trackers import KINDS, Http, TrackerError, make_tracker, urllib_http
 
 LLM_KEYS = ("role", "content", "tool_calls", "tool_call_id")
@@ -78,14 +79,27 @@ class Workspace:
         if project is None:
             return ""
         speaker = self.store.get_account(author) if author else None
-        return project_prompt(project, speaker, conversation, self._team_guide(project))
+        text = project_prompt(project, speaker, conversation, self._team_guide(project))
+        line = custom_fields_line(self.issue_formats(project))
+        return f"{text}\n{line}" if line else text
+
+    def _team(self, project: dict):
+        """구성원이 고른 GitHub 저장소의 .agency/team.yaml(없거나 못 읽으면 None)."""
+        repos = {m["target"] for m in project["members"] if m.get("tracker") == "github" and m.get("target")}
+        if self.teams is None or not repos:
+            return None
+        team, _, _ = self.teams.team(sorted(repos)[0])
+        return team
+
+    def issue_formats(self, project: dict) -> dict[str, str]:
+        """이슈 본문 형식: 앱의 프로젝트 설정 > 저장소 .agency/team.yaml > 기본값(issue_format.py)."""
+        project = self.store.get_project(project["id"]) or project   # 대화가 열린 뒤 설정을 바꿨을 수 있다
+        team = self._team(project)
+        return merged_formats(project.get("issue_format"), team.issue_format if team else None)
 
     def _team_guide(self, project: dict) -> dict:
         """구성원이 고른 GitHub 저장소에 .agency/team.yaml이 있으면 팀 지침만 덧붙인다(없으면 그냥 넘어간다)."""
-        repos = {m["target"] for m in project["members"] if m.get("tracker") == "github" and m.get("target")}
-        if self.teams is None or not repos:
-            return {}
-        team, _, _ = self.teams.team(sorted(repos)[0])
+        team = self._team(project)
         return team.guide if team else {}
 
     def for_llm(self, messages: list[dict]) -> list[dict]:

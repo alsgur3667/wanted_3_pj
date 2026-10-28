@@ -79,6 +79,9 @@ class Store:
             # 로그인(10/23). 예전 DB의 계정 표에도 비밀번호 칸을 붙인다
             if "password_hash" not in {r["name"] for r in db.execute("PRAGMA table_info(accounts)")}:
                 db.execute("ALTER TABLE accounts ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''")
+            # 이슈 본문 형식(10/28). 팀이 앱에서 바꾼다. JSON {종류: 형식}
+            if "issue_format" not in {r["name"] for r in db.execute("PRAGMA table_info(projects)")}:
+                db.execute("ALTER TABLE projects ADD COLUMN issue_format TEXT NOT NULL DEFAULT ''")
             # 작업 도구는 사람마다 고른다(10/23). 예전 DB의 구성원 표에도 칸을 붙인다
             columns = {r["name"] for r in db.execute("PRAGMA table_info(project_members)")}
             for name in ("tracker", "target"):
@@ -180,9 +183,14 @@ class Store:
         self.create_conversation(preset_id, channel=TEAM_CHAT, builtin=True, project_id=project_id, kind="team")
         return self.get_project(project_id)
 
-    def update_project(self, project_id: str, *, name: str, guide: str, members: list[str]) -> dict | None:
+    def update_project(self, project_id: str, *, name: str, guide: str, members: list[str],
+                       issue_format: dict | None = None) -> dict | None:
+        """issue_format 을 주지 않으면(None) 저장한 형식을 그대로 둔다 — 앱이 이름 · 지침만 보내도 지워지지 않게."""
         with self._connect() as db:
             db.execute("UPDATE projects SET name = ?, guide = ? WHERE id = ?", (name, guide, project_id))
+            if issue_format is not None:
+                db.execute("UPDATE projects SET issue_format = ? WHERE id = ?",
+                           (json.dumps(issue_format, ensure_ascii=False) if issue_format else "", project_id))
         self._set_members(project_id, members)
         return self.get_project(project_id)
 
@@ -218,6 +226,7 @@ class Store:
             convs = db.execute("SELECT * FROM conversations WHERE project_id = ? ORDER BY rowid",
                                (project_id,)).fetchall()
         project = {k: row[k] for k in ("id", "name", "guide", "created_at")}
+        project["issue_format"] = json.loads(row["issue_format"]) if row["issue_format"] else {}
         project["members"] = [dict(m) for m in members]
         project["channels"] = [_channel(c) for c in convs if c["kind"] == "manager"]
         project["team_chat_id"] = next((c["id"] for c in convs if c["kind"] == "team"), None)

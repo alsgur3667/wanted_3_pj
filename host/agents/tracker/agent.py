@@ -11,6 +11,7 @@ import re
 from datetime import date
 from difflib import SequenceMatcher
 
+from agent_host.issue_format import kind_of, render
 from agent_host.plainwords import EXAMPLES, report_jargon
 from agent_host.spec import Agent, ToolContext, ToolError, tool
 from agent_host.trackers import TrackerError
@@ -131,10 +132,23 @@ def search_tasks(ctx: ToolContext, query: str, limit: int = 10) -> dict:
             "table": _rows(ctx, items, note=True)}
 
 
-def preview_create(ctx: ToolContext, title: str, body: str) -> dict:
-    """승인 카드. 이미 있는 일을 또 만들지 않게, 모델이 먼저 찾지 않아도 비슷한 항목을 함께 보여 준다."""
+def _task_body(ctx: ToolContext, kind: str, fields: dict | None, body: str) -> str:
+    """칸(fields)이 있으면 팀 형식(issue_format.py)으로 본문을 만든다. 칸이 없으면 받은 본문 그대로(회의록 할 일 등)."""
+    if not fields:
+        return body
+    try:
+        template = ctx.services.issue_formats(_project(ctx))[kind_of(kind)]
+    except ValueError as e:
+        raise ToolError(str(e)) from e
+    made = render(template, fields, requester=_author_name(ctx))
+    return made + (f"\n\n## 메모\n{body.strip()}" if body.strip() else "")
+
+
+def preview_create(ctx: ToolContext, title: str, kind: str = "", fields: dict[str, str] | None = None, body: str = "") -> dict:
+    """승인 카드. 이미 있는 일을 또 만들지 않게, 모델이 먼저 찾지 않아도 비슷한 항목을 함께 보여 준다.
+    본문은 만들 것 그대로 다 보여 준다(사람이 승인하는 것이 본문이다)."""
     tracker = _tracker(ctx)
-    rows = [["제목", title], ["내용", _short(body)]]
+    rows = [["제목", title], ["내용", _task_body(ctx, kind, fields, body)]]
     summary = f"{tracker.where()}에 할 일을 만든다: «{title}»"
     try:
         similar = tracker.similar_items(title)
@@ -148,11 +162,17 @@ def preview_create(ctx: ToolContext, title: str, body: str) -> dict:
 
 
 @tool(requires_approval=True, preview=preview_create)
-def create_task(ctx: ToolContext, title: str, body: str) -> dict:
-    """말한 사람이 고른 작업 도구에 할 일(이슈 · Jira 작업 · Notion 페이지 · Slack 메시지)을 만든다. title은 한 줄 요약,
-    body는 무엇을 · 왜 · 확인 방법. 모르는 내용(환경 · 담당 · 기한)은 지어내지 말고 «확인 필요»로 적는다.
+def create_task(ctx: ToolContext, title: str, kind: str = "", fields: dict[str, str] | None = None, body: str = "") -> dict:
+    """말한 사람이 고른 작업 도구에 할 일(이슈 · Jira 작업 · Notion 페이지 · Slack 메시지)을 만든다. title은 한 줄 요약.
+    kind: bug(버그) · feature(기능 요청) · design(디자인 요청 — 글씨 크기 · 색 · 배치처럼 화면 모양 문제).
+    fields: 칸 이름 → 말한 내용. 본문 모양은 코드가 팀 형식으로 만든다. 기본 칸 —
+    bug: 현상 · 화면 · 환경 · 재현 방법 · 빈도 · 기대 결과 / feature: 하고 싶은 일 · 화면 · 이유 /
+    design: 화면 · 지금 모습 · 바라는 모습 · 이유 / 공통: 담당 · 기한 · 근거(요청 원문을 그대로).
+    팀 맥락에 «이슈 칸(팀 형식)»이 있으면 그 칸 이름을 쓴다. 모르는 칸은 넣지 않는다(«확인 필요»로 채워진다). 지어내지 않는다.
+    body: 칸에 맞지 않는 덧붙일 말(선택). fields 없이 body만 주면 본문을 그대로 쓴다.
     승인 카드에 비슷한 항목이 자동으로 붙는다. 사용자가 전에 있던 일을 물으면 search_tasks로 찾는다."""
     tracker = _tracker(ctx)
+    body = _task_body(ctx, kind, fields, body)
     try:
         item = tracker.create_item(title, body)
     except TrackerError as e:

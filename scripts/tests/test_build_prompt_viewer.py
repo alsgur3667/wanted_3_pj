@@ -56,7 +56,7 @@ def test_진행_답변은_사람_조회_분류_노드_도구_노드_끝():
 
 def test_LLM_카드에는_지시문_네_겹과_받은_것_돌려준_것이_있다():
     node = [s for s in pv.steps_of(status_entry()) if s["kind"] == "AI · LLM — 진행 답변 노드"][1]
-    assert node["layers"] == ["직군 말투(비개발자)", "팀 맥락", "노드 지시문(status@2)", "공통 규칙"]
+    assert node["layers"] == ["직군 말투(비개발자)", "팀 맥락", f"노드 지시문({NODES['status'].label})", "공통 규칙"]
     assert node["got"][0][1].startswith("성공 — 열린 PR 1개")
     assert node["out"] == [["LLM 이 쓴 글", "검토 기다리는 코드 변경이 1건 있어요."]]
 

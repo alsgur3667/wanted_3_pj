@@ -150,3 +150,27 @@ def test_팀_맥락에는_설정_안내_문구를_넣지_않는다():
     from agent_host.trackers import TARGET_HINTS
     for kind, hint in TARGET_HINTS.items():
         assert hint not in tracker_label({"tracker": kind, "target": ""})
+
+
+class FormatTeamSource(TeamSource):
+    def fetch(self, repo, path):
+        return TEAM_FILE + "issue_format:\n  bug: \"저장소 {현상}\"\n  design: \"저장소 디자인 {화면} {우선순위}\"\n"
+
+
+def test_이슈_형식은_앱_설정_저장소_파일_기본값_순서(tmp_path):
+    from agent_host.issue_format import DEFAULT_FORMATS
+    store, project = setup(tmp_path)
+    store.update_project(project["id"], name="쇼핑앱", guide="존댓말로", members=["jisoo", "hyunwoo"],
+                         issue_format={"bug": "앱 {현상}"})
+    ws = Workspace(store, teams=TeamService(FormatTeamSource()))
+    formats = ws.issue_formats(store.get_project(project["id"]))
+    assert formats["bug"] == "앱 {현상}" and formats["design"] == "저장소 디자인 {화면} {우선순위}"
+    assert formats["feature"] == DEFAULT_FORMATS["feature"]
+    conv = store.get_conversation(store.find_channel(project["id"], "개발")["id"])
+    assert "이슈 칸(팀 형식" in ws.prompt(conv, "hyunwoo") and "우선순위" in ws.prompt(conv, "hyunwoo")
+
+
+def test_기본_형식이면_팀_맥락에_이슈_칸_줄이_없다(tmp_path):
+    store, project = setup(tmp_path)
+    conv = store.get_conversation(store.find_channel(project["id"], "개발")["id"])
+    assert "이슈 칸" not in Workspace(store).prompt(conv, "hyunwoo")
