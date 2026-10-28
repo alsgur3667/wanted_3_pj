@@ -246,3 +246,16 @@ def test_내_대화와_최근_대화(tmp_path):
         ("앱 · 팀 채팅", "(도구 실행)"), ("앱 · # 요청", "버튼이 안 눌려요"), ("내 대화", "다운로드 폴더 정리해 줘")]
     assert recent[2]["title"] == "다운로드 정리"
     assert [r["place"] for r in store.recent("seoyeon")] == []  # 프로젝트에도 없고 내 대화도 없다
+
+
+def test_프로젝트_이슈_형식을_저장하고_빼고_고치면_그대로_둔다(tmp_path):
+    """10/28 A: 팀이 이슈 본문 형식을 바꾼다. 앱이 이름 · 지침만 보내도 저장한 형식은 지우지 않는다."""
+    store = Store(tmp_path / "host.db")
+    project = new_project(store)
+    assert project["issue_format"] == {}
+    changed = store.update_project(project["id"], name="쇼핑앱", guide="", members=["hyunwoo"],
+                                   issue_format={"bug": "문제: {현상}"})
+    assert changed["issue_format"] == {"bug": "문제: {현상}"}
+    again = store.update_project(project["id"], name="쇼핑앱", guide="짧게", members=["hyunwoo"])
+    assert again["issue_format"] == {"bug": "문제: {현상}"}
+    assert Store(tmp_path / "host.db").get_project(project["id"])["issue_format"] == {"bug": "문제: {현상}"}

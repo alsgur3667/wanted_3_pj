@@ -49,6 +49,7 @@ class Item:
     title: str
     url: str
     state: str = ""
+    note: str = ""  # 본문 앞부분 한 줄(GitHub 찾기). 결정 이유가 본문에만 있어 통역 · 분류가 몰랐다(10/27)
 
 
 def urllib_http(method: str, url: str, headers: dict, body=None, timeout: float = 15) -> tuple[int, object]:
@@ -397,11 +398,19 @@ def _github_text(item: dict) -> str:
     return f"{item['title']}\n{item.get('body') or ''}"
 
 
+NOTE_CHARS = 160
+
+
+def _note(body: str | None) -> str:
+    text = " ".join((body or "").split())
+    return text if len(text) <= NOTE_CHARS else text[:NOTE_CHARS] + "…"
+
+
 def _github_item(item: dict) -> Item:
     # 라벨(예: 보류)도 상태 옆에 붙인다 — 분류가 «이미 정한 · 보류한 일»을 알아보게(C5 10/26)
     labels = ", ".join(label["name"] for label in item.get("labels") or [] if label.get("name"))
     state = _github_state(item) + (f" · {labels}" if labels else "")
-    return Item(f"#{item['number']}", item["title"], item["html_url"], state)
+    return Item(f"#{item['number']}", item["title"], item["html_url"], state, _note(item.get("body")))
 
 
 def _github_state(item: dict) -> str:

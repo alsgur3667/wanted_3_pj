@@ -14,6 +14,7 @@ import math
 from dataclasses import dataclass
 
 from agent_host.llm import TurnEnd
+from agent_host.plainwords import EXAMPLES
 
 INTENTS = {
     "request": "버그 신고 · 기능 요청 · 디자인 요청",
@@ -61,10 +62,13 @@ ASK_AT_MOST = 2
 ASK_ORDER = ("device", "when", "expected", "screen", "steps")   # 두 가지만 물을 때 앞에서부터
 
 MISSING_PROMPT = "\n".join([
-    "너는 요청 정리 담당이다. 요청 글(캡처에서 읽은 글자 포함)에 아래 정보가 들어 있는지 판단한다.",
+    "너는 요청 정리 담당이다. 요청 글(캡처에서 읽은 글자 포함)에 아래 정보가 들어 있는지 판단한다."
+    " «앞선 말»이 함께 오면 그 말에 나온 정보도 있는 것으로 본다.",
     *[f"- {name}: {desc}" for name, desc in FIELDS.items()],
     "말이나 캡처에서 뻔하게 알 수 있으면 있는 것으로 본다. 예: «로그인 버튼을 눌러도 반응이 없다»에는 화면(로그인 버튼)과"
     " 기대 결과(반응해야 함)가 있다.",
+    "재현 방법(steps)은 무엇을 하면 생기는지다. 한 동작으로 생기면 그 동작이 재현 방법이고(«로그인 버튼을 눌러도 반응이 없다»),"
+    " 순서를 말했으면 그 순서가 재현 방법이다(«결제하고 완료 화면으로 넘어가면 그래요»). 둘 다 steps 가 있다.",
     "기능 요청에서 하고 싶은 일(예: 엑셀로 내려받기)이 있으면 expected 가, 어느 화면 이야기인지 나오면(예: 주문 내역) screen 이 있다.",
     "kind는 bug(버그) · feature(기능 요청) · design(디자인 요청) 중 하나다. 글씨 크기 · 색 · 배치처럼 화면 모양 문제는 design 이다.",
     '다른 말 없이 JSON 하나로만 답한다. 예: {"kind": "bug", "present": ["screen", "expected"]}',
@@ -123,17 +127,19 @@ NODES = {
     "request": Node("request", "요청 정리", "\n".join([
         "지금 할 일: 요청 정리. 순서를 지킨다.",
         "1. tracker__search_tasks로 핵심 낱말 1~2개를 넣어 비슷한 이슈를 먼저 찾고, 있으면 번호 · 상태를 알린다.",
-        "2. 이슈 초안을 tracker__create_task로 만든다(승인 카드가 뜬다). 모르는 칸은 확인 필요로 적는다.",
+        "2. 이슈 초안을 tracker__create_task로 만든다(승인 카드가 뜬다). 본문은 쓰지 말고 kind와 fields(칸)만 넣는다. 모르는 칸은 넣지 않는다.",
         "이미 열린 같은 이슈가 있으면 새로 만들지 사용자에게 먼저 묻는다.",
         COMMON,
-    ]), ("tracker__search_tasks", "tracker__create_task"), version=3),   # 2: 되묻기 전 비슷한 항목 · 꼭 필요한 칸만, 3: 디자인 · 기능 판단 예시
+    ]), ("tracker__search_tasks", "tracker__create_task"), version=4),
+    # 2: 되묻기 전 비슷한 항목 · 꼭 필요한 칸만, 3: 디자인 · 기능 판단 예시, 4: 칸으로 이슈(본문 형식은 코드, 10/28)
     "status": Node("status", "진행 답변", "\n".join([
         "지금 할 일: 진행 답변. tracker__list_tasks · tracker__search_tasks로 조회한 내용만으로 답한다.",
         "PR · 리뷰 대기를 물으면 tracker__list_pulls로 열린 PR을 본다(이슈 목록에는 PR이 없다).",
-        "조회 결과의 상태 낱말을 바꾸지 않고 그대로 옮긴다. 비개발자에게는 «일 — 상태» 꼴로 한 줄씩, 개발자에게는 번호 · 상태 · 링크로.",
+        "조회 결과의 상태 낱말을 바꾸지 않고 그대로 옮긴다. 비개발자에게는 «일 — 상태» 꼴로 한 줄씩, 개발자에게는 번호 · 제목 · 상태 · 링크로.",
         "담당 · 날짜는 조회 결과에 있을 때만 쓰고, 없으면 «확인 필요»라고 쓴다.",
         COMMON,
-    ]), ("tracker__list_tasks", "tracker__search_tasks", "tracker__list_pulls"), version=3),   # 2: PR 목록(C5 10/26), 3: 직군별 꼴 · 쉬운 말 칸(10/27 피드백)
+    ]), ("tracker__list_tasks", "tracker__search_tasks", "tracker__list_pulls"), version=4),
+    # 2: PR 목록(C5 10/26), 3: 직군별 꼴 · 쉬운 말 칸(10/27 피드백), 4: 개발자에게도 제목(10/28 측정: 제목 없는 답 11/12)
     "change": Node("change", "통역", "\n".join([
         "지금 할 일: 통역. 이미 정한 결정을 바꾸자는 요청이다. 이슈를 바로 만들지 않는다.",
         "1. tracker__search_tasks로 관련 이슈 · 결정을 찾는다.",
@@ -144,9 +150,11 @@ NODES = {
     "report": Node("report", "진행 보고", "\n".join([
         "지금 할 일: 진행 보고. 개발자의 말을 비개발자가 읽을 쉬운 말로 바꿔 tracker__send_progress_report로 보낸다(승인 카드).",
         "글로 먼저 «보낼까요?»라고 묻지 말고 바로 도구를 부른다. 승인 카드가 사람의 확인을 받는다.",
+        f"보낼 글(plain)은 비개발자가 읽는다. 개발 용어는 처음부터 바꿔 쓴다: {EXAMPLES}. 번호 · 개발 용어는 detail 에 둔다.",
         "도구 결과 요약이 «일부 남기지 못했다»면 그 말과 못 남긴 곳을 먼저 전한다. «남겼습니다»로 끝내지 않는다.",
         COMMON,
-    ]), ("tracker__send_progress_report",), version=3),   # 2: 글로 확인받지 않고 바로 도구(C5 10/26), 3: 못 남긴 곳 먼저(10/27)
+    ]), ("tracker__send_progress_report",), version=4),
+    # 2: 글로 확인받지 않고 바로 도구(C5 10/26), 3: 못 남긴 곳 먼저(10/27), 4: 바꿔 쓰기를 미리(10/27 녹화: 첫 글에 «PR» 6/6)
     "files": Node("files", "파일 정리", "\n".join([
         "지금 할 일: 내 PC 파일 정리 · 찾기. 바꾸는 일은 계획을 먼저 보여 주고 승인을 받는다.",
         COMMON,
@@ -242,8 +250,22 @@ async def classify(llm, text: str, role_label: str, meta: dict | None = None, re
     """related: 작업 도구에서 찾은 관련 항목(Item). 이미 정했거나 보류된 일을 알아보게 함께 준다."""
     user = f"말한 사람: {role_label}\n{text}"
     if related:
-        user += "\n\n관련 항목(작업 도구에서 찾음):\n" + "\n".join(f"- {i.key} {i.title} ({i.state})" for i in related)
+        # 본문 앞부분도 준다: «이번 배포 범위는 아니다» 같은 결정이 본문에만 있다(P-change-2, 10/27)
+        user += "\n\n관련 항목(작업 도구에서 찾음):\n" + "\n".join(
+            f"- {i.key} {i.title} ({i.state})" + (f" — {i.note}" if getattr(i, "note", "") else "") for i in related)
     return parse_route(await _ask(llm, CLASSIFY_PROMPT, user, meta, "flow/classify"))
+
+
+EARLIER = 3   # 빠진 정보 확인에 함께 넘기는 같은 사람의 앞선 말 수
+
+
+def missing_input(current: str, earlier: list[str]) -> str:
+    """빠진 정보 확인에 넘길 글. 앞 말에 기기 · 빈도를 다 말하고 «이거 이슈로 올려 주세요»라고 하면
+    지금 말만으로는 다 없다고 판단한다(10/28 S1-pm-bug-05). 같은 사람의 앞선 말을 함께 준다."""
+    earlier = [e for e in earlier if e][-EARLIER:]
+    if not earlier:
+        return current
+    return "앞선 말(같은 사람, 오래된 것부터):\n" + "\n".join(f"- {e}" for e in earlier) + f"\n\n지금 말:\n{current}"
 
 
 async def check_missing(llm, text: str, meta: dict | None = None) -> tuple[str, list[str]]:

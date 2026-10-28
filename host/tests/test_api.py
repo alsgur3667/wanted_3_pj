@@ -350,3 +350,14 @@ def test_흐름을_켜면_프로젝트_채널_글에_경로_이벤트와_기록�
     detail = client.get(f"/conversations/{channel['id']}", headers=as_("jisoo")).json()
     assert [m["role"] for m in detail["messages"]][:2] == ["user", "route"]
     assert "지수" in llm.calls[0][0][1]["content"]  # 분류에 말한 사람을 알려 준다
+
+
+def test_프로젝트_이슈_형식을_고친다(tmp_path):
+    client, _ = make_client(tmp_path)
+    project = shop(client)
+    url = f"/projects/{project['id']}"
+    changed = client.put(url, headers=as_("hyunwoo"), json={"name": "쇼핑앱", "issue_format": {"bug": "문제: {현상}"}}).json()
+    assert changed["issue_format"] == {"bug": "문제: {현상}"}
+    for bad in [{"question": "{x}"}, {"bug": "가" * 4001}]:
+        assert client.put(url, headers=as_("hyunwoo"), json={"name": "쇼핑앱", "issue_format": bad}).status_code == 422, bad
+    assert client.put(url, headers=as_("hyunwoo"), json={"name": "쇼핑앱"}).json()["issue_format"] == {"bug": "문제: {현상}"}

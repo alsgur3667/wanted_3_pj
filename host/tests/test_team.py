@@ -144,3 +144,10 @@ def test_실제_팀_파일과_예시_파일은_검사를_통과한다():
     root = Path(__file__).resolve().parents[2]
     for path in [root / ".agency" / "team.yaml", root / "docs" / "examples" / "team-shopping.yaml"]:
         assert parse_team(path.read_text(encoding="utf-8")).members
+
+
+def test_팀_파일의_이슈_형식을_읽는다():
+    team = parse_team(GOOD + "issue_format:\n  bug: |\n    문제: {현상}\n")
+    assert team.issue_format == {"bug": "문제: {현상}\n"} and parse_team(GOOD).issue_format == {}
+    with pytest.raises(TeamError, match="issue_format"):
+        parse_team(GOOD + "issue_format: [깨짐]\n")

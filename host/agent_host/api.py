@@ -30,6 +30,7 @@ from agent_host.attachments import MAX_IMAGES, AttachmentError, Attachments
 from agent_host.picker import pick
 from agent_host import attachments as att_mod
 from agent_host.diarize import diarizer_from_env
+from agent_host.issue_format import DEFAULT_FORMATS
 from agent_host.transcribe import AUDIO_EXT, stt_from_env
 from agent_host.llm import LLM
 from agent_host.orchestrator import Orchestrator
@@ -104,10 +105,14 @@ class NewChannel(BaseModel):
     preset_id: str = DEFAULT_PRESET
 
 
+ISSUE_FORMAT_CHARS = 4000
+
+
 class ProjectBody(BaseModel):
     name: str
     guide: str = ""
     members: list[str] = []
+    issue_format: dict[str, str] | None = None   # 종류 → 이슈 본문 형식. 주지 않으면 저장한 형식을 그대로 둔다
 
 
 class Login(BaseModel):
@@ -266,7 +271,13 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         if unknown:
             raise HTTPException(422, f"모르는 계정: {', '.join(unknown)}")
         members = list(dict.fromkeys([*body.members, me]))  # 만든 · 고친 사람은 늘 구성원
-        return {"name": name, "guide": body.guide.strip(), "members": members}
+        fields = {"name": name, "guide": body.guide.strip(), "members": members}
+        if body.issue_format is not None:
+            wrong = [k for k in body.issue_format if k not in DEFAULT_FORMATS]
+            if wrong or any(len(t) > ISSUE_FORMAT_CHARS for t in body.issue_format.values()):
+                raise HTTPException(422, f"이슈 형식은 {' · '.join(DEFAULT_FORMATS)} 종류만, 형식마다 {ISSUE_FORMAT_CHARS}자까지")
+            fields["issue_format"] = {k: t for k, t in body.issue_format.items() if t.strip()}
+        return fields
 
     def preset_or_422(preset_id: str) -> str:
         if preset_id not in presets:
@@ -593,7 +604,11 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     @app.post("/projects", status_code=201)
     async def create_project(body: ProjectBody, request: Request):
         fields = checked(body, account_or_401(request))
-        return store.create_project(**fields, preset_id=DEFAULT_PRESET)
+        issue_format = fields.pop("issue_format", None)
+        project = store.create_project(**fields, preset_id=DEFAULT_PRESET)
+        if issue_format:
+            project = store.update_project(project["id"], **fields, issue_format=issue_format)
+        return project
 
     @app.put("/projects/{project_id}")
     async def update_project(project_id: str, body: ProjectBody, request: Request):

@@ -11,6 +11,8 @@ import re
 from datetime import date
 from difflib import SequenceMatcher
 
+from agent_host.issue_format import kind_of, render
+from agent_host.plainwords import EXAMPLES, report_jargon
 from agent_host.spec import Agent, ToolContext, ToolError, tool
 from agent_host.trackers import TrackerError
 
@@ -71,13 +73,16 @@ def _non_dev(ctx: ToolContext) -> bool:
     return bool(account) and account.get("role") == "non_dev"
 
 
-def _rows(ctx: ToolContext, items) -> dict:
+def _rows(ctx: ToolContext, items, note: bool = False) -> dict:
     """조회 결과 표. 비개발자에게는 원래 상태 칸(닫힘 · 열림 · 라벨)을 아예 넘기지 않는다 — 작은 모델이 그 칸을
-    «고쳐졌다 · 진행 중»으로 해석해 버렸다(10/27 서버 모델 시험). 개발자에게는 번호와 원래 상태를 그대로."""
+    «고쳐졌다 · 진행 중»으로 해석해 버렸다(10/27 서버 모델 시험). 개발자에게는 번호와 원래 상태를 그대로.
+    note: 본문 앞부분(«내용»). 결정 이유(«한 주문에 1장만») · 범위(«이번 배포 범위 아님»)가 본문에만 있다(10/27)."""
+    extra = ["내용"] if note else []
     if _non_dev(ctx):
-        return {"columns": ["일", "상태", "번호", "주소"], "rows": [[i.title, plain_state(i.state), i.key, i.url] for i in items]}
-    return {"columns": ["항목", "제목", "상태", "쉬운 말", "주소"],
-            "rows": [[i.key, i.title, i.state, plain_state(i.state), i.url] for i in items]}
+        return {"columns": ["일", "상태", *extra, "번호", "주소"],
+                "rows": [[i.title, plain_state(i.state), *([i.note] if note else []), i.key, i.url] for i in items]}
+    return {"columns": ["항목", "제목", "상태", "쉬운 말", *extra, "주소"],
+            "rows": [[i.key, i.title, i.state, plain_state(i.state), *([i.note] if note else []), i.url] for i in items]}
 
 
 @tool
@@ -102,11 +107,13 @@ def list_pulls(ctx: ToolContext, limit: int = 10) -> dict:
         items = tracker.list_pulls(max(1, min(limit, 30)))
     except TrackerError as e:
         raise ToolError(str(e)) from e
+    what = "검토 중인 코드 변경" if _non_dev(ctx) else "열린 PR"
     if not items:
-        return {"summary": f"{tracker.where()}에 열린 PR이 없다", "table": None}
-    return {"summary": f"{tracker.where()}의 열린 PR {len(items)}개",
-            "table": {"columns": ["PR", "제목", "상태", "쉬운 말", "주소"],
-                      "rows": [[i.key, i.title, i.state, plain_state(i.state), i.url] for i in items]}}
+        return {"summary": f"{tracker.where()}에 {what}이 없다", "table": None}
+    table = _rows(ctx, items) if _non_dev(ctx) else {
+        "columns": ["PR", "제목", "상태", "쉬운 말", "주소"],
+        "rows": [[i.key, i.title, i.state, plain_state(i.state), i.url] for i in items]}
+    return {"summary": f"{tracker.where()}의 {what} {len(items)}개", "table": table}
 
 
 @tool
@@ -122,13 +129,26 @@ def search_tasks(ctx: ToolContext, query: str, limit: int = 10) -> dict:
     if not items:
         return {"summary": f"{tracker.where()}에서 «{query}»로 찾은 항목이 없다", "table": None}
     return {"summary": f"{tracker.where()}에서 «{query}»로 찾은 항목 {len(items)}개(닫힌 것 포함)",
-            "table": _rows(ctx, items)}
+            "table": _rows(ctx, items, note=True)}
 
 
-def preview_create(ctx: ToolContext, title: str, body: str) -> dict:
-    """승인 카드. 이미 있는 일을 또 만들지 않게, 모델이 먼저 찾지 않아도 비슷한 항목을 함께 보여 준다."""
+def _task_body(ctx: ToolContext, kind: str, fields: dict | None, body: str) -> str:
+    """칸(fields)이 있으면 팀 형식(issue_format.py)으로 본문을 만든다. 칸이 없으면 받은 본문 그대로(회의록 할 일 등)."""
+    if not fields:
+        return body
+    try:
+        template = ctx.services.issue_formats(_project(ctx))[kind_of(kind)]
+    except ValueError as e:
+        raise ToolError(str(e)) from e
+    made = render(template, fields, requester=_author_name(ctx))
+    return made + (f"\n\n## 메모\n{body.strip()}" if body.strip() else "")
+
+
+def preview_create(ctx: ToolContext, title: str, kind: str = "", fields: dict[str, str] | None = None, body: str = "") -> dict:
+    """승인 카드. 이미 있는 일을 또 만들지 않게, 모델이 먼저 찾지 않아도 비슷한 항목을 함께 보여 준다.
+    본문은 만들 것 그대로 다 보여 준다(사람이 승인하는 것이 본문이다)."""
     tracker = _tracker(ctx)
-    rows = [["제목", title], ["내용", _short(body)]]
+    rows = [["제목", title], ["내용", _task_body(ctx, kind, fields, body)]]
     summary = f"{tracker.where()}에 할 일을 만든다: «{title}»"
     try:
         similar = tracker.similar_items(title)
@@ -142,11 +162,17 @@ def preview_create(ctx: ToolContext, title: str, body: str) -> dict:
 
 
 @tool(requires_approval=True, preview=preview_create)
-def create_task(ctx: ToolContext, title: str, body: str) -> dict:
-    """말한 사람이 고른 작업 도구에 할 일(이슈 · Jira 작업 · Notion 페이지 · Slack 메시지)을 만든다. title은 한 줄 요약,
-    body는 무엇을 · 왜 · 확인 방법. 모르는 내용(환경 · 담당 · 기한)은 지어내지 말고 «확인 필요»로 적는다.
+def create_task(ctx: ToolContext, title: str, kind: str = "", fields: dict[str, str] | None = None, body: str = "") -> dict:
+    """말한 사람이 고른 작업 도구에 할 일(이슈 · Jira 작업 · Notion 페이지 · Slack 메시지)을 만든다. title은 한 줄 요약.
+    kind: bug(버그) · feature(기능 요청) · design(디자인 요청 — 글씨 크기 · 색 · 배치처럼 화면 모양 문제).
+    fields: 칸 이름 → 말한 내용. 본문 모양은 코드가 팀 형식으로 만든다. 기본 칸 —
+    bug: 현상 · 화면 · 환경 · 재현 방법 · 빈도 · 기대 결과 / feature: 하고 싶은 일 · 화면 · 이유 /
+    design: 화면 · 지금 모습 · 바라는 모습 · 이유 / 공통: 담당 · 기한 · 근거(요청 원문을 그대로).
+    팀 맥락에 «이슈 칸(팀 형식)»이 있으면 그 칸 이름을 쓴다. 모르는 칸은 넣지 않는다(«확인 필요»로 채워진다). 지어내지 않는다.
+    body: 칸에 맞지 않는 덧붙일 말(선택). fields 없이 body만 주면 본문을 그대로 쓴다.
     승인 카드에 비슷한 항목이 자동으로 붙는다. 사용자가 전에 있던 일을 물으면 search_tasks로 찾는다."""
     tracker = _tracker(ctx)
+    body = _task_body(ctx, kind, fields, body)
     try:
         item = tracker.create_item(title, body)
     except TrackerError as e:
@@ -287,6 +313,18 @@ def draft_minutes(ctx: ToolContext, minutes: dict) -> dict:
     return {"summary": summary, "table": {"columns": ["항목", "제목", "주소"], "rows": made}}
 
 
+# 댓글 달 항목 모양: GitHub #12(또는 12) · Jira SHOP-3 · Slack 메시지 ts · Notion 페이지 ID.
+# 10/27 지시문 녹화에서 모델이 ref 에 «GitHub demo/shopping-app»을 넣어 댓글이 실패했다. 모양이 아니면 새 항목으로 남긴다
+_REF = re.compile(r"#?\d+|[A-Z][A-Z0-9]*-\d+|\d+\.\d+|[0-9a-f]{32}|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+
+
+def _ref(ref: str) -> str:
+    ref = (ref or "").strip()
+    if not _REF.fullmatch(ref):
+        return ""
+    return f"#{ref}" if ref.isdigit() else ref
+
+
 def _destinations(ctx: ToolContext, ref: str) -> list[tuple[str, object, str]]:
     """진행 보고를 남길 구성원들의 작업 도구. (누구의 어디, 도구 또는 오류, 남기는 방법).
     ref는 말한 사람의 도구 항목이라 그 도구에서만 댓글로 쓰고, 나머지는 새 항목으로 쓴다."""
@@ -303,8 +341,18 @@ def _destinations(ctx: ToolContext, ref: str) -> list[tuple[str, object, str]]:
     return out
 
 
+def _check_plain(plain: str) -> None:
+    """보낼 글(plain)은 비개발자가 읽는다. 개발 용어가 남았으면 승인 카드를 띄우기 전에 돌려보낸다(10/27: 6번 모두 «PR · 머지»)."""
+    words = report_jargon(plain)
+    if words:
+        raise ToolError(f"보낼 글(plain)에 개발 용어 {', '.join(f'«{w}»' for w in words)}가 있다. 비개발자가 읽는 글이라 "
+                        f"쉬운 말로 바꿔 다시 부른다({EXAMPLES}). 개발 용어 · 번호는 detail 에 둔다")
+
+
 def preview_report(ctx: ToolContext, plain: str, detail: str = "", ref: str = "") -> dict:
     _project(ctx)
+    _check_plain(plain)
+    ref = _ref(ref)
     rows = [["#진행 채널", _short(plain)]]
     rows += [[where, how] for where, _, how in _destinations(ctx, ref)] or [["작업 도구", "고른 사람이 없다 — 채널에만 남긴다"]]
     if detail:
@@ -318,9 +366,12 @@ def send_progress_report(ctx: ToolContext, plain: str, detail: str = "", ref: st
     plain: 비개발자가 읽을 쉬운 말 보고. 개발 용어를 풀어 쓰고, 무엇이 됐는지 · 남은 것 · 언제 · 누구에게 어떤 영향인지를
     3~5줄로. 대화에 없는 내용은 지어내지 않는다.
     detail: 개발자용 메모(바꾼 파일 · PR · 이슈 번호 등, 선택).
-    ref: 말한 사람의 작업 도구 항목(GitHub #12 · Jira SHOP-3 · Notion 페이지 ID · Slack 메시지 ts, 선택). 있으면 그 항목에 댓글로 단다.
+    ref: 댓글을 달 항목 번호(GitHub #12 · Jira SHOP-3 · Notion 페이지 ID · Slack 메시지 ts). 말한 사람이 항목을 직접 말했을 때만 넣는다.
+    저장소 이름 · 주소 · 도구 이름은 넣지 않는다. 모르면 비운다(그러면 새 항목으로 남긴다).
     «진행» 채널에는 plain을, 구성원들이 고른 작업 도구(같은 도구는 한 번)에는 plain과 detail을 남긴다."""
     project = _project(ctx)
+    _check_plain(plain)
+    ref = _ref(ref)
     name = _author_name(ctx)
     body = plain + (f"\n\n개발 메모:\n{detail}" if detail else "")
     rows = []

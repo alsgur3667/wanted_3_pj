@@ -80,8 +80,8 @@ def setup(tmp_path):
     store.ensure_demo()
     project = store.create_project("쇼핑앱", "", ["jisoo", "hyunwoo"], "non_dev")
 
-    def ctx(tracker=FakeTracker(), project=project, others=()):
-        return ToolContext(settings={}, state={}, project=project, author="hyunwoo",
+    def ctx(tracker=FakeTracker(), project=project, others=(), author="hyunwoo"):
+        return ToolContext(settings={}, state={}, project=project, author=author,
                            services=FakeWorkspace(store, tracker, others))
     return store, project, ctx
 
@@ -139,6 +139,37 @@ def test_항목을_주면_그_항목에_댓글로(setup):
     assert tracker.comments == [("#3", "절반 했어요")] and ["현우의 GitHub 저장소 o/r", "c-#3"] in out["table"]["rows"]
 
 
+def test_진행_보고_항목_번호만_적으면_샵을_붙여_댓글로(setup):
+    _, _, ctx = setup
+    tracker = FakeTracker()
+    run("send_progress_report", ctx(tracker), plain="절반 했어요", ref="12")
+    assert tracker.comments == [("#12", "절반 했어요")]
+
+
+@pytest.mark.parametrize("ref", ["GitHub demo/shopping-app", "demo/shopping-app", "https://github.com/o/r/issues/3", "쇼핑앱"])
+def test_진행_보고_ref_가_항목_번호가_아니면_새_항목으로(setup, ref):
+    """10/27 지시문 녹화: 모델이 ref 에 저장소 이름(«GitHub demo/shopping-app»)을 넣어 댓글이 실패하고 GitHub 에 남지 않았다."""
+    _, _, ctx = setup
+    tracker = FakeTracker()
+    look = preview("send_progress_report", ctx(tracker), plain="절반 했어요", ref=ref)
+    assert ["현우의 GitHub 저장소 o/r", "새 항목"] in look["table"]["rows"]
+    run("send_progress_report", ctx(tracker), plain="절반 했어요", ref=ref)
+    assert tracker.comments == [] and len(tracker.made) == 1
+
+
+@pytest.mark.parametrize("ref", ["#3", "SHOP-3", "1729.000100", "1f3a5c7e9b2d4f6a8c0e1a3b5d7f9a1c"])
+def test_진행_보고_ref_는_도구마다의_항목_모양을_받는다(setup, ref):
+    _, _, ctx = setup
+    tracker = FakeTracker()
+    run("send_progress_report", ctx(tracker), plain="절반 했어요", ref=ref)
+    assert tracker.comments == [(ref, "절반 했어요")]
+
+
+def test_진행_보고_ref_설명은_저장소_이름을_넣지_말라고_한다():
+    doc = spec("send_progress_report").description
+    assert "저장소 이름" in doc and "비운다" in doc
+
+
 def test_보관소가_없거나_실패해도_채널에는_남긴다(setup):
     store, project, ctx = setup
     out = run("send_progress_report", ctx(tracker=None), plain="첫 보고")
@@ -173,7 +204,7 @@ def test_비슷한_항목_찾기는_승인_없이_닫힌_것까지(setup):
     tracker = SearchTracker()
     out = run("search_tasks", ctx(tracker=tracker), query="쿠폰")
     assert tracker.query == "쿠폰"
-    assert out["table"]["rows"] == [["#2", "쿠폰을 쓰면 배송비까지 할인됨", "닫힘", "끝남", "u2"]]
+    assert out["table"]["rows"] == [["#2", "쿠폰을 쓰면 배송비까지 할인됨", "닫힘", "끝남", "", "u2"]]
     assert "«쿠폰»" in out["summary"]
 
 
@@ -370,3 +401,106 @@ def test_draft_minutes_partial_failure_reports_what_was_made(setup):
     out = run("draft_minutes", draft_ctx(setup, tracker), minutes=DRAFT)   # 회의록이 생겼으면 오류로 끝내지 않는다
     assert [t for t, _ in tracker.made] == ["[회의록] 쿠폰 회의", "PR 올리기"]
     assert "남기지 못함" in str(out["table"]["rows"]) and "create_task" in out["summary"]
+
+
+# ---------- 비개발자에게 넘기는 말(10/27 직군별 답 품질: 비개발자 답에 «PR · 리뷰 대기»가 그대로 옮겨짐) ----------
+
+def test_비개발자가_보는_PR_목록은_쉬운_말로(setup):
+    _, _, ctx = setup
+    out = run("list_pulls", ctx(tracker=PullTracker(), author="jisoo"))
+    assert out["table"]["columns"] == ["일", "상태", "번호", "주소"]
+    assert out["table"]["rows"] == [["주문 내역 정렬 옵션", "검토 기다림", "#10", "p10"]]
+    assert "PR" not in out["summary"] and "코드 변경" in out["summary"]
+
+
+def test_비개발자가_찾은_결과의_PR_상태도_쉬운_말로(setup):
+    _, _, ctx = setup
+
+    class Mixed(FakeTracker):
+        def search_items(self, query, limit=10):
+            return [Item("#9", "장바구니 합계", "u9", "PR 병합"), Item("#8", "쿠폰 여러 장", "u8", "열림 · 기능, 보류")]
+
+    rows = run("search_tasks", ctx(tracker=Mixed(), author="jisoo"), query="쿠폰")["table"]["rows"]
+    assert [r[1] for r in rows] == ["반영됨", "보류(일정 정해지지 않음)"]
+
+
+def test_개발자가_보는_목록은_그대로(setup):
+    _, _, ctx = setup
+    out = run("list_pulls", ctx(tracker=PullTracker(), author="hyunwoo"))
+    assert out["table"]["rows"][0][2] == "리뷰 대기" and out["table"]["columns"][0] == "PR"
+
+
+def test_진행_보고의_쉬운_말_칸에_개발_용어가_있으면_돌려보낸다(setup):
+    _, _, ctx = setup
+    with pytest.raises(ToolError, match="PR.*머지|머지.*PR"):
+        preview("send_progress_report", ctx(), plain="정렬 PR 을 머지했어요", detail="PR #10")
+
+
+def test_진행_보고의_쉬운_말_칸에_함수_이름이_있으면_돌려보낸다(setup):
+    _, _, ctx = setup
+    with pytest.raises(ToolError, match=r"total\(\)"):
+        preview("send_progress_report", ctx(), plain="total() 계산 순서를 고쳤어요")
+
+
+def test_진행_보고_개발_메모에는_개발_용어를_써도_된다(setup):
+    _, _, ctx = setup
+    look = preview("send_progress_report", ctx(), plain="정렬 기능을 고쳐 검토를 받고 있어요", detail="PR #10 merge 대기")
+    assert look["summary"] == "현우 님의 진행 보고를 팀에 알린다"
+
+
+def test_찾기_결과_표에_본문_앞부분이_들어간다(setup):
+    _, _, ctx = setup
+
+    class Noted(FakeTracker):
+        def search_items(self, query, limit=10):
+            return [Item("#8", "쿠폰 여러 장", "u8", "열림 · 보류", note="10/20 회의에서 한 주문에 1장만으로 정했다")]
+
+    out = run("search_tasks", ctx(tracker=Noted()), query="쿠폰")
+    assert out["table"]["columns"] == ["항목", "제목", "상태", "쉬운 말", "내용", "주소"]
+    assert out["table"]["rows"] == [["#8", "쿠폰 여러 장", "열림 · 보류", "보류(일정 정해지지 않음)", "10/20 회의에서 한 주문에 1장만으로 정했다", "u8"]]
+
+
+# ---------- 이슈 본문 형식(10/28 A: 칸만 받고 본문은 코드가 형식으로) ----------
+
+BUG = {"현상": "결제 버튼이 안 눌린다", "화면": "결제", "재현 방법": "1. 장바구니 2. 결제 누름", "근거": "결제 버튼이 안 눌려요"}
+
+
+def test_할_일은_칸을_받아_기본_형식으로_만든다(setup):
+    _, _, ctx = setup
+    tracker = FakeTracker()
+    look = preview("create_task", ctx(tracker), title="결제 버튼 반응 없음", kind="bug", fields=BUG)
+    shown = dict(look["table"]["rows"])["내용"]
+    assert "## 재현 방법\n1. 장바구니 2. 결제 누름" in shown and "## 빈도\n확인 필요" in shown   # 승인 카드에 본문 전체
+    run("create_task", ctx(tracker), title="결제 버튼 반응 없음", kind="버그", fields=BUG)
+    [(title, body)] = tracker.made
+    assert body == shown and "- 요청한 사람: 현우" in body
+
+
+def test_할_일_본문은_팀_형식을_따른다(setup):
+    store, project, ctx = setup
+    store.update_project(project["id"], name=project["name"], guide="", members=[m["id"] for m in project["members"]],
+                         issue_format={"bug": "문제: {현상}\n우선순위: {우선순위}"})
+    tracker = FakeTracker()
+    run("create_task", ctx(tracker), title="결제", kind="bug", fields={"현상": "안 눌림"})
+    assert tracker.made[0][1] == "문제: 안 눌림\n우선순위: 확인 필요"
+
+
+def test_할_일_종류가_틀리면_돌려보낸다(setup):
+    _, _, ctx = setup
+    with pytest.raises(ToolError, match="bug · feature · design"):
+        preview("create_task", ctx(FakeTracker()), title="x", kind="질문", fields={"현상": "y"})
+
+
+def test_칸_없이_본문만_주면_그대로(setup):
+    """회의록의 할 일을 다시 만들 때처럼 형식이 맞지 않는 일은 본문을 그대로 둔다."""
+    _, _, ctx = setup
+    tracker = FakeTracker()
+    run("create_task", ctx(tracker), title="안내 문구 보내기", body="확인: 회의록 #9")
+    assert tracker.made == [("안내 문구 보내기", "확인: 회의록 #9")]
+
+
+def test_칸과_본문을_같이_주면_본문은_메모로_덧붙인다(setup):
+    _, _, ctx = setup
+    tracker = FakeTracker()
+    run("create_task", ctx(tracker), title="결제", kind="bug", fields=BUG, body="#4 와 비슷하다")
+    assert tracker.made[0][1].endswith("## 메모\n#4 와 비슷하다")

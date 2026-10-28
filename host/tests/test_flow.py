@@ -188,7 +188,7 @@ def test_조언_방법_질문은_chat_으로_분류하라고_알려_준다():
 
 def test_요청_정리_노드는_판_3():
     """2: 되묻기 전 비슷한 항목 · 꼭 필요한 칸만. 3: 디자인 · 기능 요청 판단 예시(C5 10/26 두 번째 실행)."""
-    assert NODES["request"].label == "request@3"
+    assert NODES["request"].label == "request@4"
 
 
 def test_빠진_정보_판단은_디자인과_기능_요청을_가린다():
@@ -199,12 +199,18 @@ def test_빠진_정보_판단은_디자인과_기능_요청을_가린다():
 
 def test_진행_보고_노드는_글로_확인받지_않고_바로_승인_카드를_띄운다():
     """S3P-dev-progress-01(C5 10/26): 도구 대신 «전송할지 확인해 주세요»라고 글로 물었다. 승인 카드는 도구가 띄운다."""
-    assert "바로" in NODES["report"].prompt and NODES["report"].label == "report@3"
+    assert "바로" in NODES["report"].prompt and NODES["report"].label == "report@4"
+
+
+def test_진행_보고_노드는_보낼_글의_바꿔_쓰기를_미리_알려_준다():
+    """10/27 지시문 녹화: 첫 글에 «PR»이 6번 모두 들어가 코드가 돌려보낸 뒤에야 고쳤다(보고마다 LLM 한 번 더)."""
+    from agent_host.plainwords import EXAMPLES
+    assert EXAMPLES in NODES["report"].prompt and "detail" in NODES["report"].prompt
 
 
 def test_진행_답변_노드는_PR_목록도_본다():
     """S3-2(C5 10/26): 리뷰 대기 PR 을 볼 도구가 없었다."""
-    assert allowed(NODES["status"], "tracker__list_pulls") and NODES["status"].label == "status@3"
+    assert allowed(NODES["status"], "tracker__list_pulls") and NODES["status"].label == "status@4"
     assert "list_pulls" in NODES["status"].prompt
 
 
@@ -219,6 +225,16 @@ async def test_분류에_관련_항목을_함께_준다():
     said = llm.calls[0][0][1]["content"]
     assert "#8 쿠폰 여러 장 같이 쓰기 (열림 · 기능, 보류)" in said
     assert "보류" in CLASSIFY_PROMPT and "change" in CLASSIFY_PROMPT
+
+
+async def test_분류에_관련_항목_본문_앞부분도_준다():
+    """P-change-2(10/27): #5 본문의 «이번 배포 범위는 아니다»를 몰라 6번 모두 새 요청으로 분류했다."""
+    from agent_host.trackers import Item
+
+    llm = FakeLLM([TurnEnd('{"intent":"change","confidence":0.9,"reason":"범위 밖으로 정함"}', [])])
+    related = [Item("#5", "로그인 유지(자동 로그인)", "u5", "열림 · 기능", note="이번 배포 범위는 아니다.")]
+    await classify(llm, "자동 로그인 이번 배포에 꼭 넣어 주세요", "지수(비개발자)", related=related)
+    assert "#5 로그인 유지(자동 로그인) (열림 · 기능) — 이번 배포 범위는 아니다." in llm.calls[0][0][1]["content"]
 
 
 def test_관련_항목은_참고일_뿐_조언_신고를_change로_바꾸지_않는다():
@@ -338,3 +354,20 @@ def test_meeting_node_v13_owner_missing_is_still_task():
     p = NODES["meeting"].prompt
     assert NODES["meeting"].version >= 13
     assert "담당자 정해지면" in p and "누가 할지는 다음 회의에서" in p and "일 자체를 미룬 것만" in p
+
+
+def test_진행_답변은_개발자에게도_제목을_준다():
+    """10/28 직군별 측정: status@3 «개발자에게는 번호 · 상태 · 링크»에서 개발자 답 12번 중 11번이 일 이름 없이 «#10 · 리뷰 대기»만 줬다."""
+    assert "번호 · 제목 · 상태 · 링크" in NODES["status"].prompt and NODES["status"].label == "status@4"
+
+
+def test_요청_정리는_칸으로_이슈를_만든다():
+    """10/28 A: 본문 모양은 코드가 정한다. 모델은 kind 와 fields 만 넣는다."""
+    prompt = NODES["request"].prompt
+    assert "kind" in prompt and "fields" in prompt and NODES["request"].label == "request@4"
+
+
+def test_빠진_정보_확인은_한_동작이나_말한_순서를_재현_방법으로_본다():
+    """10/28 측정: S1-qa-bug-02 «로그인 버튼을 눌러도 반응이 없습니다 · 매번»에 8번 중 7번 «어떤 순서로 하면 다시 생기나요?»를 물었다.
+    P-request-1 «결제하고 완료 화면으로 넘어가면 바로 그래요»에도 steps 가 없다고 했다."""
+    assert "로그인 버튼을 눌러도" in MISSING_PROMPT and "넘어가면" in MISSING_PROMPT and "steps" in MISSING_PROMPT

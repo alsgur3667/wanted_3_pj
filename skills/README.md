@@ -19,6 +19,7 @@ Skill은 AI 코딩 도구가 특정 작업을 할 때 따라 하는 절차서다
 | | `milestone-changelog` | 마일스톤을 닫을 때 `CHANGELOG.md`에 변경 내역을 쓴다 |
 | 일일 기록 | `daily-record` | «일일 작업 정리» · «회고 정리»라고 하면 공용 템플릿대로 `docs/devlog/YYYY-MM-DD-아이디.md` · `docs/retro/YYYY-MM-DD-아이디.md`를 쓴다 |
 | 회의록 | `meeting-notes` | Alt 노트 공유 링크를 주면 `scripts/alt_minutes.py`로 `docs/meetings/<날짜>/<시각>-<종류>.md`를 만들고 목록을 갱신한다. 본문은 Alt AI 요약 그대로 |
+| 발표 자료 | `prompt-viewer` | «지시문 페이지 갱신»이라고 하면 `docs/flow/prompts/build/build_prompt_viewer.py`로 실제 동작을 녹화해 `docs/flow/prompts/manager-prompts.html`(어떤 역할의 모델이 무엇을 받고 돌려주는지)을 다시 만든다 |
 | 답변 형식 | `i-have-adhd` | 결론을 먼저 말하고 단계를 짧은 번호 목록으로 쓴다. 스위치로 켠다(아래) |
 
 ## 도구별 사용
