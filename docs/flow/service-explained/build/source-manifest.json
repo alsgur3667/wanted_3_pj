@@ -1,0 +1,94 @@
+[
+  {
+    "path": "app/lib/state/chat_controller.dart",
+    "sha256": "bb233fdd7929a300d02c44e3dfd1568ce13dbc72c2c0b5f3a0b0cb6d6f6c0a86"
+  },
+  {
+    "path": "app/lib/ui/cards/approval_card.dart",
+    "sha256": "d7708d79e46fa2e4c250e7c38c8813f2b44cd92393807dbbb3d196b968b59339"
+  },
+  {
+    "path": "host/agent_host/__main__.py",
+    "sha256": "bac9d5863f5b8aaecf7ca82fc66066f98b1b2fb8875f3275b03cf1a423ca2d3b"
+  },
+  {
+    "path": "host/agent_host/api.py",
+    "sha256": "08f3b72ca97888818ff5a5d851fa1a5fe87991004789ee7ecc9453c7b6908717"
+  },
+  {
+    "path": "host/agent_host/attachments.py",
+    "sha256": "1f4ee38190141993de0f5b5a7bd6add341b5bd3c48602abf6081b39c5ac0ecdc"
+  },
+  {
+    "path": "host/agent_host/diarize.py",
+    "sha256": "4969f8a9876dd7f89c293cd4b43c2c311f2b8d97e8f9511c73979bd38845cc40"
+  },
+  {
+    "path": "host/agent_host/flow.py",
+    "sha256": "ac560f9ad2d34c3646b58e5dbb61c03a0da64d4076598734bc81357e77a20280"
+  },
+  {
+    "path": "host/agent_host/llm.py",
+    "sha256": "3cd8b4b941a0c02514f355abf06b746ec99b0a62252a75ac0844cee5d15dc708"
+  },
+  {
+    "path": "host/agent_host/minutes.py",
+    "sha256": "f40f6b2af9a933c94e813ccdfdf93712c5e22cf67367234a3cdb3f65e3afdf18"
+  },
+  {
+    "path": "host/agent_host/orchestrator.py",
+    "sha256": "0f698f6c7928d72e23cde80c961835806a9fae3cb6d52f509f894d85822ebb31"
+  },
+  {
+    "path": "host/agent_host/project.py",
+    "sha256": "95f46a80c16b6ef6c000ba29c2c79e21234a21c499e2326809e7d2a1f819c9ee"
+  },
+  {
+    "path": "host/agent_host/trackers.py",
+    "sha256": "efd915dc7ce61e8f8ee2544643909071f7e6548e4ec607e26b9cfe4aa6087e36"
+  },
+  {
+    "path": "host/agent_host/transcribe.py",
+    "sha256": "9a79ae41ce936cb75e25810d69499aa7a12050650a2b81ebd109c67ef62a9cb7"
+  },
+  {
+    "path": "host/agents/fileflow/agent.py",
+    "sha256": "33a7838f504d54a8bbea29c9fcdf88aee7da691868f4a8129b5884a5bbadbbaf"
+  },
+  {
+    "path": "host/agents/tracker/agent.py",
+    "sha256": "9f72536cd306a2b0bf9d81ad9d457de3b3bcd647ffad0fc9fa2927f03ed2b3ba"
+  },
+  {
+    "path": "host/presets/dev.yaml",
+    "sha256": "4e3a4c66ae4cbe62f622c8d6e040ee6131d14ad298798fa87201eb0f122a0492"
+  },
+  {
+    "path": "host/presets/non_dev.yaml",
+    "sha256": "a23684996f2e19890a20129358f67b745f30aad9c71789c3417123bbbfc80da6"
+  },
+  {
+    "path": "host/agent_host/plainwords.py",
+    "sha256": "546877c4877be28bf5328382c15bd77b1298150ba2994b914131ea556a11c0b4"
+  },
+  {
+    "path": "server/compose.yml",
+    "sha256": "c4112f19ff7de4143818c7c7eca558dd1f8318d4614441e2edfb8cabd378cb6b"
+  },
+  {
+    "path": "server/gateway/app.py",
+    "sha256": "7b09dc0cc985f30c11000abb239cf239c45d9a729a96fd035de31ce7417f1200"
+  },
+  {
+    "path": "host/fileflow/ocr.py",
+    "sha256": "a751410feecd0b8ca5a885e58ceb4257ca98142dccf7c053b8cd3cebbcfdf2d3"
+  },
+  {
+    "path": "host/fileflow/extract.py",
+    "sha256": "49cf81c655ae08fe1abe08e4d9227ba33c25ce191a0505eb5b1258bcb85c34fa"
+  },
+  {
+    "path": "host/agent_host/issue_format.py",
+    "sha256": "e93de5585383d626eb637e5b38882ec2b0b106a497227dfcba9fabd519fdbf6c"
+  }
+]

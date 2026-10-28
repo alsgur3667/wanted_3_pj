@@ -1,0 +1,1157 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>@매니저 AI 동작 설명 — 코드 기준</title><style>
+:root{--ink:#1c3041;--muted:#546d80;--line:#d8e2e9;--paper:#fff;--bg:#f3f6f9;--ai:#7956c9;--code:#4782bb;--human:#c98323}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:25px}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.85 "Malgun Gothic","Apple SD Gothic Neo",sans-serif;word-break:keep-all;overflow-wrap:break-word}main{max-width:1210px;margin:auto;padding:50px 38px 70px}header{padding:15px 10px 35px}.eyebrow{font-size:13px;letter-spacing:.06em;color:var(--muted);font-weight:700}h1{font-size:46px;line-height:1.35;letter-spacing:-.055em;margin:18px 0 25px}h2{font-size:29px;line-height:1.5;letter-spacing:-.04em;margin:2px 0 22px}h3{font-size:20px;line-height:1.65;letter-spacing:-.025em;margin:25px 0 10px}p{margin:13px 0 17px}.lead{font-size:21px;line-height:1.85;max-width:950px}.scope{font-size:14px;color:var(--muted);margin-top:25px}strong{font-weight:700}code{font-family:Consolas,"Malgun Gothic",monospace;font-size:.86em;background:#edf2f6;padding:2px 5px;border-radius:4px}nav{display:flex;flex-wrap:wrap;gap:10px 22px;margin:28px 0}nav a{color:#285b85;font-size:14px;text-decoration:none;border-bottom:1px solid #a5bdd0}.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:13px;font-weight:700}.legend span{padding:5px 12px;border:1px solid;border-radius:99px}.legend .ai{background:#f0eaff;color:#482b88;border-color:#bca8e2}.legend .code{background:#e8f2ff;color:#1e4d77;border-color:#a7c4e4}.legend .human{background:#fff0d8;color:#805010;border-color:#e0bd87}section{background:white;border:1px solid var(--line);border-radius:20px;margin:22px 0;padding:38px 40px 42px;box-shadow:0 5px 20px #29465e04}.section-num{color:var(--muted);font-size:13px;font-weight:700;letter-spacing:.15em}.evidence{font-size:11px;line-height:1.85;margin:6px 0 26px;display:flex;flex-wrap:wrap;gap:1px 14px}.ref{color:#4d6c88;text-decoration:underline;text-underline-offset:3px;word-break:break-all}.ref:hover{color:#1b4f78}figure{margin:30px -15px;background:#fafcfe;border:1px solid #e1e9ee;border-radius:14px;overflow:hidden}.figure-head{display:flex;align-items:center;gap:13px;padding:22px 25px 0}.figure-no{font-size:12px;white-space:nowrap;background:#233b50;color:white;padding:2px 10px;border-radius:5px}.figure-head h3{font-size:21px;margin:0}.figure-desc{font-size:14px;color:var(--muted);padding:0 25px;margin:10px 0 14px}.diagram-scroll{overflow-x:auto;padding:8px 0 0}.diagram{display:block;width:100%;min-width:830px;height:auto;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif}.edge{fill:none;stroke:#708194;stroke-width:1.6}.edge-label{font-size:13px;fill:#546a7b;paint-order:stroke;stroke:#fafcfe;stroke-width:6;stroke-linejoin:round}.svg-note{font-size:14px;fill:#526a7c}figcaption{font-size:13px;color:var(--muted);padding:17px 25px 20px;border-top:1px solid #e1e9ee;line-height:1.8}.reading{border-left:3px solid #a4bed6;padding-left:22px;margin:35px 0}.reading h3{margin-top:0}.table-scroll{overflow:auto;margin:22px 0}table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.8;min-width:670px}th,td{text-align:left;vertical-align:top;border-bottom:1px solid var(--line);padding:14px 16px}th{background:#eef3f7;font-weight:700}td:first-child{width:29%}table td:nth-child(2){width:27%}.node-details article{padding:10px 0 12px;border-bottom:1px solid #e6edf2}.node-details article:last-child{border:0}.node-details article h3{font-size:20px}.callout{background:#f0f5fa;border-left:4px solid #6f9cc2;padding:10px 23px 5px;margin:32px 0}.callout h3{margin-top:12px}.example{border:1px solid var(--line);border-radius:12px;padding:24px;margin-top:28px}.two-col{display:grid;grid-template-columns:1fr 1fr;gap:30px}.two-col h3{font-size:16px;margin-top:7px}.two-col p{font-size:16px}.claim{position:relative;padding:22px 0 23px;border-bottom:1px solid var(--line)}.claim:last-of-type{border:0}.claim h3{font-size:20px;margin:10px 0}.verdict{font-size:13px;font-weight:700;padding:4px 12px;border-radius:5px;background:#f6eae7;color:#884c3c;display:inline-block}.verdict.partial{background:#fff0d8;color:#805010}.limits{padding-left:23px}.limits li{padding:7px 0 12px}.verification{background:#edf4f0;color:#365d4a;padding:18px 23px;font-size:14px;margin-top:25px;border-radius:8px}.source{border:1px solid var(--line);border-radius:7px;margin:9px 0;scroll-margin-top:25px}.source summary,.manifest summary{cursor:pointer;font:12px/1.8 Consolas,"Malgun Gothic",monospace;padding:12px 15px;overflow-wrap:anywhere}.source:target{outline:3px solid #aecee9}.source[open] summary{border-bottom:1px solid var(--line);background:#f2f6f9}.source pre,.manifest pre{font:12px/1.75 Consolas,"Malgun Gothic",monospace;overflow:auto;margin:0;padding:16px;white-space:pre}.source pre code{font:inherit;background:none;padding:0}.manifest{margin:23px 0}.manifest p{font-size:13px}footer{font-size:11px;color:var(--muted);line-height:1.85;padding:20px 8px}
+@media(max-width:720px){main{padding:22px 12px 40px}header{padding:10px 10px 25px}h1{font-size:33px}h2{font-size:25px}.lead{font-size:18px}section{padding:25px 21px}figure{margin:25px -10px}.two-col{grid-template-columns:1fr;gap:5px}.evidence{font-size:11px}body{font-size:16px}.figure-head{padding-left:16px}.figure-desc{padding:0 16px}}
+@media print{body{background:white;font-size:10pt}main{padding:0;max-width:none}header{padding:0}h1{font-size:30pt}section{border:0;border-top:1px solid #ccc;border-radius:0;box-shadow:none;padding:22px 0;break-before:auto}.diagram{min-width:0}figure{margin:20px 0;break-inside:avoid}.diagram-scroll{overflow:visible}nav{display:none}.source{break-inside:avoid}.evidence{font-size:8pt}a{color:inherit}.lead{font-size:14pt}.legend span{-webkit-print-color-adjust:exact;print-color-adjust:exact}h2,h3{break-after:avoid}}
+</style></head><body><main><header><div class="eyebrow">코드를 읽고 쓴 서비스 설명 · 2026.10.27</div>
+<h1>@매니저에게 말을 보내면<br>AI와 코드는 무엇을 할까</h1>
+<p class="lead">AI는 말을 이해하고, 필요한 도구와 글을 고른다.<br>코드는 검색·저장·전송을 실행한다. 승인이 필요한 작업은 사람의 결정을 기다린다.</p>
+<p class="scope">현재 폴더의 <code>host/</code>와 <code>app/</code>를 직접 읽었다. <code>docs/service-flow.md</code>는 읽지 않았다.<br>이 설명은 코드에서 확인한 동작을 다룬다. 운영 중인 서버의 설정과 실제 응답 품질은 확인하지 않았다.</p>
+<nav aria-label="문서 목차"><a href="#structure">전체 구조</a><a href="#sequence">처리 순서·호출 수</a><a href="#nodes">노드별 동작</a><a href="#roles">직군별 답변</a><a href="#claims">알고 있던 내용 확인</a><a href="#evidence">코드 근거</a></nav>
+<div class="legend"><span class="ai">보라 · AI가 판단하고 쓴다</span><span class="code">파랑 · 코드가 실행한다</span><span class="human">주황 · 사람이 입력하고 승인한다</span></div></header><section id="structure"><div class="section-num">01</div><h2>매니저 한 명 안에서 역할을 나눈다</h2><p>앱이 AI 모델을 직접 부르지는 않는다. 앱은 메시지를 Python 서버로 보낸다. 서버의 <strong>오케스트레이터</strong>는 처리 순서를 관리하는 코드다. 모델을 부르고, 도구 사용을 확인하고, 실행 결과를 다시 모델에 건넨다.</p><p class="evidence"><a class="ref" href="#source-1">app/lib/state/chat_controller.dart:465–468</a><a class="ref" href="#source-2">host/agent_host/orchestrator.py:195–231</a></p><p><strong>노드</strong>는 요청 종류별 지시문과 허용 도구를 묶은 처리 단위다. 버그 신고는 ‘요청 정리’, 진행 질문은 ‘진행 답변’으로 간다. 노드마다 별도 AI 서버가 생기는 구조는 아니다. 같은 <code>self.llm</code>에 다른 지시문과 도구 목록을 준다.</p><p class="evidence"><a class="ref" href="#source-3">host/agent_host/flow.py:109–114</a><a class="ref" href="#source-4">host/agent_host/orchestrator.py:184–201</a></p><figure id="figure-1"><div class="figure-head"><span class="figure-no">그림 1</span><h3>전체 구조</h3></div><p class="figure-desc">읽는 방향은 위에서 아래다. 화살표는 요청이나 실행 지시가 가는 방향이다.</p><div class="diagram-scroll"><svg class="diagram" role="img" aria-labelledby="전체-구조-title 전체-구조-desc" viewBox="0 0 1100 650" xmlns="http://www.w3.org/2000/svg" data-box-count="8"><title id="전체-구조-title">전체-구조</title><desc id="전체-구조-desc">팀원。@매니저에게 글·녹음·캡처。Flutter 앱。메시지 전송 · 답변과 카드 표시。Python 서버。호출 여부 확인 · 대화 저장。대화 모델。일 종류 판단 · 도구 선택、초안과 답변 작성。오케스트레이터。허용 도구·입력값 확인、쓰기 전 승인 대기。승인 카드 확인。승인 또는 거절、조회에는 승인 없음。작업 도구 코드。검색 · 이슈 생성 · 보고 전송、회의록 검사 · 파일 작업。GitHub 등 / 내 PC。선택한 작업 도구에 기록、파일 정리는 내 PC에서 실행</desc><defs><marker id="arrow-전체-구조" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#708194"/></marker></defs><path d="M305 77H405" class="edge" marker-end="url(#arrow-전체-구조)"/><text x="355" y="65" class="edge-label" text-anchor="middle">전송</text><path d="M695 77H795" class="edge" marker-end="url(#arrow-전체-구조)"/><text x="745" y="65" class="edge-label" text-anchor="middle">요청</text><path d="M932 130V225" class="edge" marker-end="url(#arrow-전체-구조)"/><text x="1003" y="187" class="edge-label" text-anchor="middle">지시문과 재료</text><path d="M795 285H695" class="edge" marker-end="url(#arrow-전체-구조)"/><text x="745" y="270" class="edge-label" text-anchor="middle">도구 호출 요청</text><path d="M405 285H305" class="edge" marker-end="url(#arrow-전체-구조)"/><text x="355" y="270" class="edge-label" text-anchor="middle">쓰기 전 확인</text><path d="M550 345V460" class="edge" marker-end="url(#arrow-전체-구조)"/><text x="635" y="410" class="edge-label" text-anchor="middle">조회 또는 승인 후</text><path d="M167 345V405H465V460" class="edge" marker-end="url(#arrow-전체-구조)"/><text x="325" y="392" class="edge-label" text-anchor="middle">결정 전달</text><path d="M695 520H795" class="edge" marker-end="url(#arrow-전체-구조)"/><text x="745" y="500" class="edge-label" text-anchor="middle">실행</text><g class="dnode" data-kind="human"><rect x="30" y="25" width="275" height="105" rx="12" fill="#fff0d8" stroke="#c98323" stroke-width="1.4"/><text x="47" y="48" font-size="13" font-weight="700" fill="#805010">사람 · 입력</text><text x="47" y="74" font-size="18" font-weight="700" fill="#182b3c">팀원</text><text x="47" y="98" font-size="16" fill="#334d62">@매니저에게 글·녹음·캡처</text></g><g class="dnode" data-kind="code"><rect x="405" y="25" width="290" height="105" rx="12" fill="#e8f2ff" stroke="#4782bb" stroke-width="1.4"/><text x="422" y="48" font-size="13" font-weight="700" fill="#1e4d77">코드 · 화면</text><text x="422" y="74" font-size="18" font-weight="700" fill="#182b3c">Flutter 앱</text><text x="422" y="98" font-size="16" fill="#334d62">메시지 전송 · 답변과 카드 표시</text></g><g class="dnode" data-kind="code"><rect x="795" y="25" width="275" height="105" rx="12" fill="#e8f2ff" stroke="#4782bb" stroke-width="1.4"/><text x="812" y="48" font-size="13" font-weight="700" fill="#1e4d77">코드 · 접수</text><text x="812" y="74" font-size="18" font-weight="700" fill="#182b3c">Python 서버</text><text x="812" y="98" font-size="16" fill="#334d62">호출 여부 확인 · 대화 저장</text></g><g class="dnode" data-kind="ai"><rect x="795" y="225" width="275" height="120" rx="12" fill="#f0eaff" stroke="#7956c9" stroke-width="1.4"/><text x="812" y="248" font-size="13" font-weight="700" fill="#482b88">AI · 판단과 글쓰기</text><text x="812" y="274" font-size="18" font-weight="700" fill="#182b3c">대화 모델</text><text x="812" y="298" font-size="16" fill="#334d62">일 종류 판단 · 도구 선택</text><text x="812" y="321" font-size="16" fill="#334d62">초안과 답변 작성</text></g><g class="dnode" data-kind="code"><rect x="405" y="225" width="290" height="120" rx="12" fill="#e8f2ff" stroke="#4782bb" stroke-width="1.4"/><text x="422" y="248" font-size="13" font-weight="700" fill="#1e4d77">코드 · 실행 관리</text><text x="422" y="274" font-size="18" font-weight="700" fill="#182b3c">오케스트레이터</text><text x="422" y="298" font-size="16" fill="#334d62">허용 도구·입력값 확인</text><text x="422" y="321" font-size="16" fill="#334d62">쓰기 전 승인 대기</text></g><g class="dnode" data-kind="human"><rect x="30" y="225" width="275" height="120" rx="12" fill="#fff0d8" stroke="#c98323" stroke-width="1.4"/><text x="47" y="248" font-size="13" font-weight="700" fill="#805010">사람 · 쓰는 작업일 때</text><text x="47" y="274" font-size="18" font-weight="700" fill="#182b3c">승인 카드 확인</text><text x="47" y="298" font-size="16" fill="#334d62">승인 또는 거절</text><text x="47" y="321" font-size="16" fill="#334d62">조회에는 승인 없음</text></g><g class="dnode" data-kind="code"><rect x="405" y="460" width="290" height="120" rx="12" fill="#e8f2ff" stroke="#4782bb" stroke-width="1.4"/><text x="422" y="483" font-size="13" font-weight="700" fill="#1e4d77">코드 · 실제 작업</text><text x="422" y="509" font-size="18" font-weight="700" fill="#182b3c">작업 도구 코드</text><text x="422" y="533" font-size="16" fill="#334d62">검색 · 이슈 생성 · 보고 전송</text><text x="422" y="556" font-size="16" fill="#334d62">회의록 검사 · 파일 작업</text></g><g class="dnode" data-kind="code"><rect x="795" y="460" width="275" height="120" rx="12" fill="#e8f2ff" stroke="#4782bb" stroke-width="1.4"/><text x="812" y="483" font-size="13" font-weight="700" fill="#1e4d77">코드 · 저장·전송 대상</text><text x="812" y="509" font-size="18" font-weight="700" fill="#182b3c">GitHub 등 / 내 PC</text><text x="812" y="533" font-size="16" fill="#334d62">선택한 작업 도구에 기록</text><text x="812" y="556" font-size="16" fill="#334d62">파일 정리는 내 PC에서 실행</text></g><text x="34" y="623" class="svg-note">실행 결과는 서버가 모델에 돌려주고, 모델이 쓴 답은 앱으로 보낸다.</text></svg></div><figcaption>앱·서버·모델·도구를 구분한 그림이다. 도구의 실행 결과와 모델의 답변은 반대 방향으로 돌아온다.</figcaption></figure><p><strong>도구</strong>는 모델이 사용을 요청할 수 있는 코드 함수다. 예를 들어 <code>create_task</code>는 이슈를 만드는 함수다. 모델은 함수 이름과 넣을 값을 제안한다. 실제 실행은 서버가 맡는다. 이름에 ‘에이전트’가 붙은 <code>tracker/agent.py</code>도 이 경로에서는 Python 함수 묶음이며, 안에서 대화 모델을 다시 부르지 않는다.</p><p class="evidence"><a class="ref" href="#source-5">host/agents/tracker/agent.py:104–115</a><a class="ref" href="#source-6">host/agents/tracker/agent.py:307–312</a><a class="ref" href="#source-7">host/agent_host/orchestrator.py:370–394</a><a class="ref" href="#source-8">host/agent_host/orchestrator.py:426–443</a></p><p>팀 서버와 내 PC 서버를 따로 둘 수도 있다. 앱은 프로젝트 채팅을 팀 서버로, 개인 대화와 파일 정리를 내 PC 서버로 보낸다. 둘이 같은 주소이면 한 서버를 쓴다. 이 PC에서 실제로 서버를 둘로 나눠 띄웠는지는 <strong>확인 못 함</strong>.</p><p class="evidence"><a class="ref" href="#source-9">app/lib/state/chat_controller.dart:18–27</a><a class="ref" href="#source-10">app/lib/state/chat_controller.dart:90–95</a></p></section><section id="sequence"><div class="section-num">02</div><h2>글은 먼저 분류하고, 녹음은 바로 회의 정리로 간다</h2><p>일반 실행 명령인 <code>python -m agent_host</code>는 노드 분류를 기본으로 켠다. 아래 글 처리 순서와 호출 수는 이 설정을 기준으로 한다. <code>AGENT_HOST_FLOW=0</code>이면 글의 분류·빠진 정보 확인을 생략하고, 공통 지시문과 도구 목록으로 모델을 부른다. 녹음은 이 설정과 관계없이 회의 정리 노드를 탄다.</p><p class="evidence"><a class="ref" href="#source-11">host/agent_host/__main__.py:35–39</a><a class="ref" href="#source-12">host/agent_host/orchestrator.py:128–143</a></p><figure id="figure-2"><div class="figure-head"><span class="figure-no">그림 2</span><h3>글 한 번을 처리하는 순서</h3></div><p class="figure-desc">팀 채팅에서 @매니저를 부른 경우다. 점선은 조건에 따라 건너뛰는 길이다.</p><div class="diagram-scroll"><svg class="diagram" role="img" aria-labelledby="글-처리-순서-title 글-처리-순서-desc" viewBox="0 0 1100 1400" xmlns="http://www.w3.org/2000/svg" data-box-count="12"><title id="글-처리-순서-title">글-처리-순서</title><desc id="글-처리-순서-desc">@매니저에게 말을 보낸다。。서버가 @매니저 호출을 확인한다。。사람 말만 저장。대화 모델 0회。대화·직군·프로젝트를 준비한다。관련 항목을 낱말로 미리 찾는다。요청이 어떤 일인지 분류한다。。이슈를 만들 정보가 충분한가?。요청 정리에서, 아직 되묻지 않았을 때。정해 둔 질문을 보낸다。두 가지까지 묻고 이번 턴 종료。답변 또는 도구 요청을 만든다。노드 지시문 + 허용 도구를 받는다。도구·입력값·설정을 확인한다。。미리보기를 보고 승인한다。。도구를 실행하고 결과를 저장한다。。실행 결과를 읽고 답한다。더 할 일이 있으면 도구를 다시 요청</desc><defs><marker id="arrow-글-처리-순서" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#708194"/></marker></defs><path d="M580 100V140" class="edge" marker-end="url(#arrow-글-처리-순서)"/><path d="M365 180H290" class="edge" marker-end="url(#arrow-글-처리-순서)"/><text x="327" y="166" class="edge-label" text-anchor="middle">호출 없음</text><path d="M580 220V270" class="edge" marker-end="url(#arrow-글-처리-순서)"/><text x="651" y="252" class="edge-label" text-anchor="middle">호출 있음</text><path d="M580 375V420" class="edge" marker-end="url(#arrow-글-처리-순서)"/><path d="M580 500V545" class="edge" marker-end="url(#arrow-글-처리-순서)"/><text x="674" y="531" class="edge-label" text-anchor="middle">처음 요청 정리</text><path d="M365 596H290" class="edge" marker-end="url(#arrow-글-처리-순서)"/><text x="327" y="582" class="edge-label" text-anchor="middle">정보 부족</text><path d="M580 650V700" class="edge" marker-end="url(#arrow-글-처리-순서)"/><text x="651" y="683" class="edge-label" text-anchor="middle">정보 충분</text><path d="M795 461H870V741H795" class="edge" marker-end="url(#arrow-글-처리-순서)" stroke-dasharray="5 5"/><text x="923" y="529" class="edge-label" text-anchor="middle">5번 생략</text><path d="M580 805V855" class="edge" marker-end="url(#arrow-글-처리-순서)"/><text x="651" y="837" class="edge-label" text-anchor="middle">도구 필요</text><path d="M580 935V985" class="edge" marker-end="url(#arrow-글-처리-순서)"/><text x="650" y="969" class="edge-label" text-anchor="middle">승인 필요</text><path d="M580 1065V1115" class="edge" marker-end="url(#arrow-글-처리-순서)"/><text x="643" y="1099" class="edge-label" text-anchor="middle">승인함</text><path d="M365 895H320V1155H365" class="edge" marker-end="url(#arrow-글-처리-순서)"/><path d="M580 1195V1250" class="edge" marker-end="url(#arrow-글-처리-순서)"/><text x="689" y="1229" class="edge-label" text-anchor="middle">결과를 모델에 전달</text><path d="M795 775H1020" class="edge" marker-end="url(#arrow-글-처리-순서)" stroke-dasharray="5 5"/><g class="dnode" data-kind="human"><rect x="365" y="20" width="430" height="80" rx="12" fill="#fff0d8" stroke="#c98323" stroke-width="1.4"/><text x="382" y="43" font-size="13" font-weight="700" fill="#805010">사람 · 1</text><text x="382" y="69" font-size="18" font-weight="700" fill="#182b3c">@매니저에게 말을 보낸다</text></g><g class="dnode" data-kind="code"><rect x="365" y="140" width="430" height="80" rx="12" fill="#e8f2ff" stroke="#4782bb" stroke-width="1.4"/><text x="382" y="163" font-size="13" font-weight="700" fill="#1e4d77">코드 · 2</text><text x="382" y="189" font-size="18" font-weight="700" fill="#182b3c">서버가 @매니저 호출을 확인한다</text></g><g class="dnode" data-kind="code"><rect x="30" y="140" width="260" height="105" rx="12" fill="#e8f2ff" stroke="#4782bb" stroke-width="1.4"/><text x="47" y="163" font-size="13" font-weight="700" fill="#1e4d77">코드 · 호출하지 않았다면</text><text x="47" y="189" font-size="18" font-weight="700" fill="#182b3c">사람 말만 저장</text><text x="47" y="213" font-size="16" fill="#334d62">대화 모델 0회</text></g><g class="dnode" data-kind="code"><rect x="365" y="270" width="430" height="105" rx="12" fill="#e8f2ff" stroke="#4782bb" stroke-width="1.4"/><text x="382" y="293" font-size="13" font-weight="700" fill="#1e4d77">코드 · 3</text><text x="382" y="319" font-size="18" font-weight="700" fill="#182b3c">대화·직군·프로젝트를 준비한다</text><text x="382" y="343" font-size="16" fill="#334d62">관련 항목을 낱말로 미리 찾는다</text></g><g class="dnode" data-kind="ai"><rect x="365" y="420" width="430" height="80" rx="12" fill="#f0eaff" stroke="#7956c9" stroke-width="1.4"/><text x="382" y="443" font-size="13" font-weight="700" fill="#482b88">AI · 4 · 도구 없이 1회</text><text x="382" y="469" font-size="18" font-weight="700" fill="#182b3c">요청이 어떤 일인지 분류한다</text></g><g class="dnode" data-kind="ai"><rect x="365" y="545" width="430" height="105" rx="12" fill="#f0eaff" stroke="#7956c9" stroke-width="1.4"/><text x="382" y="568" font-size="13" font-weight="700" fill="#482b88">AI · 5 · 해당할 때만 1회</text><text x="382" y="594" font-size="18" font-weight="700" fill="#182b3c">이슈를 만들 정보가 충분한가?</text><text x="382" y="618" font-size="16" fill="#334d62">요청 정리에서, 아직 되묻지 않았을 때</text></g><g class="dnode" data-kind="code"><rect x="30" y="545" width="260" height="105" rx="12" fill="#e8f2ff" stroke="#4782bb" stroke-width="1.4"/><text x="47" y="568" font-size="13" font-weight="700" fill="#1e4d77">코드 · 정보가 빠졌다면</text><text x="47" y="594" font-size="18" font-weight="700" fill="#182b3c">정해 둔 질문을 보낸다</text><text x="47" y="618" font-size="16" fill="#334d62">두 가지까지 묻고 이번 턴 종료</text></g><g class="dnode" data-kind="ai"><rect x="365" y="700" width="430" height="105" rx="12" fill="#f0eaff" stroke="#7956c9" stroke-width="1.4"/><text x="382" y="723" font-size="13" font-weight="700" fill="#482b88">AI · 6 · 해당 노드로 호출</text><text x="382" y="749" font-size="18" font-weight="700" fill="#182b3c">답변 또는 도구 요청을 만든다</text><text x="382" y="773" font-size="16" fill="#334d62">노드 지시문 + 허용 도구를 받는다</text></g><g class="dnode" data-kind="code"><rect x="365" y="855" width="430" height="80" rx="12" fill="#e8f2ff" stroke="#4782bb" stroke-width="1.4"/><text x="382" y="878" font-size="13" font-weight="700" fill="#1e4d77">코드 · 7 · 도구를 요청했다면</text><text x="382" y="904" font-size="18" font-weight="700" fill="#182b3c">도구·입력값·설정을 확인한다</text></g><g class="dnode" data-kind="human"><rect x="365" y="985" width="430" height="80" rx="12" fill="#fff0d8" stroke="#c98323" stroke-width="1.4"/><text x="382" y="1008" font-size="13" font-weight="700" fill="#805010">사람 · 8 · 승인이 필요한 도구</text><text x="382" y="1034" font-size="18" font-weight="700" fill="#182b3c">미리보기를 보고 승인한다</text></g><g class="dnode" data-kind="code"><rect x="365" y="1115" width="430" height="80" rx="12" fill="#e8f2ff" stroke="#4782bb" stroke-width="1.4"/><text x="382" y="1138" font-size="13" font-weight="700" fill="#1e4d77">코드 · 9</text><text x="382" y="1164" font-size="18" font-weight="700" fill="#182b3c">도구를 실행하고 결과를 저장한다</text></g><g class="dnode" data-kind="ai"><rect x="365" y="1250" width="430" height="110" rx="12" fill="#f0eaff" stroke="#7956c9" stroke-width="1.4"/><text x="382" y="1273" font-size="13" font-weight="700" fill="#482b88">AI · 10 · 도구 결과를 받은 다음 호출</text><text x="382" y="1299" font-size="18" font-weight="700" fill="#182b3c">실행 결과를 읽고 답한다</text><text x="382" y="1323" font-size="16" fill="#334d62">더 할 일이 있으면 도구를 다시 요청</text></g><text x="35" y="850" class="svg-note">조회는 8번을 건너뛴다.</text><text x="35" y="887" class="svg-note">거절하면 실행하지 않고</text><text x="35" y="910" class="svg-note">거절 결과를 모델에 준다.</text><text x="835" y="820" class="svg-note">도구가 없으면 6번의 답을 보내고</text><text x="835" y="845" class="svg-note">끝낸다. 추가 모델 호출은 없다.</text><text x="37" y="1388" class="svg-note">도구를 더 쓰면 7~10번을 반복한다. 한 턴의 도구 호출 한도는 기본 8개다.</text></svg></div><figcaption>‘턴’은 사람이 메시지 하나를 보낸 뒤 처리가 끝날 때까지를 뜻한다. 사람의 승인을 기다리는 동안에는 모델을 계속 부르지 않는다.</figcaption></figure><div class="reading"><h3>순서에서 알아둘 점</h3><p>팀 채팅에 <code>@매니저</code>가 없으면 말만 저장하고 끝낸다. 일반 채널·개인 대화에는 이 조건이 적용되지 않는다. 캡처를 붙이면 <strong>OCR</strong>(이미지에서 글자를 읽는 기능)로 얻은 글을 모델에 보낸다. 현재 이 경로는 캡처 그림 자체를 모델에 보내지 않는다.</p><p class="evidence"><a class="ref" href="#source-13">host/agent_host/api.py:361–384</a><a class="ref" href="#source-14">host/agent_host/attachments.py:137–160</a></p><p>글 분류 전에 관련 항목을 최대 3개 찾는다. 이 검색은 코드가 자동으로 한다. 이어서 AI가 현재 메시지와 직군, 관련 항목을 보고 일 종류 하나를 고른다. 답 형식이 깨졌거나, 유효한 확신도 값이 0.6보다 낮으면 ‘되묻기’로 보낸다. 확신도는 모델이 적은 값이며 실제 정확도를 측정한 수치는 아니다.</p><p class="evidence"><a class="ref" href="#source-15">host/agent_host/orchestrator.py:147–160</a><a class="ref" href="#source-16">host/agent_host/orchestrator.py:255–263</a><a class="ref" href="#source-17">host/agent_host/flow.py:207–216</a><a class="ref" href="#source-18">host/agent_host/flow.py:239–248</a></p><p>버그·기능·디자인 요청은 AI에게 빠진 정보를 한 번 더 판단하게 한다. 빠진 것이 있으면 코드는 준비된 질문 중 두 가지까지만 골라 보낸다. 그 턴은 이슈 초안을 만들기 전에 끝난다. 같은 대화에서 이미 한 번 물었다면 또 묻지 않는다. 다음 메시지도 분류하지만, 직전 질문의 답이 ‘일반 대화’나 ‘되묻기’로 분류되면 요청 정리로 이어 준다.</p><p class="evidence"><a class="ref" href="#source-19">host/agent_host/orchestrator.py:151–183</a><a class="ref" href="#source-20">host/agent_host/flow.py:219–226</a><a class="ref" href="#source-21">host/agent_host/flow.py:251–272</a></p><p>각 노드는 모델이 쓸 수 있는 도구를 제한한다. 코드는 실행 직전에도 다시 확인한다. 다만 ‘검색 후 초안 작성’ 같은 업무 순서는 주로 <strong>프롬프트</strong>(모델에게 주는 지시문)로 안내한다. 코드가 모든 업무 순서를 자동으로 강제하는 것은 아니다.</p><p class="evidence"><a class="ref" href="#source-22">host/agent_host/flow.py:123–129</a><a class="ref" href="#source-23">host/agent_host/orchestrator.py:184–187</a><a class="ref" href="#source-24">host/agent_host/orchestrator.py:384–394</a></p></div><h3>AI 모델을 몇 번 부르는가</h3><p>아래는 <strong>대화 모델을 부르는 횟수</strong>다. 검색이나 이슈 생성 같은 코드 함수의 실행 횟수와 다르다. 도구 결과를 받은 뒤에는 대화 모델을 다시 부른다. 이때 결과를 읽고 답하거나, 다음 도구를 요청한다.</p><p class="evidence"><a class="ref" href="#source-2">host/agent_host/orchestrator.py:195–231</a></p><div class="table-scroll"><table><thead><tr><th>상황</th><th>대화 모델 호출 수</th><th>무엇을 시키는가</th></tr></thead><tbody>
+<tr><td>팀 채팅에서 @매니저를 부르지 않음</td><td><strong>0회</strong></td><td>사람의 말만 저장한다.</td></tr>
+<tr><td>도구가 필요 없는 인사·사용법 안내</td><td><strong>2회</strong></td><td>분류 1회 → 해당 노드에서 답변 1회</td></tr>
+<tr><td>진행 질문에서 도구 1개를 조회하고 끝냄</td><td><strong>3회</strong></td><td>분류 → 조회 도구 요청 → 결과를 읽고 답변</td></tr>
+<tr><td>첫 요청에서 빠진 정보를 되묻고 끝냄</td><td><strong>2회</strong></td><td>분류 → 정보 확인. 질문 문장은 코드가 만든다.</td></tr>
+<tr><td>첫 요청에 정보가 충분함</td><td><strong>3회 + 결과를 받은 뒤 재호출한 횟수</strong></td><td>분류 → 정보 확인 → 노드의 첫 호출 → 결과마다 재호출</td></tr>
+<tr><td>이미 되물었던 대화에서 요청을 이어감</td><td><strong>2회 + 재호출한 횟수</strong></td><td>분류 → 노드의 첫 호출. 정보 확인 호출은 생략한다.</td></tr>
+<tr><td>회의 녹음에서 회의록 도구 1개가 성공함</td><td><strong>2회</strong> + 별도 받아쓰기</td><td>구조화된 회의록 작성·도구 요청 → 저장 결과를 읽고 답변</td></tr>
+</tbody></table></div><p>예를 들어 첫 버그 요청에 정보가 충분하고, AI가 검색 → 생성 → 결과 답변을 각각 나눠 진행하면 <strong>5회</strong>다. 분류 1회, 정보 확인 1회, 검색 요청 1회, 검색 결과를 보고 생성 요청 1회, 생성 결과 답변 1회다. 이는 가능한 경로의 계산 예시이며, 고정된 호출 횟수는 아니다.</p><p class="evidence"><a class="ref" href="#source-25">host/agent_host/orchestrator.py:148–172</a><a class="ref" href="#source-2">host/agent_host/orchestrator.py:195–231</a></p><p>모델은 한 응답에서 도구 여러 개를 요청할 수도 있다. 서버는 그 도구를 차례로 실행한 뒤 모델을 다시 부른다. 따라서 ‘도구 1개마다 무조건 모델 1회 추가’로 세면 맞지 않는다. 한 턴에서 도구를 8개 넘게 요청하면 기본 설정에서는 오류로 멈춘다. 오류·재시도까지 포함한 실제 외부 요청 수는 <strong>확인 못 함</strong>.</p><p class="evidence"><a class="ref" href="#source-26">host/agent_host/orchestrator.py:47</a><a class="ref" href="#source-27">host/agent_host/orchestrator.py:213–231</a><a class="ref" href="#source-28">host/agent_host/llm.py:93–106</a></p><figure id="figure-3"><div class="figure-head"><span class="figure-no">그림 3</span><h3>회의 녹음을 처리하는 순서</h3></div><p class="figure-desc">받아쓰기 모델과 대화 모델은 하는 일이 다르다. 녹음은 일 종류 분류를 생략한다.</p><div class="diagram-scroll"><svg class="diagram" role="img" aria-labelledby="회의-처리-순서-title 회의-처리-순서-desc" viewBox="0 0 1100 650" xmlns="http://www.w3.org/2000/svg" data-box-count="9"><title id="회의-처리-순서-title">회의-처리-순서</title><desc id="회의-처리-순서-desc">회의 녹음을 첨부한다。팀 채팅에서는 @매니저와 함께、글 메모의 경우는 아래 설명 참고。녹음을 짧은 조각으로 나눈다。화자 구분은 설정돼 있으면 실행、안 되면 쉼을 기준으로 나눈다。조각마다 글로 받아쓴다。대화 모델 호출과 별도、녹음 길이에 따라 호출 수가 달라짐。시각·화자가 붙은 글을 준비한다。일 종류 분류를 건너뛴다、이 녹음만 회의 정리 모델에 전달。회의 내용을 정해진 칸에 넣는다。결정·보류·할 일·질문、담당·근거 문장·시각도 함께。근거·이름·중복을 확인한다。잘못된 칸은 수정 요청、회의록과 할 일 목록을 만든다。회의록과 할 일을 한 번 승인한다。draft_minutes의 승인 카드、거절하면 외부에 쓰지 않는다。회의록과 할 일 이슈 생성。모두 요청자가 고른 저장소에 생성、담당은 본문에 적고 자동 할당 안 함。실제로 저장한 결과를 알린다。실패한 할 일도 따로 알린다、도구 결과를 보고 답을 작성</desc><defs><marker id="arrow-회의-처리-순서" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#708194"/></marker></defs><path d="M320 85H402" class="edge" marker-end="url(#arrow-회의-처리-순서)"/><path d="M697 85H780" class="edge" marker-end="url(#arrow-회의-처리-순서)"/><path d="M927 145V245" class="edge" marker-end="url(#arrow-회의-처리-순서)"/><path d="M780 305H697" class="edge" marker-end="url(#arrow-회의-처리-순서)"/><path d="M402 305H320" class="edge" marker-end="url(#arrow-회의-처리-순서)"/><path d="M172 365V465" class="edge" marker-end="url(#arrow-회의-처리-순서)"/><path d="M320 525H402" class="edge" marker-end="url(#arrow-회의-처리-순서)"/><text x="361" y="510" class="edge-label" text-anchor="middle">승인 후</text><path d="M697 525H780" class="edge" marker-end="url(#arrow-회의-처리-순서)"/><g class="dnode" data-kind="human"><rect x="25" y="25" width="295" height="120" rx="12" fill="#fff0d8" stroke="#c98323" stroke-width="1.4"/><text x="42" y="48" font-size="13" font-weight="700" fill="#805010">사람 · 1</text><text x="42" y="74" font-size="18" font-weight="700" fill="#182b3c">회의 녹음을 첨부한다</text><text x="42" y="98" font-size="16" fill="#334d62">팀 채팅에서는 @매니저와 함께</text><text x="42" y="121" font-size="16" fill="#334d62">글 메모의 경우는 아래 설명 참고</text></g><g class="dnode" data-kind="code"><rect x="402" y="25" width="295" height="120" rx="12" fill="#e8f2ff" stroke="#4782bb" stroke-width="1.4"/><text x="419" y="48" font-size="13" font-weight="700" fill="#1e4d77">코드 · 2</text><text x="419" y="74" font-size="18" font-weight="700" fill="#182b3c">녹음을 짧은 조각으로 나눈다</text><text x="419" y="98" font-size="16" fill="#334d62">화자 구분은 설정돼 있으면 실행</text><text x="419" y="121" font-size="16" fill="#334d62">안 되면 쉼을 기준으로 나눈다</text></g><g class="dnode" data-kind="ai"><rect x="780" y="25" width="295" height="120" rx="12" fill="#f0eaff" stroke="#7956c9" stroke-width="1.4"/><text x="797" y="48" font-size="13" font-weight="700" fill="#482b88">AI · 3 · 받아쓰기 모델</text><text x="797" y="74" font-size="18" font-weight="700" fill="#182b3c">조각마다 글로 받아쓴다</text><text x="797" y="98" font-size="16" fill="#334d62">대화 모델 호출과 별도</text><text x="797" y="121" font-size="16" fill="#334d62">녹음 길이에 따라 호출 수가 달라짐</text></g><g class="dnode" data-kind="code"><rect x="780" y="245" width="295" height="120" rx="12" fill="#e8f2ff" stroke="#4782bb" stroke-width="1.4"/><text x="797" y="268" font-size="13" font-weight="700" fill="#1e4d77">코드 · 4</text><text x="797" y="294" font-size="18" font-weight="700" fill="#182b3c">시각·화자가 붙은 글을 준비한다</text><text x="797" y="318" font-size="16" fill="#334d62">일 종류 분류를 건너뛴다</text><text x="797" y="341" font-size="16" fill="#334d62">이 녹음만 회의 정리 모델에 전달</text></g><g class="dnode" data-kind="ai"><rect x="402" y="245" width="295" height="120" rx="12" fill="#f0eaff" stroke="#7956c9" stroke-width="1.4"/><text x="419" y="268" font-size="13" font-weight="700" fill="#482b88">AI · 5 · 대화 모델</text><text x="419" y="294" font-size="18" font-weight="700" fill="#182b3c">회의 내용을 정해진 칸에 넣는다</text><text x="419" y="318" font-size="16" fill="#334d62">결정·보류·할 일·질문</text><text x="419" y="341" font-size="16" fill="#334d62">담당·근거 문장·시각도 함께</text></g><g class="dnode" data-kind="code"><rect x="25" y="245" width="295" height="120" rx="12" fill="#e8f2ff" stroke="#4782bb" stroke-width="1.4"/><text x="42" y="268" font-size="13" font-weight="700" fill="#1e4d77">코드 · 6 · minutes.py</text><text x="42" y="294" font-size="18" font-weight="700" fill="#182b3c">근거·이름·중복을 확인한다</text><text x="42" y="318" font-size="16" fill="#334d62">잘못된 칸은 수정 요청</text><text x="42" y="341" font-size="16" fill="#334d62">회의록과 할 일 목록을 만든다</text></g><g class="dnode" data-kind="human"><rect x="25" y="465" width="295" height="120" rx="12" fill="#fff0d8" stroke="#c98323" stroke-width="1.4"/><text x="42" y="488" font-size="13" font-weight="700" fill="#805010">사람 · 7</text><text x="42" y="514" font-size="18" font-weight="700" fill="#182b3c">회의록과 할 일을 한 번 승인한다</text><text x="42" y="538" font-size="16" fill="#334d62">draft_minutes의 승인 카드</text><text x="42" y="561" font-size="16" fill="#334d62">거절하면 외부에 쓰지 않는다</text></g><g class="dnode" data-kind="code"><rect x="402" y="465" width="295" height="120" rx="12" fill="#e8f2ff" stroke="#4782bb" stroke-width="1.4"/><text x="419" y="488" font-size="13" font-weight="700" fill="#1e4d77">코드 · 8 · GitHub를 골랐다면</text><text x="419" y="514" font-size="18" font-weight="700" fill="#182b3c">회의록과 할 일 이슈 생성</text><text x="419" y="538" font-size="16" fill="#334d62">모두 요청자가 고른 저장소에 생성</text><text x="419" y="561" font-size="16" fill="#334d62">담당은 본문에 적고 자동 할당 안 함</text></g><g class="dnode" data-kind="ai"><rect x="780" y="465" width="295" height="120" rx="12" fill="#f0eaff" stroke="#7956c9" stroke-width="1.4"/><text x="797" y="488" font-size="13" font-weight="700" fill="#482b88">AI · 9 · 도구 결과 다음 호출</text><text x="797" y="514" font-size="18" font-weight="700" fill="#182b3c">실제로 저장한 결과를 알린다</text><text x="797" y="538" font-size="16" fill="#334d62">실패한 할 일도 따로 알린다</text><text x="797" y="561" font-size="16" fill="#334d62">도구 결과를 보고 답을 작성</text></g><text x="30" y="630" class="svg-note">AI가 내용을 나누고, 코드가 검사하고, 사람이 저장을 승인한다.</text></svg></div><figcaption>회의록 1개와 할 일 N개의 생성은 draft_minutes 도구 한 번 안에서 실행된다. 이슈 N개를 만든다고 AI를 N번 부르는 것은 아니다.</figcaption></figure><p>받아쓰기는 <strong>STT</strong>(소리를 글로 옮기는 기능)다. 코드는 녹음을 최대 약 30초 단위로 나누고 조각마다 받아쓰기 모델에 보낸다. 화자 구분이 설정돼 있으면 누가 말했는지 구간을 나누고, 실패하면 쉼을 기준으로 나눈다. 조각이 일부 실패하면 ‘확인 필요’로 남기고, 서버가 꺼졌거나 전부 실패하면 회의 정리 전에 멈춘다.</p><p class="evidence"><a class="ref" href="#source-29">host/agent_host/transcribe.py:148–151</a><a class="ref" href="#source-30">host/agent_host/transcribe.py:179–194</a><a class="ref" href="#source-31">host/agent_host/transcribe.py:243–264</a><a class="ref" href="#source-32">host/agent_host/orchestrator.py:129–141</a></p><p>녹음은 받아쓴 뒤 삭제를 시도한다. 받아쓴 글은 대화에 남긴다. 녹음 회의 정리를 할 때는 같은 방의 예전 대화 대신 이번 녹음만 모델에 보낸다. 글로 붙인 회의 메모는 먼저 정리해 보여 주고 이슈로 남길지 묻도록 지시한다. 사용자가 원하면 저장 도구의 승인 카드도 거친다.</p><p class="evidence"><a class="ref" href="#source-33">host/agent_host/orchestrator.py:104–112</a><a class="ref" href="#source-34">host/agent_host/orchestrator.py:318–330</a><a class="ref" href="#source-35">host/agent_host/flow.py:169–173</a></p></section><section id="nodes"><div class="section-num">03</div><h2>노드는 AI에게 할 일과 쓸 도구를 정해 준다</h2><figure id="figure-4"><div class="figure-head"><span class="figure-no">그림 4</span><h3>노드마다 AI와 코드가 하는 일</h3></div><p class="figure-desc">왼쪽은 AI가 하는 판단·작성이다. 오른쪽은 허용된 도구 코드가 실행하는 일이다. 마지막 줄은 도구가 없는 세 노드를 묶었다.</p><div class="diagram-scroll"><svg class="diagram" role="img" aria-labelledby="노드별-역할-title 노드별-역할-desc" viewBox="0 0 1100 1240" xmlns="http://www.w3.org/2000/svg" data-box-count="15"><title id="노드별-역할-title">노드별-역할</title><desc id="노드별-역할-desc">요청 정리 · request。비슷한 이슈 검색을 요청하고 초안을 쓴다.。코드가 하는 일。낱말 검색 → 사람 승인 후 이슈 1개 생성。진행 답변 · status。이슈·PR을 조회해 진행 상황을 설명한다.。코드가 하는 일。조회만 한다. 승인 없이 결과를 돌려준다.。통역 · change。관련 결정을 찾고 이유와 선택지를 설명한다.。코드가 하는 일。관련 항목을 조회한다. 이슈 생성 도구는 없다.。진행 보고 · report。쉬운 말 보고와 개발 메모를 작성한다.。코드가 하는 일。사람 승인 후 #진행과 팀 작업 도구에 전송。회의 정리 · meeting。회의를 항목으로 나누고 근거를 붙인다.。코드가 하는 일。코드가 검사한다. 사람 승인 후 회의록·할 일 생성。파일 정리 · files。검색 조건이나 정리 도구를 선택한다.。코드가 하는 일。조회·계획 / 승인 후 이동·되돌리기·내용 색인。일반 대화 / 범위 안내 / 되묻기。chat / out_of_scope / unclear로 짧게 답한다.。코드가 하는 일。세 노드 모두 도구 목록이 비어 있다.。승인 카드에서 승인하거나 거절한다。</desc><defs><marker id="arrow-노드별-역할" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#708194"/></marker></defs><path d="M520 99H605" class="edge" marker-end="url(#arrow-노드별-역할)"/><path d="M520 254H605" class="edge" marker-end="url(#arrow-노드별-역할)"/><path d="M520 409H605" class="edge" marker-end="url(#arrow-노드별-역할)"/><path d="M520 564H605" class="edge" marker-end="url(#arrow-노드별-역할)"/><path d="M520 719H605" class="edge" marker-end="url(#arrow-노드별-역할)"/><path d="M520 874H605" class="edge" marker-end="url(#arrow-노드별-역할)"/><path d="M520 1029H605" class="edge" marker-end="url(#arrow-노드별-역할)"/><g class="dnode" data-kind="ai"><rect x="25" y="40" width="495" height="118" rx="12" fill="#f0eaff" stroke="#7956c9" stroke-width="1.4"/><text x="42" y="63" font-size="13" font-weight="700" fill="#482b88">AI · 1</text><text x="42" y="89" font-size="18" font-weight="700" fill="#182b3c">요청 정리 · request</text><text x="42" y="113" font-size="16" fill="#334d62">비슷한 이슈 검색을 요청하고 초안을 쓴다.</text></g><g class="dnode" data-kind="code"><rect x="605" y="40" width="470" height="118" rx="12" fill="#e8f2ff" stroke="#4782bb" stroke-width="1.4"/><text x="622" y="63" font-size="13" font-weight="700" fill="#1e4d77">코드 · search_tasks → create_task</text><text x="622" y="89" font-size="18" font-weight="700" fill="#182b3c">코드가 하는 일</text><text x="622" y="113" font-size="16" fill="#334d62">낱말 검색 → 사람 승인 후 이슈 1개 생성</text></g><g class="dnode" data-kind="ai"><rect x="25" y="195" width="495" height="118" rx="12" fill="#f0eaff" stroke="#7956c9" stroke-width="1.4"/><text x="42" y="218" font-size="13" font-weight="700" fill="#482b88">AI · 2</text><text x="42" y="244" font-size="18" font-weight="700" fill="#182b3c">진행 답변 · status</text><text x="42" y="268" font-size="16" fill="#334d62">이슈·PR을 조회해 진행 상황을 설명한다.</text></g><g class="dnode" data-kind="code"><rect x="605" y="195" width="470" height="118" rx="12" fill="#e8f2ff" stroke="#4782bb" stroke-width="1.4"/><text x="622" y="218" font-size="13" font-weight="700" fill="#1e4d77">코드 · list_tasks / search_tasks / list_pulls</text><text x="622" y="244" font-size="18" font-weight="700" fill="#182b3c">코드가 하는 일</text><text x="622" y="268" font-size="16" fill="#334d62">조회만 한다. 승인 없이 결과를 돌려준다.</text></g><g class="dnode" data-kind="ai"><rect x="25" y="350" width="495" height="118" rx="12" fill="#f0eaff" stroke="#7956c9" stroke-width="1.4"/><text x="42" y="373" font-size="13" font-weight="700" fill="#482b88">AI · 3</text><text x="42" y="399" font-size="18" font-weight="700" fill="#182b3c">통역 · change</text><text x="42" y="423" font-size="16" fill="#334d62">관련 결정을 찾고 이유와 선택지를 설명한다.</text></g><g class="dnode" data-kind="code"><rect x="605" y="350" width="470" height="118" rx="12" fill="#e8f2ff" stroke="#4782bb" stroke-width="1.4"/><text x="622" y="373" font-size="13" font-weight="700" fill="#1e4d77">코드 · search_tasks</text><text x="622" y="399" font-size="18" font-weight="700" fill="#182b3c">코드가 하는 일</text><text x="622" y="423" font-size="16" fill="#334d62">관련 항목을 조회한다. 이슈 생성 도구는 없다.</text></g><g class="dnode" data-kind="ai"><rect x="25" y="505" width="495" height="118" rx="12" fill="#f0eaff" stroke="#7956c9" stroke-width="1.4"/><text x="42" y="528" font-size="13" font-weight="700" fill="#482b88">AI · 4</text><text x="42" y="554" font-size="18" font-weight="700" fill="#182b3c">진행 보고 · report</text><text x="42" y="578" font-size="16" fill="#334d62">쉬운 말 보고와 개발 메모를 작성한다.</text></g><g class="dnode" data-kind="code"><rect x="605" y="505" width="470" height="118" rx="12" fill="#e8f2ff" stroke="#4782bb" stroke-width="1.4"/><text x="622" y="528" font-size="13" font-weight="700" fill="#1e4d77">코드 · send_progress_report</text><text x="622" y="554" font-size="18" font-weight="700" fill="#182b3c">코드가 하는 일</text><text x="622" y="578" font-size="16" fill="#334d62">사람 승인 후 #진행과 팀 작업 도구에 전송</text></g><g class="dnode" data-kind="ai"><rect x="25" y="660" width="495" height="118" rx="12" fill="#f0eaff" stroke="#7956c9" stroke-width="1.4"/><text x="42" y="683" font-size="13" font-weight="700" fill="#482b88">AI · 5</text><text x="42" y="709" font-size="18" font-weight="700" fill="#182b3c">회의 정리 · meeting</text><text x="42" y="733" font-size="16" fill="#334d62">회의를 항목으로 나누고 근거를 붙인다.</text></g><g class="dnode" data-kind="code"><rect x="605" y="660" width="470" height="118" rx="12" fill="#e8f2ff" stroke="#4782bb" stroke-width="1.4"/><text x="622" y="683" font-size="13" font-weight="700" fill="#1e4d77">코드 · draft_minutes / save_minutes / create_task</text><text x="622" y="709" font-size="18" font-weight="700" fill="#182b3c">코드가 하는 일</text><text x="622" y="733" font-size="16" fill="#334d62">코드가 검사한다. 사람 승인 후 회의록·할 일 생성</text></g><g class="dnode" data-kind="ai"><rect x="25" y="815" width="495" height="118" rx="12" fill="#f0eaff" stroke="#7956c9" stroke-width="1.4"/><text x="42" y="838" font-size="13" font-weight="700" fill="#482b88">AI · 6</text><text x="42" y="864" font-size="18" font-weight="700" fill="#182b3c">파일 정리 · files</text><text x="42" y="888" font-size="16" fill="#334d62">검색 조건이나 정리 도구를 선택한다.</text></g><g class="dnode" data-kind="code"><rect x="605" y="815" width="470" height="118" rx="12" fill="#e8f2ff" stroke="#4782bb" stroke-width="1.4"/><text x="622" y="838" font-size="13" font-weight="700" fill="#1e4d77">코드 · fileflow 도구들</text><text x="622" y="864" font-size="18" font-weight="700" fill="#182b3c">코드가 하는 일</text><text x="622" y="888" font-size="16" fill="#334d62">조회·계획 / 승인 후 이동·되돌리기·내용 색인</text></g><g class="dnode" data-kind="ai"><rect x="25" y="970" width="495" height="118" rx="12" fill="#f0eaff" stroke="#7956c9" stroke-width="1.4"/><text x="42" y="993" font-size="13" font-weight="700" fill="#482b88">AI · 7</text><text x="42" y="1019" font-size="18" font-weight="700" fill="#182b3c">일반 대화 / 범위 안내 / 되묻기</text><text x="42" y="1043" font-size="16" fill="#334d62">chat / out_of_scope / unclear로 짧게 답한다.</text></g><g class="dnode" data-kind="code"><rect x="605" y="970" width="470" height="118" rx="12" fill="#e8f2ff" stroke="#4782bb" stroke-width="1.4"/><text x="622" y="993" font-size="13" font-weight="700" fill="#1e4d77">코드 · 외부 작업 없음</text><text x="622" y="1019" font-size="18" font-weight="700" fill="#182b3c">코드가 하는 일</text><text x="622" y="1043" font-size="16" fill="#334d62">세 노드 모두 도구 목록이 비어 있다.</text></g><g class="dnode" data-kind="human"><rect x="300" y="1120" width="500" height="90" rx="12" fill="#fff0d8" stroke="#c98323" stroke-width="1.4"/><text x="317" y="1143" font-size="13" font-weight="700" fill="#805010">사람 · 저장·전송·파일 변경 전에</text><text x="317" y="1169" font-size="18" font-weight="700" fill="#182b3c">승인 카드에서 승인하거나 거절한다</text></g></svg></div><figcaption>이름은 flow.py의 노드 이름을 따랐다. 오른쪽의 ‘사람 승인 후’는 실제 외부 작업 전에 승인 카드가 뜬다는 뜻이다.</figcaption></figure><div class="node-details"><article><h3>요청 정리: 버그·기능·디자인 요청을 이슈로 만든다</h3><p>AI는 핵심 낱말 1~2개로 비슷한 이슈를 찾아보고 제목과 본문을 쓴다. 이미 열린 같은 이슈가 있으면 새로 만들지 먼저 묻도록 지시받는다. 생성 도구의 미리보기도 비슷한 항목을 다시 찾아 보여 준다. 중복 여부를 코드가 확정해 생성을 막는 방식은 아니다. 사람이 승인하면 요청자가 고른 작업 도구에 새 항목을 만든다.</p><p class="evidence"><a class="ref" href="#source-22">host/agent_host/flow.py:123–129</a><a class="ref" href="#source-36">host/agents/tracker/agent.py:88–115</a></p></article><article><h3>진행 답변: 조회한 상태를 바탕으로 답한다</h3><p>이슈 목록·낱말 검색·열린 PR 목록을 쓴다. PR은 코드 변경안을 검토해 달라는 요청이다. 현재 목록 코드는 초안 PR을 ‘작성 중’, 나머지 열린 PR을 ‘리뷰 대기’로 표시한다. 실제 리뷰 승인 여부나 검토 요청자를 따로 확인하는 코드는 이 도구에서 확인되지 않았다. 조회 도구가 돌려주는 열에는 번호·제목·상태·주소가 있으며 담당자·예정일은 없다. 제목이나 본문 등에서 확인되지 않는 담당·일정은 답에 만들지 않도록 지시한다.</p><p class="evidence"><a class="ref" href="#source-37">host/agent_host/flow.py:130–135</a><a class="ref" href="#source-38">host/agents/tracker/agent.py:44–85</a><a class="ref" href="#source-39">host/agent_host/trackers.py:112–116</a><a class="ref" href="#source-40">host/agent_host/flow.py:90–97</a></p></article><article><h3>통역: 기술 설명이나 결정 변경의 이유를 풀어 준다</h3><p>분류 지시문은 기술 설명을 쉽게 해 달라는 부탁도 change로 보낸다. 이 노드는 관련 이슈를 검색하고 이유·영향·선택지를 설명하도록 지시한다. 다만 노드 본문은 ‘이미 정한 결정을 바꾸자는 요청’을 중심으로 쓰여 있다. 이 노드에는 이슈를 만드는 도구가 없고, 별도 통역 모델을 부르는 코드도 없다.</p><p class="evidence"><a class="ref" href="#source-41">host/agent_host/flow.py:17–19</a><a class="ref" href="#source-42">host/agent_host/flow.py:31–35</a><a class="ref" href="#source-43">host/agent_host/flow.py:136–142</a></p></article><article><h3>진행 보고: 쉬운 말 보고를 팀에 보낸다</h3><p>AI가 쉬운 말 보고(plain)와 개발 메모(detail), 관련 항목 번호(ref)를 만든다. 승인 후 코드는 앱의 #진행 채널에는 쉬운 말만 남긴다. 팀원들이 고른 작업 도구에는 쉬운 말과 개발 메모를 함께 남긴다. 같은 도구·대상은 한 번만 쓴다. ref가 있고 요청자와 같은 도구·대상이면 댓글, 그 외에는 새 항목을 만든다. GitHub를 쓰면 각각 이슈 댓글 또는 새 이슈가 생긴다.</p><p class="evidence"><a class="ref" href="#source-44">host/agent_host/flow.py:143–147</a><a class="ref" href="#source-45">host/agents/tracker/agent.py:250–263</a><a class="ref" href="#source-46">host/agents/tracker/agent.py:275–304</a><a class="ref" href="#source-47">host/agent_host/project.py:117–138</a></p></article><article><h3>회의 정리: 모델이 나눈 내용을 코드가 확인한다</h3><p>AI는 제목·배경·화자와 결정·보류·할 일·질문을 JSON(이름 붙은 칸으로 값을 보내는 형식)으로 만든다. minutes.py는 근거 문장과 시각을 확인하고, 글에 없는 이름을 지우고, 추정한 직무에 ‘추정’을 붙인다. 결정과 보류가 겹치면 결정에서 뺀다. 사람만 못 정한 일은 ‘할 일’로 옮긴다. 근거가 없는 내용은 ‘확인 필요’라고 표시하며, 저장을 모두 막지는 않는다. 내용의 진실성과 누락을 완전히 검증하는 단계는 아니다.</p><p class="evidence"><a class="ref" href="#source-48">host/agents/tracker/agent.py:220–228</a><a class="ref" href="#source-49">host/agent_host/minutes.py:97–142</a><a class="ref" href="#source-50">host/agent_host/minutes.py:157–189</a></p></article><article><h3>파일 정리: 검색과 계획은 코드로, 실제 변경은 승인 뒤에 한다</h3><p>AI가 이름·내용 검색이나 정리 계획 도구를 고른다. 코드는 설정한 폴더를 검사하고 파일을 찾거나 이동 계획을 만든다. 이동·되돌리기·내용 색인(검색용으로 글을 미리 모으는 작업)은 승인 카드가 필요하다. GitHub에는 쓰지 않는다. 팀 서버와 내 PC 서버를 나눴을 때 개인 대화는 내 PC 서버로 가며, 해당 서버에 fileflow 도구와 폴더 설정이 있어야 실행할 수 있다.</p><p class="evidence"><a class="ref" href="#source-51">host/agents/fileflow/agent.py:31–46</a><a class="ref" href="#source-52">host/agents/fileflow/agent.py:91–111</a><a class="ref" href="#source-53">host/agents/fileflow/agent.py:155–162</a><a class="ref" href="#source-54">host/agents/fileflow/agent.py:185–189</a><a class="ref" href="#source-55">host/agents/fileflow/agent.py:216–232</a><a class="ref" href="#source-10">app/lib/state/chat_controller.dart:90–95</a></p></article><article><h3>일반 대화·범위 안내·되묻기: 글로 답하고 끝낸다</h3><p>일반 대화(chat)는 인사·사용법·조언을 짧게 답한다. 범위 안내(out_of_scope)는 할 수 없는 일을 알리고 가능한 일을 안내한다. 되묻기(unclear)는 원하는 일이 무엇인지 한 문장으로 묻는다. 세 노드 모두 외부 작업 도구를 주지 않는다. 요청 정리에서 빠진 정보를 묻는 고정 질문과, 이 되묻기 노드의 모델 답변은 서로 다른 경로다.</p><p class="evidence"><a class="ref" href="#source-56">host/agent_host/flow.py:174–186</a><a class="ref" href="#source-57">host/agent_host/orchestrator.py:176–183</a></p></article></div><div class="callout"><h3>회의록 저장에서 실제로 생기는 것</h3><p>GitHub를 고른 경우, <code>draft_minutes</code>는 <strong>[회의록] 제목의 이슈 하나</strong>를 먼저 만들고 <strong>할 일 하나마다 이슈 하나</strong>를 추가한다. 회의록에는 ‘회의록’ 라벨을 요청하지만, 라벨을 붙이지 못해 422 응답이 오면 라벨 없이 저장한다. 할 일 본문에는 담당·기한·근거·회의록 번호를 적는다. 모두 요청자가 고른 저장소에 만들며 직무별 저장소로 나누지 않는다.</p><p class="evidence"><a class="ref" href="#source-58">host/agents/tracker/agent.py:229–247</a><a class="ref" href="#source-59">host/agent_host/minutes.py:171–189</a><a class="ref" href="#source-60">host/agent_host/trackers.py:141–152</a></p><p>업무별 묶음은 회의록의 <strong>‘할 일(업무별)’ 글</strong>에 나타난다. GitHub 이슈를 담당자 계정에 연결하는 <code>assignees</code> 값은 보내지 않는다. 담당자의 이름을 본문에 적는 것과 GitHub의 담당자로 지정하는 것은 다르다. 회의록을 PR로 저장하는 기능도 현재 도구는 허용하지 않는다.</p><p class="evidence"><a class="ref" href="#source-61">host/agent_host/minutes.py:206–215</a><a class="ref" href="#source-60">host/agent_host/trackers.py:141–152</a><a class="ref" href="#source-62">host/agents/tracker/agent.py:118–125</a></p><p>회의록 형식이 잘못되면 코드는 오류를 모델에 돌려줘 수정을 요청한다. 두 번째부터는 글 회의록을 <code>save_minutes</code>로, 할 일을 <code>create_task</code>로 각각 만들라고 안내한다. 이 경우 도구마다 승인 카드가 따로 뜰 수 있다. 일부 할 일 생성이 실패하면 이미 만든 회의록과 성공한 이슈는 남고, 실패한 항목만 따로 알려 준다.</p><p class="evidence"><a class="ref" href="#source-63">host/agents/tracker/agent.py:194–209</a><a class="ref" href="#source-64">host/agents/tracker/agent.py:179–187</a><a class="ref" href="#source-65">host/agents/tracker/agent.py:235–247</a></p></div><h3>승인은 실제 실행 직전에 받는다</h3><p>조회·검색은 승인 없이 실행한다. 쓰는 도구에는 <code>requires_approval=True</code>라는 표시가 있다. 서버가 먼저 미리보기를 만들고, 앱이 ‘거절’과 ‘승인하고 실행’ 버튼을 보여 준다. 사람의 선택이 오기 전에는 실제 실행 함수로 넘어가지 않는다. ‘진행 보고를 보낼까요?’ 같은 AI 문장만으로 승인을 대신하지 않는다.</p><p class="evidence"><a class="ref" href="#source-66">host/agents/tracker/agent.py:104–111</a><a class="ref" href="#source-67">host/agents/tracker/agent.py:220–221</a><a class="ref" href="#source-68">host/agents/tracker/agent.py:275–276</a><a class="ref" href="#source-69">host/agent_host/orchestrator.py:407–428</a><a class="ref" href="#source-70">app/lib/ui/cards/approval_card.dart:58–68</a></p><p>거절하면 거절 결과를 모델에 돌려준다. 연결이 끊기면 대기 중인 승인은 거절로 끝낸다. 이미 실행을 시작한 도구는 연결이 끊겨도 끝날 수 있으므로, 기록에 ‘실행되었을 수 있음’을 남긴다.</p><p class="evidence"><a class="ref" href="#source-71">host/agent_host/orchestrator.py:232–246</a><a class="ref" href="#source-72">host/agent_host/orchestrator.py:423–433</a></p></section><section id="roles"><div class="section-num">04</div><h2>개발자와 비개발자는 같은 모델에 다른 지시문을 준다</h2><p>앱은 계정을 고르면 그 계정의 직군을 <strong>프리셋</strong>(미리 정해 둔 응답 설정)으로 선택한다. 서버는 그 프리셋의 기본 지시문에 프로젝트·말하는 사람·채널 정보와 노드 지시문을 덧붙인다. 개발자 답변을 먼저 완성한 뒤 별도 번역 모델로 바꾸는 방식은 이 경로에서 확인되지 않는다.</p><p class="evidence"><a class="ref" href="#source-73">app/lib/state/chat_controller.dart:166–171</a><a class="ref" href="#source-74">host/agent_host/orchestrator.py:115–117</a><a class="ref" href="#source-23">host/agent_host/orchestrator.py:184–187</a></p><div class="table-scroll"><table><thead><tr><th>비교할 것</th><th>개발자 · dev</th><th>비개발자 · non_dev</th></tr></thead><tbody>
+<tr><td>기본 말투</td><td>개발 용어를 그대로 쓴다. 짧게 답한다.</td><td>개발 용어를 쉬운 말로 푼다.</td></tr>
+<tr><td>중심에 둘 정보</td><td>이슈·PR 번호, 경로, 개수 같은 근거</td><td>일정, 담당, 영향. 확인된 정보만 쓴다.</td></tr>
+<tr><td>진행 질문</td><td>이슈·PR 번호와 상태를 중심으로 답한다.</td><td>무엇이 진행됐고 누가 맡으며 무엇이 남았는지 설명한다.</td></tr>
+<tr><td>허용되는 도구 묶음</td><td>fileflow, tracker</td><td>fileflow, tracker — 개발자 설정과 같다.</td></tr>
+<tr><td>모델 선택</td><td colspan="2">이 코드에서는 서버가 만든 같은 LLM 객체를 쓴다. 직군마다 모델을 바꾸는 분기는 없다.</td></tr>
+</tbody></table></div><p class="evidence"><a class="ref" href="#source-75">host/presets/dev.yaml:1–7</a><a class="ref" href="#source-76">host/presets/non_dev.yaml:1–8</a><a class="ref" href="#source-37">host/agent_host/flow.py:130–135</a><a class="ref" href="#source-11">host/agent_host/__main__.py:35–39</a></p><p>응답 지시문이 다르다고 정확성이 보장되는 것은 아니다. 특히 현재 상태 조회 결과에는 담당자나 예정일이 별도 칸으로 오지 않는다. 지시문은 일정·담당을 지어내지 말라고 하지만, 모든 답변의 사실 여부를 코드로 다시 검사하는 단계는 확인되지 않았다. 실제 모델이 직군에 맞게 얼마나 잘 답하는지는 <strong>확인 못 함</strong>.</p><p class="evidence"><a class="ref" href="#source-38">host/agents/tracker/agent.py:44–85</a><a class="ref" href="#source-40">host/agent_host/flow.py:90–97</a><a class="ref" href="#source-77">host/agent_host/orchestrator.py:201–216</a></p><div class="example"><div class="eyebrow">차이를 이해하기 위한 작성 예 · 실제 모델 출력 아님</div><p>조회 결과가 ‘#27 로그인 오류 / 열림’뿐이라면:</p><div class="two-col"><div><h3>개발자에게</h3><p>“#27 로그인 오류 이슈가 열려 있습니다. 완료 일정은 확인되지 않았습니다.”</p></div><div><h3>비개발자에게</h3><p>“로그인 오류가 아직 해결됐다고 표시되지는 않았습니다. 언제 끝나는지는 확인되지 않았습니다.”</p></div></div></div></section><section id="claims"><div class="section-num">05</div><h2>알고 있던 네 가지를 코드와 대조했다</h2><article class="claim"><span class="verdict different">다름</span><h3>관련 이슈·PR은 임베딩 모델과 벡터 DB로 찾는다</h3><p>현재 GitHub 검색은 최근 이슈·PR 최대 100개의 제목·본문에서 낱말을 대조한다. 관련 항목 추천도 두 글자 이상 낱말이 겹친 개수로 순서를 매기며, 이 경로에는 문장을 숫자로 바꾸는 임베딩 모델이나 벡터 DB(그 숫자를 비교해 찾는 저장소)를 쓰지 않는다.</p><p class="evidence"><a class="ref" href="#source-78">host/agent_host/trackers.py:118–139</a><a class="ref" href="#source-79">host/agent_host/trackers.py:328–336</a><a class="ref" href="#source-16">host/agent_host/orchestrator.py:255–263</a></p></article><article class="claim"><span class="verdict different">다름</span><h3>비개발자용 쉬운 말 변환은 환각·누락 때문에 중단됐다</h3><p>현재 코드에는 비개발자 지시문, 통역 노드, 쉬운 말 진행 보고 도구가 살아 있다. 과거 중단 여부와 환각(근거 없는 내용을 만드는 현상)·누락이 중단 사유였는지는 현재 실행 코드만으로는 확인 못 함.</p><p class="evidence"><a class="ref" href="#source-76">host/presets/non_dev.yaml:1–8</a><a class="ref" href="#source-80">host/agent_host/flow.py:136–147</a><a class="ref" href="#source-46">host/agents/tracker/agent.py:275–304</a></p></article><article class="claim"><span class="verdict partial">일부만 맞음</span><h3>회의 결과는 팀별로 이슈를 만들고 담당자에게 할당한다</h3><p>승인 후 회의록 하나와 할 일별 이슈를 만들고, 회의록의 할 일은 직무별로 묶는다. 이슈는 모두 요청자가 고른 저장소에 만들며 담당 이름을 본문에만 적는다. 팀별로 저장소를 나누거나 GitHub 담당자 계정에 자동 할당하지 않는다.</p><p class="evidence"><a class="ref" href="#source-58">host/agents/tracker/agent.py:229–247</a><a class="ref" href="#source-81">host/agent_host/project.py:108–112</a><a class="ref" href="#source-59">host/agent_host/minutes.py:171–189</a><a class="ref" href="#source-61">host/agent_host/minutes.py:206–215</a><a class="ref" href="#source-60">host/agent_host/trackers.py:141–152</a></p></article><article class="claim"><span class="verdict different">다름</span><h3>최종 응답을 다듬는 별도 프롬프트·단계가 있다</h3><p>도구 실행 뒤 모델을 다시 부르는 단계는 있다. 하지만 같은 system 지시문과 도구 목록으로 이어서 호출하며, 답을 다듬는 전용 프롬프트로 바꾸지는 않는다. 도구 요청이 없는 답이 나오면 그대로 전송하고 끝낸다.</p><p class="evidence"><a class="ref" href="#source-82">host/agent_host/orchestrator.py:184–216</a><a class="ref" href="#source-83">host/agent_host/orchestrator.py:218–231</a></p></article><p>‘임베딩’이라는 이름은 화자를 구분하는 음성 처리 코드에는 있다. 이것은 같은 목소리인지 구별하기 위한 값이며, 이슈·PR을 찾는 검색과는 다른 경로다. 또한 <code>after/tracker.도구명</code>은 모델 호출 기록의 이름이다. 최종 다듬기 프롬프트의 이름이 아니다.</p><p class="evidence"><a class="ref" href="#source-84">host/agent_host/diarize.py:87–99</a><a class="ref" href="#source-85">host/agent_host/orchestrator.py:218–219</a><a class="ref" href="#source-86">host/agent_host/llm.py:98–101</a></p></section><section id="limits"><div class="section-num">06</div><h2>코드만으로는 여기까지 확인할 수 있다</h2><p>코드는 의도한 처리 순서와 실제 실행 함수를 보여 준다. 운영 서버의 현재 설정이나 모델이 항상 지시를 지키는지는 보여 주지 않는다.</p>
+<ul class="limits"><li><strong>확인 못 함 · 현재 모델 이름과 서버 상태.</strong> 모델 이름·주소는 실행 환경에서 받는다. 실제로 어떤 모델이 연결돼 있는지, 받아쓰기·화자 구분이 켜져 있는지는 확인하지 않았다.</li>
+<li><strong>확인 못 함 · 과거 통역 중단 이력.</strong> 현재 코드에서 기능이 남아 있는 것은 확인했다. 언제 무엇을 중단했는지와 그 이유는 이 분석에서 확인하지 않았다.</li>
+<li><strong>확인 못 함 · 실제 결과의 정확도·누락·지연.</strong> 실서비스 모델과 GitHub에 요청을 보내지 않았다. 회의록 검사는 이름·근거·중복 등을 일부 확인하며, 모든 내용의 정확성과 완전성을 보증하지 않는다.</li></ul><p class="evidence"><a class="ref" href="#source-11">host/agent_host/__main__.py:35–39</a><a class="ref" href="#source-87">host/agent_host/transcribe.py:267–272</a><a class="ref" href="#source-88">host/agent_host/minutes.py:121–136</a></p><div id="verification-note" class="verification">확인한 테스트: 회의록 검사·GitHub 연결·작업 도구의 기존 테스트 66개 통과. 가짜 연결로 실행했으며 실제 GitHub에는 쓰지 않았다. 비동기 흐름 테스트는 실행이 끝나지 않아 중단했다. 전체 흐름 테스트 통과로 보지는 않는다.</div></section><section id="evidence"><div class="section-num">07</div><h2>근거를 직접 확인할 수 있다</h2><p>본문의 파일·줄 번호를 누르면 아래 원문으로 이동한다. 줄 번호는 분석 당시 파일 기준이다. 코드 조각도 이 HTML에 들어 있어 원본 폴더 없이 읽을 수 있다.</p><details class="source" id="source-1"><summary>app/lib/state/chat_controller.dart:465–468</summary><pre><code> 465        await for (final event in host.send(id, trimmed, currentPresetId,
+ 466            images: upload ? const [] : images, imageIds: ids, audioIds: audioIds)) {
+ 467          timeline.apply(event);
+ 468          notifyListeners();</code></pre></details><details class="source" id="source-2"><summary>host/agent_host/orchestrator.py:195–231</summary><pre><code> 195              while True:
+ 196                  messages = [{&quot;role&quot;: &quot;system&quot;, &quot;content&quot;: system}]
+ 197                  messages += self._for_llm(self.store.messages(conversation_id)[since:])
+ 198                  end = None
+ 199                  trace.llm_calls += 1
+ 200                  try:
+ 201                      async for part in self.llm.stream(messages, tools, meta=dict(meta)):
+ 202                          if isinstance(part, str):
+ 203                              yield {&quot;type&quot;: &quot;text_delta&quot;, &quot;text&quot;: part}
+ 204                          else:
+ 205                              end = part
+ 206                  except LLMError as e:
+ 207                      error = {&quot;type&quot;: &quot;error&quot;, &quot;message&quot;: str(e), &quot;retryable&quot;: e.retryable}
+ 208                      trace.see(error)
+ 209                      yield error
+ 210                      yield {&quot;type&quot;: &quot;done&quot;}
+ 211                      return
+ 212  
+ 213                  self.store.add_message(conversation_id, _assistant_message(end.text, end.tool_calls))
+ 214                  if not end.tool_calls:
+ 215                      yield {&quot;type&quot;: &quot;done&quot;}
+ 216                      return
+ 217  
+ 218                  unanswered = [c.id for c in end.tool_calls]
+ 219                  meta[&quot;task&quot;] = &quot;after/&quot; + &quot;,&quot;.join(c.name.replace(SEPARATOR, &quot;.&quot;) for c in end.tool_calls)
+ 220                  for tool_call in end.tool_calls:
+ 221                      calls_made += 1
+ 222                      if calls_made &gt; self.max_tool_calls:
+ 223                          error = {&quot;type&quot;: &quot;error&quot;, &quot;message&quot;: &quot;도구 호출이 너무 많아 멈췄다&quot;, &quot;retryable&quot;: False}
+ 224                          trace.see(error)
+ 225                          yield error
+ 226                          yield {&quot;type&quot;: &quot;done&quot;}
+ 227                          return
+ 228                      async for event in self._run_call(conversation_id, tool_call, preset, opened, started, answered,
+ 229                                                        place, node):
+ 230                          trace.see(event)
+ 231                          yield event</code></pre></details><details class="source" id="source-3"><summary>host/agent_host/flow.py:109–114</summary><pre><code> 109  @dataclass(frozen=True)
+ 110  class Node:
+ 111      id: str
+ 112      name: str
+ 113      prompt: str
+ 114      tools: tuple[str, ...]  # 허용 도구의 전체 이름. 끝이 __*이면 그 에이전트의 도구 전부</code></pre></details><details class="source" id="source-4"><summary>host/agent_host/orchestrator.py:184–201</summary><pre><code> 184          if node is not None:
+ 185              system = f&quot;{system}\n\n{node.prompt}&quot;
+ 186              meta[&quot;task&quot;] = f&quot;node/{node.id}&quot;
+ 187              tools = [t for t in tools if allowed(node, t[&quot;function&quot;][&quot;name&quot;])]
+ 188  
+ 189          opened: list[str] = []
+ 190          unanswered: list[str] = []  # 이번 LLM 응답의 도구 호출
+ 191          started: set[str] = set()  # 실행을 시작한 도구 호출
+ 192          answered: set[str] = set()  # 결과를 저장한 도구 호출
+ 193          calls_made = 0
+ 194          try:
+ 195              while True:
+ 196                  messages = [{&quot;role&quot;: &quot;system&quot;, &quot;content&quot;: system}]
+ 197                  messages += self._for_llm(self.store.messages(conversation_id)[since:])
+ 198                  end = None
+ 199                  trace.llm_calls += 1
+ 200                  try:
+ 201                      async for part in self.llm.stream(messages, tools, meta=dict(meta)):</code></pre></details><details class="source" id="source-5"><summary>host/agents/tracker/agent.py:104–115</summary><pre><code> 104  @tool(requires_approval=True, preview=preview_create)
+ 105  def create_task(ctx: ToolContext, title: str, body: str) -&gt; dict:
+ 106      &quot;&quot;&quot;말한 사람이 고른 작업 도구에 할 일(이슈 · Jira 작업 · Notion 페이지 · Slack 메시지)을 만든다. title은 한 줄 요약,
+ 107      body는 무엇을 · 왜 · 확인 방법. 모르는 내용(환경 · 담당 · 기한)은 지어내지 말고 «확인 필요»로 적는다.
+ 108      승인 카드에 비슷한 항목이 자동으로 붙는다. 사용자가 전에 있던 일을 물으면 search_tasks로 찾는다.&quot;&quot;&quot;
+ 109      tracker = _tracker(ctx)
+ 110      try:
+ 111          item = tracker.create_item(title, body)
+ 112      except TrackerError as e:
+ 113          raise ToolError(str(e)) from e
+ 114      return {&quot;summary&quot;: f&quot;{tracker.where()}에 만들었다: {item.key} {item.title}&quot;,
+ 115              &quot;table&quot;: {&quot;columns&quot;: [&quot;항목&quot;, &quot;주소&quot;], &quot;rows&quot;: [[item.key, item.url]]}}</code></pre></details><details class="source" id="source-6"><summary>host/agents/tracker/agent.py:307–312</summary><pre><code> 307  AGENT = Agent(
+ 308      id=&quot;tracker&quot;,
+ 309      name=&quot;작업 도구 담당&quot;,
+ 310      description=&quot;사람마다 고른 GitHub · Jira · Notion · Slack에서 할 일을 보고 만들고, 개발 진행을 쉬운 말로 팀에 알린다.&quot;,
+ 311      tools=[list_tasks, list_pulls, search_tasks, create_task, send_progress_report, save_minutes, draft_minutes],
+ 312  )</code></pre></details><details class="source" id="source-7"><summary>host/agent_host/orchestrator.py:370–394</summary><pre><code> 370          agent_id, _, tool_name = tool_call.name.partition(SEPARATOR)
+ 371          try:
+ 372              args = json.loads(tool_call.arguments or &quot;{}&quot;)
+ 373          except json.JSONDecodeError:
+ 374              args = None
+ 375          yield {
+ 376              &quot;type&quot;: &quot;tool_call&quot;,
+ 377              &quot;call_id&quot;: tool_call.id,
+ 378              &quot;agent&quot;: agent_id,
+ 379              &quot;tool&quot;: tool_name,
+ 380              &quot;args&quot;: args if isinstance(args, dict) else tool_call.arguments,
+ 381          }
+ 382  
+ 383          result = None
+ 384          found = self.registry.find_tool(tool_call.name)
+ 385          if found is None or found[0].id not in preset.agents or (node and not allowed(node, tool_call.name)):
+ 386              result = _fail(f&quot;쓸 수 없는 도구: {tool_call.name}&quot;)
+ 387          elif not isinstance(args, dict):
+ 388              result = _fail(&quot;도구 인자가 올바른 JSON 객체가 아니다&quot;)
+ 389          else:
+ 390              agent, spec = found
+ 391              try:
+ 392                  kwargs = dict(spec.args_model(**args))
+ 393              except ValidationError as e:
+ 394                  result = _fail(f&quot;잘못된 인자: {_brief(e)}&quot;)</code></pre></details><details class="source" id="source-8"><summary>host/agent_host/orchestrator.py:426–443</summary><pre><code> 426                  if result is None:
+ 427                      started.add(tool_call.id)
+ 428                      result = await self._call(spec.func, ctx, kwargs)
+ 429  
+ 430          # 먼저 저장한다. 보내는 도중 끊겨도 기록은 실제 결과와 같아야 한다
+ 431          self._save_result(conversation_id, tool_call.id, result)
+ 432          answered.add(tool_call.id)
+ 433          yield {&quot;type&quot;: &quot;tool_result&quot;, &quot;call_id&quot;: tool_call.id, **result}
+ 434  
+ 435      @staticmethod
+ 436      async def _call(func, ctx: ToolContext, kwargs: dict) -&gt; dict:
+ 437          try:
+ 438              out = await asyncio.to_thread(func, ctx, **kwargs)
+ 439          except ToolError as e:
+ 440              return _fail(str(e))
+ 441          except Exception as e:  # 도구 버그가 호스트를 죽이면 안 된다
+ 442              return _fail(f&quot;도구 오류: {type(e).__name__}: {e}&quot;)
+ 443          return _result(True, summary=out.get(&quot;summary&quot;, &quot;&quot;), table=out.get(&quot;table&quot;))</code></pre></details><details class="source" id="source-9"><summary>app/lib/state/chat_controller.dart:18–27</summary><pre><code>  18    ChatController(this.client, {HostClient? local, this.pollEvery = const Duration(seconds: 1)}) : local = local ?? client;
+  19  
+  20    /// 팀 호스트: 로그인 · 프로젝트 · 채널 · 팀 채팅 · 매니저 · 모델 상태. 서버 호스트에 붙이면 여러 PC 가 같은 팀 채팅을 본다
+  21    final HostClient client;
+  22  
+  23    /// 내 PC 호스트: 파일 정리 · 내 대화 · Windows 고르기 창 · 직원 설정. 주소를 따로 주지 않으면 client 와 같다
+  24    final HostClient local;
+  25  
+  26    /// 팀 호스트와 내 PC 호스트가 다른가(계획 13b). 같으면 지금처럼 한 곳만 쓴다
+  27    bool get split =&gt; !identical(local, client);</code></pre></details><details class="source" id="source-10"><summary>app/lib/state/chat_controller.dart:90–95</summary><pre><code>  90  
+  91    /// 이 대화를 맡은 호스트: 내 대화는 내 PC, 프로젝트 채널 · 팀 채팅은 팀 호스트
+  92    HostClient _hostFor(String id) =&gt; personal.any((c) =&gt; c[&#x27;id&#x27;] == id) ? local : client;
+  93  
+  94    /// 첨부 미리보기 주소(지금 연 대화를 맡은 호스트)
+  95    String uploadUrl(String id) =&gt; (conversationId == null ? client : _hostFor(conversationId!)).uploadUrl(id);</code></pre></details><details class="source" id="source-11"><summary>host/agent_host/__main__.py:35–39</summary><pre><code>  35      llm = OpenAILLM(os.getenv(&quot;OPENAI_API_KEY&quot;), os.getenv(&quot;OPENAI_MODEL&quot;), os.getenv(&quot;OPENAI_BASE_URL&quot;) or None,
+  36                      os.getenv(&quot;OPENAI_REASONING_EFFORT&quot;) or None)
+  37      # 핵심 흐름(의도 분류 → 노드)을 기본으로 켠다. AGENT_HOST_FLOW=0이면 예전처럼 모델이 도구를 고른다
+  38      flow = os.getenv(&quot;AGENT_HOST_FLOW&quot;, &quot;1&quot;) != &quot;0&quot;
+  39      uvicorn.run(create_app(HOST_DIR, llm, s[&quot;db&quot;], flow=flow), host=s[&quot;bind&quot;], port=s[&quot;port&quot;])</code></pre></details><details class="source" id="source-12"><summary>host/agent_host/orchestrator.py:128–143</summary><pre><code> 128          node = None
+ 129          if audio:
+ 130              route = Route(&quot;meeting&quot;, &quot;녹음 첨부&quot;, 1.0)
+ 131              node = NODES[&quot;meeting&quot;]
+ 132              trace.flow, trace.intent, trace.confidence = &quot;nodes&quot;, route.intent, route.confidence
+ 133              trace.node, trace.prompt_version = node.id, node.label
+ 134              self.store.add_message(conversation_id, {&quot;role&quot;: &quot;route&quot;, &quot;intent&quot;: route.intent, &quot;node&quot;: node.id,
+ 135                                                       &quot;reason&quot;: route.reason, &quot;asked&quot;: []})
+ 136              if failure:
+ 137                  trace.see(failure)
+ 138                  self._write_trace(trace)
+ 139                  yield failure
+ 140                  yield {&quot;type&quot;: &quot;done&quot;}
+ 141                  return
+ 142          elif self.flow:
+ 143              # 2 의도 분류 → 노드. 요청 정리 노드는 빠진 정보를 한 대화에 한 번만 되묻는다</code></pre></details><details class="source" id="source-13"><summary>host/agent_host/api.py:361–384</summary><pre><code> 361          if conv[&quot;kind&quot;] == &quot;team&quot; and not mentions_manager(body.text):
+ 362              # 팀 채팅은 사람끼리 대화한다. @매니저로 부를 때만 매니저가 답한다
+ 363              message = {&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: body.text}
+ 364              if author:
+ 365                  message[&quot;author&quot;] = author
+ 366              if images:
+ 367                  message[&quot;images&quot;] = images
+ 368              store.add_message(conversation_id, message)
+ 369  
+ 370              async def quiet():
+ 371                  yield &#x27;event: done\ndata: {&quot;type&quot;: &quot;done&quot;}\n\n&#x27;
+ 372  
+ 373              return StreamingResponse(quiet(), media_type=&quot;text/event-stream&quot;, headers={&quot;Cache-Control&quot;: &quot;no-cache&quot;})
+ 374  
+ 375          async def frames():
+ 376              turn = orchestrator.run_turn(conversation_id, body.text, body.preset_id, author=author, images=images,
+ 377                                           audio=audio)
+ 378              try:
+ 379                  async for event in turn:
+ 380                      yield f&quot;event: {event[&#x27;type&#x27;]}\ndata: {json.dumps(event, ensure_ascii=False, default=str)}\n\n&quot;
+ 381              finally:
+ 382                  await turn.aclose()  # 연결이 끊겨도 대기 중 승인을 거절로 정리한다
+ 383  
+ 384          return StreamingResponse(frames(), media_type=&quot;text/event-stream&quot;, headers={&quot;Cache-Control&quot;: &quot;no-cache&quot;})</code></pre></details><details class="source" id="source-14"><summary>host/agent_host/attachments.py:137–160</summary><pre><code> 137  def image_note(images: list[dict]) -&gt; str:
+ 138      &quot;&quot;&quot;LLM에 붙이는 첨부 설명: 이미지마다 이름과 읽은 글자.&quot;&quot;&quot;
+ 139      parts = []
+ 140      for i, image in enumerate(images, 1):
+ 141          if image.get(&quot;text&quot;):
+ 142              parts.append(f&quot;[첨부 이미지 {i}: {image[&#x27;name&#x27;]} — 이미지 속 글자(OCR)]\n{image[&#x27;text&#x27;][:OCR_CHARS]}&quot;)
+ 143          else:
+ 144              reason = image.get(&quot;error&quot;) or &quot;글자가 없다&quot;
+ 145              parts.append(f&quot;[첨부 이미지 {i}: {image[&#x27;name&#x27;]} — 글자를 읽지 못했다: {reason}]&quot;)
+ 146      return &quot;\n\n&quot;.join(parts)
+ 147  
+ 148  
+ 149  def content_for_llm(message: dict) -&gt; str | None:
+ 150      content = message.get(&quot;content&quot;)
+ 151      notes = []
+ 152      if message.get(&quot;images&quot;):
+ 153          notes.append(image_note(message[&quot;images&quot;]))
+ 154      if message.get(&quot;transcript&quot;):
+ 155          name = (message.get(&quot;audio&quot;) or {}).get(&quot;name&quot;, &quot;녹음&quot;)
+ 156          notes.append(f&quot;[첨부 녹음: {name} — 받아쓴 글, 앞의 [분:초]는 녹음 시각]\n{message[&#x27;transcript&#x27;]}&quot;)
+ 157      if not notes:
+ 158          return content
+ 159      note = &quot;\n\n&quot;.join(notes)
+ 160      return f&quot;{content}\n\n{note}&quot; if content else note</code></pre></details><details class="source" id="source-15"><summary>host/agent_host/orchestrator.py:147–160</summary><pre><code> 147                  # 관련 항목은 한 턴에 한 번 찾아 분류(결정 변경 알아보기)와 되묻기(비슷한 항목 보이기)에 같이 쓴다
+ 148                  related = await self._similar(project, author, content_for_llm(message))
+ 149                  route = await classify(self.llm, content_for_llm(message), self._role_label(preset, author), meta,
+ 150                                         related=related)
+ 151                  if route.intent in (&quot;unclear&quot;, &quot;chat&quot;) and answering_question(
+ 152                          self.store.messages(conversation_id)[:-1]):
+ 153                      # 분류는 지금 말 하나만 본다. 직전에 빠진 정보를 물었으면 이 말은 그 답이라 요청 정리로 이어 간다.
+ 154                      # 짧은 답(아이폰이에요)은 chat으로 자신 있게, 형식이 깨지면 확신도 없는 unclear로 온다.
+ 155                      # 다른 일(status 등)을 분명히 고르면 화제를 바꾼 것이라 그대로 둔다. 원치 않는 이슈는 승인 카드에서 거절된다
+ 156                      route = Route(&quot;request&quot;, &quot;되물은 질문에 답함&quot;, route.confidence)
+ 157                  node = NODES[route.intent]
+ 158                  if route.intent == &quot;request&quot; and not already_asked(self.store.messages(conversation_id)):
+ 159                      _, asked = await check_missing(self.llm, content_for_llm(message), meta)
+ 160                      _checked_missing = True</code></pre></details><details class="source" id="source-16"><summary>host/agent_host/orchestrator.py:255–263</summary><pre><code> 255      async def _similar(self, project: dict | None, author: str | None, text: str) -&gt; list:
+ 256          &quot;&quot;&quot;되묻기 전에 이 사람의 작업 도구에서 비슷한 항목을 찾는다(C5 10/26). 못 찾거나 도구가 없으면 빈 목록.&quot;&quot;&quot;
+ 257          if not self.workspace or not project:
+ 258              return []
+ 259          try:
+ 260              tracker = self.workspace.tracker(project, author)
+ 261              return list(await asyncio.to_thread(tracker.similar_items, text))[:3]
+ 262          except Exception:  # noqa: BLE001 — 찾기 실패가 되묻기를 막지 않게
+ 263              return []</code></pre></details><details class="source" id="source-17"><summary>host/agent_host/flow.py:207–216</summary><pre><code> 207  def parse_route(text: str) -&gt; Route:
+ 208      data = _json(text)
+ 209      if not data or data.get(&quot;intent&quot;) not in INTENTS:
+ 210          return Route(&quot;unclear&quot;, &quot;분류 답의 형식이 맞지 않음&quot;)
+ 211      confidence = data.get(&quot;confidence&quot;)
+ 212      ok = isinstance(confidence, (int, float)) and not isinstance(confidence, bool) and math.isfinite(confidence)
+ 213      confidence = float(confidence) if ok and 0 &lt;= confidence &lt;= 1 else None   # NaN · 범위 밖 · 문자열은 보지 않는다
+ 214      if confidence is not None and confidence &lt; ASK_BELOW and data[&quot;intent&quot;] != &quot;unclear&quot;:
+ 215          return Route(&quot;unclear&quot;, f&quot;확신도 {confidence:.2f}로 낮음({data[&#x27;intent&#x27;]}?)&quot;, confidence)
+ 216      return Route(data[&quot;intent&quot;], str(data.get(&quot;reason&quot;, &quot;&quot;)), confidence)</code></pre></details><details class="source" id="source-18"><summary>host/agent_host/flow.py:239–248</summary><pre><code> 239  async def classify(llm, text: str, role_label: str, meta: dict | None = None, related: list | None = None) -&gt; Route:
+ 240      &quot;&quot;&quot;related: 작업 도구에서 찾은 관련 항목(Item). 이미 정했거나 보류된 일을 알아보게 함께 준다.&quot;&quot;&quot;
+ 241      user = f&quot;말한 사람: {role_label}\n{text}&quot;
+ 242      if related:
+ 243          user += &quot;\n\n관련 항목(작업 도구에서 찾음):\n&quot; + &quot;\n&quot;.join(f&quot;- {i.key} {i.title} ({i.state})&quot; for i in related)
+ 244      return parse_route(await _ask(llm, CLASSIFY_PROMPT, user, meta, &quot;flow/classify&quot;))
+ 245  
+ 246  
+ 247  async def check_missing(llm, text: str, meta: dict | None = None) -&gt; tuple[str, list[str]]:
+ 248      return parse_missing(await _ask(llm, MISSING_PROMPT, text, meta, &quot;flow/missing&quot;))</code></pre></details><details class="source" id="source-19"><summary>host/agent_host/orchestrator.py:151–183</summary><pre><code> 151                  if route.intent in (&quot;unclear&quot;, &quot;chat&quot;) and answering_question(
+ 152                          self.store.messages(conversation_id)[:-1]):
+ 153                      # 분류는 지금 말 하나만 본다. 직전에 빠진 정보를 물었으면 이 말은 그 답이라 요청 정리로 이어 간다.
+ 154                      # 짧은 답(아이폰이에요)은 chat으로 자신 있게, 형식이 깨지면 확신도 없는 unclear로 온다.
+ 155                      # 다른 일(status 등)을 분명히 고르면 화제를 바꾼 것이라 그대로 둔다. 원치 않는 이슈는 승인 카드에서 거절된다
+ 156                      route = Route(&quot;request&quot;, &quot;되물은 질문에 답함&quot;, route.confidence)
+ 157                  node = NODES[route.intent]
+ 158                  if route.intent == &quot;request&quot; and not already_asked(self.store.messages(conversation_id)):
+ 159                      _, asked = await check_missing(self.llm, content_for_llm(message), meta)
+ 160                      _checked_missing = True
+ 161              except LLMError as e:
+ 162                  error = {&quot;type&quot;: &quot;error&quot;, &quot;message&quot;: str(e), &quot;retryable&quot;: e.retryable}
+ 163                  trace.flow, trace.node = &quot;nodes&quot;, None   # 분류 전에 멈춤
+ 164                  trace.see(error)
+ 165                  self._write_trace(trace)
+ 166                  yield error
+ 167                  yield {&quot;type&quot;: &quot;done&quot;}
+ 168                  return
+ 169              # 경로 기록: 분류 결과를 그대로 옮긴다(route 이벤트 모양은 바꾸지 않는다)
+ 170              trace.flow, trace.intent, trace.confidence = &quot;nodes&quot;, route.intent, route.confidence
+ 171              trace.node, trace.prompt_version, trace.missing = node.id, node.label, list(asked)
+ 172              trace.llm_calls += 2 if _checked_missing else 1   # 분류 · 빠진 정보 판단
+ 173              self.store.add_message(conversation_id, {&quot;role&quot;: &quot;route&quot;, &quot;intent&quot;: route.intent, &quot;node&quot;: node.id,
+ 174                                                       &quot;reason&quot;: route.reason, &quot;asked&quot;: asked})
+ 175              yield {&quot;type&quot;: &quot;route&quot;, &quot;intent&quot;: route.intent, &quot;node&quot;: node.id, &quot;reason&quot;: route.reason}
+ 176              if asked:
+ 177                  question = ask_missing(asked, related)
+ 178                  yield {&quot;type&quot;: &quot;text_delta&quot;, &quot;text&quot;: question}
+ 179                  self.store.add_message(conversation_id, {&quot;role&quot;: &quot;assistant&quot;, &quot;content&quot;: question})
+ 180                  trace.result = &quot;asked&quot;
+ 181                  self._write_trace(trace)
+ 182                  yield {&quot;type&quot;: &quot;done&quot;}
+ 183                  return</code></pre></details><details class="source" id="source-20"><summary>host/agent_host/flow.py:219–226</summary><pre><code> 219  def parse_missing(text: str) -&gt; tuple[str, list[str]]:
+ 220      &quot;&quot;&quot;(요청 종류, 빠진 칸). 형식이 깨지면 묻지 않고 진행한다 — 되묻기 실패가 이슈 등록을 막지 않게.&quot;&quot;&quot;
+ 221      data = _json(text)
+ 222      kind = data.get(&quot;kind&quot;) if data and data.get(&quot;kind&quot;) in (&quot;bug&quot;, &quot;feature&quot;, &quot;design&quot;) else &quot;bug&quot;
+ 223      present = data.get(&quot;present&quot;) if data else None
+ 224      if not isinstance(present, list):
+ 225          return kind, []
+ 226      return kind, [f for f in FIELDS if f in ESSENTIAL[kind] and f not in present]</code></pre></details><details class="source" id="source-21"><summary>host/agent_host/flow.py:251–272</summary><pre><code> 251  def ask_missing(missing: list[str], similar: list | None = None) -&gt; str:
+ 252      &quot;&quot;&quot;빠진 칸을 묻는 말(두 가지까지). 비슷한 항목이 있으면 먼저 보인다 — 같은 일이면 새로 만들지 않게.&quot;&quot;&quot;
+ 253      shown = sorted(missing, key=ASK_ORDER.index)[:ASK_AT_MOST]
+ 254      lines = []
+ 255      if similar:
+ 256          lines.append(&quot;비슷한 항목이 이미 있어요.&quot;)
+ 257          lines += [f&quot;- {i.key} {i.title} ({i.state}) {i.url}&quot;.rstrip() for i in similar]
+ 258          lines.append(&quot;같은 일이면 새로 만들지 않고 그 항목에 이어 둘게요. 다른 일이라면 아래를 알려 주세요.&quot;)
+ 259      lines.append(f&quot;이슈로 정리하기 전에 {len(shown)}가지만 확인할게요.&quot;)
+ 260      lines += [f&quot;- {QUESTIONS[f]}&quot; for f in shown]
+ 261      lines.append(&quot;모르는 건 모른다고 하셔도 돼요. 그 칸은 확인 필요로 적어 둘게요.&quot;)
+ 262      return &quot;\n&quot;.join(lines)
+ 263  
+ 264  
+ 265  def answering_question(messages: list[dict]) -&gt; bool:
+ 266      &quot;&quot;&quot;직전 경로 기록이 빠진 정보를 물었는가(지금 말은 그 질문에 대한 답일 수 있다).&quot;&quot;&quot;
+ 267      last = next((m for m in reversed(messages) if m.get(&quot;role&quot;) == &quot;route&quot;), None)
+ 268      return bool(last and last.get(&quot;asked&quot;))
+ 269  
+ 270  
+ 271  def already_asked(messages: list[dict]) -&gt; bool:
+ 272      return any(m.get(&quot;role&quot;) == &quot;route&quot; and m.get(&quot;asked&quot;) for m in messages)</code></pre></details><details class="source" id="source-22"><summary>host/agent_host/flow.py:123–129</summary><pre><code> 123      &quot;request&quot;: Node(&quot;request&quot;, &quot;요청 정리&quot;, &quot;\n&quot;.join([
+ 124          &quot;지금 할 일: 요청 정리. 순서를 지킨다.&quot;,
+ 125          &quot;1. tracker__search_tasks로 핵심 낱말 1~2개를 넣어 비슷한 이슈를 먼저 찾고, 있으면 번호 · 상태를 알린다.&quot;,
+ 126          &quot;2. 이슈 초안을 tracker__create_task로 만든다(승인 카드가 뜬다). 모르는 칸은 확인 필요로 적는다.&quot;,
+ 127          &quot;이미 열린 같은 이슈가 있으면 새로 만들지 사용자에게 먼저 묻는다.&quot;,
+ 128          COMMON,
+ 129      ]), (&quot;tracker__search_tasks&quot;, &quot;tracker__create_task&quot;), version=3),   # 2: 되묻기 전 비슷한 항목 · 꼭 필요한 칸만, 3: 디자인 · 기능 판단 예시</code></pre></details><details class="source" id="source-23"><summary>host/agent_host/orchestrator.py:184–187</summary><pre><code> 184          if node is not None:
+ 185              system = f&quot;{system}\n\n{node.prompt}&quot;
+ 186              meta[&quot;task&quot;] = f&quot;node/{node.id}&quot;
+ 187              tools = [t for t in tools if allowed(node, t[&quot;function&quot;][&quot;name&quot;])]</code></pre></details><details class="source" id="source-24"><summary>host/agent_host/orchestrator.py:384–394</summary><pre><code> 384          found = self.registry.find_tool(tool_call.name)
+ 385          if found is None or found[0].id not in preset.agents or (node and not allowed(node, tool_call.name)):
+ 386              result = _fail(f&quot;쓸 수 없는 도구: {tool_call.name}&quot;)
+ 387          elif not isinstance(args, dict):
+ 388              result = _fail(&quot;도구 인자가 올바른 JSON 객체가 아니다&quot;)
+ 389          else:
+ 390              agent, spec = found
+ 391              try:
+ 392                  kwargs = dict(spec.args_model(**args))
+ 393              except ValidationError as e:
+ 394                  result = _fail(f&quot;잘못된 인자: {_brief(e)}&quot;)</code></pre></details><details class="source" id="source-25"><summary>host/agent_host/orchestrator.py:148–172</summary><pre><code> 148                  related = await self._similar(project, author, content_for_llm(message))
+ 149                  route = await classify(self.llm, content_for_llm(message), self._role_label(preset, author), meta,
+ 150                                         related=related)
+ 151                  if route.intent in (&quot;unclear&quot;, &quot;chat&quot;) and answering_question(
+ 152                          self.store.messages(conversation_id)[:-1]):
+ 153                      # 분류는 지금 말 하나만 본다. 직전에 빠진 정보를 물었으면 이 말은 그 답이라 요청 정리로 이어 간다.
+ 154                      # 짧은 답(아이폰이에요)은 chat으로 자신 있게, 형식이 깨지면 확신도 없는 unclear로 온다.
+ 155                      # 다른 일(status 등)을 분명히 고르면 화제를 바꾼 것이라 그대로 둔다. 원치 않는 이슈는 승인 카드에서 거절된다
+ 156                      route = Route(&quot;request&quot;, &quot;되물은 질문에 답함&quot;, route.confidence)
+ 157                  node = NODES[route.intent]
+ 158                  if route.intent == &quot;request&quot; and not already_asked(self.store.messages(conversation_id)):
+ 159                      _, asked = await check_missing(self.llm, content_for_llm(message), meta)
+ 160                      _checked_missing = True
+ 161              except LLMError as e:
+ 162                  error = {&quot;type&quot;: &quot;error&quot;, &quot;message&quot;: str(e), &quot;retryable&quot;: e.retryable}
+ 163                  trace.flow, trace.node = &quot;nodes&quot;, None   # 분류 전에 멈춤
+ 164                  trace.see(error)
+ 165                  self._write_trace(trace)
+ 166                  yield error
+ 167                  yield {&quot;type&quot;: &quot;done&quot;}
+ 168                  return
+ 169              # 경로 기록: 분류 결과를 그대로 옮긴다(route 이벤트 모양은 바꾸지 않는다)
+ 170              trace.flow, trace.intent, trace.confidence = &quot;nodes&quot;, route.intent, route.confidence
+ 171              trace.node, trace.prompt_version, trace.missing = node.id, node.label, list(asked)
+ 172              trace.llm_calls += 2 if _checked_missing else 1   # 분류 · 빠진 정보 판단</code></pre></details><details class="source" id="source-26"><summary>host/agent_host/orchestrator.py:47</summary><pre><code>  47          max_tool_calls: int = 8,</code></pre></details><details class="source" id="source-27"><summary>host/agent_host/orchestrator.py:213–231</summary><pre><code> 213                  self.store.add_message(conversation_id, _assistant_message(end.text, end.tool_calls))
+ 214                  if not end.tool_calls:
+ 215                      yield {&quot;type&quot;: &quot;done&quot;}
+ 216                      return
+ 217  
+ 218                  unanswered = [c.id for c in end.tool_calls]
+ 219                  meta[&quot;task&quot;] = &quot;after/&quot; + &quot;,&quot;.join(c.name.replace(SEPARATOR, &quot;.&quot;) for c in end.tool_calls)
+ 220                  for tool_call in end.tool_calls:
+ 221                      calls_made += 1
+ 222                      if calls_made &gt; self.max_tool_calls:
+ 223                          error = {&quot;type&quot;: &quot;error&quot;, &quot;message&quot;: &quot;도구 호출이 너무 많아 멈췄다&quot;, &quot;retryable&quot;: False}
+ 224                          trace.see(error)
+ 225                          yield error
+ 226                          yield {&quot;type&quot;: &quot;done&quot;}
+ 227                          return
+ 228                      async for event in self._run_call(conversation_id, tool_call, preset, opened, started, answered,
+ 229                                                        place, node):
+ 230                          trace.see(event)
+ 231                          yield event</code></pre></details><details class="source" id="source-28"><summary>host/agent_host/llm.py:93–106</summary><pre><code>  93          if self._client is None:
+  94              self._client = openai.AsyncOpenAI(api_key=self.api_key, base_url=self.base_url)
+  95          kwargs = {&quot;model&quot;: self.model, &quot;messages&quot;: messages, &quot;stream&quot;: True}
+  96          if tools:
+  97              kwargs[&quot;tools&quot;] = tools
+  98          if self.reasoning_effort:
+  99              kwargs[&quot;reasoning_effort&quot;] = self.reasoning_effort
+ 100          if headers := agency_headers(meta):
+ 101              kwargs[&quot;extra_headers&quot;] = headers
+ 102  
+ 103          text: list[str] = []
+ 104          calls: dict[int, dict] = {}
+ 105          try:
+ 106              stream = await self._client.chat.completions.create(**kwargs)</code></pre></details><details class="source" id="source-29"><summary>host/agent_host/transcribe.py:148–151</summary><pre><code> 148  def split(path: Path, workdir: Path, seconds: int = CHUNK_SECONDS, ffmpeg: str = &quot;ffmpeg&quot;,
+ 149            diarizer=None) -&gt; tuple[list[tuple[float, float, Path, int | None]], bool | None]:
+ 150      &quot;&quot;&quot;녹음을 잘라 workdir 에 wav 로 둔다. ([(시작, 끝, 조각 경로, 화자)], 화자 구분 결과).
+ 151      diarizer 가 있으면 화자가 바뀌는 곳에서, 없거나 실패하면 쉼에서 seconds 초 이하로 자른다.&quot;&quot;&quot;</code></pre></details><details class="source" id="source-30"><summary>host/agent_host/transcribe.py:179–194</summary><pre><code> 179              turns, diarized = [], None
+ 180              if diarizer is not None:
+ 181                  try:
+ 182                      turns, diarized = diarizer(full), True
+ 183                  except Exception as e:   # 화자 구분이 안 돼도 받아쓰기는 계속한다(설계 «실패할 때»). 원인은 로그에
+ 184                      log.warning(&quot;화자 구분 실패 — 쉼에서 자른다: %s&quot;, e)
+ 185                      turns, diarized = [], False
+ 186              plan = plan_chunks(duration, turns, silences, seconds)
+ 187              chunks = []
+ 188              for i, (a, b, who) in enumerate(plan):
+ 189                  w.setpos(int(a * rate))
+ 190                  piece = Path(workdir) / f&quot;c{i:04d}.wav&quot;
+ 191                  with wave.open(str(piece), &quot;wb&quot;) as out:
+ 192                      out.setparams(w.getparams())
+ 193                      out.writeframes(w.readframes(int((b - a) * rate)))
+ 194                  chunks.append((a, b, piece, who))</code></pre></details><details class="source" id="source-31"><summary>host/agent_host/transcribe.py:243–264</summary><pre><code> 243  def transcribe(path: Path, client: SttClient, on_progress: Callable[[int, int], None] | None = None,
+ 244                 stop: threading.Event | None = None, diarizer=None, prompt: str = &quot;&quot;) -&gt; Transcript:
+ 245      &quot;&quot;&quot;녹음 하나를 받아쓴다. 조각 하나가 실패하면 그 조각만 «확인 필요», 서버가 꺼졌거나 전부 실패하면 오류.
+ 246      stop 이 켜지면(앱이 연결을 끊음) 다음 조각을 보내지 않고 멈춘다.&quot;&quot;&quot;
+ 247      began = time.monotonic()
+ 248      with tempfile.TemporaryDirectory(prefix=&quot;stt-&quot;) as work:
+ 249          chunks, diarized = split(Path(path), Path(work), diarizer=diarizer)
+ 250          segments = []
+ 251          for i, (start, end, f, who) in enumerate(chunks, 1):
+ 252              if stop is not None and stop.is_set():
+ 253                  raise TranscribeError(STOPPED)
+ 254              try:
+ 255                  segments.append(Segment(start, end, client.transcribe_chunk(f.read_bytes(), prompt), True, who))
+ 256              except SttUnavailable:
+ 257                  raise
+ 258              except (httpx.HTTPError, ValueError):
+ 259                  segments.append(Segment(start, end, &quot;&quot;, False, who))
+ 260              if on_progress:
+ 261                  on_progress(i, len(chunks))
+ 262      if all(not seg.ok for seg in segments):
+ 263          raise TranscribeError(ALL_FAILED)
+ 264      return Transcript(segments, chunks[-1][1], time.monotonic() - began, client.model, diarized)</code></pre></details><details class="source" id="source-32"><summary>host/agent_host/orchestrator.py:129–141</summary><pre><code> 129          if audio:
+ 130              route = Route(&quot;meeting&quot;, &quot;녹음 첨부&quot;, 1.0)
+ 131              node = NODES[&quot;meeting&quot;]
+ 132              trace.flow, trace.intent, trace.confidence = &quot;nodes&quot;, route.intent, route.confidence
+ 133              trace.node, trace.prompt_version = node.id, node.label
+ 134              self.store.add_message(conversation_id, {&quot;role&quot;: &quot;route&quot;, &quot;intent&quot;: route.intent, &quot;node&quot;: node.id,
+ 135                                                       &quot;reason&quot;: route.reason, &quot;asked&quot;: []})
+ 136              if failure:
+ 137                  trace.see(failure)
+ 138                  self._write_trace(trace)
+ 139                  yield failure
+ 140                  yield {&quot;type&quot;: &quot;done&quot;}
+ 141                  return</code></pre></details><details class="source" id="source-33"><summary>host/agent_host/orchestrator.py:104–112</summary><pre><code> 104              finally:
+ 105                  await listening.aclose()   # 앱이 연결을 끊어도 받아쓰기를 멈추고 녹음을 지운다
+ 106              message[&quot;audio&quot;] = {&quot;name&quot;: audio[0].get(&quot;name&quot;, &quot;&quot;), &quot;duration&quot;: heard.duration if heard else None,
+ 107                                  &quot;engine&quot;: heard.engine if heard else None, &quot;failed&quot;: heard.failed() if heard else None}
+ 108              if heard:
+ 109                  message[&quot;transcript&quot;] = heard.text()
+ 110          # 녹음 턴은 그 녹음만 보고 정리한다. 같은 방의 앞 회의록을 넘기면 모델이 그대로 베낀다(10/27 실측)
+ 111          since = len(self.store.messages(conversation_id)) if audio else 0
+ 112          self.store.add_message(conversation_id, message)</code></pre></details><details class="source" id="source-34"><summary>host/agent_host/orchestrator.py:318–330</summary><pre><code> 318              def forget(_=None) -&gt; None:
+ 319                  if work is not None and work.done() and not work.cancelled():
+ 320                      work.exception()   # 멈춘 뒤의 오류는 버린다(«never retrieved» 경고 막기)
+ 321                  if self.attachments:
+ 322                      try:
+ 323                          self.attachments.remove(record[&quot;id&quot;])
+ 324                      except OSError:
+ 325                          pass   # 다른 프로그램이 잡고 있으면 다음 청소(sweep_audio)가 지운다
+ 326  
+ 327              if work is not None and not work.done():
+ 328                  work.add_done_callback(forget)   # 스레드가 조각 하나를 끝내고 멈춘 뒤 지운다(ffmpeg 가 파일을 잡고 있을 수 있다)
+ 329              else:
+ 330                  forget()</code></pre></details><details class="source" id="source-35"><summary>host/agent_host/flow.py:169–173</summary><pre><code> 169          &quot;녹음을 받아쓴 회의면 tracker__draft_minutes 하나로 회의록과 할 일을 남긴다(승인 카드 한 장, 글로 먼저 묻지 않는다).&quot;
+ 170          &quot; 도구가 칸 모양이 틀렸다고 하면 고쳐서 다시 부른다. 두 번 틀렸다고 하면 tracker__save_minutes 로 글 회의록을 남기고 할 일은 tracker__create_task 로 만든다.&quot;,
+ 171          &quot;글로 붙인 회의 메모면 정리해 보여 주고, 할 일을 이슈로 남길지 먼저 묻는다. 원하면 tracker__draft_minutes 로 남긴다.&quot;,
+ 172          COMMON,
+ 173      ]), (&quot;tracker__create_task&quot;, &quot;tracker__save_minutes&quot;, &quot;tracker__draft_minutes&quot;), version=13),   # 2 ~ 11: 글 회의록 규칙(10/27), 12: 정해진 칸(draft_minutes) — 근거 · 이름 · 담당 · 중복 · 빈 칸은 코드가 지킨다, 13: 사람만 안 정한 일은 할 일(팀 기준 A)</code></pre></details><details class="source" id="source-36"><summary>host/agents/tracker/agent.py:88–115</summary><pre><code>  88  def preview_create(ctx: ToolContext, title: str, body: str) -&gt; dict:
+  89      &quot;&quot;&quot;승인 카드. 이미 있는 일을 또 만들지 않게, 모델이 먼저 찾지 않아도 비슷한 항목을 함께 보여 준다.&quot;&quot;&quot;
+  90      tracker = _tracker(ctx)
+  91      rows = [[&quot;제목&quot;, title], [&quot;내용&quot;, _short(body)]]
+  92      summary = f&quot;{tracker.where()}에 할 일을 만든다: «{title}»&quot;
+  93      try:
+  94          similar = tracker.similar_items(title)
+  95      except TrackerError as e:
+  96          rows.append([&quot;비슷한 항목&quot;, f&quot;찾지 못함 — {e}&quot;])
+  97      else:
+  98          rows += [[&quot;비슷한 항목&quot;, f&quot;{i.key} {i.title} ({i.state}) {i.url}&quot;.strip()] for i in similar] or [[&quot;비슷한 항목&quot;, &quot;없음&quot;]]
+  99          if similar:
+ 100              summary += f&quot; — 비슷한 항목 {len(similar)}개가 있다. 같은 일인지 확인한다&quot;
+ 101      return {&quot;summary&quot;: summary, &quot;table&quot;: {&quot;columns&quot;: [&quot;칸&quot;, &quot;내용&quot;], &quot;rows&quot;: rows}}
+ 102  
+ 103  
+ 104  @tool(requires_approval=True, preview=preview_create)
+ 105  def create_task(ctx: ToolContext, title: str, body: str) -&gt; dict:
+ 106      &quot;&quot;&quot;말한 사람이 고른 작업 도구에 할 일(이슈 · Jira 작업 · Notion 페이지 · Slack 메시지)을 만든다. title은 한 줄 요약,
+ 107      body는 무엇을 · 왜 · 확인 방법. 모르는 내용(환경 · 담당 · 기한)은 지어내지 말고 «확인 필요»로 적는다.
+ 108      승인 카드에 비슷한 항목이 자동으로 붙는다. 사용자가 전에 있던 일을 물으면 search_tasks로 찾는다.&quot;&quot;&quot;
+ 109      tracker = _tracker(ctx)
+ 110      try:
+ 111          item = tracker.create_item(title, body)
+ 112      except TrackerError as e:
+ 113          raise ToolError(str(e)) from e
+ 114      return {&quot;summary&quot;: f&quot;{tracker.where()}에 만들었다: {item.key} {item.title}&quot;,
+ 115              &quot;table&quot;: {&quot;columns&quot;: [&quot;항목&quot;, &quot;주소&quot;], &quot;rows&quot;: [[item.key, item.url]]}}</code></pre></details><details class="source" id="source-37"><summary>host/agent_host/flow.py:130–135</summary><pre><code> 130      &quot;status&quot;: Node(&quot;status&quot;, &quot;진행 답변&quot;, &quot;\n&quot;.join([
+ 131          &quot;지금 할 일: 진행 답변. tracker__list_tasks · tracker__search_tasks로 조회한 내용만으로 답한다.&quot;,
+ 132          &quot;PR · 리뷰 대기를 물으면 tracker__list_pulls로 열린 PR을 본다(이슈 목록에는 PR이 없다).&quot;,
+ 133          &quot;비개발자에게는 무엇이 · 누가 · 무엇이 남았는지를, 개발자에게는 이슈 · PR 번호와 상태를 중심으로.&quot;,
+ 134          COMMON,
+ 135      ]), (&quot;tracker__list_tasks&quot;, &quot;tracker__search_tasks&quot;, &quot;tracker__list_pulls&quot;), version=2),   # 2: PR 목록(C5 10/26)</code></pre></details><details class="source" id="source-38"><summary>host/agents/tracker/agent.py:44–85</summary><pre><code>  44  @tool
+  45  def list_tasks(ctx: ToolContext, limit: int = 10) -&gt; dict:
+  46      &quot;&quot;&quot;말한 사람이 이 프로젝트에서 고른 작업 도구(GitHub 이슈 · Jira · Notion 데이터베이스 · Slack 채널)의 최근 항목을 본다.&quot;&quot;&quot;
+  47      tracker = _tracker(ctx)
+  48      try:
+  49          items = tracker.list_items(max(1, min(limit, 30)))
+  50      except TrackerError as e:
+  51          raise ToolError(str(e)) from e
+  52      if not items:
+  53          return {&quot;summary&quot;: f&quot;{tracker.where()}에 항목이 없다&quot;, &quot;table&quot;: None}
+  54      return {&quot;summary&quot;: f&quot;{tracker.where()}의 최근 항목 {len(items)}개&quot;,
+  55              &quot;table&quot;: {&quot;columns&quot;: [&quot;항목&quot;, &quot;제목&quot;, &quot;상태&quot;, &quot;주소&quot;], &quot;rows&quot;: [[i.key, i.title, i.state, i.url] for i in items]}}
+  56  
+  57  
+  58  @tool
+  59  def list_pulls(ctx: ToolContext, limit: int = 10) -&gt; dict:
+  60      &quot;&quot;&quot;말한 사람의 작업 도구(지금은 GitHub)에서 열린 PR을 본다. 리뷰 대기 · 작성 중을 가린다. «리뷰 대기 뭐 있어?»에 쓴다.&quot;&quot;&quot;
+  61      tracker = _tracker(ctx)
+  62      try:
+  63          items = tracker.list_pulls(max(1, min(limit, 30)))
+  64      except TrackerError as e:
+  65          raise ToolError(str(e)) from e
+  66      if not items:
+  67          return {&quot;summary&quot;: f&quot;{tracker.where()}에 열린 PR이 없다&quot;, &quot;table&quot;: None}
+  68      return {&quot;summary&quot;: f&quot;{tracker.where()}의 열린 PR {len(items)}개&quot;,
+  69              &quot;table&quot;: {&quot;columns&quot;: [&quot;PR&quot;, &quot;제목&quot;, &quot;상태&quot;, &quot;주소&quot;], &quot;rows&quot;: [[i.key, i.title, i.state, i.url] for i in items]}}
+  70  
+  71  
+  72  @tool
+  73  def search_tasks(ctx: ToolContext, query: str, limit: int = 10) -&gt; dict:
+  74      &quot;&quot;&quot;말한 사람의 작업 도구에서 닫힌 이슈 · PR까지 낱말로 찾는다(지금은 GitHub만). 비슷한 일이 전에 있었는지,
+  75      이미 고쳤는지 볼 때 쓴다. query는 핵심 낱말 1~2개(예: «쿠폰», «로그인 버튼»): 낱말이 모두 들어간 것만 찾으므로
+  76      문장을 통째로 넣지 않는다. 결과가 없으면 낱말을 바꿔 한 번 더 찾는다.&quot;&quot;&quot;
+  77      tracker = _tracker(ctx)
+  78      try:
+  79          items = tracker.search_items(query, max(1, min(limit, 30)))
+  80      except TrackerError as e:
+  81          raise ToolError(str(e)) from e
+  82      if not items:
+  83          return {&quot;summary&quot;: f&quot;{tracker.where()}에서 «{query}»로 찾은 항목이 없다&quot;, &quot;table&quot;: None}
+  84      return {&quot;summary&quot;: f&quot;{tracker.where()}에서 «{query}»로 찾은 항목 {len(items)}개(닫힌 것 포함)&quot;,
+  85              &quot;table&quot;: {&quot;columns&quot;: [&quot;항목&quot;, &quot;제목&quot;, &quot;상태&quot;, &quot;주소&quot;], &quot;rows&quot;: [[i.key, i.title, i.state, i.url] for i in items]}}</code></pre></details><details class="source" id="source-39"><summary>host/agent_host/trackers.py:112–116</summary><pre><code> 112      def list_pulls(self, limit: int = 10) -&gt; list[Item]:
+ 113          &quot;&quot;&quot;열린 PR. 초안(draft)은 «작성 중», 나머지는 «리뷰 대기».&quot;&quot;&quot;
+ 114          data = self._call(&quot;GET&quot;, f&quot;{self.API}/repos/{self.target}/pulls?state=open&amp;per_page={limit}&quot;)
+ 115          return [Item(f&quot;#{p[&#x27;number&#x27;]}&quot;, p[&quot;title&quot;], p[&quot;html_url&quot;], &quot;작성 중&quot; if p.get(&quot;draft&quot;) else &quot;리뷰 대기&quot;)
+ 116                  for p in data]</code></pre></details><details class="source" id="source-40"><summary>host/agent_host/flow.py:90–97</summary><pre><code>  90              f&quot; 팀 용어: {&#x27;, &#x27;.join(terms)}.&quot;)
+  91  
+  92  
+  93  COMMON = &quot;\n&quot;.join([
+  94      &quot;조회되지 않은 일정 · 담당 · 영향은 쓰지 않는다. 이슈 상태(열림 · 닫힘)는 조회한 그대로 옮긴다.&quot;,
+  95      &quot;사실 규칙: 사용자나 도구 결과가 말하지 않은 사실(파일 이름 · 이슈 · PR 번호 · 담당 · 날짜 · 원인 · 수치 · 다른 이슈와의 관계)은&quot;
+  96      &quot; 쓰지 않는다. 모르면 «확인 필요»라고 쓴다.&quot;,
+  97      &quot;결과 보고 규칙: 도구 결과에 나온 것만 «했다»고 말한다. 실패하거나 남기지 못한 곳은 그대로 말한다.&quot;</code></pre></details><details class="source" id="source-41"><summary>host/agent_host/flow.py:17–19</summary><pre><code>  17  
+  18  INTENTS = {
+  19      &quot;request&quot;: &quot;버그 신고 · 기능 요청 · 디자인 요청&quot;,</code></pre></details><details class="source" id="source-42"><summary>host/agent_host/flow.py:31–35</summary><pre><code>  31      &quot;너는 팀 전담 매니저의 접수 창구다. 사용자의 말이 아래 일 중 무엇인지 하나만 고른다.&quot;,
+  32      *[f&quot;- {name}: {desc}&quot; for name, desc in INTENTS.items()],
+  33      &quot;request와 change가 겹치면 change를 고른다(이미 정한 결정을 건드리는 요청).&quot;,
+  34      &quot;관련 항목이 함께 주어지면 참고만 한다. change 는 두 경우다. ① «보류»된 항목이나 이미 정한 결정 · 범위를 바꾸자는 요청&quot;
+  35      &quot; ② 상대 직군의 말 · 기술 사정 · 일정이 늘어나는 이유를 설명해 달라는 부탁(예: «왜 일정이 늘어나는지 설명해 달라»,&quot;</code></pre></details><details class="source" id="source-43"><summary>host/agent_host/flow.py:136–142</summary><pre><code> 136      &quot;change&quot;: Node(&quot;change&quot;, &quot;통역&quot;, &quot;\n&quot;.join([
+ 137          &quot;지금 할 일: 통역. 이미 정한 결정을 바꾸자는 요청이다. 이슈를 바로 만들지 않는다.&quot;,
+ 138          &quot;1. tracker__search_tasks로 관련 이슈 · 결정을 찾는다.&quot;,
+ 139          &quot;2. 왜 그렇게 정했는지, 바꾸면 일정 · 담당 · 다른 기능에 어떤 영향이 있는지 쉬운 말로 설명한다.&quot;,
+ 140          &quot;3. 선택지를 준다(예: 다음 회의 안건으로 올리기, 이번 배포 뒤로 미루기). 근거를 못 찾으면 못 찾았다고 말한다.&quot;,
+ 141          COMMON,
+ 142      ]), (&quot;tracker__search_tasks&quot;,)),</code></pre></details><details class="source" id="source-44"><summary>host/agent_host/flow.py:143–147</summary><pre><code> 143      &quot;report&quot;: Node(&quot;report&quot;, &quot;진행 보고&quot;, &quot;\n&quot;.join([
+ 144          &quot;지금 할 일: 진행 보고. 개발자의 말을 비개발자가 읽을 쉬운 말로 바꿔 tracker__send_progress_report로 보낸다(승인 카드).&quot;,
+ 145          &quot;글로 먼저 «보낼까요?»라고 묻지 말고 바로 도구를 부른다. 승인 카드가 사람의 확인을 받는다.&quot;,
+ 146          COMMON,
+ 147      ]), (&quot;tracker__send_progress_report&quot;,), version=2),   # 2: 글로 확인받지 않고 바로 도구(C5 10/26)</code></pre></details><details class="source" id="source-45"><summary>host/agents/tracker/agent.py:250–263</summary><pre><code> 250  def _destinations(ctx: ToolContext, ref: str) -&gt; list[tuple[str, object, str]]:
+ 251      &quot;&quot;&quot;진행 보고를 남길 구성원들의 작업 도구. (누구의 어디, 도구 또는 오류, 남기는 방법).
+ 252      ref는 말한 사람의 도구 항목이라 그 도구에서만 댓글로 쓰고, 나머지는 새 항목으로 쓴다.&quot;&quot;&quot;
+ 253      project = _project(ctx)
+ 254      mine = ctx.services.connection(project, ctx.author)
+ 255      out = []
+ 256      for member, tracker in ctx.services.team_trackers(project):
+ 257          if isinstance(tracker, TrackerError):
+ 258              out.append((f&quot;{member[&#x27;name&#x27;]}의 도구&quot;, tracker, f&quot;남기지 않음 — {tracker}&quot;))
+ 259              continue
+ 260          same = (member[&quot;tracker&quot;], member[&quot;target&quot;]) == (mine.get(&quot;tracker&quot;), mine.get(&quot;target&quot;))
+ 261          how = f&quot;{ref} 댓글&quot; if ref and same else &quot;새 항목&quot;
+ 262          out.append((f&quot;{member[&#x27;name&#x27;]}의 {tracker.where()}&quot;, tracker, how))
+ 263      return out</code></pre></details><details class="source" id="source-46"><summary>host/agents/tracker/agent.py:275–304</summary><pre><code> 275  @tool(requires_approval=True, preview=preview_report)
+ 276  def send_progress_report(ctx: ToolContext, plain: str, detail: str = &quot;&quot;, ref: str = &quot;&quot;) -&gt; dict:
+ 277      &quot;&quot;&quot;개발 진행 상황을 팀에 알린다(통역). 개발자가 «진행 보고 보내 줘»처럼 부탁할 때 쓴다.
+ 278      plain: 비개발자가 읽을 쉬운 말 보고. 개발 용어를 풀어 쓰고, 무엇이 됐는지 · 남은 것 · 언제 · 누구에게 어떤 영향인지를
+ 279      3~5줄로. 대화에 없는 내용은 지어내지 않는다.
+ 280      detail: 개발자용 메모(바꾼 파일 · PR · 이슈 번호 등, 선택).
+ 281      ref: 말한 사람의 작업 도구 항목(GitHub #12 · Jira SHOP-3 · Notion 페이지 ID · Slack 메시지 ts, 선택). 있으면 그 항목에 댓글로 단다.
+ 282      «진행» 채널에는 plain을, 구성원들이 고른 작업 도구(같은 도구는 한 번)에는 plain과 detail을 남긴다.&quot;&quot;&quot;
+ 283      project = _project(ctx)
+ 284      name = _author_name(ctx)
+ 285      body = plain + (f&quot;\n\n개발 메모:\n{detail}&quot; if detail else &quot;&quot;)
+ 286      rows = []
+ 287      for where, tracker, how in _destinations(ctx, ref):
+ 288          if isinstance(tracker, TrackerError):
+ 289              rows.append([where, how])
+ 290              continue
+ 291          try:
+ 292              if how.endswith(&quot;댓글&quot;):
+ 293                  rows.append([where, tracker.comment(ref, body) or &quot;댓글 남김&quot;])
+ 294              else:
+ 295                  item = tracker.create_item(f&quot;진행 보고 — {name} {date.today():%m/%d}&quot;, body)
+ 296                  rows.append([where, f&quot;{item.key} {item.url}&quot;.strip()])
+ 297          except TrackerError as e:
+ 298              rows.append([where, f&quot;남기지 못함 — {e}&quot;])
+ 299      if not rows:
+ 300          rows.append([&quot;작업 도구&quot;, &quot;고른 사람이 없다 — 채널에만 남김&quot;])
+ 301      ctx.services.post_to_channel(project[&quot;id&quot;], REPORT_CHANNEL, f&quot;📣 {name} 님 진행 보고\n\n{plain}&quot;, by=ctx.author)
+ 302      rows.insert(0, [&quot;#진행 채널&quot;, &quot;남김&quot;])
+ 303      return {&quot;summary&quot;: &quot;진행 보고를 #진행 채널과 팀원들의 작업 도구에 남겼다&quot;,
+ 304              &quot;table&quot;: {&quot;columns&quot;: [&quot;어디에&quot;, &quot;결과&quot;], &quot;rows&quot;: rows}}</code></pre></details><details class="source" id="source-47"><summary>host/agent_host/project.py:117–138</summary><pre><code> 117      def team_trackers(self, project: dict) -&gt; list[tuple[dict, object]]:
+ 118          &quot;&quot;&quot;구성원들이 고른 작업 도구(같은 도구 · 대상은 한 번만). (구성원, 도구 또는 TrackerError).&quot;&quot;&quot;
+ 119          seen, out = set(), []
+ 120          for m in project[&quot;members&quot;]:
+ 121              key = (m.get(&quot;tracker&quot;), m.get(&quot;target&quot;))
+ 122              if m.get(&quot;tracker&quot;, &quot;none&quot;) == &quot;none&quot; or key in seen:
+ 123                  continue
+ 124              seen.add(key)
+ 125              try:
+ 126                  out.append((m, make_tracker(m[&quot;tracker&quot;], m[&quot;target&quot;], self.env, self.http)))
+ 127              except TrackerError as e:
+ 128                  out.append((m, e))
+ 129          return out
+ 130  
+ 131      def post_to_channel(self, project_id: str, channel: str, text: str, by: str | None = None) -&gt; dict:
+ 132          &quot;&quot;&quot;채널에 매니저 이름으로 글을 남긴다. 채널이 없으면 만든다.&quot;&quot;&quot;
+ 133          found = self.store.find_channel(project_id, channel) or self.store.create_channel(project_id, channel, &quot;non_dev&quot;)
+ 134          message = {&quot;role&quot;: &quot;assistant&quot;, &quot;content&quot;: text}
+ 135          if by:
+ 136              message[&quot;report_by&quot;] = by
+ 137          self.store.add_message(found[&quot;id&quot;], message)
+ 138          return found</code></pre></details><details class="source" id="source-48"><summary>host/agents/tracker/agent.py:220–228</summary><pre><code> 220  @tool(requires_approval=True, preview=preview_draft)
+ 221  def draft_minutes(ctx: ToolContext, minutes: dict) -&gt; dict:
+ 222      &quot;&quot;&quot;녹음 · 회의 메모를 정해진 칸(JSON)으로 정리해 회의록과 할 일을 한 번에 남긴다(승인 카드 한 장).
+ 223      minutes = {&quot;title&quot;: &quot;날짜 · 주제&quot;, &quot;background&quot;: [&quot;왜 모였는지(문제 · 숫자) [분:초]&quot;],
+ 224        &quot;speakers&quot;: [{&quot;speaker&quot;: 번호, &quot;name&quot;: 이름 또는 null, &quot;role&quot;: 구성원 직함 또는 null, &quot;how&quot;: &quot;name|role|unknown&quot;,
+ 225                      &quot;evidence&quot;: 그렇게 본 단서}],
+ 226        &quot;items&quot;: [{&quot;kind&quot;: &quot;결정|보류|할 일|질문&quot;, &quot;text&quot;: 내용, &quot;speaker&quot;: 말한 화자 번호, &quot;owner&quot;: 담당(아는 경우만),
+ 227                   &quot;due&quot;: 기한(말한 경우만), &quot;quote&quot;: 받아쓴 글에서 그대로 옮긴 짧은 근거, &quot;time&quot;: &quot;분:초&quot;}]}.
+ 228      규칙(근거 확인 · 글에 없는 이름 지움 · 직무 추정 표시 · 담당 채움 · 결정과 보류 중복 · 업무별 묶기)은 이 도구가 지킨다.&quot;&quot;&quot;</code></pre></details><details class="source" id="source-49"><summary>host/agent_host/minutes.py:97–142</summary><pre><code>  97      # 화자 표: 이름은 받아쓴 글에 있을 때만, 직무는 구성원 직함에 있을 때만
+  98      speakers: dict[int, dict] = {}
+  99      for sp in raw.get(&quot;speakers&quot;) or []:
+ 100          if not isinstance(sp, dict) or not isinstance(sp.get(&quot;speaker&quot;), int):
+ 101              continue
+ 102          name = (sp.get(&quot;name&quot;) or &quot;&quot;).strip() or None
+ 103          role = (sp.get(&quot;role&quot;) or &quot;&quot;).strip() or None
+ 104          if name and name not in transcript:
+ 105              notes.append(f&quot;화자 {sp[&#x27;speaker&#x27;]} 이름 «{name}» 지움(받아쓴 글에 없음)&quot;)
+ 106              name = None
+ 107          if role and role not in roles:
+ 108              notes.append(f&quot;화자 {sp[&#x27;speaker&#x27;]} 직무 «{role}» 지움(구성원 직함에 없음)&quot;)
+ 109              role = None
+ 110          speakers[sp[&quot;speaker&quot;]] = {&quot;name&quot;: name, &quot;role&quot;: role or (titles.get(name) if name else None),
+ 111                                     &quot;evidence&quot;: (sp.get(&quot;evidence&quot;) or &quot;&quot;).strip(), &quot;guess&quot;: name is None}
+ 112  
+ 113      def who(n) -&gt; str:
+ 114          sp = speakers.get(n) if isinstance(n, int) else None
+ 115          if sp and sp[&quot;name&quot;]:
+ 116              return sp[&quot;name&quot;]
+ 117          if sp and sp[&quot;role&quot;]:
+ 118              return f&quot;{sp[&#x27;role&#x27;]}(추정)&quot;
+ 119          return f&quot;화자 {n}(확인 필요)&quot; if isinstance(n, int) else NO_OWNER
+ 120  
+ 121      # 항목: 근거 · 시각 확인
+ 122      items = []
+ 123      for item in raw[&quot;items&quot;]:
+ 124          text = str(item[&quot;text&quot;]).strip()
+ 125          quote = str(item.get(&quot;quote&quot;) or &quot;&quot;)
+ 126          sec = _seconds(item.get(&quot;time&quot;))
+ 127          if duration is None:   # 글 메모: 그 시각이 글에 실제로 있을 때만(모델이 지어낸 시각을 남기지 않게)
+ 128              time = item.get(&quot;time&quot;) if sec is not None and str(item.get(&quot;time&quot;)) in transcript else None
+ 129          else:
+ 130              time = item.get(&quot;time&quot;) if sec is not None and 0 &lt;= sec &lt;= duration + 1 else None
+ 131          if item.get(&quot;time&quot;) and time is None:
+ 132              notes.append(f&quot;«{text[:20]}» 시각 {item.get(&#x27;time&#x27;)} 지움(녹음 밖)&quot;)
+ 133          ok = _grounded(quote, transcript)
+ 134          if not ok:
+ 135              notes.append(f&quot;«{text[:20]}» 근거가 받아쓴 글에 없음&quot;)
+ 136          items.append({**item, &quot;text&quot;: text, &quot;time&quot;: time, &quot;grounded&quot;: ok})
+ 137  
+ 138      for i in items:   # 일은 정했고 사람만 미룬 보류 → 할 일
+ 139          if i[&quot;kind&quot;] in (&quot;보류&quot;, &quot;할 일&quot;) and _OWNER_LATER.search(f&quot;{i.get(&#x27;quote&#x27;) or &#x27;&#x27;} {i[&#x27;text&#x27;]}&quot;):
+ 140              if i[&quot;kind&quot;] == &quot;보류&quot;:
+ 141                  notes.append(f&quot;보류 «{i[&#x27;text&#x27;][:20]}» → 할 일(사람만 정하지 않음)&quot;)
+ 142              i.update(kind=&quot;할 일&quot;, owner=NO_OWNER, speaker=None)   # 말한 사람이 담당이 아니다</code></pre></details><details class="source" id="source-50"><summary>host/agent_host/minutes.py:157–189</summary><pre><code> 157      # 결정 · 보류에 같은 항목이 있으면 결정에서 뺀다
+ 158      holds = [i[&quot;text&quot;] for i in items if i[&quot;kind&quot;] == &quot;보류&quot;]
+ 159      kept = []
+ 160      for i in items:
+ 161          if i[&quot;kind&quot;] == &quot;결정&quot; and any(_same(i[&quot;text&quot;], h) for h in holds):
+ 162              notes.append(f&quot;결정 «{i[&#x27;text&#x27;][:20]}» 뺌(보류에 같은 항목)&quot;)
+ 163              continue
+ 164          kept.append(i)
+ 165  
+ 166      def line(i: dict) -&gt; str:
+ 167          tail = f&quot; [{i[&#x27;time&#x27;]}]&quot; if i[&quot;time&quot;] else &quot;&quot;
+ 168          check = &quot;&quot; if i[&quot;grounded&quot;] else &quot; (확인 필요: 근거가 받아쓴 글에 없음)&quot;
+ 169          return f&quot;{i[&#x27;text&#x27;]}{tail}{check}&quot;
+ 170  
+ 171      # 할 일: 담당 채우기 · 업무별 묶기. 칸과 카드가 같은 목록
+ 172      tasks = []
+ 173      for i in (x for x in kept if x[&quot;kind&quot;] == &quot;할 일&quot;):
+ 174          owner = (i.get(&quot;owner&quot;) or &quot;&quot;).strip()
+ 175          owner_role = owner if owner in roles else None
+ 176          if owner and owner != NO_OWNER and not owner_role and owner not in transcript:
+ 177              notes.append(f&quot;할 일 «{i[&#x27;text&#x27;][:20]}» 담당 «{owner}» 지움(회의에서 나오지 않음)&quot;)
+ 178              owner = &quot;&quot;
+ 179          if owner_role:
+ 180              owner = f&quot;{owner_role}(추정)&quot;
+ 181          sp = speakers.get(i.get(&quot;speaker&quot;)) if isinstance(i.get(&quot;speaker&quot;), int) else None
+ 182          if not owner:   # 남에게 시킨 말이면 말한 사람이 담당이 아니다
+ 183              asked = _REQUEST.search(f&quot;{i.get(&#x27;quote&#x27;) or &#x27;&#x27;} {i[&#x27;text&#x27;]}&quot;)
+ 184              owner = NO_OWNER if asked else who(i.get(&quot;speaker&quot;))
+ 185          group = titles.get(owner) or owner_role or (None if owner == NO_OWNER else (sp or {}).get(&quot;role&quot;)) or NO_OWNER
+ 186          due = (i.get(&quot;due&quot;) or &quot;&quot;).strip() or None
+ 187          body = &quot;\n&quot;.join([f&quot;무엇을: {i[&#x27;text&#x27;]}&quot;, f&quot;담당: {owner}&quot;, f&quot;기한: {due or &#x27;확인 필요&#x27;}&quot;,
+ 188                            f&quot;근거: «{i.get(&#x27;quote&#x27;) or &#x27;&#x27;}»&quot; + (f&quot; [{i[&#x27;time&#x27;]}]&quot; if i[&quot;time&quot;] else &quot;&quot;)])
+ 189          tasks.append({&quot;title&quot;: i[&quot;text&quot;], &quot;body&quot;: body, &quot;group&quot;: group, &quot;owner&quot;: owner, &quot;due&quot;: due, &quot;line&quot;: line(i)})</code></pre></details><details class="source" id="source-51"><summary>host/agents/fileflow/agent.py:31–46</summary><pre><code>  31  def _inside_roots(ctx: ToolContext, folder: str) -&gt; Path:
+  32      target = Path(folder)
+  33      if not any(safety.is_inside(root, target) for root in _roots(ctx)):
+  34          raise ToolError(f&quot;설정한 폴더 밖이다: {folder}&quot;)
+  35      if not target.is_dir():
+  36          raise ToolError(f&quot;폴더가 없다: {folder}&quot;)
+  37      return target
+  38  
+  39  
+  40  def _content(ctx: ToolContext) -&gt; ContentIndex:
+  41      &quot;&quot;&quot;내용 색인 DB. 내 PC에만 있다(LOCALAPPDATA/FileFlow/content.db).&quot;&quot;&quot;
+  42      if &quot;content&quot; not in ctx.state:
+  43          base = os.environ.get(&quot;LOCALAPPDATA&quot;) or os.path.expanduser(&quot;~&quot;)
+  44          db = os.environ.get(&quot;FILEFLOW_CONTENT_DB&quot;) or Path(base) / &quot;FileFlow&quot; / &quot;content.db&quot;
+  45          ctx.state[&quot;content&quot;] = ContentIndex(db, ocr=load_ocr())
+  46      return ctx.state[&quot;content&quot;]</code></pre></details><details class="source" id="source-52"><summary>host/agents/fileflow/agent.py:91–111</summary><pre><code>  91  @tool
+  92  def plan_organize(ctx: ToolContext, folder: str) -&gt; dict:
+  93      &quot;&quot;&quot;폴더 안 파일을 종류별 하위 폴더(Images·Documents 등)로 옮기는 계획을 만든다. 아무것도 옮기지 않는다. 실행은 apply_plan.&quot;&quot;&quot;
+  94      target = Path(folder)
+  95      if not any(safety.is_inside(root, target) for root in _roots(ctx)):
+  96          raise ToolError(f&quot;설정한 폴더 밖이다: {folder}&quot;)
+  97      try:
+  98          root = safety.validate_root(target)
+  99          plan = planner.build_plan(scanner.scan(root))
+ 100      except (safety.UnsafeRootError, scanner.ScanError) as e:
+ 101          raise ToolError(str(e)) from e
+ 102  
+ 103      plan_id = uuid.uuid4().hex[:8]
+ 104      ctx.state.setdefault(&quot;plans&quot;, {})[plan_id] = plan
+ 105      counts = &quot;, &quot;.join(f&quot;{category} {len(items)}개&quot; for category, items in plan.by_category().items())
+ 106      renamed = sum(1 for item in plan.movable if item.renamed)
+ 107      summary = (
+ 108          f&quot;계획 {plan_id}: {len(plan.movable)}개 이동 ({counts or &#x27;없음&#x27;}), &quot;
+ 109          f&quot;이름 바뀜 {renamed}개, 옮길 수 없음 {len(plan.blocked)}개&quot;
+ 110      )
+ 111      return {&quot;summary&quot;: summary, &quot;table&quot;: _plan_table(plan.items, root), &quot;plan_id&quot;: plan_id}</code></pre></details><details class="source" id="source-53"><summary>host/agents/fileflow/agent.py:155–162</summary><pre><code> 155  @tool(requires_approval=True, preview=preview_apply)
+ 156  def apply_plan(ctx: ToolContext, plan_id: str, exclude: list[str] = []) -&gt; dict:  # noqa: B006
+ 157      &quot;&quot;&quot;plan_organize로 만든 계획을 실행한다. 사용자가 승인한 뒤에만 실행된다. exclude에 경로를 넣으면 그 파일은 옮기지 않는다.&quot;&quot;&quot;
+ 158      plan = _plan(ctx, plan_id)
+ 159      excluded = _excluded(plan, exclude)
+ 160      del ctx.state[&quot;plans&quot;][plan_id]  # 같은 계획을 두 번 실행하지 못하게 먼저 꺼낸다
+ 161      report = mover.apply_plan(plan, excluded=excluded)
+ 162      journal.record(report.root, report.moved)</code></pre></details><details class="source" id="source-54"><summary>host/agents/fileflow/agent.py:185–189</summary><pre><code> 185  @tool(requires_approval=True, preview=preview_undo)
+ 186  def undo_last(ctx: ToolContext) -&gt; dict:
+ 187      &quot;&quot;&quot;가장 최근 정리를 되돌린다. 사용자가 승인한 뒤에만 실행된다.&quot;&quot;&quot;
+ 188      report = mover.undo_batch(_last_batch())
+ 189      ctx.state.pop(&quot;index&quot;, None)</code></pre></details><details class="source" id="source-55"><summary>host/agents/fileflow/agent.py:216–232</summary><pre><code> 216  @tool(requires_approval=True, preview=preview_index)
+ 217  def index_files(ctx: ToolContext, folder: str) -&gt; dict:
+ 218      &quot;&quot;&quot;폴더 안 문서 · PDF · 이미지의 글자를 뽑아 내용 검색 색인을 만든다(바뀐 파일만). 사용자가 승인한 뒤에만 실행된다. 이미지와 스캔 PDF는 OCR로 읽는다.&quot;&quot;&quot;
+ 219      target = _inside_roots(ctx, folder)
+ 220      index = _content(ctx)
+ 221      report = index.build(index.scan(target))
+ 222      summary = f&quot;색인 {report.indexed}개, 지워진 파일 정리 {report.removed}개, 건너뜀 {len(report.skipped)}개&quot;
+ 223      if report.remaining:
+ 224          summary += f&quot;, 남은 {report.remaining}개는 다시 실행하면 이어서 색인&quot;
+ 225      rows = [[p.name, reason] for p, reason in report.skipped[:PLAN_ROWS]]
+ 226      return {&quot;summary&quot;: summary, &quot;table&quot;: {&quot;columns&quot;: [&quot;건너뛴 파일&quot;, &quot;이유&quot;], &quot;rows&quot;: rows} if rows else None}
+ 227  
+ 228  
+ 229  @tool
+ 230  def search_content(ctx: ToolContext, query: str, limit: int = 20) -&gt; dict:
+ 231      &quot;&quot;&quot;색인한 파일의 내용(문서 글자, 이미지 속 글자)에서 찾는다. 공백으로 나눈 낱말이 모두 들어간 곳을 보여 준다. 먼저 index_files로 색인해야 한다.&quot;&quot;&quot;
+ 232      hits = _content(ctx).search(query, _roots(ctx), limit=max(1, min(limit, MAX_ROWS)))</code></pre></details><details class="source" id="source-56"><summary>host/agent_host/flow.py:174–186</summary><pre><code> 174      &quot;out_of_scope&quot;: Node(&quot;out_of_scope&quot;, &quot;범위 안내&quot;, &quot;\n&quot;.join([
+ 175          &quot;지금 할 일: 범위 안내. 팀 협업과 관계없는 요청이다. 할 수 없다고 한 문장으로 말하고,&quot;,
+ 176          &quot;할 수 있는 일(요청 · 버그 정리, 회의 정리, 진행 답변 · 보고, 통역, 파일 정리)을 짧게 알려 준다. 범위 밖 내용을 대신 써 주지 않는다.&quot;,
+ 177          COMMON,
+ 178      ]), ()),
+ 179      &quot;chat&quot;: Node(&quot;chat&quot;, &quot;일반 대화&quot;, &quot;\n&quot;.join([
+ 180          &quot;지금 할 일: 인사 · 사용법 안내. 도구를 쓰지 않고 짧게 답한다.&quot;,
+ 181          COMMON,
+ 182      ]), ()),
+ 183      &quot;unclear&quot;: Node(&quot;unclear&quot;, &quot;되묻기&quot;, &quot;\n&quot;.join([
+ 184          &quot;지금 할 일: 되묻기. 사용자가 무엇을 원하는지 알 수 없다. 도구를 쓰지 않고, 원하는 일이 무엇인지 한 문장으로 묻는다.&quot;,
+ 185          COMMON,
+ 186      ]), ()),</code></pre></details><details class="source" id="source-57"><summary>host/agent_host/orchestrator.py:176–183</summary><pre><code> 176              if asked:
+ 177                  question = ask_missing(asked, related)
+ 178                  yield {&quot;type&quot;: &quot;text_delta&quot;, &quot;text&quot;: question}
+ 179                  self.store.add_message(conversation_id, {&quot;role&quot;: &quot;assistant&quot;, &quot;content&quot;: question})
+ 180                  trace.result = &quot;asked&quot;
+ 181                  self._write_trace(trace)
+ 182                  yield {&quot;type&quot;: &quot;done&quot;}
+ 183                  return</code></pre></details><details class="source" id="source-58"><summary>host/agents/tracker/agent.py:229–247</summary><pre><code> 229      m = _built(ctx, minutes)
+ 230      tracker = _tracker(ctx)
+ 231      try:
+ 232          head = tracker.create_item(_minutes_title(m.title), m.text, labels=(MINUTES_LABEL,))
+ 233      except TrackerError as e:
+ 234          raise ToolError(str(e)) from e
+ 235      made, failed = [[head.key, head.title, head.url]], []
+ 236      for t in m.tasks:   # 회의록이 생긴 뒤에는 오류로 끝내지 않는다 — 다시 부르면 회의록이 또 생긴다(10/27 검토)
+ 237          try:
+ 238              item = tracker.create_item(t[&quot;title&quot;], f&quot;{t[&#x27;body&#x27;]}\n확인: 회의록 {head.key}&quot;)
+ 239              made.append([item.key, item.title, item.url])
+ 240          except TrackerError as e:
+ 241              failed.append(t[&quot;title&quot;])
+ 242              made.append([&quot;남기지 못함&quot;, t[&quot;title&quot;], str(e)])
+ 243      summary = f&quot;{tracker.where()}에 회의록 {head.key}와 할 일 {len(m.tasks) - len(failed)}개를 남겼다&quot;
+ 244      if failed:
+ 245          summary += (f&quot;. 할 일 {len(failed)}개는 남기지 못했다 — draft_minutes 를 다시 부르지 말고 &quot;
+ 246                      f&quot;tracker__create_task 로 그것만 만든다(본문에 «확인: 회의록 {head.key}»)&quot;)
+ 247      return {&quot;summary&quot;: summary, &quot;table&quot;: {&quot;columns&quot;: [&quot;항목&quot;, &quot;제목&quot;, &quot;주소&quot;], &quot;rows&quot;: made}}</code></pre></details><details class="source" id="source-59"><summary>host/agent_host/minutes.py:171–189</summary><pre><code> 171      # 할 일: 담당 채우기 · 업무별 묶기. 칸과 카드가 같은 목록
+ 172      tasks = []
+ 173      for i in (x for x in kept if x[&quot;kind&quot;] == &quot;할 일&quot;):
+ 174          owner = (i.get(&quot;owner&quot;) or &quot;&quot;).strip()
+ 175          owner_role = owner if owner in roles else None
+ 176          if owner and owner != NO_OWNER and not owner_role and owner not in transcript:
+ 177              notes.append(f&quot;할 일 «{i[&#x27;text&#x27;][:20]}» 담당 «{owner}» 지움(회의에서 나오지 않음)&quot;)
+ 178              owner = &quot;&quot;
+ 179          if owner_role:
+ 180              owner = f&quot;{owner_role}(추정)&quot;
+ 181          sp = speakers.get(i.get(&quot;speaker&quot;)) if isinstance(i.get(&quot;speaker&quot;), int) else None
+ 182          if not owner:   # 남에게 시킨 말이면 말한 사람이 담당이 아니다
+ 183              asked = _REQUEST.search(f&quot;{i.get(&#x27;quote&#x27;) or &#x27;&#x27;} {i[&#x27;text&#x27;]}&quot;)
+ 184              owner = NO_OWNER if asked else who(i.get(&quot;speaker&quot;))
+ 185          group = titles.get(owner) or owner_role or (None if owner == NO_OWNER else (sp or {}).get(&quot;role&quot;)) or NO_OWNER
+ 186          due = (i.get(&quot;due&quot;) or &quot;&quot;).strip() or None
+ 187          body = &quot;\n&quot;.join([f&quot;무엇을: {i[&#x27;text&#x27;]}&quot;, f&quot;담당: {owner}&quot;, f&quot;기한: {due or &#x27;확인 필요&#x27;}&quot;,
+ 188                            f&quot;근거: «{i.get(&#x27;quote&#x27;) or &#x27;&#x27;}»&quot; + (f&quot; [{i[&#x27;time&#x27;]}]&quot; if i[&quot;time&quot;] else &quot;&quot;)])
+ 189          tasks.append({&quot;title&quot;: i[&quot;text&quot;], &quot;body&quot;: body, &quot;group&quot;: group, &quot;owner&quot;: owner, &quot;due&quot;: due, &quot;line&quot;: line(i)})</code></pre></details><details class="source" id="source-60"><summary>host/agent_host/trackers.py:141–152</summary><pre><code> 141      def create_item(self, title: str, body: str, labels: tuple[str, ...] = ()) -&gt; Item:
+ 142          url = f&quot;{self.API}/repos/{self.target}/issues&quot;
+ 143          if labels:
+ 144              try:
+ 145                  i = self._call(&quot;POST&quot;, url, {&quot;title&quot;: title, &quot;body&quot;: body, &quot;labels&quot;: list(labels)})
+ 146                  return Item(f&quot;#{i[&#x27;number&#x27;]}&quot;, i[&quot;title&quot;], i[&quot;html_url&quot;], &quot;열림&quot;)
+ 147              except TrackerError as e:
+ 148                  if e.status != 422:   # 시간 초과 · 5xx 는 이미 만들어졌을 수 있어 다시 만들지 않는다
+ 149                      raise
+ 150                  # 라벨을 붙일 수 없으면(422) 라벨 없이 남긴다(회의록이 안 남는 것보다 낫다)
+ 151          i = self._call(&quot;POST&quot;, url, {&quot;title&quot;: title, &quot;body&quot;: body})
+ 152          return Item(f&quot;#{i[&#x27;number&#x27;]}&quot;, i[&quot;title&quot;], i[&quot;html_url&quot;], &quot;열림&quot;)</code></pre></details><details class="source" id="source-61"><summary>host/agent_host/minutes.py:206–215</summary><pre><code> 206      out += [&quot;&quot;, &quot;할 일(업무별)&quot;]
+ 207      order = list(dict.fromkeys([t[&quot;group&quot;] for t in tasks if t[&quot;group&quot;] != NO_OWNER] + [NO_OWNER]))
+ 208      rows = [f&quot;- {g}: {t[&#x27;line&#x27;]} — {t[&#x27;owner&#x27;]}&quot; + (f&quot; · {t[&#x27;due&#x27;]}&quot; if t[&quot;due&quot;] else &quot;&quot;)
+ 209              for g in order for t in tasks if t[&quot;group&quot;] == g]
+ 210      out += rows or [&quot;- 없음&quot;]
+ 211      rows = [f&quot;- {line(i)}&quot; for i in kept if i[&quot;kind&quot;] == &quot;질문&quot;]
+ 212      out += [&quot;&quot;, &quot;질문&quot;] + (rows or [&quot;- 없음&quot;])
+ 213      for t in tasks:
+ 214          t.pop(&quot;line&quot;)
+ 215      return Minutes(str(raw.get(&quot;title&quot;) or &quot;회의&quot;).strip(), &quot;\n&quot;.join(out), tasks, notes)</code></pre></details><details class="source" id="source-62"><summary>host/agents/tracker/agent.py:118–125</summary><pre><code> 118  MINUTES_WHERE = {&quot;issue&quot;: &quot;이슈&quot;}   # 회의록 저장 위치. 토큰에 쓰기 권한이 생기면 &quot;pr&quot; 을 더하고, 앱이 승인 카드에서 고르게 한다
+ 119  MINUTES_LABEL = &quot;회의록&quot;
+ 120  
+ 121  
+ 122  def _minutes_where(where: str) -&gt; str:
+ 123      if where not in MINUTES_WHERE:
+ 124          raise ToolError(&quot;회의록은 지금 이슈(issue)로만 남긴다&quot;)
+ 125      return MINUTES_WHERE[where]</code></pre></details><details class="source" id="source-63"><summary>host/agents/tracker/agent.py:194–209</summary><pre><code> 194  def _built(ctx: ToolContext, minutes: dict):
+ 195      &quot;&quot;&quot;정해진 칸 회의록을 코드 규칙으로 확인 · 고친다. 틀리면 무엇이 틀렸는지 ToolError 로(두 번째부터는 글 회의록으로 안내).&quot;&quot;&quot;
+ 196      from agent_host.minutes import MinutesError, build
+ 197  
+ 198      project = _project(ctx)
+ 199      members = project.get(&quot;members&quot;) or []
+ 200      turn = ctx.turn if ctx.turn is not None else {}
+ 201      try:
+ 202          return build(minutes, turn.get(&quot;transcript&quot;) or &quot;&quot;, list(dict.fromkeys(m.get(&quot;title&quot;) for m in members if m.get(&quot;title&quot;))),
+ 203                       [m.get(&quot;name&quot;) for m in members if m.get(&quot;name&quot;)], turn.get(&quot;duration&quot;),
+ 204                       {m[&quot;name&quot;]: m[&quot;title&quot;] for m in members if m.get(&quot;name&quot;) and m.get(&quot;title&quot;)})
+ 205      except MinutesError as e:
+ 206          turn[&quot;draft_failures&quot;] = turn.get(&quot;draft_failures&quot;, 0) + 1
+ 207          if turn[&quot;draft_failures&quot;] &gt;= 2:
+ 208              raise ToolError(f&quot;{e}. 두 번 틀렸으니 tracker__save_minutes 로 글 회의록을 남기고 할 일은 tracker__create_task 로 만든다&quot;) from e
+ 209          raise ToolError(f&quot;{e}. 고쳐서 다시 부른다&quot;) from e</code></pre></details><details class="source" id="source-64"><summary>host/agents/tracker/agent.py:179–187</summary><pre><code> 179  @tool(requires_approval=True, preview=preview_minutes)
+ 180  def save_minutes(ctx: ToolContext, title: str, body: str, where: str = &quot;issue&quot;) -&gt; dict:
+ 181      &quot;&quot;&quot;회의록을 남긴다(회의 서기). title은 «10/28 쿠폰 회의»처럼 날짜 · 주제, body는 결정 · 보류 · 할 일 · 질문을
+ 182      항목마다 녹음 시각과 함께 적은 회의록. 확인 필요 구간은 그대로 옮긴다. where는 저장 위치로 지금은 issue 만 된다.
+ 183      할 일은 이 도구가 아니라 create_task로 하나씩 만든다.&quot;&quot;&quot;
+ 184      _minutes_where(where)
+ 185      tracker = _tracker(ctx)
+ 186      try:
+ 187          item = tracker.create_item(_minutes_title(title), dedupe_minutes(body), labels=(MINUTES_LABEL,))</code></pre></details><details class="source" id="source-65"><summary>host/agents/tracker/agent.py:235–247</summary><pre><code> 235      made, failed = [[head.key, head.title, head.url]], []
+ 236      for t in m.tasks:   # 회의록이 생긴 뒤에는 오류로 끝내지 않는다 — 다시 부르면 회의록이 또 생긴다(10/27 검토)
+ 237          try:
+ 238              item = tracker.create_item(t[&quot;title&quot;], f&quot;{t[&#x27;body&#x27;]}\n확인: 회의록 {head.key}&quot;)
+ 239              made.append([item.key, item.title, item.url])
+ 240          except TrackerError as e:
+ 241              failed.append(t[&quot;title&quot;])
+ 242              made.append([&quot;남기지 못함&quot;, t[&quot;title&quot;], str(e)])
+ 243      summary = f&quot;{tracker.where()}에 회의록 {head.key}와 할 일 {len(m.tasks) - len(failed)}개를 남겼다&quot;
+ 244      if failed:
+ 245          summary += (f&quot;. 할 일 {len(failed)}개는 남기지 못했다 — draft_minutes 를 다시 부르지 말고 &quot;
+ 246                      f&quot;tracker__create_task 로 그것만 만든다(본문에 «확인: 회의록 {head.key}»)&quot;)
+ 247      return {&quot;summary&quot;: summary, &quot;table&quot;: {&quot;columns&quot;: [&quot;항목&quot;, &quot;제목&quot;, &quot;주소&quot;], &quot;rows&quot;: made}}</code></pre></details><details class="source" id="source-66"><summary>host/agents/tracker/agent.py:104–111</summary><pre><code> 104  @tool(requires_approval=True, preview=preview_create)
+ 105  def create_task(ctx: ToolContext, title: str, body: str) -&gt; dict:
+ 106      &quot;&quot;&quot;말한 사람이 고른 작업 도구에 할 일(이슈 · Jira 작업 · Notion 페이지 · Slack 메시지)을 만든다. title은 한 줄 요약,
+ 107      body는 무엇을 · 왜 · 확인 방법. 모르는 내용(환경 · 담당 · 기한)은 지어내지 말고 «확인 필요»로 적는다.
+ 108      승인 카드에 비슷한 항목이 자동으로 붙는다. 사용자가 전에 있던 일을 물으면 search_tasks로 찾는다.&quot;&quot;&quot;
+ 109      tracker = _tracker(ctx)
+ 110      try:
+ 111          item = tracker.create_item(title, body)</code></pre></details><details class="source" id="source-67"><summary>host/agents/tracker/agent.py:220–221</summary><pre><code> 220  @tool(requires_approval=True, preview=preview_draft)
+ 221  def draft_minutes(ctx: ToolContext, minutes: dict) -&gt; dict:</code></pre></details><details class="source" id="source-68"><summary>host/agents/tracker/agent.py:275–276</summary><pre><code> 275  @tool(requires_approval=True, preview=preview_report)
+ 276  def send_progress_report(ctx: ToolContext, plain: str, detail: str = &quot;&quot;, ref: str = &quot;&quot;) -&gt; dict:</code></pre></details><details class="source" id="source-69"><summary>host/agent_host/orchestrator.py:407–428</summary><pre><code> 407                  if spec.requires_approval:
+ 408                      preview = await self._call(spec.preview, ctx, kwargs) if spec.preview else _result(
+ 409                          True, summary=f&quot;{spec.name} 실행&quot;
+ 410                      )
+ 411                      if not preview[&quot;ok&quot;]:
+ 412                          result = preview
+ 413                      else:
+ 414                          approval_id, future = self.approvals.open(tool_call.id)
+ 415                          opened.append(approval_id)
+ 416                          yield {
+ 417                              &quot;type&quot;: &quot;approval_request&quot;,
+ 418                              &quot;approval_id&quot;: approval_id,
+ 419                              &quot;call_id&quot;: tool_call.id,
+ 420                              &quot;summary&quot;: preview[&quot;summary&quot;],
+ 421                              &quot;table&quot;: preview[&quot;table&quot;],
+ 422                          }
+ 423                          if not await future:
+ 424                              result = _result(False, summary=&quot;사용자가 거절함&quot;, denied=True)
+ 425  
+ 426                  if result is None:
+ 427                      started.add(tool_call.id)
+ 428                      result = await self._call(spec.func, ctx, kwargs)</code></pre></details><details class="source" id="source-70"><summary>app/lib/ui/cards/approval_card.dart:58–68</summary><pre><code>  58              const SizedBox(width: 8),
+  59              FilledButton(
+  60                style: FilledButton.styleFrom(backgroundColor: c.text, foregroundColor: c.background),
+  61                onPressed: () =&gt; widget.onDecide(true),
+  62                child: const Text(&#x27;승인하고 실행&#x27;),
+  63              ),
+  64            ] else
+  65              Text(card.decided! ? &#x27;✓ 승인함&#x27; : &#x27;✕ 거절함&#x27;, style: TextStyle(color: c.muted, fontSize: 13)),
+  66          ]),
+  67        ]),
+  68      );</code></pre></details><details class="source" id="source-71"><summary>host/agent_host/orchestrator.py:232–246</summary><pre><code> 232          finally:
+ 233              self._write_trace(trace)
+ 234              # 연결이 끊기면 대기 중인 승인은 거절로 끝낸다. 실행되지 않는 쪽이 안전하다
+ 235              self.approvals.deny_all(opened)
+ 236              # 결과 없는 도구 호출이 기록에 남으면 다음 턴에 LLM이 요청을 거부한다
+ 237              # 실행 중에 끊겨도 도구 스레드는 끝까지 돈다. 그때는 &quot;실행되지 않음&quot;이 거짓이다
+ 238              for call_id in unanswered:
+ 239                  if call_id in answered:
+ 240                      continue
+ 241                  message = (
+ 242                      &quot;연결이 끊겨 결과를 확인하지 못함 — 실행되었을 수 있음&quot;
+ 243                      if call_id in started
+ 244                      else &quot;실행되지 않음 (중단됨)&quot;
+ 245                  )
+ 246                  self._save_result(conversation_id, call_id, _fail(message))</code></pre></details><details class="source" id="source-72"><summary>host/agent_host/orchestrator.py:423–433</summary><pre><code> 423                          if not await future:
+ 424                              result = _result(False, summary=&quot;사용자가 거절함&quot;, denied=True)
+ 425  
+ 426                  if result is None:
+ 427                      started.add(tool_call.id)
+ 428                      result = await self._call(spec.func, ctx, kwargs)
+ 429  
+ 430          # 먼저 저장한다. 보내는 도중 끊겨도 기록은 실제 결과와 같아야 한다
+ 431          self._save_result(conversation_id, tool_call.id, result)
+ 432          answered.add(tool_call.id)
+ 433          yield {&quot;type&quot;: &quot;tool_result&quot;, &quot;call_id&quot;: tool_call.id, **result}</code></pre></details><details class="source" id="source-73"><summary>app/lib/state/chat_controller.dart:166–171</summary><pre><code> 166    /// 로그인한 계정으로 들어간다. 모드는 그 사람의 직군으로 정한다.
+ 167    Future&lt;void&gt; chooseAccount(String id) async {
+ 168      me = accounts.firstWhere((a) =&gt; a[&#x27;id&#x27;] == id);
+ 169      client.account = id;
+ 170      local.account = id; // 내 PC 호스트는 토큰을 요구하지 않는다(같은 사람으로 부를 뿐)
+ 171      currentPresetId = me![&#x27;role&#x27;] as String;</code></pre></details><details class="source" id="source-74"><summary>host/agent_host/orchestrator.py:115–117</summary><pre><code> 115          project = self.workspace.project_of(conv) if self.workspace else None
+ 116          context = self.workspace.prompt(conv, author) if self.workspace else &quot;&quot;
+ 117          system = f&quot;{preset.system_prompt}\n\n{context}&quot; if context else preset.system_prompt</code></pre></details><details class="source" id="source-75"><summary>host/presets/dev.yaml:1–7</summary><pre><code>   1  id: dev
+   2  name: 개발자
+   3  system_prompt: |
+   4    당신은 팀 전담 매니저로서 개발자와 대화한다. 답은 짧게, 근거(이슈 · PR 번호 · 경로 · 개수)와 함께 쓴다.
+   5    개발 용어를 그대로 쓴다. 불필요한 수식어를 쓰지 않는다.
+   6    무엇을 바꾸는 작업은 반드시 도구로 계획을 먼저 보여 주고, 결정은 사람에게 맡긴다.
+   7  agents: [fileflow, tracker]</code></pre></details><details class="source" id="source-76"><summary>host/presets/non_dev.yaml:1–8</summary><pre><code>   1  id: non_dev
+   2  name: 비개발자
+   3  system_prompt: |
+   4    당신은 팀 전담 매니저로서 비개발자(기획 · QA · 비즈니스)와 대화한다.
+   5    개발 용어 대신 쉬운 말로, 일정 · 담당 · 영향을 중심으로 답한다. 필요하면 표나 목록으로 정리한다.
+   6    안 되는 일에는 이유와 선택지를 함께 말한다. 불필요한 수식어를 쓰지 않는다.
+   7    무엇을 바꾸는 작업은 반드시 도구로 계획을 먼저 보여 주고, 결정은 사람에게 맡긴다.
+   8  agents: [fileflow, tracker]</code></pre></details><details class="source" id="source-77"><summary>host/agent_host/orchestrator.py:201–216</summary><pre><code> 201                      async for part in self.llm.stream(messages, tools, meta=dict(meta)):
+ 202                          if isinstance(part, str):
+ 203                              yield {&quot;type&quot;: &quot;text_delta&quot;, &quot;text&quot;: part}
+ 204                          else:
+ 205                              end = part
+ 206                  except LLMError as e:
+ 207                      error = {&quot;type&quot;: &quot;error&quot;, &quot;message&quot;: str(e), &quot;retryable&quot;: e.retryable}
+ 208                      trace.see(error)
+ 209                      yield error
+ 210                      yield {&quot;type&quot;: &quot;done&quot;}
+ 211                      return
+ 212  
+ 213                  self.store.add_message(conversation_id, _assistant_message(end.text, end.tool_calls))
+ 214                  if not end.tool_calls:
+ 215                      yield {&quot;type&quot;: &quot;done&quot;}
+ 216                      return</code></pre></details><details class="source" id="source-78"><summary>host/agent_host/trackers.py:118–139</summary><pre><code> 118      def search_items(self, query: str, limit: int = 10) -&gt; list[Item]:
+ 119          &quot;&quot;&quot;닫힌 이슈 · PR까지 낱말로 찾는다. 낱말이 모두 제목이나 본문에 들어 있는 것만.&quot;&quot;&quot;
+ 120          words = query.split()
+ 121          if not words:
+ 122              raise TrackerError(&quot;GitHub: 찾을 낱말이 비어 있다&quot;)
+ 123          hits = [i for i in self._recent() if all(w in _github_text(i) for w in words)]
+ 124          return [_github_item(i) for i in hits[:limit]]
+ 125  
+ 126      def similar_items(self, text: str, limit: int = 3) -&gt; list[Item]:
+ 127          &quot;&quot;&quot;새로 만들 항목의 제목과 비슷한 것. 두 글자 이상 낱말이 많이 겹치는 순서로, 두 낱말 이상 겹친 것만
+ 128          (낱말이 하나뿐이면 하나만 겹쳐도). 할 일 만들기 승인 카드에 «이미 있는 것 아닌가»를 보여 주려고 쓴다.&quot;&quot;&quot;
+ 129          words = [w for w in text.split() if len(w) &gt;= 2]
+ 130          if not words:
+ 131              return []
+ 132          need = min(2, len(words))
+ 133          scored = [(sum(w in _github_text(i) for w in words), i) for i in self._recent()]
+ 134          hits = sorted((pair for pair in scored if pair[0] &gt;= need), key=lambda pair: -pair[0])
+ 135          return [_github_item(i) for _, i in hits[:limit]]
+ 136  
+ 137      def _recent(self) -&gt; list[dict]:
+ 138          &quot;&quot;&quot;최근 100개(닫힌 것 · PR 포함). GitHub 검색 API는 한국어를 띄어쓰기 단위로만 맞춰 «쿠폰»으로 «쿠폰을»을 못 찾아 직접 맞춘다.&quot;&quot;&quot;
+ 139          return self._call(&quot;GET&quot;, f&quot;{self.API}/repos/{self.target}/issues?state=all&amp;per_page=100&quot;)</code></pre></details><details class="source" id="source-79"><summary>host/agent_host/trackers.py:328–336</summary><pre><code> 328  def _github_text(item: dict) -&gt; str:
+ 329      return f&quot;{item[&#x27;title&#x27;]}\n{item.get(&#x27;body&#x27;) or &#x27;&#x27;}&quot;
+ 330  
+ 331  
+ 332  def _github_item(item: dict) -&gt; Item:
+ 333      # 라벨(예: 보류)도 상태 옆에 붙인다 — 분류가 «이미 정한 · 보류한 일»을 알아보게(C5 10/26)
+ 334      labels = &quot;, &quot;.join(label[&quot;name&quot;] for label in item.get(&quot;labels&quot;) or [] if label.get(&quot;name&quot;))
+ 335      state = _github_state(item) + (f&quot; · {labels}&quot; if labels else &quot;&quot;)
+ 336      return Item(f&quot;#{item[&#x27;number&#x27;]}&quot;, item[&quot;title&quot;], item[&quot;html_url&quot;], state)</code></pre></details><details class="source" id="source-80"><summary>host/agent_host/flow.py:136–147</summary><pre><code> 136      &quot;change&quot;: Node(&quot;change&quot;, &quot;통역&quot;, &quot;\n&quot;.join([
+ 137          &quot;지금 할 일: 통역. 이미 정한 결정을 바꾸자는 요청이다. 이슈를 바로 만들지 않는다.&quot;,
+ 138          &quot;1. tracker__search_tasks로 관련 이슈 · 결정을 찾는다.&quot;,
+ 139          &quot;2. 왜 그렇게 정했는지, 바꾸면 일정 · 담당 · 다른 기능에 어떤 영향이 있는지 쉬운 말로 설명한다.&quot;,
+ 140          &quot;3. 선택지를 준다(예: 다음 회의 안건으로 올리기, 이번 배포 뒤로 미루기). 근거를 못 찾으면 못 찾았다고 말한다.&quot;,
+ 141          COMMON,
+ 142      ]), (&quot;tracker__search_tasks&quot;,)),
+ 143      &quot;report&quot;: Node(&quot;report&quot;, &quot;진행 보고&quot;, &quot;\n&quot;.join([
+ 144          &quot;지금 할 일: 진행 보고. 개발자의 말을 비개발자가 읽을 쉬운 말로 바꿔 tracker__send_progress_report로 보낸다(승인 카드).&quot;,
+ 145          &quot;글로 먼저 «보낼까요?»라고 묻지 말고 바로 도구를 부른다. 승인 카드가 사람의 확인을 받는다.&quot;,
+ 146          COMMON,
+ 147      ]), (&quot;tracker__send_progress_report&quot;,), version=2),   # 2: 글로 확인받지 않고 바로 도구(C5 10/26)</code></pre></details><details class="source" id="source-81"><summary>host/agent_host/project.py:108–112</summary><pre><code> 108      def tracker(self, project: dict, account_id: str | None):
+ 109          &quot;&quot;&quot;이 사람이 이 프로젝트에서 고른 작업 도구. 쓸 수 없으면 TrackerError.&quot;&quot;&quot;
+ 110          member = self.connection(project, account_id)
+ 111          try:
+ 112              return make_tracker(member[&quot;tracker&quot;], member[&quot;target&quot;], self.env, self.http)</code></pre></details><details class="source" id="source-82"><summary>host/agent_host/orchestrator.py:184–216</summary><pre><code> 184          if node is not None:
+ 185              system = f&quot;{system}\n\n{node.prompt}&quot;
+ 186              meta[&quot;task&quot;] = f&quot;node/{node.id}&quot;
+ 187              tools = [t for t in tools if allowed(node, t[&quot;function&quot;][&quot;name&quot;])]
+ 188  
+ 189          opened: list[str] = []
+ 190          unanswered: list[str] = []  # 이번 LLM 응답의 도구 호출
+ 191          started: set[str] = set()  # 실행을 시작한 도구 호출
+ 192          answered: set[str] = set()  # 결과를 저장한 도구 호출
+ 193          calls_made = 0
+ 194          try:
+ 195              while True:
+ 196                  messages = [{&quot;role&quot;: &quot;system&quot;, &quot;content&quot;: system}]
+ 197                  messages += self._for_llm(self.store.messages(conversation_id)[since:])
+ 198                  end = None
+ 199                  trace.llm_calls += 1
+ 200                  try:
+ 201                      async for part in self.llm.stream(messages, tools, meta=dict(meta)):
+ 202                          if isinstance(part, str):
+ 203                              yield {&quot;type&quot;: &quot;text_delta&quot;, &quot;text&quot;: part}
+ 204                          else:
+ 205                              end = part
+ 206                  except LLMError as e:
+ 207                      error = {&quot;type&quot;: &quot;error&quot;, &quot;message&quot;: str(e), &quot;retryable&quot;: e.retryable}
+ 208                      trace.see(error)
+ 209                      yield error
+ 210                      yield {&quot;type&quot;: &quot;done&quot;}
+ 211                      return
+ 212  
+ 213                  self.store.add_message(conversation_id, _assistant_message(end.text, end.tool_calls))
+ 214                  if not end.tool_calls:
+ 215                      yield {&quot;type&quot;: &quot;done&quot;}
+ 216                      return</code></pre></details><details class="source" id="source-83"><summary>host/agent_host/orchestrator.py:218–231</summary><pre><code> 218                  unanswered = [c.id for c in end.tool_calls]
+ 219                  meta[&quot;task&quot;] = &quot;after/&quot; + &quot;,&quot;.join(c.name.replace(SEPARATOR, &quot;.&quot;) for c in end.tool_calls)
+ 220                  for tool_call in end.tool_calls:
+ 221                      calls_made += 1
+ 222                      if calls_made &gt; self.max_tool_calls:
+ 223                          error = {&quot;type&quot;: &quot;error&quot;, &quot;message&quot;: &quot;도구 호출이 너무 많아 멈췄다&quot;, &quot;retryable&quot;: False}
+ 224                          trace.see(error)
+ 225                          yield error
+ 226                          yield {&quot;type&quot;: &quot;done&quot;}
+ 227                          return
+ 228                      async for event in self._run_call(conversation_id, tool_call, preset, opened, started, answered,
+ 229                                                        place, node):
+ 230                          trace.see(event)
+ 231                          yield event</code></pre></details><details class="source" id="source-84"><summary>host/agent_host/diarize.py:87–99</summary><pre><code>  87  def _run_engine(models: Path, wav: Path, speakers: int | None, threads: int,
+  88                  threshold: float = THRESHOLD) -&gt; list[tuple[float, float, int]]:
+  89      &quot;&quot;&quot;별도 프로세스 안에서 엔진을 띄워 한 녹음을 처리한다.&quot;&quot;&quot;
+  90      import numpy as np
+  91      import sherpa_onnx as s
+  92  
+  93      config = s.OfflineSpeakerDiarizationConfig(
+  94          segmentation=s.OfflineSpeakerSegmentationModelConfig(
+  95              pyannote=s.OfflineSpeakerSegmentationPyannoteModelConfig(model=str(models / SEGMENTATION)),
+  96              num_threads=threads),
+  97          embedding=s.SpeakerEmbeddingExtractorConfig(model=str(models / EMBEDDING), num_threads=threads),
+  98          clustering=s.FastClusteringConfig(num_clusters=speakers or -1, threshold=threshold),
+  99          min_duration_on=0.3, min_duration_off=0.5)</code></pre></details><details class="source" id="source-85"><summary>host/agent_host/orchestrator.py:218–219</summary><pre><code> 218                  unanswered = [c.id for c in end.tool_calls]
+ 219                  meta[&quot;task&quot;] = &quot;after/&quot; + &quot;,&quot;.join(c.name.replace(SEPARATOR, &quot;.&quot;) for c in end.tool_calls)</code></pre></details><details class="source" id="source-86"><summary>host/agent_host/llm.py:98–101</summary><pre><code>  98          if self.reasoning_effort:
+  99              kwargs[&quot;reasoning_effort&quot;] = self.reasoning_effort
+ 100          if headers := agency_headers(meta):
+ 101              kwargs[&quot;extra_headers&quot;] = headers</code></pre></details><details class="source" id="source-87"><summary>host/agent_host/transcribe.py:267–272</summary><pre><code> 267  def stt_from_env(env) -&gt; SttClient | None:
+ 268      &quot;&quot;&quot;호스트 설정: STT_BASE_URL 이 있으면 그 엔진을 쓴다(서버 호스트는 compose 가 http://stt:8000/v1 을 넣는다).&quot;&quot;&quot;
+ 269      base = (env.get(&quot;STT_BASE_URL&quot;) or &quot;&quot;).strip()
+ 270      if not base:
+ 271          return None
+ 272      return SttClient(base, env.get(&quot;STT_MODEL&quot;) or &quot;openai/whisper-large-v3-turbo&quot;, api_key=env.get(&quot;STT_API_KEY&quot;) or &quot;&quot;)</code></pre></details><details class="source" id="source-88"><summary>host/agent_host/minutes.py:121–136</summary><pre><code> 121      # 항목: 근거 · 시각 확인
+ 122      items = []
+ 123      for item in raw[&quot;items&quot;]:
+ 124          text = str(item[&quot;text&quot;]).strip()
+ 125          quote = str(item.get(&quot;quote&quot;) or &quot;&quot;)
+ 126          sec = _seconds(item.get(&quot;time&quot;))
+ 127          if duration is None:   # 글 메모: 그 시각이 글에 실제로 있을 때만(모델이 지어낸 시각을 남기지 않게)
+ 128              time = item.get(&quot;time&quot;) if sec is not None and str(item.get(&quot;time&quot;)) in transcript else None
+ 129          else:
+ 130              time = item.get(&quot;time&quot;) if sec is not None and 0 &lt;= sec &lt;= duration + 1 else None
+ 131          if item.get(&quot;time&quot;) and time is None:
+ 132              notes.append(f&quot;«{text[:20]}» 시각 {item.get(&#x27;time&#x27;)} 지움(녹음 밖)&quot;)
+ 133          ok = _grounded(quote, transcript)
+ 134          if not ok:
+ 135              notes.append(f&quot;«{text[:20]}» 근거가 받아쓴 글에 없음&quot;)
+ 136          items.append({**item, &quot;text&quot;: text, &quot;time&quot;: time, &quot;grounded&quot;: ok})</code></pre></details><details class="manifest"><summary>분석에 인용한 파일 목록과 식별값</summary><p>같은 파일인지 비교할 수 있도록 SHA-256 해시(파일 내용에서 계산한 식별값)를 적었다.</p><pre>app/lib/state/chat_controller.dart
+  688335840ceb2de11ac9a795e8c5a55e163f2c8e0a261957bbb0a63e1a53e4c1
+app/lib/ui/cards/approval_card.dart
+  d7708d79e46fa2e4c250e7c38c8813f2b44cd92393807dbbb3d196b968b59339
+host/agent_host/__main__.py
+  bac9d5863f5b8aaecf7ca82fc66066f98b1b2fb8875f3275b03cf1a423ca2d3b
+host/agent_host/api.py
+  4bd3fb418d0ab757f61ea2ff9562fa05ebb5fcd3288dc5bb290c4667151cec95
+host/agent_host/attachments.py
+  1f4ee38190141993de0f5b5a7bd6add341b5bd3c48602abf6081b39c5ac0ecdc
+host/agent_host/diarize.py
+  4969f8a9876dd7f89c293cd4b43c2c311f2b8d97e8f9511c73979bd38845cc40
+host/agent_host/flow.py
+  14741d03e1d5e96410427a032dc0393558049e10fb5b6edbd4114bb3ca572ef8
+host/agent_host/llm.py
+  3cd8b4b941a0c02514f355abf06b746ec99b0a62252a75ac0844cee5d15dc708
+host/agent_host/minutes.py
+  f40f6b2af9a933c94e813ccdfdf93712c5e22cf67367234a3cdb3f65e3afdf18
+host/agent_host/orchestrator.py
+  a6b1335ef5517b4b03f1ed701a2b120acc374f6cae7ad7b5d4643da11c1f7190
+host/agent_host/project.py
+  40dceb5783f00088d849e9bf6d46d3ba9cca158b6f3c0e5b960f8d388b5fa03c
+host/agent_host/trackers.py
+  c84de0db7ac21f700fb27f7aed066f7e288b8011593c65722b354269852e4aaf
+host/agent_host/transcribe.py
+  9a79ae41ce936cb75e25810d69499aa7a12050650a2b81ebd109c67ef62a9cb7
+host/agents/fileflow/agent.py
+  33a7838f504d54a8bbea29c9fcdf88aee7da691868f4a8129b5884a5bbadbbaf
+host/agents/tracker/agent.py
+  015d63087586786711d6d37f6303d1477531f61c73b0a3d7c63ab1d4b3a09b3d
+host/presets/dev.yaml
+  4e3a4c66ae4cbe62f622c8d6e040ee6131d14ad298798fa87201eb0f122a0492
+host/presets/non_dev.yaml
+  f4959ee06814f14827be0a792e7965faeafabb5af280e67ed414d0c6d583817a</pre></details></section><footer>2026.10.27 · host/·app/ 코드 기준 · 프로젝트 소스 수정 없음<br>사용 스킬: plain-docs · superpowers:using-superpowers · superpowers:brainstorming · superpowers:writing-plans · superpowers:verification-before-completion<br>i-have-adhd는 규칙을 확인했으며 저장소의 ‘요청 시’ 설정을 따랐다.</footer></main><script>function revealSource(){const id=location.hash.slice(1);const el=document.getElementById(id);if(el&&el.matches("details")){el.open=true;requestAnimationFrame(()=>el.scrollIntoView({block:"start"}));}}window.addEventListener("hashchange",revealSource);revealSource();</script></body></html>
