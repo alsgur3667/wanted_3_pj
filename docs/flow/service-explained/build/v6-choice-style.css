@@ -1,0 +1,19 @@
+.choice-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px;margin-bottom:8px}
+.choice-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.choice-card header{display:flex;justify-content:space-between;gap:14px;align-items:flex-start;flex-wrap:wrap}
+.choice-role{font-size:17px;font-weight:800;color:#203347}.choice-who{font-size:13px;color:#4d6680;margin-top:2px}
+.choice-pick{text-align:right}.choice-pick strong{display:block;font-size:14px;color:#1d5e4c}.choice-pick span{font-size:12px;color:#4d6680}
+.choice-metric{font-size:12px;color:#4d6680;margin:14px 0 8px}
+.choice-bars{display:grid;gap:7px}
+.choice-bar{display:grid;grid-template-columns:minmax(120px,1.1fr) 1.4fr minmax(110px,1fr);gap:10px;align-items:center;font-size:13px}
+.choice-bar-name{color:#3e5870}.choice-bar-name b{font-size:11px;color:#fff;background:#3c9c80;border-radius:99px;padding:1px 7px;margin-left:4px}
+.choice-bar-track{height:10px;background:#eef2f6;border-radius:99px;overflow:hidden}.choice-bar-track i{display:block;height:100%;background:#9fb3c6;border-radius:99px}
+.choice-bar.picked .choice-bar-name{color:#203347;font-weight:700}.choice-bar.picked .choice-bar-track i{background:#3c9c80}
+.choice-bar.k-estimate .choice-bar-track i{background:repeating-linear-gradient(45deg,#b9c7d4 0 6px,#dbe3eb 6px 12px)}
+.choice-bar-val{color:#203347;font-size:12px}.choice-bar-val em{font-style:normal;font-size:11px;color:#6b8196;border:1px solid #c9d5e1;border-radius:6px;padding:0 5px;margin-left:6px;white-space:nowrap}
+.choice-bar.k-none .choice-bar-val{color:#8a9bab}
+.choice-why{font-size:14px;line-height:1.6;color:#2c4257;margin:14px 0 0}
+.choice-open{font-size:13px;color:#9a5b12;background:#fff6e8;border-radius:8px;padding:6px 10px;margin:10px 0 0}
+.choice-reasons{margin:4px 0 8px;padding-left:20px;line-height:1.7;color:#2c4257}.choice-reasons li{margin-bottom:6px}
+.choice-note{color:#2c4257;line-height:1.6;margin:0 0 8px}
+@media (max-width:640px){.choice-bar{grid-template-columns:1fr;gap:3px}.choice-pick{text-align:left}}
