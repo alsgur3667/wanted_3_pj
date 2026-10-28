@@ -585,3 +585,19 @@ async def test_같은_조회를_다시_부르면_실행하지_않고_앞_결과�
     assert ran == ["search", "search"]   # «쿠폰» 한 번 · «배송비» 한 번
     assert results[1]["ok"] and "이미 같은 조회" in results[1]["summary"]
     assert events[-1] == {"type": "done"} and not any(e["type"] == "error" for e in events)
+
+
+async def test_가리키는_말만_있으면_분류와_상관없이_되묻기로(store, conv):
+    orch, llm = make(store, [route("request"), TurnEnd("어떤 걸 봐 드릴까요?", [])])
+    events = await collect(orch.run_turn(conv, "이거 좀 봐 주세요", "non_dev"))
+    assert next(e for e in events if e["type"] == "route")["intent"] == "unclear"
+    assert len(llm.calls) == 2   # 분류 · 되묻기 노드(빠진 정보 확인을 부르지 않음)
+
+
+async def test_글_메모_첫_턴은_칸_이름_없이_사람이_읽는_목록으로_쓰라고_한다(store, conv):
+    """규칙 ② 뒤 서버 모델이 정리 글에 «owner=현우 · time=00:00» 처럼 회의록 칸 이름을 그대로 썼다(10/28)."""
+    orch, llm = make(store, [route("meeting"), TurnEnd("정리했어요", []), route("meeting"), TurnEnd("남길게요", [])])
+    await collect(orch.run_turn(conv, "회의 정리해 줘. 쿠폰은 1장만", "non_dev"))
+    await collect(orch.run_turn(conv, "응 남겨 줘", "non_dev"))
+    first, second = llm.calls[1][0][0]["content"], llm.calls[3][0][0]["content"]
+    assert "칸 이름" in first and "칸 이름" not in second

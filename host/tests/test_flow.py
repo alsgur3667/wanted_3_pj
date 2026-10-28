@@ -394,3 +394,21 @@ async def test_기기_빈도_낱말이_있으면_모델이_없다고_해도_묻�
 def test_코드가_찾는_기기_빈도_낱말(text, found):
     from agent_host.flow import seen_in_text
     assert seen_in_text(text) == found
+
+
+# ---------- 코드 규칙 ④: 가리키는 말과 부탁만 있는 짧은 말은 되묻기(10/28 서버 모델) ----------
+
+@pytest.mark.parametrize("text, vague", [
+    ("이거 좀 봐 주세요", True),
+    ("@매니저 이거 좀 봐 줘", True),
+    ("저거 확인해 주실래요?", True),
+    ("이것 좀 봐주세요!", True),
+    ("이거 좀 봐 주세요. 결제 버튼이 안 눌려요", False),
+    ("쿠폰 이거 좀 봐 주세요", False),
+    ("이거 언제 돼요?", False),
+    ("회의 정리해 줘", False),
+])
+def test_가리키는_말과_부탁만_있으면_되묻기(text, vague):
+    """서버 모델이 «이거 좀 봐 주세요»를 개발자는 요청, 비개발자는 일반 대화로 분류했다(P-unclear-1 · U-1, 3번 모두)."""
+    from agent_host.flow import only_pointing
+    assert only_pointing(text) is vague

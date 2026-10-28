@@ -281,6 +281,18 @@ _SEEN = {
 }
 
 
+# 가리키는 말과 부탁만 있는 짧은 말(«이거 좀 봐 주세요»). 무엇을 원하는지 글에 없으니 되묻기다.
+# 서버 모델은 이 말을 요청 · 일반 대화로 분류했다(10/28, P-unclear-1 · U-1 3번 모두). 첨부가 있으면 쓰지 않는다
+_POINTING = re.compile(r"^(이거|저거|그거|이것|저것|그것|이건|저건|이게|여기)\s*(좀\s*)?"
+                       r"(봐|확인해|체크해|살펴봐|봐줘|확인|체크)\s*(주세요|줘요|줘|주실래요|줄래요|주시겠어요|줄래|요)?$")
+
+
+def only_pointing(text: str) -> bool:
+    plain = re.sub(r"@매니저|[\s.!?~,…]+$", "", (text or "").strip()).strip()
+    plain = re.sub(r"[.!?~,…]", "", plain).strip()
+    return bool(_POINTING.match(plain))
+
+
 def seen_in_text(text: str) -> set[str]:
     return {field for field, pattern in _SEEN.items() if pattern.search(text or "")}
 
