@@ -16,7 +16,7 @@ from collections.abc import Mapping
 from agent_host.attachments import content_for_llm
 from agent_host.store import Store
 from agent_host.team import ROLES, TeamService
-from agent_host.trackers import KINDS, TARGET_HINTS, Http, TrackerError, make_tracker, urllib_http
+from agent_host.trackers import KINDS, Http, TrackerError, make_tracker, urllib_http
 
 LLM_KEYS = ("role", "content", "tool_calls", "tool_call_id")
 MANAGER = "@매니저"
@@ -32,11 +32,12 @@ def member_label(account: dict) -> str:
 
 
 def tracker_label(connection: dict) -> str:
-    """구성원 한 명의 작업 도구 설명. connection은 tracker · target 칸이 있는 dict."""
+    """구성원 한 명의 작업 도구 설명(팀 맥락 · LLM 이 읽는다). connection은 tracker · target 칸이 있는 dict.
+    대상이 비었을 때 넣을 값 안내(TARGET_HINTS)는 화면에만 보인다 — 모든 호출에 붙는 잡음이었다(10/28 지시문 녹화)."""
     kind, target = connection.get("tracker") or "none", connection.get("target") or ""
     if kind == "none" or kind not in KINDS:
         return "연결 안 함"
-    return f"{KINDS[kind]} {target}" if target else f"{KINDS[kind]}(대상 미설정: {TARGET_HINTS[kind]})"
+    return f"{KINDS[kind]} {target}" if target else f"{KINDS[kind]}(연결 대상 없음)"
 
 
 def project_prompt(project: dict, speaker: dict | None, conversation: dict, extra_guide: dict | None = None) -> str:

@@ -47,7 +47,7 @@ def test_지시문에_프로젝트_구성원_말하는_사람_채널_작업_도�
     assert "구성원: 지수(비개발자 · 기획), 현우(개발자 · 개발)" in text
     assert "지금 말하는 사람: 현우(개발자 · 개발)" in text
     assert "#개발 채널" in text and "- 존댓말로" in text
-    assert "작업 도구(사람마다): 지수 Slack(대상 미설정" in text and "현우 GitHub o/r" in text
+    assert "작업 도구(사람마다): 지수 Slack(연결 대상 없음)" in text and "현우 GitHub o/r" in text
 
 
 def test_팀_채팅에서는_불렸을_때만_짧게_답하라고_한다(tmp_path):
@@ -112,7 +112,7 @@ def test_팀원들의_작업_도구는_같은_것을_한_번만(tmp_path):
 
 def test_라벨과_부르기():
     assert tracker_label({"tracker": "none", "target": ""}) == "연결 안 함"
-    assert "대상 미설정" in tracker_label({"tracker": "jira", "target": ""})
+    assert tracker_label({"tracker": "jira", "target": ""}) == "Jira(연결 대상 없음)"
     assert tracker_label({"tracker": "slack", "target": "C1"}) == "Slack C1"
     assert mentions_manager("@매니저 이거 이슈로") and not mentions_manager("매니저님")
 
@@ -142,3 +142,11 @@ def test_팀_파일을_못_읽으면_다음에_다시_해_본다(tmp_path):
     assert restore_team_project(store, TeamService(TeamSource(fail=True))) is None
     assert store.get_config("team_restored") == ""
     assert restore_team_project(store, TeamService(TeamSource()))["name"] == "AI Agency 팀"
+
+
+def test_팀_맥락에는_설정_안내_문구를_넣지_않는다():
+    """10/28 지시문 녹화: 모든 LLM 호출의 팀 맥락에 «채널 ID(예: C0123ABCD, 채널 정보 맨 아래)» 같은 화면 안내가 들어갔다.
+    안내는 앱 설정 화면(api /trackers 의 hint)과 실패한 도구 결과에만 둔다."""
+    from agent_host.trackers import TARGET_HINTS
+    for kind, hint in TARGET_HINTS.items():
+        assert hint not in tracker_label({"tracker": kind, "target": ""})
