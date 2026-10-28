@@ -632,3 +632,61 @@ async def test_진행_답변이_아니면_일정_줄을_붙이지_않는다(stor
     orch, _ = make(store, [route("chat"), TurnEnd("내일이에요", [])])
     events = await collect(orch.run_turn(conv, "회의 언제예요?", "non_dev"))
     assert "확인이 필요" not in "".join(e["text"] for e in events if e["type"] == "text_delta")
+
+
+# ---------- 규칙 ⑤: 통역 · 진행 답변에는 구성원 목록을 넘기지 않는다(10/28 서버 모델) ----------
+
+CONTEXT = ("당신은 «쇼핑앱» 프로젝트에 붙은 전담 매니저다.\n구성원: 지수(비개발자 · 기획), 현우(개발자 · 개발), 서연(비개발자 · 디자인)\n"
+           "지금 말하는 사람: 지수(비개발자 · 기획). 이 사람의 직군에 맞는 말로 답한다.\n"
+           "작업 도구(사람마다): 지수 Notion(연결 대상 없음), 현우 GitHub o/r, 서연 Slack(연결 대상 없음)")
+
+
+def member_workspace():
+    class Workspace:
+        def project_of(self, conv):
+            return {"id": "p1"}
+
+        def prompt(self, conv, author):
+            return CONTEXT
+
+        def for_llm(self, messages):
+            return [{k: v for k, v in m.items() if k in ("role", "content")} for m in messages]
+
+        def tracker(self, project, author):
+            class T:
+                def similar_items(self, text, limit=3):
+                    return []
+            return T()
+    return Workspace()
+
+
+async def test_통역_노드에는_구성원_목록을_넘기지_않는다(store, conv):
+    """서버 모델이 통역 비개발자 답에 «현우(개발자)가 작업해야»처럼 조회 결과에 없는 담당을 붙였다(3번에 5건).
+    이름을 지시문의 구성원 목록에서 가져왔다. 말한 사람은 남긴다."""
+    reg = Registry(agents={"tracker": TRACKER, "fileflow": FILEFLOW})
+    llm = FakeLLM([route("change"), TurnEnd("정한 이유는 이래요", [])])
+    orch = Orchestrator(reg, PRESETS, store, llm, ApprovalBroker(), flow=True, workspace=member_workspace())
+    await collect(orch.run_turn(conv, "쿠폰 여러 장 같이 쓰게 해 주세요", "non_dev"))
+    system = llm.calls[-1][0][0]["content"]
+    assert "구성원:" not in system and "작업 도구(사람마다):" not in system and "현우" not in system
+    assert "지금 말하는 사람: 지수" in system
+
+
+async def test_회의_정리_노드는_구성원_목록을_그대로_받는다(store, conv):
+    reg = Registry(agents={"tracker": TRACKER, "fileflow": FILEFLOW})
+    llm = FakeLLM([route("meeting"), TurnEnd("정리했어요", [])])
+    orch = Orchestrator(reg, PRESETS, store, llm, ApprovalBroker(), flow=True, workspace=member_workspace())
+    await collect(orch.run_turn(conv, "회의 정리해 줘. 쿠폰은 1장만", "non_dev"))
+    assert "구성원: 지수" in llm.calls[-1][0][0]["content"]
+
+
+async def test_통역_진행_답변의_첫_호출만_도구를_꼭_부르게_한다(store, conv):
+    """서버 모델이 통역에서 검색 도구를 부르지 않고 «"쿠폰"으로 찾아봤지만 없음»이라고 썼다(10/28 S4-1, 3번 중 2번).
+    첫 호출은 tool_choice=required, 도구 결과를 읽고 답하는 다음 호출은 자유. 다른 노드는 건드리지 않는다."""
+    orch, llm = make(store, [route("change"), TurnEnd("", [ToolCall("c1", "tracker__search_tasks", '{"query": "쿠폰"}')]),
+                             TurnEnd("정한 이유는 #8 이에요", []),
+                             route("chat"), TurnEnd("안녕하세요", [])])
+    await collect(orch.run_turn(conv, "쿠폰 여러 장 같이 쓰게 해 주세요", "non_dev"))
+    await collect(orch.run_turn(conv, "고마워요", "non_dev"))
+    choices = [(m or {}).get("tool_choice") for m in llm.metas]
+    assert choices == [None, "required", None, None, None]   # 분류 · 통역 첫 호출 · 통역 답 · 분류 · 일반 대화

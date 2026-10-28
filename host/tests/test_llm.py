@@ -110,3 +110,28 @@ async def test_추론_강도를_주면_그대로_보내고_없으면_보내지_�
         llm._client = SimpleNamespace(chat=SimpleNamespace(completions=Completions()))
         [x async for x in llm.stream([], [{"type": "function", "function": {"name": "t"}}])]
     assert seen[0]["reasoning_effort"] == "none" and "reasoning_effort" not in seen[1]
+
+
+@pytest.mark.anyio
+async def test_meta_의_tool_choice_는_도구가_있을_때만_요청에_넣는다():
+    """통역 · 진행 답변 첫 호출은 도구를 꼭 부르게 한다(10/28 서버 모델이 검색하지 않고 «찾아봤지만 없음»이라고 씀). 헤더로는 보내지 않는다."""
+    from types import SimpleNamespace
+
+    seen = []
+
+    async def nothing():
+        return
+        yield
+
+    class Completions:
+        async def create(self, **kw):
+            seen.append(kw)
+            return nothing()
+
+    llm = OpenAILLM(api_key="k", model="m")
+    llm._client = SimpleNamespace(chat=SimpleNamespace(completions=Completions()))
+    tools = [{"type": "function", "function": {"name": "t"}}]
+    [x async for x in llm.stream([], tools, meta={"task": "node/change", "tool_choice": "required"})]
+    [x async for x in llm.stream([], [], meta={"tool_choice": "required"})]
+    assert seen[0]["tool_choice"] == "required" and "tool_choice" not in seen[1]
+    assert all("tool" not in h.lower() for h in seen[0].get("extra_headers", {}))

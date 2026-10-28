@@ -62,6 +62,15 @@ def project_prompt(project: dict, speaker: dict | None, conversation: dict, extr
     return "\n".join(lines)
 
 
+MEMBER_LINES = ("구성원: ", "작업 도구(사람마다): ")
+
+
+def without_members(text: str) -> str:
+    """팀 맥락에서 팀원 이름이 든 두 줄(구성원 · 사람마다 작업 도구)을 뺀다. 말한 사람 · 지금 있는 곳 · 팀 지침은 남긴다.
+    서버 모델이 통역 답에 조회 결과에 없는 담당(«현우(개발자)가 작업해야»)을 이 목록에서 골라 붙였다(10/28, 3번에 5건)."""
+    return "\n".join(line for line in text.split("\n") if not line.startswith(MEMBER_LINES))
+
+
 class Workspace:
     def __init__(self, store: Store, teams: TeamService | None = None, env: Mapping[str, str] = os.environ,
                  http: Http = urllib_http):
