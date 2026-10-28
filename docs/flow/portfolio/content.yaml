@@ -41,8 +41,10 @@ sections:
         result: >-
           14초짜리 한국어 합성 음성을 0.3초에 글자 그대로 받아 적었다(10/21). 사람 녹음 5개로 채점하니 30초씩 고정으로 자를 때
           글자 오류율(CER, 틀린 글자 비율)이 최고 15.0% 였다. 말 중간에서 잘려 앞뒤 낱말이 깨진 것이라, 쉬는 곳과 화자가 바뀌는 곳에서 자르게 바꿨다([10/27 기록](docs/devlog/2026-10-27-pjh6954.md)).
-        limit: faster-whisper 와 속도 · 정확도를 같은 녹음으로 비교하지 않았다.
-        evidence: 검토
+          같은 사람 녹음 5개로 실행기도 비교했다(10/27). 글자 오류율 평균은 turbo 2.28%, faster-whisper 3.68%(처음 문맥을 넣으면 2.36%)였다.
+          faster-whisper 는 문맥을 넣었을 때 할 일 문장 하나를 통째로 빠뜨려서 turbo 를 그대로 두었다([비교 결과](docs/tests/results/stt-engines-20261027.md)).
+        limit: 실제 팀 회의 녹음으로는 비교하지 않았다. turbo 에 처음 문맥(팀 용어)을 넣으면 같은 말이 되풀이돼 꺼 두었다(#109).
+        evidence: 실험
       - type: choice
         title: 누가 말했는지 나누기(화자 구분)
         need: 할 일의 담당과 결정을 누가 말했는지 알아야 회의록을 제대로 채운다.
@@ -57,11 +59,14 @@ sections:
       - type: choice
         title: 오류 화면 캡처 읽기(OCR)
         need: 사람이 붙인 오류 화면 캡처에서 글자를 읽는다. LLM 에는 이미지 대신 읽은 글자를 넘긴다.
-        candidates: PaddleOCR PP-OCRv5 의 모바일 글자 찾기 모델, 서버 글자 찾기 모델
+        candidates: PaddleOCR PP-OCRv5 의 모바일 글자 찾기 모델, 서버 글자 찾기 모델, 팀 서버에 띄운 Qwen3-VL 8B · 4B · 2B AWQ, PaddleOCR-VL 0.9B
         pick: '**PaddleOCR PP-OCRv5 한국어**, 서버 글자 찾기 모델, 내 PC 호스트의 CPU'
         why: 모바일 모델은 빨랐지만 한국어를 거의 못 읽었다. 서버 모델은 원본 크기에서 한 장에 14초가 걸려, 긴 변을 736px 로 줄였다.
-        result: 한 장에 약 3 ~ 5초로 줄었다([10/22 기록](docs/devlog/2026-10-22-alsgur3667.md)). 시연용 캡처 3장은 모두 읽었고, «!» 아이콘 하나만 «2»로 읽었다([시연 자료](docs/demo/README.md)).
-        limit: 다른 OCR 엔진이나 이미지를 바로 읽는 모델과는 비교하지 않았다.
+        result: >-
+          한 장에 약 3 ~ 5초로 줄었다([10/22 기록](docs/devlog/2026-10-22-alsgur3667.md)). 시연용 캡처 3장은 모두 읽었고, «!» 아이콘 하나만 «2»로 읽었다([시연 자료](docs/demo/README.md)).
+          10/23 한국어 시험 이미지 3장으로 서버 모델과도 비교했다. Qwen3-VL 8B 98% · 4B 96% · 2B 94% · PaddleOCR-VL 99%, 내 PC PaddleOCR 99% 였다.
+          정확도가 같아서 캡처가 서버로 나가지 않고 서버가 꺼져도 읽는 내 PC 쪽을 골랐다([10/23 기록](docs/devlog/2026-10-23-alsgur3667.md)).
+        limit: 서버 모델과는 시험 이미지 3장으로만 비교했다. 10/28 시연 캡처는 한 장에 9 ~ 16초 걸려 10/22의 3 ~ 5초보다 길었다(원인 확인 전, [10/28 기록](docs/devlog/2026-10-28-alsgur3667.md)).
         evidence: 실험
       - type: choice
         title: 비슷한 이슈 찾기
@@ -75,7 +80,7 @@ sections:
       - type: note
         title: 검토와 실험을 나눠 적는 이유
         items:
-          - 후보 중 같은 조건으로 재 본 것은 LLM(서버 모델과 GPT)과 OCR 의 글자 찾기 모델 두 가지뿐이다. 나머지 후보는 자료를 보고 골랐다. 앞으로 같은 녹음 · 같은 캡처로 비교할 수 있다.
+          - 후보를 같은 조건으로 재 본 것은 LLM(서버 모델과 GPT), 받아쓰기 실행기(turbo · faster-whisper), OCR(글자 찾기 모델 · 서버 이미지 모델), 화자 구분 기준값이다. pyannote 와 임베딩은 자료를 보고 골랐다. 실제 회의 녹음 · 캡처로 다시 비교할 수 있다.
 
   - id: prompts
     title: 2. 지시문 관리와 검증
@@ -171,7 +176,7 @@ sections:
     blocks:
       - type: list
         items:
-          - 받아쓰기 실행기 두 가지(faster-whisper · vLLM Whisper)를 같은 사람 녹음 5개로 재기
+          - 받아쓰기 실행기 두 가지(faster-whisper · vLLM Whisper)를 실제 팀 회의 녹음으로 다시 재기(대본 녹음 5개로는 10/27에 쟀다)
           - 화자 구분 sherpa-onnx 와 pyannote community-1 을 같은 입구에 넣어 화자 정확도 재기
           - 비슷한 이슈 찾기를 낱말 겹침과 임베딩으로 같은 질문에 돌려 보기
           - 서버 모델의 통역(7 / 18)과 지어낸 사람 이름(9건) 줄이기
