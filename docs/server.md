@@ -117,6 +117,41 @@ localhost:82xx ◀──────ops.py tunnel(ssh -L)───────�
 
 기록만 하고 컨테이너 · GPU는 바꾸지 않는다. 경고가 떠도 운영 모드는 사람이 바꾼다. 문제가 보이면 에이전트에게 «모니터 확인해 줘»라고 하면, 같은 원본 파일(`server_pull/monitor/`)을 읽어 원인을 본다.
 
+## 지금 보기 — 대시보드 터널 · GPU 지금 페이지 (내 PC)
+
+위 기록은 10분마다 남아서 "지금 GPU가 비어 있나"를 바로 알기 어렵다. 서버를 켜기 전에 내 PC 브라우저 탭 두 개로 바로 확인한다.
+
+| 주소 | 보이는 것 | 얼마나 최신인가 |
+|---|---|---|
+| `http://localhost:8240` | 운영 대시보드(호출 · 토큰 · 시나리오 · 시스템) | 개요 탭 30초마다. GPU 칸은 위 10분 기록 |
+| `http://localhost:8241` | GPU 지금: GPU마다 사용 중 · 비어 있음, 메모리 · 사용률, 쓰는 프로세스가 우리 컨테이너(`oct3-*`)인지 다른 프로세스인지, 켜진 우리 컨테이너 | 10초마다 ssh로 `nvidia-smi`를 읽는다 |
+
+- 서버에는 아무것도 바꾸지 않는다. 읽기만 한다.
+- 서버는 모두 `wanted` 계정이라 누가 쓰는지 사람 이름은 모른다. 우리 것이 아니면 #97 마지막 댓글을 본다.
+- "사용 중"은 메모리 300MiB 이상이거나 사용률 5% 이상이다(빈 GPU도 80MiB 남짓 잡혀 있다).
+- 필요한 것: ssh 키로 `wanted-server` 접속(접속 이름은 `OCT3_SSH_HOST`), Python 3.10 이상. 우리 GPU 번호는 `OCT3_GPU`(기본 1).
+
+### 한 번만 보기
+
+```bash
+python server/gpu_now.py          # localhost:8241, 끄기는 Ctrl+C
+python server/ops.py tunnel dashboard   # localhost:8240, 끄기는 Ctrl+C
+```
+
+### 늘 켜 두기 (윈도우)
+
+`server/pc-watch.ps1`이 두 가지를 창 없이 켜 둔다. 터널이 끊기면 10초 뒤 다시 붙고, 연결 · 끊김은 `server/pc-watch.log`에 남는다(커밋하지 않음). PowerShell에서 저장소 폴더를 열고 한 번 등록한다.
+
+```powershell
+$p = (Resolve-Path server\pc-watch.ps1).Path
+Register-ScheduledTask -TaskName "oct3-pc-watch" -Action (New-ScheduledTaskAction -Execute "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$p`"" -WorkingDirectory (Split-Path $p)) -Trigger (New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME") -Settings (New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -Hidden)
+Start-ScheduledTask -TaskName "oct3-pc-watch"
+```
+
+- 끄기: `Unregister-ScheduledTask -TaskName oct3-pc-watch`. 이미 떠 있는 `pythonw`(GPU 지금)는 작업 관리자에서 끈다.
+- 안 열리면 `server/pc-watch.log`부터 본다. "pythonw.exe 를 찾지 못해"가 있으면 Python 설치 폴더를 PATH에 넣는다.
+- 스크립트를 `AppData` 아래에 두지 않는다. Claude 데스크톱 앱이 `AppData`에 쓴 파일은 앱 전용 폴더로 옮겨져 작업 스케줄러에서 보이지 않는다(10/28, 결과 코드 0x8007010B). 저장소 안 `server/pc-watch.ps1`을 그대로 가리키면 된다.
+
 ## compose 골격 (#7)
 
 [server/compose.yml](../server/compose.yml)에 네 서비스를 **정의만** 했다. 모두 `profiles`로 기본 꺼져 있어, `docker compose up`만으로는 아무것도 뜨지 않는다.
