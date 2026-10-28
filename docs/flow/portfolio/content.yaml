@@ -44,17 +44,19 @@ sections:
         evidence: 실험
       - type: choice
         title: 오류 화면 캡처 읽기(OCR)
-        short: {k: OCR, stat: 99%, label: 한국어 이미지 3장, one: 서버 모델과 정확도가 같고 캡처가 내 PC 밖으로 나가지 않는다.}
+        short: {k: OCR, stat: 98.7%, label: 글자 정확도(이미지 3장), one: 가장 정확한 축에 들고 캡처가 내 PC 밖으로 나가지 않는다.}
         need: 사람이 붙인 오류 화면 캡처에서 글자를 읽어 LLM 에 글로 넘긴다.
-        candidates: Qwen3-VL 4B · 2B AWQ, PaddleOCR-VL 0.9B(서버), PaddleOCR PP-OCRv5(내 PC)
+        candidates: Qwen3-VL 8B · 4B · 2B AWQ(서버), PaddleOCR-VL 0.9B(서버), PaddleOCR PP-OCRv5(내 PC)
         pick: '**PaddleOCR PP-OCRv5 한국어**, 내 PC 의 CPU'
         why: >-
-          한국어 시험 이미지 3장에서 정확도가 서버 쪽 PaddleOCR-VL 과 같았다(둘 다 99%, Qwen3-VL 4B 96% · 2B 94%). 캡처에는 개인 화면이
-          담기니 서버로 보내지 않고, 서버가 꺼져 있어도 읽을 수 있다([10/23 기록](docs/devlog/2026-10-23-alsgur3667.md)).
+          한국어 시험 이미지 3장의 글자 정확도가 내 PC PaddleOCR 98.7%, 서버 PaddleOCR-VL 98.5%, Qwen3-VL 8B 97.3% · 4B 94.8% · 2B 94.0% 였다
+          ([비교 기록](docs/tests/ocr/README.md)). 가장 정확한 두 PaddleOCR 중 캡처가 서버로 나가지 않고 서버가 꺼져도 읽는 내 PC 쪽을 골랐다.
         result: >-
           처음에는 모바일 글자 찾기 모델이 한국어를 거의 못 읽었고, 서버 글자 찾기 모델은 원본 크기에서 장당 14초가 걸렸다. 긴 변을 736px 로 줄였다([10/22 기록](docs/devlog/2026-10-22-alsgur3667.md)).
           시연 캡처 3장은 모두 읽었고 «!» 아이콘 하나만 «2»로 읽었다([시연 자료](docs/demo/README.md)).
-        limit: 장당 시간이 잰 날마다 다르다. 3 ~ 5초(10/22) · 6 ~ 10초(10/23) · 데모 캡처 9 ~ 16초(10/28, [10/28 기록](docs/devlog/2026-10-28-alsgur3667.md)). 서버 쪽 PaddleOCR-VL 은 장당 0.2 ~ 0.4초다.
+        limit: >-
+          내 PC 는 느리다. 같은 설정으로 다시 재서 장당 약 6초(5 ~ 8초, 첫 장은 최대 11초)로 정했다([속도 다시 잼](docs/tests/ocr/README.md)).
+          서버 PaddleOCR-VL 은 장당 0.31초다. 서버 모델과는 시험 이미지 3장으로만 비교했다.
         evidence: 실험
       - type: choice
         title: 회의 녹음 받아쓰기(STT)
@@ -78,7 +80,7 @@ sections:
         pick: '**sherpa-onnx**. 엔진을 바꿔 끼울 수 있게 입구(`Diarizer`) 하나로 감쌌다.'
         why: Hugging Face 토큰과 PyTorch 없이 CPU 에서 돈다. 정확도가 앞선 pyannote community-1 은 같은 입구에 넣어 비교할 후보로 남겼다.
         result: >-
-          기준값 0.6 · 0.7 · 0.8 을 녹음 5개로 비교했다. 0.6 · 0.7 은 3명이 말한 녹음을 4명으로 나눴고, 0.8 은 화자 수(2 · 2 · 3 · 3 · 2명)를 모두 맞혀 0.8 로 정했다([0.8 결과](docs/tests/results/stt-20261027-124439.md)). 회의록 채점에서 틀린 항목이 8.1개에서
+          기준값 0.5 · 0.6 · 0.7 · 0.8 을 녹음 5개로 비교했다. 3명이 말한 녹음을 0.5 는 5명, 0.6 · 0.7 은 4명으로 나눴고([0.5 결과](docs/tests/results/stt-20261027-115307.md)), 0.8 은 화자 수(2 · 2 · 3 · 3 · 2명)를 모두 맞혀 0.8 로 정했다([0.8 결과](docs/tests/results/stt-20261027-124439.md)). 회의록 채점에서 틀린 항목이 8.1개에서
           2.6개로 줄었다(PR #112). 1시간 녹음에서는 같은 2 ~ 3명을 12명으로 나눴고 메모리를 1,253MB 썼다([이슈 #108](https://github.com/alsgur3667/wanted_3_pj/issues/108)).
         limit: 긴 회의의 화자 묶음은 아직 못 고쳤다. pyannote 와는 비교하지 않았다. 10/27 피드백 회의록의 «짧은 녹음 3명이 12명으로»는 1시간 녹음 결과다.
         evidence: 실험
@@ -201,7 +203,7 @@ sections:
     blocks:
       - type: list
         items:
-          - 받아쓰기 실행기 두 가지(faster-whisper · vLLM Whisper)를 같은 사람 녹음 5개로 재기
+          - 받아쓰기 실행기 두 가지(faster-whisper · vLLM Whisper)를 실제 팀 회의 녹음으로 다시 재기(대본 녹음 5개로는 10/27에 쟀다)
           - 화자 구분 sherpa-onnx 와 pyannote community-1 을 같은 입구에 넣어 화자 정확도 재기
           - 비슷한 이슈 찾기를 낱말 겹침과 임베딩으로 같은 질문에 돌려 보기
           - 서버 모델의 통역(11 / 18)과 지어낸 사람 이름(7건) 줄이기 — 답의 팀원 이름이 사람 말 · 도구 결과에 없으면 코드가 돌려보내는 규칙
