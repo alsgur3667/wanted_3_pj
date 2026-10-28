@@ -70,3 +70,10 @@ def test_페이지에는_네_가지_보기_드롭다운과_모든_절과_다른_
     assert "../service-explained/ai-service-explained.html" in hrefs and "../prompts/manager-prompts.html" in hrefs
     for view in ("matrix", "docs", "flow", "editorial"):
         assert f'<option value="{view}">' in html   # 오른쪽 위 드롭다운 하나로 고른다(10/28)
+
+
+def test_페이지는_공통_토큰_파일을_쓴다(tmp_path):
+    """docs/flow/shared/tokens.css 를 세 페이지가 함께 쓴다(DESIGN.md). 값은 한 곳에서만 고친다."""
+    html = bp.build(bp.load(bp.CONTENT), tmp_path / "p.html").read_text(encoding="utf-8")
+    tokens = (ROOT / "docs" / "flow" / "shared" / "tokens.css").read_text(encoding="utf-8")
+    assert "/*TOKENS*/" not in html and tokens.strip() in html

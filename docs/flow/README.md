@@ -61,7 +61,8 @@ flowchart LR
 ```
 docs/flow/
 ├─ README.md               이 안내
-├─ DESIGN.md               세 페이지가 함께 쓸 글꼴 · 색 · 부품 규칙(10/28 결정, portfolio 에 먼저 적용)
+├─ DESIGN.md               세 페이지가 함께 쓰는 글꼴 · 색 · 부품 규칙(10/28)
+├─ shared/tokens.css       세 페이지 공통 글꼴 · 색. 생성 도구가 읽어 페이지 안에 넣는다
 ├─ prompts/                지시문 · 실제 답 페이지
 │  ├─ manager-prompts.html
 │  ├─ models.yaml · notes.yaml   «활용하는 모델» · «눈에 띈 것» 탭 내용(팀이 고친다)

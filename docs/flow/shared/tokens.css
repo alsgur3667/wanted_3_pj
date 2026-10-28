@@ -1,0 +1,29 @@
+/* docs/flow 세 페이지가 함께 쓰는 글꼴 · 색 · 기본 글자 규칙(docs/flow/DESIGN.md 2절).
+   각 페이지의 생성 도구가 이 파일을 읽어 페이지 <style> 맨 앞에 넣는다. 페이지는 지금처럼 파일 하나로 열린다.
+   값을 바꿀 때는 이 파일만 고치고 세 페이지를 다시 만든다. */
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+:root{
+  --ink:#1a1f2e;--sub:#5f677a;--line:#e3e6ee;--bg:#f6f7fa;--paper:#fff;--soft:#f1f3f7;
+  --acc:#2563eb;--acc-soft:#e8f0ff;
+  --human:#fff3e0;--human-line:#f08c00;--code:#e8f0ff;--code-line:#2563eb;--ai:#f3ecff;--ai-line:#6d28d9;
+  --ev-exp:#e8f0ff;--ev-exp-ink:#1d4ed8;--ev-now:#f3ecff;--ev-now-ink:#6d28d9;--ev-rev:#f1f3f7;--ev-rev-ink:#5f677a;
+  --note:#fff6e5;--note-line:#f0b429;--r:14px;--head:56px;
+  --font:"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --mono:Consolas,"D2Coding",monospace;
+  color-scheme:light;
+}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15.5px;line-height:1.65}
+button,input,select,textarea{font-family:inherit}
+a{color:var(--acc)}
+a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+code,pre,kbd{font-family:var(--mono)}
+/* 오른쪽 위 «디자인» 드롭다운(세 페이지 공통) */
+.pick{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);flex-shrink:0}
+.pick select{font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 30px 6px 12px;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%235f677a' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 10px center;appearance:none;cursor:pointer}
+@media (max-width:900px){.pick>span{display:none}}
+/* 디자인 고르기(오른쪽 위 «디자인» 드롭다운) — body[data-design] 값마다 강조색을 바꾼다. 위쪽 탭(정보 화면 메뉴)과는 별개다 */
+body[data-design=matrix]{--acc:#2563eb;--acc-soft:#e8f0ff}
+body[data-design=docs]{--acc:#635bff;--acc-soft:#efeeff}
+body[data-design=flow]{--acc:#5b4bdb;--acc-soft:#ecebff}
+body[data-design=editorial]{--acc:#0a7d5a;--acc-soft:#e6f4ee;--bg:#fff}

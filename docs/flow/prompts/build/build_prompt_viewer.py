@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[4]   # docs/flow/prompts/build → 저�
 HOST = ROOT / "host"
 OUT_DIR = ROOT / "docs" / "flow" / "prompts"
 TEMPLATE = Path(__file__).with_name("template.html")
+TOKENS = ROOT / "docs" / "flow" / "shared" / "tokens.css"   # 세 페이지 공통 글꼴 · 색(docs/flow/DESIGN.md)
 sys.path.insert(0, str(ROOT / "scripts"))   # eval_roles · run_scenarios(측정 코드)를 같이 쓴다
 sys.path.insert(0, str(HOST))
 
@@ -236,7 +237,8 @@ def page_data(recording: dict, conf_dir: Path) -> dict:
 def build_page(recording: dict, out: Path, conf_dir: Path = OUT_DIR) -> Path:
     blob = json.dumps(page_data(recording, conf_dir), ensure_ascii=False).replace("</", "<\\/")
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(TEMPLATE.read_text(encoding="utf-8").replace("/*DATA*/", blob), encoding="utf-8")
+    page = TEMPLATE.read_text(encoding="utf-8").replace("/*TOKENS*/", TOKENS.read_text(encoding="utf-8"))
+    out.write_text(page.replace("/*DATA*/", blob), encoding="utf-8")
     return out
 
 

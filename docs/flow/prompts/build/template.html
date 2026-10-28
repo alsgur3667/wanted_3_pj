@@ -1,33 +1,29 @@
 <!doctype html>
-<!-- 매니저 지시문 페이지 틀. build_prompt_viewer.py 가 데이터 자리(script id="data")에 녹화 데이터를 넣어 docs/flow/prompts/manager-prompts.html 을 만든다 -->
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- 매니저 지시문 페이지 틀. build_prompt_viewer.py 가 /*TOKENS*/ 자리에 docs/flow/shared/tokens.css 를, 데이터 자리(script id="data")에 녹화 데이터를 넣어
+     docs/flow/prompts/manager-prompts.html 을 만든다. 글꼴 · 색 · 부품 규칙은 docs/flow/DESIGN.md -->
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>매니저 지시문과 답</title>
-<meta name="claude:viewport-fit-sides" content="cover">
 <style>
-/* 왼쪽 질문 목록 + 가운데 단계 카드 + 아래 설명 패널. 색: 사람 주황 · 코드 파랑 · AI 보라 */
-:root{--ink:#203347;--muted:#607589;--line:#dce5ed;--bg:#f4f7fa;--paper:#ffffff;--blue:#205f9d;--purple:#7150bd;--orange:#b26a00;
---ai:#f0eaff;--code:#eaf3fe;--human:#fff1d9;--pre:#f3f6f9;--sel:#e6eef7;
---font:"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;--mono:Consolas,"Malgun Gothic",monospace}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ink:#e2e9f0;--muted:#98a9ba;--line:#2c3a48;--bg:#121a22;--paper:#18222c;--blue:#7fb3e6;--purple:#b9a2ef;--orange:#f0b45a;--ai:#2a2340;--code:#17293d;--human:#3a2d14;--pre:#1f2b37;--sel:#1f3247;color-scheme:dark}}
-:root[data-theme="dark"]{--ink:#e2e9f0;--muted:#98a9ba;--line:#2c3a48;--bg:#121a22;--paper:#18222c;--blue:#7fb3e6;--purple:#b9a2ef;--orange:#f0b45a;--ai:#2a2340;--code:#17293d;--human:#3a2d14;--pre:#1f2b37;--sel:#1f3247;color-scheme:dark}
-html,body{height:100%}
-body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.6}
-.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between;
- background:var(--paper);border-bottom:1px solid var(--line);padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--paper)}
-.brand b{font-size:1.15rem}.brand span{color:var(--muted);font-size:.85rem;margin-left:8px}
-.tabs{display:flex;flex-wrap:wrap;gap:4px}
-.tabs button{border:0;background:transparent;color:var(--ink);font:inherit;font-size:.9rem;padding:6px 12px;border-radius:6px;cursor:pointer}
-.tabs button[aria-selected="true"]{background:var(--sel);color:var(--blue);font-weight:700}
-.layout{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:calc(100% - 52px)}
-aside{border-right:1px solid var(--line);background:var(--paper);padding:14px 10px}
-aside h6{margin:4px 8px 8px;font-size:.8rem;color:var(--muted);font-weight:600}
+/*TOKENS*/
+/* 왼쪽 질문 목록(고정) + 가운데 단계 카드 + 아래 설명 패널. 색: 사람 주황 · 코드 파랑 · AI 보라(공통 토큰) */
+body{--muted:var(--sub);--blue:var(--acc);--purple:var(--ai-line);--orange:var(--human-line);--pre:var(--soft);--sel:var(--acc-soft)}
+.top{position:sticky;top:0;z-index:5;height:var(--head);display:flex;gap:16px;align-items:center;justify-content:space-between;background:var(--paper);border-bottom:1px solid var(--line);padding:0 20px}
+.brand{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.brand b{font-size:18px}.brand span{color:var(--muted);font-size:13px;margin-left:10px}
+/* 위쪽 탭: 서로 다른 정보 화면으로 가는 메뉴다. 오른쪽 위 «디자인»은 같은 내용을 다른 모양으로 보는 것(DESIGN.md 2-4) */
+.tabs{display:flex;gap:4px;overflow-x:auto;min-width:0;margin-left:auto}
+.tabs button{border:0;background:transparent;color:var(--ink);font:inherit;font-size:14px;padding:7px 12px;border-radius:8px;cursor:pointer;white-space:nowrap}
+.tabs button:hover{background:var(--soft)}.tabs button[aria-selected="true"]{background:var(--acc-soft);color:var(--acc);font-weight:700}
+.layout{display:grid;grid-template-columns:250px minmax(0,1fr);max-width:1400px;margin:0 auto}
+aside{position:sticky;top:var(--head);align-self:start;height:calc(100vh - var(--head));overflow-y:auto;border-right:1px solid var(--line);background:var(--paper);padding:14px 10px}
+aside h6{margin:4px 8px 8px;font-size:12px;color:#8a91a3;font-weight:700}
 .qbtn{display:grid;grid-template-columns:22px 1fr;gap:2px 6px;width:100%;text-align:left;border:0;background:transparent;color:var(--ink);font:inherit;padding:8px;border-radius:6px;cursor:pointer}
 .qbtn small{grid-column:2;color:var(--muted);font-size:.78rem;line-height:1.3}
 .qbtn .n{color:var(--muted);font-size:.8rem;padding-top:2px}
 .qbtn b{font-size:.9rem;line-height:1.35}
 .qbtn[aria-current="true"]{background:var(--sel)}
-main{padding-block:18px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));min-width:0}
+main{padding:20px 28px 60px;min-width:0}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--paper);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin:0 0 14px}
+.kpis div{padding:10px 16px;border-right:1px solid var(--line)}.kpis div:last-child{border-right:0}.kpis b{display:block;font-size:22px;letter-spacing:-.02em;line-height:1.3}.kpis span{font-size:13px;color:var(--sub)}
 .crumb{color:var(--muted);font-size:.82rem}
 h1{font-size:1.45rem;margin:2px 0 10px;text-wrap:balance}
 .said{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-bottom:12px}
@@ -40,11 +36,11 @@ h1{font-size:1.45rem;margin:2px 0 10px;text-wrap:balance}
 .card{position:relative;text-align:left;border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;font:inherit;color:var(--ink);cursor:pointer;min-height:104px}
 .card:not(:last-child)::after{content:"→";position:absolute;right:-17px;top:40%;color:var(--muted);font-size:.9rem}
 .card.human{background:var(--human);border-color:color-mix(in srgb,var(--orange) 45%,var(--line))}
-.card.code{background:var(--code);border-color:color-mix(in srgb,var(--blue) 35%,var(--line))}
+.card.code{background:var(--code);border-color:color-mix(in srgb,var(--code-line) 35%,var(--line))}
 .card.ai{background:var(--ai);border-color:color-mix(in srgb,var(--purple) 40%,var(--line))}
 .card[aria-pressed="true"]{outline:3px solid var(--blue);outline-offset:1px}
 .card:focus-visible,.qbtn:focus-visible,.tabs button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-.card .k{display:flex;justify-content:space-between;font-size:.74rem;color:var(--muted);font-weight:600}
+.card .k{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);font-weight:600}
 .card .t{display:block;font-weight:700;font-size:.98rem;line-height:1.35;margin:4px 0}
 .card .s{display:block;font-size:.8rem;color:var(--muted);line-height:1.4;word-break:break-all}
 .panel{margin-top:14px;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
@@ -68,10 +64,28 @@ details{margin:6px 0 10px}details summary{cursor:pointer;color:var(--blue);font-
 .intro{max-width:72ch;color:var(--muted)}
 table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:600}
 .tw{overflow-x:auto;background:var(--paper);border:1px solid var(--line);border-radius:10px}
-@media (max-width:820px){.layout{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line)}.io{grid-template-columns:1fr}.card:not(:last-child)::after{display:none}}
+@media (max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto;max-height:none;border-right:0;border-bottom:1px solid var(--line)}#qlist{display:flex;gap:6px;overflow-x:auto}.qbtn{min-width:170px}main{padding:16px 14px 50px}.io{grid-template-columns:minmax(0,1fr)}.card:not(:last-child)::after{display:none}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis div:nth-child(2){border-right:0}.top{padding:0 14px}.brand span{display:none}}
+/* 디자인: 비교표 — 단계를 표 한 줄씩 */
+.steps{width:100%;border-collapse:collapse;font-size:14px}.steps th{background:var(--soft);color:var(--sub);font-size:13px;font-weight:600;text-align:left;padding:8px 12px}
+.steps td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}.steps tr.row{cursor:pointer}.steps tr.row:hover{background:#fafbfd}
+.steps tr.row[aria-selected="true"]{background:var(--acc-soft)}.steps .who{display:inline-block;font-size:12px;font-weight:700;border-radius:6px;padding:1px 8px}
+.who.human{background:var(--human);color:#9a5a00}.who.code{background:var(--code);color:var(--code-line)}.who.ai{background:var(--ai);color:var(--ai-line)}
+/* 디자인: 문서 3단 — 단계마다 펼치기 + 오른쪽 고정 단계 목차 */
+.d2{display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:20px}
+.stepnav{position:sticky;top:calc(var(--head) + 16px);align-self:start;font-size:13px}.stepnav b{display:block;font-size:12px;color:#8a91a3;margin:0 0 6px}
+.stepnav a{display:block;padding:5px 8px;border-radius:8px;color:var(--sub);text-decoration:none}.stepnav a:hover{background:var(--acc-soft);color:var(--acc)}
+.acc{border:1px solid var(--line);border-radius:12px;margin:8px 0;background:var(--paper)}.acc>summary{cursor:pointer;list-style:none;padding:11px 14px;display:flex;gap:10px;align-items:baseline}
+.acc>summary::-webkit-details-marker{display:none}.acc>summary .no{color:var(--sub);font-size:13px;min-width:1.6em}.acc>summary .tt{font-weight:700}.acc>summary .sb{color:var(--sub);font-size:13px;margin-left:auto;text-align:right}
+.acc>.body{padding:0 14px 12px}
+/* 디자인: 잡지형 — 큰 번호의 세로 목록, 흰 바탕 · 가는 선 */
+.ed .it{display:grid;grid-template-columns:70px minmax(0,1fr);gap:16px;padding:16px 0;border-top:1px solid var(--line)}.ed .it:first-child{border-top:0}
+.ed .no{font-size:32px;font-weight:800;color:#cfd3db;line-height:1}.ed .kd{font-size:12px;color:var(--acc);font-weight:700}.ed h3{font-size:18px;margin:2px 0 4px}.ed p{margin:0 0 6px;color:var(--sub)}
+body[data-design=editorial] .board,body[data-design=editorial] .panel,body[data-design=editorial] .said,body[data-design=editorial] .kpis,body[data-design=editorial] .item,body[data-design=editorial] .tw{border-radius:0;border-left:0;border-right:0;background:transparent}
+body[data-design=editorial] h1{font-size:30px;letter-spacing:-.02em}body[data-design=editorial] .kpis b{color:var(--acc)}
+@media (max-width:900px){.d2{grid-template-columns:minmax(0,1fr)}.stepnav{display:none}.ed .it{grid-template-columns:44px minmax(0,1fr)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
-</head><body>
+</head><body data-design="flow">
 <script id="data" type="application/json">/*DATA*/</script>
 <header class="top">
   <div class="brand"><b>@매니저</b><span id="sub">지시문과 실제 답</span></div>
@@ -82,6 +96,9 @@ table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;
     <button role="tab" data-view="outputs" aria-selected="false">결과물 형식</button>
     <button role="tab" data-view="findings" aria-selected="false">눈에 띈 것 · 다음 작업</button>
   </nav>
+  <label class="pick"><span>디자인</span><select id="design" aria-label="디자인 고르기">
+    <option value="flow">흐름 지도</option><option value="matrix">비교표</option><option value="docs">문서 3단</option><option value="editorial">잡지형</option>
+  </select></label>
 </header>
 
 <div class="layout">
@@ -94,9 +111,10 @@ table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;
       <div class="crumb" id="crumb"></div>
       <h1 id="qtitle"></h1>
       <div class="said" id="said"></div>
+      <div class="kpis" id="kpis"></div>
       <div class="legend"><span><i style="background:var(--human)"></i>사람</span><span><i style="background:var(--code)"></i>코드</span><span><i style="background:var(--ai)"></i>AI 모델 — 카드에 역할(LLM · STT · OCR)을 적음</span></div>
       <div class="board">
-        <p class="hint">번호 순서대로 진행된다. 카드를 누르면 아래에 그 단계에서 모델이 받은 것과 돌려준 것이 나온다. 보라 카드의 모델은 팀 서버 · 내 PC 에서 도는 우리 모델이 맡는 자리다(«활용하는 모델» 탭). <span id="cond"></span></p>
+        <p class="hint">카드를 누르면 아래에 그 단계의 입력과 출력이 나온다. <span id="cond"></span></p>
         <div class="grid" id="grid"></div>
       </div>
       <div class="panel" id="panel"></div>
@@ -148,15 +166,39 @@ function renderQ() {
     (q.flow ? ` · <a href="../service-explained/ai-service-explained.html#flow/${q.flow}">전체 흐름에서 이 상황 보기</a>` : '');
   $('#qtitle').textContent = `«${q.text.length > 34 ? q.text.slice(0, 34) + '…' : q.text}»`;
   $('#said').innerHTML = `<span>보낸 말</span>${esc(q.text)}`;
-  $('#grid').innerHTML = q.steps.map((s, i) =>
-    `<button class="card ${s.who}" data-i="${i}" aria-pressed="${i === si}"><span class="k"><span>${esc(s.kind)}</span><span>${String(i + 1).padStart(2, '0')}</span></span>` +
-    `<span class="t">${esc(s.title)}</span><span class="s">${esc(s.sub)}</span></button>`).join('');
-  renderStep();
+  const n = (re) => q.steps.filter((s) => re.test(s.kind)).length;   // 단계 카드의 종류 글(«AI · LLM — …», «코드 · …»)로 센다
+  $('#kpis').innerHTML = [[n(/LLM/), 'LLM 호출'], [n(/STT|OCR/), 'STT · OCR'], [n(/^코드/), '코드 단계'], [q.steps.length, '전체 단계']]
+    .map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
+  drawBoard();
+}
+// 단계 표시: 오른쪽 위 «디자인»에 따라 카드(흐름 지도) · 표(비교표) · 펼치기 + 목차(문서 3단) · 번호 목록(잡지형)
+function drawBoard() {
+  const q = D.questions[qi], g = $('#grid'), no = (i) => String(i + 1).padStart(2, '0');
+  $('#panel').hidden = design === 'docs' || design === 'editorial';
+  if (design === 'matrix') {
+    g.className = '';
+    g.innerHTML = `<div class="tw"><table class="steps"><thead><tr><th>번호</th><th>누가</th><th>단계</th><th>하는 일</th></tr></thead><tbody>` +
+      q.steps.map((s, i) => `<tr class="row" data-i="${i}" aria-selected="${i === si}"><td>${no(i)}</td><td><span class="who ${s.who}">${esc(s.kind)}</span></td><td><b>${esc(s.title)}</b></td><td>${esc(s.sub)}</td></tr>`).join('') + '</tbody></table></div>';
+  } else if (design === 'docs') {
+    g.className = '';
+    g.innerHTML = `<div class="d2"><div>` + q.steps.map((s, i) => `<details class="acc" id="st-${i}"${i === si ? ' open' : ''}><summary><span class="no">${no(i)}</span><span class="tt">${esc(s.title)}</span><span class="sb">${esc(s.kind)}</span></summary><div class="body">${stepHtml(i)}</div></details>`).join('') +
+      `</div><nav class="stepnav" aria-label="단계 목차"><b>단계</b>` + q.steps.map((s, i) => `<a href="#st-${i}" data-open="${i}">${no(i)} ${esc(s.title)}</a>`).join('') + '</nav></div>';
+  } else if (design === 'editorial') {
+    g.className = 'ed';
+    g.innerHTML = q.steps.map((s, i) => `<div class="it"><div class="no">${no(i)}</div><div><div class="kd">${esc(s.kind)}</div><h3>${esc(s.title)}</h3><p>${esc(s.sub)}</p><details${i === si ? ' open' : ''}><summary>받은 것 · 돌려준 것</summary>${stepHtml(i)}</details></div></div>`).join('');
+  } else {
+    g.className = 'grid';
+    g.innerHTML = q.steps.map((s, i) =>
+      `<button class="card ${s.who}" data-i="${i}" aria-pressed="${i === si}"><span class="k"><span>${esc(s.kind)}</span><span>${no(i)}</span></span>` +
+      `<span class="t">${esc(s.title)}</span><span class="s">${esc(s.sub)}</span></button>`).join('');
+  }
+  if (!$('#panel').hidden) renderStep();
 }
 function blocks(list, cls) { return (list || []).map(([h, t]) => `<h3>${esc(h)}</h3><pre class="${cls || ''}">${esc(t)}</pre>`).join(''); }
-function renderStep() {
-  const s = D.questions[qi].steps[si];
-  let h = `<div class="crumb">${si + 1} / ${D.questions[qi].steps.length} · ${esc(s.kind)}</div><h2>${esc(s.title)}</h2><p class="does">${esc(s.does)}</p>`;
+function renderStep() { $('#panel').innerHTML = stepHtml(si); }
+function stepHtml(i) {
+  const s = D.questions[qi].steps[i];
+  let h = `<div class="crumb">${i + 1} / ${D.questions[qi].steps.length} · ${esc(s.kind)}</div><h2>${esc(s.title)}</h2><p class="does">${esc(s.does)}</p>`;
   if (s.who === 'ai' && s.layers) {   // LLM 호출: 지시문 칩 · 받은 것 · 돌려준 것. STT · OCR 카드는 아래 blocks 로
     h += `<div class="chips">${s.layers.map((l) => `<span class="chip">${esc(l)}</span>`).join('')}</div>`;
     h += `<details><summary>이 호출에서 모델이 받은 지시문 전체 보기</summary><pre>${esc(s.system)}</pre></details>`;
@@ -165,7 +207,7 @@ function renderStep() {
   } else {
     h += blocks(s.blocks);
   }
-  $('#panel').innerHTML = h;
+  return h;
 }
 function renderStatic() {
   const m = D.meta || {};
@@ -190,10 +232,19 @@ function show(view) {
 }
 document.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) show(b.dataset.view); });
 $('#qlist').addEventListener('click', (e) => { const b = e.target.closest('.qbtn'); if (!b) return; qi = +b.dataset.i; si = firstAi(); renderList(); renderQ(); show('flow'); });
-$('#grid').addEventListener('click', (e) => { const b = e.target.closest('.card'); if (!b) return; si = +b.dataset.i;
-  document.querySelectorAll('.card').forEach((c) => c.setAttribute('aria-pressed', String(c === b))); renderStep(); });
+$('#grid').addEventListener('click', (e) => {
+  const o = e.target.closest('[data-open]'); if (o) { const d = $('#st-' + o.dataset.open); if (d) d.open = true; return; }
+  const b = e.target.closest('.card, tr.row'); if (!b) return; si = +b.dataset.i;
+  document.querySelectorAll('.card').forEach((c) => c.setAttribute('aria-pressed', String(c === b)));
+  document.querySelectorAll('tr.row').forEach((c) => c.setAttribute('aria-selected', String(c === b))); renderStep(); });
+let design = 'flow';
+try { design = localStorage.getItem('prompts-design') || 'flow'; } catch (e) {}
+if (!['flow', 'matrix', 'docs', 'editorial'].includes(design)) design = 'flow';
+function setDesign(d) { design = d; document.body.dataset.design = d; $('#design').value = d; try { localStorage.setItem('prompts-design', d); } catch (e) {} drawBoard(); }
+$('#design').addEventListener('change', (e) => setDesign(e.target.value));
 function firstAi() { const i = D.questions[qi].steps.findIndex((s) => s.who === 'ai'); return i < 0 ? 0 : i; }
 si = firstAi();
+document.body.dataset.design = design; $('#design').value = design;
 renderList(); renderQ(); renderStatic();
 const hash = location.hash.slice(1);
 if (['models', 'flow', 'prompts', 'outputs', 'findings'].includes(hash)) show(hash);

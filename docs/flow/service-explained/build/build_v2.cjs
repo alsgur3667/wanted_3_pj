@@ -418,16 +418,17 @@ payload.roleSources={login:source(C,166,171),dev:source('host/presets/dev.yaml',
 payload.legacy.evidence='<section id="evidence"><h2>현재 코드 근거</h2><p>각 단계의 근거 버튼은 같은 HTML 안의 코드 원문을 연다. 줄 번호와 코드 조각은 최종 대조 때 읽은 판을 기준으로 함께 갱신했다.</p>'+Object.values(evidence).map((e,i)=>`<details class="source" id="current-source-${i}"><summary>${esc(e.file)}:${e.start}–${e.end}</summary><pre><code>${esc(e.text)}</code></pre></details>`).join('')+'</section>';
 fs.writeFileSync(path.join(BUILD,'v2-flow-data.json'),JSON.stringify(payload,null,2),'utf8');
 
-const CSS=fs.readFileSync(path.join(BUILD,'v2-style.css'),'utf8')+'\n'+fs.readFileSync(path.join(BUILD,'v3-role-style.css'),'utf8')+'\n'+fs.readFileSync(path.join(BUILD,'v4-model-style.css'),'utf8')+'\n'+fs.readFileSync(path.join(BUILD,'v5-arch-style.css'),'utf8');
+const CSS=fs.readFileSync(path.join(OUT,'..','shared','tokens.css'),'utf8')+'\n'+fs.readFileSync(path.join(BUILD,'v2-style.css'),'utf8')+'\n'+fs.readFileSync(path.join(BUILD,'v3-role-style.css'),'utf8')+'\n'+fs.readFileSync(path.join(BUILD,'v4-model-style.css'),'utf8')+'\n'+fs.readFileSync(path.join(BUILD,'v5-arch-style.css'),'utf8');
 const clientJS=fs.readFileSync(path.join(BUILD,'v2-client.js'),'utf8');
 const lastRender=clientJS.lastIndexOf('\nrender();');
 const JS=clientJS.slice(0,lastRender)+'\n'+fs.readFileSync(path.join(BUILD,'v3-roles.js'),'utf8')+'\n'+fs.readFileSync(path.join(BUILD,'v4-models.js'),'utf8')+'\n'+fs.readFileSync(path.join(BUILD,'v5-arch.js'),'utf8')+'\nrender();';
 const html=`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>@매니저 — 요청별 전체 흐름</title><style>${CSS}
-${fs.readFileSync(path.join(BUILD,'v7-card-style.css'),'utf8')}</style></head><body>
-<header class="top"><div class="brand">@매니저 <span>요청별 전체 흐름</span></div><nav aria-label="설명서 메뉴"><button data-page="flows" class="active">흐름 보기</button><button data-page="overview">전체 구조</button><button data-page="arch">앱 구조</button><button data-page="models">모델 지도</button><button data-page="roles">직군별 답변</button><button data-page="claims">알고 있던 내용 확인</button><button data-page="evidence">코드 근거</button></nav></header>
+${fs.readFileSync(path.join(BUILD,'v7-card-style.css'),'utf8')}
+${fs.readFileSync(path.join(BUILD,'v8-design-style.css'),'utf8')}</style></head><body>
+<header class="top"><div class="brand">@매니저 <span>요청별 전체 흐름</span></div><nav aria-label="설명서 메뉴"><button data-page="flows" class="active">흐름 보기</button><button data-page="overview">전체 구조</button><button data-page="arch">앱 구조</button><button data-page="models">모델 지도</button><button data-page="roles">직군별 답변</button><button data-page="claims">알고 있던 내용 확인</button><button data-page="evidence">코드 근거</button></nav><label class="pick"><span>디자인</span><select id="design" aria-label="디자인 고르기"><option value="flow">흐름 지도</option><option value="matrix">비교표</option><option value="docs">문서 3단</option><option value="editorial">잡지형</option></select></label></header>
 <div class="shell"><aside id="sidebar" aria-label="요청 종류 선택"></aside><main id="main"></main></div>
 <dialog id="source-dialog"><div class="dialog-head"><h2 id="source-title"></h2><button id="close-source" aria-label="코드 근거 닫기">닫기 ×</button></div><pre id="source-code"></pre></dialog>
-<script id="flow-data" type="application/json">${JSON.stringify(payload).replace(/</g,'\\u003c')}</script><script>${JS}</script><script>${fs.readFileSync(path.join(BUILD,'v7-card.js'),'utf8')}</script></body></html>`;
+<script id="flow-data" type="application/json">${JSON.stringify(payload).replace(/</g,'\\u003c')}</script><script>${JS}</script><script>${fs.readFileSync(path.join(BUILD,'v7-card.js'),'utf8')}</script><script>${fs.readFileSync(path.join(BUILD,'v8-design.js'),'utf8')}</script></body></html>`;
 fs.writeFileSync(target,html,'utf8');
 fs.writeFileSync(path.join(BUILD,'v2-code-snapshot.json'),JSON.stringify(SNAP),'utf8');
 if(process.argv.includes('--refresh-manifest'))fs.writeFileSync(manifestPath,JSON.stringify(hashes,null,2)+'\n','utf8');
