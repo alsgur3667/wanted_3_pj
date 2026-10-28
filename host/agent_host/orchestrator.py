@@ -18,7 +18,7 @@ from pydantic import ValidationError
 from agent_host.approvals import ApprovalBroker
 from agent_host.attachments import content_for_llm
 from agent_host.flow import (NODES, Node, Route, allowed, already_asked, answering_question, ask_missing,
-                             check_missing, classify)
+                             check_missing, classify, missing_input)
 from agent_host.llm import LLM, LLMError, ToolCall
 from agent_host.presets import DEFAULT_PRESET, Preset
 from agent_host.registry import SEPARATOR, Registry
@@ -156,7 +156,9 @@ class Orchestrator:
                     route = Route("request", "되물은 질문에 답함", route.confidence)
                 node = NODES[route.intent]
                 if route.intent == "request" and not already_asked(self.store.messages(conversation_id)):
-                    _, asked = await check_missing(self.llm, content_for_llm(message), meta)
+                    earlier = [content_for_llm(m) for m in self.store.messages(conversation_id)[:-1]
+                               if m.get("role") == "user" and m.get("author") == author]
+                    _, asked = await check_missing(self.llm, missing_input(content_for_llm(message), earlier), meta)
                     _checked_missing = True
             except LLMError as e:
                 error = {"type": "error", "message": str(e), "retryable": e.retryable}

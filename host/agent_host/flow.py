@@ -62,10 +62,13 @@ ASK_AT_MOST = 2
 ASK_ORDER = ("device", "when", "expected", "screen", "steps")   # 두 가지만 물을 때 앞에서부터
 
 MISSING_PROMPT = "\n".join([
-    "너는 요청 정리 담당이다. 요청 글(캡처에서 읽은 글자 포함)에 아래 정보가 들어 있는지 판단한다.",
+    "너는 요청 정리 담당이다. 요청 글(캡처에서 읽은 글자 포함)에 아래 정보가 들어 있는지 판단한다."
+    " «앞선 말»이 함께 오면 그 말에 나온 정보도 있는 것으로 본다.",
     *[f"- {name}: {desc}" for name, desc in FIELDS.items()],
     "말이나 캡처에서 뻔하게 알 수 있으면 있는 것으로 본다. 예: «로그인 버튼을 눌러도 반응이 없다»에는 화면(로그인 버튼)과"
     " 기대 결과(반응해야 함)가 있다.",
+    "재현 방법(steps)은 무엇을 하면 생기는지다. 한 동작으로 생기면 그 동작이 재현 방법이고(«로그인 버튼을 눌러도 반응이 없다»),"
+    " 순서를 말했으면 그 순서가 재현 방법이다(«결제하고 완료 화면으로 넘어가면 그래요»). 둘 다 steps 가 있다.",
     "기능 요청에서 하고 싶은 일(예: 엑셀로 내려받기)이 있으면 expected 가, 어느 화면 이야기인지 나오면(예: 주문 내역) screen 이 있다.",
     "kind는 bug(버그) · feature(기능 요청) · design(디자인 요청) 중 하나다. 글씨 크기 · 색 · 배치처럼 화면 모양 문제는 design 이다.",
     '다른 말 없이 JSON 하나로만 답한다. 예: {"kind": "bug", "present": ["screen", "expected"]}',
@@ -251,6 +254,18 @@ async def classify(llm, text: str, role_label: str, meta: dict | None = None, re
         user += "\n\n관련 항목(작업 도구에서 찾음):\n" + "\n".join(
             f"- {i.key} {i.title} ({i.state})" + (f" — {i.note}" if getattr(i, "note", "") else "") for i in related)
     return parse_route(await _ask(llm, CLASSIFY_PROMPT, user, meta, "flow/classify"))
+
+
+EARLIER = 3   # 빠진 정보 확인에 함께 넘기는 같은 사람의 앞선 말 수
+
+
+def missing_input(current: str, earlier: list[str]) -> str:
+    """빠진 정보 확인에 넘길 글. 앞 말에 기기 · 빈도를 다 말하고 «이거 이슈로 올려 주세요»라고 하면
+    지금 말만으로는 다 없다고 판단한다(10/28 S1-pm-bug-05). 같은 사람의 앞선 말을 함께 준다."""
+    earlier = [e for e in earlier if e][-EARLIER:]
+    if not earlier:
+        return current
+    return "앞선 말(같은 사람, 오래된 것부터):\n" + "\n".join(f"- {e}" for e in earlier) + f"\n\n지금 말:\n{current}"
 
 
 async def check_missing(llm, text: str, meta: dict | None = None) -> tuple[str, list[str]]:

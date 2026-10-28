@@ -365,3 +365,9 @@ def test_요청_정리는_칸으로_이슈를_만든다():
     """10/28 A: 본문 모양은 코드가 정한다. 모델은 kind 와 fields 만 넣는다."""
     prompt = NODES["request"].prompt
     assert "kind" in prompt and "fields" in prompt and NODES["request"].label == "request@4"
+
+
+def test_빠진_정보_확인은_한_동작이나_말한_순서를_재현_방법으로_본다():
+    """10/28 측정: S1-qa-bug-02 «로그인 버튼을 눌러도 반응이 없습니다 · 매번»에 8번 중 7번 «어떤 순서로 하면 다시 생기나요?»를 물었다.
+    P-request-1 «결제하고 완료 화면으로 넘어가면 바로 그래요»에도 steps 가 없다고 했다."""
+    assert "로그인 버튼을 눌러도" in MISSING_PROMPT and "넘어가면" in MISSING_PROMPT and "steps" in MISSING_PROMPT

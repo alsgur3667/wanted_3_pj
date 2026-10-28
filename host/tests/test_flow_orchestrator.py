@@ -537,3 +537,23 @@ async def test_next_turn_draft_uses_earlier_meeting_material(store, conv, tmp_pa
     await collect(orch.run_turn(conv, "회의 메모 정리해 줘: 쿠폰은 한 장만 쓰기로 했다. 현우가 PR 을 올린다.", "non_dev"))
     await collect(orch.run_turn(conv, "응 남겨 줘", "non_dev"))
     assert "쿠폰은 한 장만" in seen["turn"]["transcript"]
+
+
+async def test_빠진_정보_확인은_같은_사람의_앞선_말도_본다(store, conv):
+    """10/28 S1-pm-bug-05: 앞 말에 «아이폰 · 매번»을 다 말하고 «이거 이슈로 올려 주세요»라고 하자
+    지금 말만 본 빠진 정보 확인이 기기 · 재현 · 빈도가 모두 없다고 했다(3번 모두)."""
+    orch, llm = make(store, [route("chat"), TurnEnd("네", []),
+                             route("request"), TurnEnd('{"kind":"bug","present":["device","steps","when"]}', []),
+                             TurnEnd("초안을 만들게요", [])])
+    await collect(orch.run_turn(conv, "결제에서 쿠폰 쓰면 두 배로 빠져요. 아이폰이고 매번 그래요.", "non_dev", author="jisoo"))
+    await collect(orch.run_turn(conv, "이거 이슈로 올려 주세요", "non_dev", author="jisoo"))
+    missing_input = next(m for messages, _ in llm.calls for m in messages
+                         if m["role"] == "user" and "이거 이슈로 올려 주세요" in m["content"] and "앞선 말" in m["content"])
+    assert "아이폰이고 매번" in missing_input["content"]
+
+
+async def test_앞선_말이_없으면_빠진_정보_확인은_지금_말만(store, conv):
+    orch, llm = make(store, [route("request"), TurnEnd('{"kind":"bug","present":["device","steps","when"]}', []),
+                             TurnEnd("초안", [])])
+    await collect(orch.run_turn(conv, "아이폰에서 로그인 버튼이 매번 안 눌려요", "non_dev"))
+    assert llm.calls[1][0][-1]["content"] == "아이폰에서 로그인 버튼이 매번 안 눌려요"
