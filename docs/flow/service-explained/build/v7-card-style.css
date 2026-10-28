@@ -1,0 +1,10 @@
+#step-card{position:fixed;z-index:50;width:min(400px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;background:#fff;border:1px solid #c9d5e1;border-radius:14px;box-shadow:0 12px 32px rgba(32,51,71,.18);padding:16px 18px 12px;font-size:14px;color:#203347}
+#step-card[hidden]{display:none}
+#step-card h4{margin:6px 0 10px;font-size:17px;line-height:1.35}
+.sc-head{display:flex;justify-content:space-between;align-items:center}
+.sc-kind{font-size:12px;font-weight:700;border-radius:6px;padding:2px 8px}.sc-kind.k-ai{background:#eee9fb;color:#5a3fb3}.sc-kind.k-code{background:#e6f0fb;color:#2f5f95}.sc-kind.k-human{background:#fdecea;color:#a2412f}
+.sc-count{font-size:12px;color:#6b8196}
+.sc-row{display:grid;grid-template-columns:78px 1fr;gap:10px;padding:8px 0;border-top:1px solid #e6ecf2;line-height:1.5}
+.sc-label{color:#4d6680;font-size:13px}.sc-value{word-break:keep-all;overflow-wrap:anywhere}
+.sc-value code{font-size:13px;background:#f1f4f8;border-radius:4px;padding:0 4px}.sc-path{font-size:12px;color:#6b8196}
+.sc-foot{margin:8px 0 0;padding-top:8px;border-top:1px solid #e6ecf2;font-size:12px;color:#6b8196}
