@@ -13,7 +13,7 @@
 | [models.yaml](models.yaml) | «활용하는 모델» 탭 — 역할별 모델 | 팀이 고친다 |
 | [notes.yaml](notes.yaml) | «눈에 띈 것 · 다음 작업» 탭 — 녹화를 보고 적은 것과 결정 | 팀이 고친다 |
 
-만드는 코드: `scripts/build_prompt_viewer.py`(녹화 · 페이지), 페이지 틀: `scripts/prompt_viewer_template.html`.
+만드는 코드: [build/build_prompt_viewer.py](build/build_prompt_viewer.py)(녹화 · 페이지), 페이지 틀: [build/template.html](build/template.html). 시험은 `scripts/tests/test_build_prompt_viewer.py`.
 
 ## 페이지 탭
 
@@ -31,13 +31,13 @@
 
 ```bash
 # 키 · 모델: SCENARIO_API_KEY · SCENARIO_MODEL · SCENARIO_REASONING_EFFORT(run_scenarios.py 와 같다)
-python scripts/build_prompt_viewer.py                     # 전부 녹화 → 페이지
-python scripts/build_prompt_viewer.py --only P-report-2:report   # 일부만 다시 녹화(나머지는 최근 녹화에서)
-python scripts/build_prompt_viewer.py --build-only        # 녹화 없이 페이지만(models.yaml · notes.yaml 을 고쳤을 때)
+python docs/flow/prompts/build/build_prompt_viewer.py                     # 전부 녹화 → 페이지
+python docs/flow/prompts/build/build_prompt_viewer.py --only P-report-2:report   # 일부만 다시 녹화(나머지는 최근 녹화에서)
+python docs/flow/prompts/build/build_prompt_viewer.py --build-only        # 녹화 없이 페이지만(models.yaml · notes.yaml 을 고쳤을 때)
 ```
 
 - 녹화 조건: 호스트를 프로세스 안에서 띄우고, 가짜 GitHub(시연 저장소 «쇼핑앱»)를 쓴다. OCR · STT 결과는 시나리오에 미리 적어 둔 값을 쓴다
-- 질문 목록은 `scripts/build_prompt_viewer.py` 의 `QUESTIONS`(질문 본문은 `docs/tests/role-pairs/pairs.yaml` · `docs/tests/scenarios/`)
+- 질문 목록은 `build/build_prompt_viewer.py` 의 `QUESTIONS`(질문 본문은 `docs/tests/role-pairs/pairs.yaml` · `docs/tests/scenarios/`)
 - 녹화에는 지시문 · 가짜 저장소 내용 · 답만 들어간다. 키는 남기지 않는다
 
 ## 녹화 목록

@@ -1,13 +1,13 @@
 """매니저 지시문 페이지 — LLM 이 실제로 받은 지시문 · 도구 설명과 돌려준 답을 녹화해 단계 카드 페이지로 만든다.
 
-    python scripts/build_prompt_viewer.py                    질문 세트를 녹화하고 페이지까지(유료 API 를 부른다)
-    python scripts/build_prompt_viewer.py --build-only       가장 최근 녹화로 페이지만 다시
-    python scripts/build_prompt_viewer.py --only S1-1:scenario,P-status-2:non_dev   일부만 다시 녹화(나머지는 최근 녹화에서)
+    python docs/flow/prompts/build/build_prompt_viewer.py                    질문 세트를 녹화하고 페이지까지(유료 API 를 부른다)
+    python docs/flow/prompts/build/build_prompt_viewer.py --build-only       가장 최근 녹화로 페이지만 다시
+    python docs/flow/prompts/build/build_prompt_viewer.py --only S1-1:scenario,P-status-2:non_dev   일부만 다시 녹화(나머지는 최근 녹화에서)
 
 결과
-- docs/prompts/recordings/<날짜-시각>-<label>.json   녹화 원본. 실행마다 새 파일(지시문을 고치기 전 · 뒤 비교용)
-- docs/prompts/manager-prompts.html                  페이지(최신본, 덮어씀)
-- 페이지의 «활용하는 모델» 표는 docs/prompts/models.yaml, «눈에 띈 것 · 다음 작업»은 notes.yaml 에서 읽는다(팀이 고친다)
+- docs/flow/prompts/recordings/<날짜-시각>-<label>.json   녹화 원본. 실행마다 새 파일(지시문을 고치기 전 · 뒤 비교용)
+- docs/flow/prompts/manager-prompts.html                  페이지(최신본, 덮어씀)
+- 페이지의 «활용하는 모델» 표는 docs/flow/prompts/models.yaml, «눈에 띈 것 · 다음 작업»은 notes.yaml 에서 읽는다(팀이 고친다)
 
 모델: run_scenarios.py 와 같다(SCENARIO_API_KEY · SCENARIO_MODEL · SCENARIO_BASE_URL · SCENARIO_REASONING_EFFORT).
 호스트를 프로세스 안에서 띄우고 가짜 GitHub(시연 저장소)를 쓴다. OCR · STT 결과는 시나리오에 적어 둔 값을 쓴다.
@@ -22,11 +22,11 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[4]   # docs/flow/prompts/build → 저장소 맨 위
 HOST = ROOT / "host"
-OUT_DIR = ROOT / "docs" / "prompts"
-TEMPLATE = Path(__file__).with_name("prompt_viewer_template.html")
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+OUT_DIR = ROOT / "docs" / "flow" / "prompts"
+TEMPLATE = Path(__file__).with_name("template.html")
+sys.path.insert(0, str(ROOT / "scripts"))   # eval_roles · run_scenarios(측정 코드)를 같이 쓴다
 sys.path.insert(0, str(HOST))
 
 # 녹화할 질문: (질문 ID, 직군 또는 scenario, 왼쪽 목록 이름). role-pairs(pairs.yaml) 또는 시나리오(docs/tests/scenarios)
@@ -297,7 +297,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.build_only or a.source:
         src = Path(a.source) if a.source else latest_recording(rec_dir)
         if not src:
-            print("녹화가 없다. 먼저 녹화한다: python scripts/build_prompt_viewer.py")
+            print("녹화가 없다. 먼저 녹화한다: python docs/flow/prompts/build/build_prompt_viewer.py")
             return 2
         print(build_page(json.loads(src.read_text(encoding="utf-8")), OUT_DIR / "manager-prompts.html"))
         return 0

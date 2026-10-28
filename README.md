@@ -40,7 +40,8 @@
 
 | 자료 | 무엇을 보여 주나 | 다시 만들기 |
 |---|---|---|
-| [docs/prompts/manager-prompts.html](docs/prompts/manager-prompts.html) | 매니저가 질문을 처리하는 단계 — 어떤 역할의 모델(OCR · STT · LLM)이 무엇을 받고 돌려주는지, 지시문 원문, 활용하는 모델 | `python scripts/build_prompt_viewer.py` ([안내](docs/prompts/README.md)) |
+| [docs/flow/](docs/flow/README.md) | AI 가 어떻게 동작하나 — 흐름 설명 페이지와 만드는 도구를 한 폴더에 | 페이지마다 다름([안내](docs/flow/README.md)) |
+| [docs/flow/prompts/manager-prompts.html](docs/flow/prompts/manager-prompts.html) | 매니저가 질문을 처리하는 단계 — 어떤 역할의 모델(OCR · STT · LLM)이 무엇을 받고 돌려주는지, 지시문 원문, 활용하는 모델 | `python docs/flow/prompts/build/build_prompt_viewer.py` ([안내](docs/flow/prompts/README.md)) |
 | [docs/planning/2026-10-29-role-results.md](docs/planning/2026-10-29-role-results.md) | 같은 일에 개발자 · 비개발자가 받는 답과 각자 얻는 것(실제 답) | — |
-| [docs/tests/role-pairs/README.md](docs/tests/role-pairs/README.md) | 직군별 답 품질 측정 — 비개발자 답 20/36 → 34/36 | `python scripts/eval_roles.py` |
+| [docs/tests/role-pairs/README.md](docs/tests/role-pairs/README.md) | 직군별 답 품질 측정 — 비개발자 답 20/36 → 35/36 | `python scripts/eval_roles.py` |
 | [docs/planning/2026-10-27-mid-check.md](docs/planning/2026-10-27-mid-check.md) | 10/27 중간 점검 자료 — 사용자 플로우 · 데이터 · 프롬프트 | — |

@@ -1,10 +1,11 @@
-"""scripts/build_prompt_viewer.py 시험 — 녹화(LLM 이 받은 것 · 돌려준 것)를 단계 카드로 바꾸는 규칙. 모델 · 호스트 없이."""
+"""docs/flow/prompts/build/build_prompt_viewer.py 시험 — 녹화(LLM 이 받은 것 · 돌려준 것)를 단계 카드로 바꾸는 규칙. 모델 · 호스트 없이."""
 
 import json
 import sys
 from pathlib import Path
 
-import build_prompt_viewer as pv
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "docs" / "flow" / "prompts" / "build"))
+import build_prompt_viewer as pv  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "host"))
 from agent_host.flow import CLASSIFY_PROMPT, MISSING_PROMPT, NODES  # noqa: E402
