@@ -334,7 +334,7 @@ add(id,id,label,label+'는 외부 작업 없이 답하고 끝난다',example,[hu
 add('quiet','common','@매니저를 부르지 않은 팀 대화','매니저를 부르지 않으면 AI 없이 저장한다','팀원끼리 오늘 오후에 확인할게요, 라고 대화한 경우',[
 human('팀 채팅에 @매니저 없이 말을 보낸다.'),step('code','팀 채팅의 호출 여부를 본다',['team 대화 + @매니저 없음','매니저 처리로 보내지 않음'],'이 조건은 팀 채팅에 적용된다. 개인 대화나 일반 채널에 똑같이 적용되는 조건은 아니다.',A,361,373),step('code','사람 말을 저장하고 끝낸다',['대화 DB에 메시지 저장','모델·도구·승인 호출 없음'],'서버가 사용자 메시지만 저장하고 done 이벤트를 보낸다. 오케스트레이터의 run_turn은 실행하지 않는다.',A,361,384),show('팀원이 보낸 말만 보인다','AI의 답변은 생기지 않는다. 녹음을 보내려면 팀 채팅에서 @매니저와 함께 보내야 한다.')],{result:'팀 채팅 메시지만 저장 · 대화 모델 0회'});
 
-const order=[['request','버그·기능·디자인','request'],['status','진행·PR 질문','status'],['change','기술 설명·결정 변경','change'],['report','진행 보고 보내기','report'],['meeting','회의 정리','meeting'],['files','내 PC 파일 작업','files'],['chat','일반 대화','chat'],['out_of_scope','범위 안내','out_of_scope'],['unclear','원하는 일 되묻기','unclear'],['common','매니저 호출 없음','접수']];
+const order=[['request','접수 담당 · 버그·기능·디자인','request'],['change','통역 담당 · 기술 설명·결정 변경','change'],['meeting','회의 서기 · 회의 정리','meeting'],['status','보고 담당 · 진행·PR 질문','status'],['report','보고 담당 · 진행 보고 보내기','report'],['chat','창구 · 일반 대화','chat'],['out_of_scope','창구 · 범위 안내','out_of_scope'],['unclear','창구 · 원하는 일 되묻기','unclear'],['files','직원 밖 · 내 PC 파일 작업','files'],['common','매니저 호출 없음','접수']];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // feat/role-output-quality의 이슈 칸 작성·직군별 조회 표·보고 검사에 맞춘 설명.
 const PW='host/agent_host/plainwords.py';
