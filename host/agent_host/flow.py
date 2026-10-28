@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 import math
 from dataclasses import dataclass
@@ -268,8 +269,26 @@ def missing_input(current: str, earlier: list[str]) -> str:
     return "앞선 말(같은 사람, 오래된 것부터):\n" + "\n".join(f"- {e}" for e in earlier) + f"\n\n지금 말:\n{current}"
 
 
+# 코드가 글에서 바로 찾는 칸. 작은 모델(서버 Qwen3-VL-8B AWQ)이 «아이폰 15 사파리 · 매번»을 말해도
+# 기기 · 빈도가 없다고 답했다(10/28, P-request-1 3번 모두). 찾으면 모델 판단과 상관없이 있는 것으로 본다.
+# 영어 낱말은 앞뒤가 영문자가 아닐 때만(«PRice» 의 «PC» 같은 것을 세지 않게)
+_SEEN = {
+    "device": re.compile(r"아이폰|아이패드|갤럭시|안드로이드|휴대폰|핸드폰|맥북|윈도우|노트북|데스크톱|크롬|사파리|엣지|파이어폭스|웨일|"
+                         r"(?<![A-Za-z])(iphone|ipad|galaxy|android|ios|mac|windows|pc|chrome|safari|edge|firefox)(?![A-Za-z])",
+                         re.I),
+    "when": re.compile(r"매번|항상|가끔|자주|종종|간혹|계속|때때로|\d+\s*번\s*중|"
+                       r"(어제|오늘|아까|지난주|이번\s*주|업데이트\s*(후|뒤)|배포\s*(후|뒤))\s*부터"),
+}
+
+
+def seen_in_text(text: str) -> set[str]:
+    return {field for field, pattern in _SEEN.items() if pattern.search(text or "")}
+
+
 async def check_missing(llm, text: str, meta: dict | None = None) -> tuple[str, list[str]]:
-    return parse_missing(await _ask(llm, MISSING_PROMPT, text, meta, "flow/missing"))
+    kind, missing = parse_missing(await _ask(llm, MISSING_PROMPT, text, meta, "flow/missing"))
+    seen = seen_in_text(text)
+    return kind, [f for f in missing if f not in seen]
 
 
 def ask_missing(missing: list[str], similar: list | None = None) -> str:

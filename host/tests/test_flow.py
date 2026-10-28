@@ -371,3 +371,26 @@ def test_빠진_정보_확인은_한_동작이나_말한_순서를_재현_방법
     """10/28 측정: S1-qa-bug-02 «로그인 버튼을 눌러도 반응이 없습니다 · 매번»에 8번 중 7번 «어떤 순서로 하면 다시 생기나요?»를 물었다.
     P-request-1 «결제하고 완료 화면으로 넘어가면 바로 그래요»에도 steps 가 없다고 했다."""
     assert "로그인 버튼을 눌러도" in MISSING_PROMPT and "넘어가면" in MISSING_PROMPT and "steps" in MISSING_PROMPT
+
+
+# ---------- 코드 규칙 ①: 글에 기기 · 빈도 낱말이 있으면 묻지 않는다(10/28 서버 모델) ----------
+
+async def test_기기_빈도_낱말이_있으면_모델이_없다고_해도_묻지_않는다():
+    """서버 모델(Qwen3-VL-8B AWQ)이 «아이폰 15 사파리 · 매번»을 말한 P-request-1 에 3번 모두 «기기 없음»으로 답했다."""
+    llm = FakeLLM([TurnEnd('{"kind":"bug","present":[]}', [])])
+    _, missing = await check_missing(llm, "결제 완료 화면에서 주문 번호가 안 보여요. 아이폰 15 사파리에서 매번 그래요.")
+    assert missing == ["steps"]
+
+
+@pytest.mark.parametrize("text, found", [
+    ("갤럭시 S23 에서 로그인이 안 돼요", {"device"}),
+    ("PC 크롬에서 버튼이 안 눌려요", {"device"}),
+    ("Android 14 에서만 그래요", {"device"}),
+    ("어제부터 가끔 그래요", {"when"}),
+    ("배포 후부터 계속 그래요", {"when"}),
+    ("쿠폰 쓰면 금액이 이상해요", set()),
+    ("PRice 표시가 이상해요", set()),
+])
+def test_코드가_찾는_기기_빈도_낱말(text, found):
+    from agent_host.flow import seen_in_text
+    assert seen_in_text(text) == found

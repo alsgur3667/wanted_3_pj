@@ -557,3 +557,31 @@ async def test_앞선_말이_없으면_빠진_정보_확인은_지금_말만(sto
                              TurnEnd("초안", [])])
     await collect(orch.run_turn(conv, "아이폰에서 로그인 버튼이 매번 안 눌려요", "non_dev"))
     assert llm.calls[1][0][-1]["content"] == "아이폰에서 로그인 버튼이 매번 안 눌려요"
+
+
+# ---------- 코드 규칙 ②: 글 메모를 처음 받은 턴에는 저장 도구를 주지 않는다(10/28 서버 모델) ----------
+
+async def test_글_메모를_처음_받은_턴에는_회의록_저장_도구가_없다(store, conv):
+    """서버 모델이 P-meeting-1(글 메모 정리)에서 «정리해 보여 주고 묻기» 대신 3번 모두 바로 저장 도구를 불렀다."""
+    orch, llm = make(store, [route("meeting"), TurnEnd("정리했어요. 이슈로 남길까요?", []),
+                             route("meeting"), TurnEnd("남길게요", [])])
+    await collect(orch.run_turn(conv, "회의 정리해 줘. 쿠폰은 한 주문에 1장만 쓰기로 했어요", "non_dev"))
+    first = tool_names(llm.calls[1][1])
+    await collect(orch.run_turn(conv, "응 이슈로 남겨 줘", "non_dev"))
+    second = tool_names(llm.calls[3][1])
+    assert "tracker__create_task" not in first and "tracker__create_task" in second
+
+
+# ---------- 코드 규칙 ③: 한 턴에 같은 조회를 다시 부르면 실행하지 않고 앞 결과로 답하게 한다(10/28 서버 모델) ----------
+
+async def test_같은_조회를_다시_부르면_실행하지_않고_앞_결과로_답하라고_한다(store, conv):
+    """서버 모델이 진행 답변 · 통역에서 같은 찾기를 되풀이하다 도구 8번 상한에 걸려 멈췄다(5번)."""
+    again = lambda i: ToolCall(f"c{i}", "tracker__search_tasks", '{"query": "쿠폰"}')   # noqa: E731
+    other = ToolCall("c9", "tracker__search_tasks", '{"query": "배송비"}')
+    orch, _ = make(store, [route("status"), TurnEnd("", [again(1)]), TurnEnd("", [again(2)]), TurnEnd("", [other]),
+                           TurnEnd("쿠폰 일은 끝났어요", [])])
+    events = await collect(orch.run_turn(conv, "쿠폰 버그 어떻게 됐어요?", "non_dev"))
+    results = [e for e in events if e["type"] == "tool_result"]
+    assert ran == ["search", "search"]   # «쿠폰» 한 번 · «배송비» 한 번
+    assert results[1]["ok"] and "이미 같은 조회" in results[1]["summary"]
+    assert events[-1] == {"type": "done"} and not any(e["type"] == "error" for e in events)
