@@ -18,7 +18,7 @@ from pydantic import ValidationError
 from agent_host.approvals import ApprovalBroker
 from agent_host.attachments import content_for_llm
 from agent_host.flow import (NODES, Node, Route, allowed, already_asked, answering_question, ask_missing,
-                             check_missing, classify, missing_input)
+                             check_missing, classify, missing_input, only_pointing)
 from agent_host.llm import LLM, LLMError, ToolCall
 from agent_host.presets import DEFAULT_PRESET, Preset
 from agent_host.registry import SEPARATOR, Registry
@@ -27,6 +27,10 @@ from agent_host.trace import TraceLog, TurnTrace
 from agent_host.transcribe import UNAVAILABLE, SttClient, SttUnavailable, TranscribeError, stt_prompt, transcribe
 from agent_host.store import Store, effective_settings, missing_required
 
+# 글 메모 첫 턴에 지시문 끝에 붙이는 줄. 위 지시문의 회의록 칸(kind · quote · time · speakers)을 글에 그대로 옮기는 일이 있었다(10/28)
+MEMO_FIRST_TURN = ("이번 턴에는 저장 도구가 없다. 결정 · 할 일(담당 · 기한) · 보류 · 질문을 사람이 읽는 목록으로 정리해 보여 준다."
+                   " 회의록 칸 이름(kind · quote · time · owner · speakers · how 같은 영어 칸 이름)은 쓰지 않는다."
+                   " 끝에 «이 내용을 회의록과 할 일 이슈로 남길까요?»라고 묻는다.")
 MEMO_WRITE_TOOLS = ("tracker__draft_minutes", "tracker__save_minutes", "tracker__create_task")   # 글 메모 첫 턴에 빼는 도구
 
 
@@ -156,6 +160,9 @@ class Orchestrator:
                     # 짧은 답(아이폰이에요)은 chat으로 자신 있게, 형식이 깨지면 확신도 없는 unclear로 온다.
                     # 다른 일(status 등)을 분명히 고르면 화제를 바꾼 것이라 그대로 둔다. 원치 않는 이슈는 승인 카드에서 거절된다
                     route = Route("request", "되물은 질문에 답함", route.confidence)
+                if not message.get("images") and only_pointing(message.get("content") or ""):
+                    # «이거 좀 봐 주세요»: 무엇을 원하는지 글에 없다. 서버 모델은 요청 · 대화로 분류했다(10/28) — 코드가 되묻기로
+                    route = Route("unclear", "가리키는 말만 있음", route.confidence)
                 node = NODES[route.intent]
                 if route.intent == "request" and not already_asked(self.store.messages(conversation_id)):
                     earlier = [content_for_llm(m) for m in self.store.messages(conversation_id)[:-1]
@@ -193,6 +200,7 @@ class Orchestrator:
                 # 글 메모는 먼저 정리해 보여 주고 묻는다(지시문). 서버 모델은 이 지시를 따르지 않고 바로 저장했다(10/28) —
                 # 처음 받은 턴에는 저장 도구를 주지 않아 물을 수밖에 없게 한다. 다음 턴(«남겨 줘»)부터 준다
                 tools = [t for t in tools if t["function"]["name"] not in MEMO_WRITE_TOOLS]
+                system = f"{system}\n{MEMO_FIRST_TURN}"
 
         opened: list[str] = []
         unanswered: list[str] = []  # 이번 LLM 응답의 도구 호출
