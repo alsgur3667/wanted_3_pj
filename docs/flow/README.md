@@ -80,6 +80,8 @@ docs/flow/
 
 | 페이지 | 언제 | 어떻게 |
 |---|---|---|
-| prompts | 지시문(`host/agent_host/flow.py` · `host/presets/`) · 도구 설명 · 흐름 코드를 바꾼 뒤 | `python docs/flow/prompts/build/build_prompt_viewer.py` — 유료 API 로 질문 12개를 녹화한다. 자세한 것은 [prompts/README.md](prompts/README.md), 스킬 `prompt-viewer` |
+| prompts | 지시문(`host/agent_host/flow.py` · `host/presets/`) · 도구 설명 · 흐름 코드를 바꾼 뒤 | 지시문만 바뀌었으면 `python docs/flow/prompts/build/build_prompt_viewer.py --build-only`(유료 API 없이 최근 녹화로, «지시문 원문» 탭은 지금 코드에서 읽는다). 답까지 새로 보려면 `--build-only` 없이 — 유료 API 로 질문 12개를 녹화한다. 자세한 것은 [prompts/README.md](prompts/README.md), 스킬 `prompt-viewer` |
 | service-explained | 흐름 코드를 바꾼 뒤 | [service-explained/README.md](service-explained/README.md) |
 | portfolio | 모델을 바꾸거나 새로 쟀을 때, 결정이 바뀌었을 때 | `content.yaml` 을 고치고 `python docs/flow/portfolio/build/build_portfolio.py`. 모델 · 서버 없이 돈다. 저장소 경로 링크가 가리키는 파일이 없으면 멈춘다 |
+
+세 페이지 모두 올려둔 HTML 이 지금 코드 · 내용으로 다시 만든 것과 같은지 시험이 본다(prompts · portfolio 는 `scripts/tests`, service-explained 는 생성기의 코드 근거 대조표 검사). 지시문 · 흐름 코드 · `content.yaml` 을 고친 PR 에는 다시 만든 페이지를 함께 넣는다.

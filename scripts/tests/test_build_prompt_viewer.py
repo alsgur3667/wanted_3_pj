@@ -144,3 +144,13 @@ def test_페이지는_공통_토큰을_쓰고_탭은_그대로_디자인은_드�
     for d in ("flow", "matrix", "docs", "editorial"):
         assert f'<option value="{d}">' in html
     assert "prefers-color-scheme:dark" not in html
+
+
+def test_올려둔_지시문_페이지는_지금_코드로_다시_만든_것과_같다(tmp_path):
+    """지시문 원문 탭은 녹화가 아니라 지금 코드(flow.py · presets)에서 읽는다. 지시문을 고치고 페이지를 다시 만들지 않으면
+    올려둔 페이지가 옛 지시문을 보인다(10/28 #143 뒤 통역 3판이 빠짐). 지시문을 고쳤으면 --build-only 로 다시 만든다."""
+    rec = pv.latest_recording(pv.OUT_DIR / "recordings")
+    built = pv.build_page(json.loads(rec.read_text(encoding="utf-8")), tmp_path / "p.html").read_text(encoding="utf-8")
+    committed = (pv.OUT_DIR / "manager-prompts.html").read_text(encoding="utf-8")
+    assert built.replace("\r\n", "\n") == committed.replace("\r\n", "\n"), \
+        "python docs/flow/prompts/build/build_prompt_viewer.py --build-only 로 다시 만들어 주세요"
