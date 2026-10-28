@@ -144,7 +144,8 @@ function renderList() {
 }
 function renderQ() {
   const q = D.questions[qi];
-  $('#crumb').textContent = `${q.node} · ${q.who} · AI 모델: ${q.count}`;
+  $('#crumb').innerHTML = `${esc(q.node)} · ${esc(q.who)} · AI 모델: ${esc(q.count)}` +
+    (q.flow ? ` · <a href="../service-explained/ai-service-explained.html#flow/${q.flow}">전체 흐름에서 이 상황 보기</a>` : '');
   $('#qtitle').textContent = `«${q.text.length > 34 ? q.text.slice(0, 34) + '…' : q.text}»`;
   $('#said').innerHTML = `<span>보낸 말</span>${esc(q.text)}`;
   $('#grid').innerHTML = q.steps.map((s, i) =>
@@ -197,5 +198,8 @@ renderList(); renderQ(); renderStatic();
 const hash = location.hash.slice(1);
 if (['models', 'flow', 'prompts', 'outputs', 'findings'].includes(hash)) show(hash);
 if (/^q\d+$/.test(hash)) { qi = Math.min(+hash.slice(1), D.questions.length) - 1; si = firstAi(); renderList(); renderQ(); }
+// 질문 ID 주소(#P-status-2-non_dev). 서비스 전체 흐름 페이지의 «녹화 보기» 링크가 이 모양으로 연다
+const byQid = D.questions.findIndex((q) => q.id === decodeURIComponent(hash));
+if (byQid >= 0) { qi = byQid; si = firstAi(); renderList(); renderQ(); show('flow'); }
 </script>
 </body></html>

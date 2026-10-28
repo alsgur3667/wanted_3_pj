@@ -121,3 +121,12 @@ def test_가장_최근_녹화를_고른다(tmp_path):
     for name in ("2026-10-27-1800-a.json", "2026-10-28-0900-b.json", "2026-10-27-2300-c.json"):
         (tmp_path / name).write_text("{}", encoding="utf-8")
     assert pv.latest_recording(tmp_path).name == "2026-10-28-0900-b.json"
+
+
+def test_질문마다_서비스_전체_흐름의_같은_상황으로_가는_주소가_있다(tmp_path):
+    """두 페이지를 잇는다(10/28): 지시문 페이지 질문 → service-explained 페이지 «#flow/상황/직군»."""
+    (tmp_path / "models.yaml").write_text("[]\n", encoding="utf-8")
+    (tmp_path / "notes.yaml").write_text("findings: []\nnexts: []\n", encoding="utf-8")
+    other = {**status_entry(), "id": "P-없는-질문"}
+    data = pv.page_data({"meta": {"label": "t", "at": "2026-10-27-1800"}, "entries": [status_entry(), other]}, tmp_path)
+    assert data["questions"][0]["flow"] == "status-pr/non_dev" and data["questions"][1]["flow"] == ""
