@@ -77,3 +77,11 @@ def test_페이지는_공통_토큰_파일을_쓴다(tmp_path):
     html = bp.build(bp.load(bp.CONTENT), tmp_path / "p.html").read_text(encoding="utf-8")
     tokens = (ROOT / "docs" / "flow" / "shared" / "tokens.css").read_text(encoding="utf-8")
     assert "/*TOKENS*/" not in html and tokens.strip() in html
+
+
+def test_올려둔_portfolio_페이지는_지금_내용으로_다시_만든_것과_같다(tmp_path):
+    """content.yaml · template 을 고치고 페이지를 다시 만들지 않으면 올려둔 페이지가 옛 내용을 보인다."""
+    built = bp.build(bp.load(bp.CONTENT), tmp_path / "p.html").read_text(encoding="utf-8")
+    committed = (bp.PAGE_DIR / "portfolio.html").read_text(encoding="utf-8")
+    assert built.replace("\r\n", "\n") == committed.replace("\r\n", "\n"), \
+        "python docs/flow/portfolio/build/build_portfolio.py 로 다시 만들어 주세요"
