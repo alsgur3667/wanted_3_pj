@@ -8,8 +8,9 @@
 |---|---|---|
 | 1 | [service-explained/ai-service-explained.html](service-explained/ai-service-explained.html) | 서비스 전체 흐름 — 상황별로 사람 · 코드 · AI 모델이 어떤 순서로 움직이는지, 코드 근거 |
 | 2 | [prompts/manager-prompts.html](prompts/manager-prompts.html) | 질문 하나를 처리할 때 각 단계의 모델(LLM · STT · OCR)이 실제로 받은 지시문과 돌려준 답(녹화) |
+| 3 | [portfolio/portfolio.html](portfolio/portfolio.html) | 왜 이렇게 만들었나 — 모델마다 후보 · 고른 이유 · 실제 결과, 지시문을 재고 고친 과정, 데이터, 직군별로 얻는 것 |
 
-1번은 «어떤 길로 가나», 2번은 «그 길의 각 단계에서 모델에게 무엇을 주고 무엇을 받았나»를 본다. 둘 다 브라우저로 여는 파일 하나다. 두 페이지는 서로 이어져 있다. 1번의 상황 제목 아래 «실제로 돌린 녹화 보기»를 누르면 2번의 같은 질문이 열리고, 2번 질문 머리의 «전체 흐름에서 이 상황 보기»를 누르면 1번으로 돌아간다.
+1번은 «어떤 길로 가나», 2번은 «그 길의 각 단계에서 모델에게 무엇을 주고 무엇을 받았나», 3번은 «왜 그렇게 골랐고 어떻게 확인했나»를 본다. 둘 다 브라우저로 여는 파일 하나다. 두 페이지는 서로 이어져 있다. 1번의 상황 제목 아래 «실제로 돌린 녹화 보기»를 누르면 2번의 같은 질문이 열리고, 2번 질문 머리의 «전체 흐름에서 이 상황 보기»를 누르면 1번으로 돌아간다.
 
 아래 세 가지는 두 페이지를 보기 전에 알아 두면 좋은 것이다(코드 기준: 2026-10-28 `feat/role-output-quality`).
 
@@ -65,8 +66,12 @@ docs/flow/
 │  ├─ models.yaml · notes.yaml   «활용하는 모델» · «눈에 띈 것» 탭 내용(팀이 고친다)
 │  ├─ recordings/          녹화 원본(실행마다 새 파일)
 │  └─ build/               build_prompt_viewer.py · template.html
-└─ service-explained/      서비스 전체 흐름 페이지
-   └─ build/               만드는 도구
+├─ service-explained/      서비스 전체 흐름 페이지
+│  └─ build/               만드는 도구
+└─ portfolio/              왜 이렇게 만들었나 페이지
+   ├─ portfolio.html
+   ├─ content.yaml         내용 원본(팀이 고친다)
+   └─ build/               build_portfolio.py · template.html
 ```
 
 ## 다시 만들기
@@ -75,3 +80,4 @@ docs/flow/
 |---|---|---|
 | prompts | 지시문(`host/agent_host/flow.py` · `host/presets/`) · 도구 설명 · 흐름 코드를 바꾼 뒤 | `python docs/flow/prompts/build/build_prompt_viewer.py` — 유료 API 로 질문 12개를 녹화한다. 자세한 것은 [prompts/README.md](prompts/README.md), 스킬 `prompt-viewer` |
 | service-explained | 흐름 코드를 바꾼 뒤 | [service-explained/README.md](service-explained/README.md) |
+| portfolio | 모델을 바꾸거나 새로 쟀을 때, 결정이 바뀌었을 때 | `content.yaml` 을 고치고 `python docs/flow/portfolio/build/build_portfolio.py`. 모델 · 서버 없이 돈다. 저장소 경로 링크가 가리키는 파일이 없으면 멈춘다 |
