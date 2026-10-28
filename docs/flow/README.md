@@ -8,7 +8,7 @@
 |---|---|---|
 | 1 | [service-explained/ai-service-explained.html](service-explained/ai-service-explained.html) | 서비스 전체 흐름 — 상황별로 사람 · 코드 · AI 모델이 어떤 순서로 움직이는지, 코드 근거 |
 | 2 | [prompts/manager-prompts.html](prompts/manager-prompts.html) | 질문 하나를 처리할 때 각 단계의 모델(LLM · STT · OCR)이 실제로 받은 지시문과 돌려준 답(녹화) |
-| 3 | [portfolio/portfolio.html](portfolio/portfolio.html) | 왜 이렇게 만들었나 — 모델마다 후보 · 고른 이유 · 실제 결과, 지시문을 재고 고친 과정, 데이터, 직군별로 얻는 것 |
+| 3 | [portfolio/portfolio.html](portfolio/portfolio.html) | 왜 이렇게 만들었나 — 모델마다 후보 · 고른 이유 · 실제 결과, 지시문을 재고 고친 과정, 데이터, 직군별로 얻는 것. 오른쪽 위 «보기»에서 비교표 · 문서 3단 · 흐름 지도 · 잡지형 중 하나를 고른다 |
 
 1번은 «어떤 길로 가나», 2번은 «그 길의 각 단계에서 모델에게 무엇을 주고 무엇을 받았나», 3번은 «왜 그렇게 골랐고 어떻게 확인했나»를 본다. 둘 다 브라우저로 여는 파일 하나다. 두 페이지는 서로 이어져 있다. 1번의 상황 제목 아래 «실제로 돌린 녹화 보기»를 누르면 2번의 같은 질문이 열리고, 2번 질문 머리의 «전체 흐름에서 이 상황 보기»를 누르면 1번으로 돌아간다.
 
@@ -61,6 +61,7 @@ flowchart LR
 ```
 docs/flow/
 ├─ README.md               이 안내
+├─ DESIGN.md               세 페이지가 함께 쓸 글꼴 · 색 · 부품 규칙(10/28 결정, portfolio 에 먼저 적용)
 ├─ prompts/                지시문 · 실제 답 페이지
 │  ├─ manager-prompts.html
 │  ├─ models.yaml · notes.yaml   «활용하는 모델» · «눈에 띈 것» 탭 내용(팀이 고친다)
