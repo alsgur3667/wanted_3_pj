@@ -1,0 +1,72 @@
+<!doctype html>
+<!-- «왜 이렇게 만들었나» 페이지 틀. build_portfolio.py 가 {{…}} 자리에 content.yaml 내용을 넣어 docs/flow/portfolio/portfolio.html 을 만든다 -->
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<style>
+/* 색은 prompts 페이지와 같다. 근거 표시: 실험 파랑 · 검토 회색 · 현황 보라 */
+:root{--ink:#203347;--muted:#607589;--line:#dce5ed;--bg:#f4f7fa;--paper:#ffffff;--blue:#205f9d;--purple:#7150bd;--orange:#b26a00;
+--ai:#f0eaff;--code:#eaf3fe;--human:#fff1d9;--pre:#f3f6f9;--sel:#e6eef7;
+--font:"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;--mono:Consolas,"Malgun Gothic",monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ink:#e2e9f0;--muted:#98a9ba;--line:#2c3a48;--bg:#121a22;--paper:#18222c;--blue:#7fb3e6;--purple:#b9a2ef;--orange:#f0b45a;--ai:#2a2340;--code:#17293d;--human:#3a2d14;--pre:#1f2b37;--sel:#1f3247;color-scheme:dark}}
+:root[data-theme="dark"]{--ink:#e2e9f0;--muted:#98a9ba;--line:#2c3a48;--bg:#121a22;--paper:#18222c;--blue:#7fb3e6;--purple:#b9a2ef;--orange:#f0b45a;--ai:#2a2340;--code:#17293d;--human:#3a2d14;--pre:#1f2b37;--sel:#1f3247;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.7}
+a{color:var(--blue)}
+main{min-width:0}
+header{background:var(--paper);border-bottom:1px solid var(--line);padding:18px 16px 14px}
+header .in,.wrap{max-width:1080px;margin:0 auto}
+header h1{margin:0 0 4px;font-size:1.5rem;line-height:1.35}
+header p{margin:0;max-width:68ch}
+header .meta{margin-top:8px;color:var(--muted);font-size:.85rem}
+.wrap{display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px;padding:20px 16px 64px}
+nav{position:sticky;top:16px;align-self:start;display:flex;flex-direction:column;gap:2px}
+nav a{display:block;padding:7px 10px;border-radius:6px;text-decoration:none;color:var(--ink);font-size:.92rem}
+nav a:hover,nav a:focus-visible{background:var(--sel);color:var(--blue)}
+a:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+section{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:20px 22px;margin-bottom:20px;scroll-margin-top:16px}
+section h2{margin:0 0 6px;font-size:1.25rem}
+.lead{margin:0 0 14px;color:var(--muted);max-width:68ch}
+.block{margin-top:18px}
+.block h3{font-size:1.02rem;margin:0 0 6px}
+.block p,.block li{max-width:72ch}
+.block p{margin:0 0 8px}
+ol,ul{margin:0;padding-left:1.4em}
+li{margin-bottom:4px}
+code{font-family:var(--mono);font-size:.88em;background:var(--pre);padding:1px 5px;border-radius:4px;word-break:break-word}
+.choice{border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.choice h3{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.choice dl{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:6px 14px;margin:8px 0 0}
+.choice dt{color:var(--muted);font-size:.9rem;padding-top:1px}
+.choice dd{margin:0}
+.ev{font-size:.76rem;font-weight:700;border-radius:999px;padding:1px 10px;border:1px solid var(--line)}
+.ev-실험{background:var(--code);color:var(--blue)}
+.ev-검토{background:var(--pre);color:var(--muted)}
+.ev-현황{background:var(--ai);color:var(--purple)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.92rem;min-width:520px}
+caption{text-align:left;color:var(--muted);font-size:.85rem;padding-bottom:6px}
+th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--pre);font-weight:700}
+th:first-child,td:first-child{min-width:6.5em}
+.note{background:var(--human);border-radius:8px;padding:12px 16px}
+.note h3{margin-top:0}
+@media (max-width:760px){
+ .wrap{grid-template-columns:minmax(0,1fr);gap:12px}
+ nav{position:static;flex-direction:row;flex-wrap:wrap}
+ section{padding:16px}
+ .choice dl{grid-template-columns:1fr;gap:0}
+ .choice dd{margin-bottom:8px}
+}
+@media print{nav{display:none}.wrap{grid-template-columns:1fr}section{break-inside:avoid-page}}
+</style></head>
+<body>
+<header><div class="in">
+<h1>{{TITLE}}</h1>
+<p>{{LEAD}}</p>
+<p class="meta">함께 보기: {{SEE_ALSO}} · 내용 기준 {{UPDATED}}</p>
+</div></header>
+<div class="wrap">
+<nav aria-label="절 목록">{{NAV}}</nav>
+<main>{{BODY}}</main>
+</div>
+</body></html>
