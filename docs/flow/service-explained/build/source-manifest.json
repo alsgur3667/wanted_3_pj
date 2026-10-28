@@ -25,7 +25,7 @@
   },
   {
     "path": "host/agent_host/flow.py",
-    "sha256": "ac560f9ad2d34c3646b58e5dbb61c03a0da64d4076598734bc81357e77a20280"
+    "sha256": "2792386ecf91a2cc0326922bd2b90668a18c4f19bdb39ba15dccf7f4d61e9404"
   },
   {
     "path": "host/agent_host/llm.py",
@@ -37,7 +37,7 @@
   },
   {
     "path": "host/agent_host/orchestrator.py",
-    "sha256": "0f698f6c7928d72e23cde80c961835806a9fae3cb6d52f509f894d85822ebb31"
+    "sha256": "9f4320b9efddca813c3aa7a34e860a87ef6d64c2aaee09919cd024f6451613a8"
   },
   {
     "path": "host/agent_host/project.py",
@@ -57,7 +57,7 @@
   },
   {
     "path": "host/agents/tracker/agent.py",
-    "sha256": "9f72536cd306a2b0bf9d81ad9d457de3b3bcd647ffad0fc9fa2927f03ed2b3ba"
+    "sha256": "7cce030a967023d1c71e644986966302e4636ff4f477391dd8876f797af69962"
   },
   {
     "path": "host/presets/dev.yaml",
@@ -69,7 +69,7 @@
   },
   {
     "path": "host/agent_host/plainwords.py",
-    "sha256": "546877c4877be28bf5328382c15bd77b1298150ba2994b914131ea556a11c0b4"
+    "sha256": "6b67ae127bfcd157f554234f67fbb889bbe52f305c64e45609211c050663050b"
   },
   {
     "path": "server/compose.yml",
