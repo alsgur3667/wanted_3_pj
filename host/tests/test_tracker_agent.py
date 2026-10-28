@@ -139,6 +139,37 @@ def test_항목을_주면_그_항목에_댓글로(setup):
     assert tracker.comments == [("#3", "절반 했어요")] and ["현우의 GitHub 저장소 o/r", "c-#3"] in out["table"]["rows"]
 
 
+def test_진행_보고_항목_번호만_적으면_샵을_붙여_댓글로(setup):
+    _, _, ctx = setup
+    tracker = FakeTracker()
+    run("send_progress_report", ctx(tracker), plain="절반 했어요", ref="12")
+    assert tracker.comments == [("#12", "절반 했어요")]
+
+
+@pytest.mark.parametrize("ref", ["GitHub demo/shopping-app", "demo/shopping-app", "https://github.com/o/r/issues/3", "쇼핑앱"])
+def test_진행_보고_ref_가_항목_번호가_아니면_새_항목으로(setup, ref):
+    """10/27 지시문 녹화: 모델이 ref 에 저장소 이름(«GitHub demo/shopping-app»)을 넣어 댓글이 실패하고 GitHub 에 남지 않았다."""
+    _, _, ctx = setup
+    tracker = FakeTracker()
+    look = preview("send_progress_report", ctx(tracker), plain="절반 했어요", ref=ref)
+    assert ["현우의 GitHub 저장소 o/r", "새 항목"] in look["table"]["rows"]
+    run("send_progress_report", ctx(tracker), plain="절반 했어요", ref=ref)
+    assert tracker.comments == [] and len(tracker.made) == 1
+
+
+@pytest.mark.parametrize("ref", ["#3", "SHOP-3", "1729.000100", "1f3a5c7e9b2d4f6a8c0e1a3b5d7f9a1c"])
+def test_진행_보고_ref_는_도구마다의_항목_모양을_받는다(setup, ref):
+    _, _, ctx = setup
+    tracker = FakeTracker()
+    run("send_progress_report", ctx(tracker), plain="절반 했어요", ref=ref)
+    assert tracker.comments == [(ref, "절반 했어요")]
+
+
+def test_진행_보고_ref_설명은_저장소_이름을_넣지_말라고_한다():
+    doc = spec("send_progress_report").description
+    assert "저장소 이름" in doc and "비운다" in doc
+
+
 def test_보관소가_없거나_실패해도_채널에는_남긴다(setup):
     store, project, ctx = setup
     out = run("send_progress_report", ctx(tracker=None), plain="첫 보고")

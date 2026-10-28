@@ -293,6 +293,18 @@ def draft_minutes(ctx: ToolContext, minutes: dict) -> dict:
     return {"summary": summary, "table": {"columns": ["항목", "제목", "주소"], "rows": made}}
 
 
+# 댓글 달 항목 모양: GitHub #12(또는 12) · Jira SHOP-3 · Slack 메시지 ts · Notion 페이지 ID.
+# 10/27 지시문 녹화에서 모델이 ref 에 «GitHub demo/shopping-app»을 넣어 댓글이 실패했다. 모양이 아니면 새 항목으로 남긴다
+_REF = re.compile(r"#?\d+|[A-Z][A-Z0-9]*-\d+|\d+\.\d+|[0-9a-f]{32}|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+
+
+def _ref(ref: str) -> str:
+    ref = (ref or "").strip()
+    if not _REF.fullmatch(ref):
+        return ""
+    return f"#{ref}" if ref.isdigit() else ref
+
+
 def _destinations(ctx: ToolContext, ref: str) -> list[tuple[str, object, str]]:
     """진행 보고를 남길 구성원들의 작업 도구. (누구의 어디, 도구 또는 오류, 남기는 방법).
     ref는 말한 사람의 도구 항목이라 그 도구에서만 댓글로 쓰고, 나머지는 새 항목으로 쓴다."""
@@ -320,6 +332,7 @@ def _check_plain(plain: str) -> None:
 def preview_report(ctx: ToolContext, plain: str, detail: str = "", ref: str = "") -> dict:
     _project(ctx)
     _check_plain(plain)
+    ref = _ref(ref)
     rows = [["#진행 채널", _short(plain)]]
     rows += [[where, how] for where, _, how in _destinations(ctx, ref)] or [["작업 도구", "고른 사람이 없다 — 채널에만 남긴다"]]
     if detail:
@@ -333,10 +346,12 @@ def send_progress_report(ctx: ToolContext, plain: str, detail: str = "", ref: st
     plain: 비개발자가 읽을 쉬운 말 보고. 개발 용어를 풀어 쓰고, 무엇이 됐는지 · 남은 것 · 언제 · 누구에게 어떤 영향인지를
     3~5줄로. 대화에 없는 내용은 지어내지 않는다.
     detail: 개발자용 메모(바꾼 파일 · PR · 이슈 번호 등, 선택).
-    ref: 말한 사람의 작업 도구 항목(GitHub #12 · Jira SHOP-3 · Notion 페이지 ID · Slack 메시지 ts, 선택). 있으면 그 항목에 댓글로 단다.
+    ref: 댓글을 달 항목 번호(GitHub #12 · Jira SHOP-3 · Notion 페이지 ID · Slack 메시지 ts). 말한 사람이 항목을 직접 말했을 때만 넣는다.
+    저장소 이름 · 주소 · 도구 이름은 넣지 않는다. 모르면 비운다(그러면 새 항목으로 남긴다).
     «진행» 채널에는 plain을, 구성원들이 고른 작업 도구(같은 도구는 한 번)에는 plain과 detail을 남긴다."""
     project = _project(ctx)
     _check_plain(plain)
+    ref = _ref(ref)
     name = _author_name(ctx)
     body = plain + (f"\n\n개발 메모:\n{detail}" if detail else "")
     rows = []

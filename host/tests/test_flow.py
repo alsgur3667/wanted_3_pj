@@ -199,12 +199,18 @@ def test_빠진_정보_판단은_디자인과_기능_요청을_가린다():
 
 def test_진행_보고_노드는_글로_확인받지_않고_바로_승인_카드를_띄운다():
     """S3P-dev-progress-01(C5 10/26): 도구 대신 «전송할지 확인해 주세요»라고 글로 물었다. 승인 카드는 도구가 띄운다."""
-    assert "바로" in NODES["report"].prompt and NODES["report"].label == "report@3"
+    assert "바로" in NODES["report"].prompt and NODES["report"].label == "report@4"
+
+
+def test_진행_보고_노드는_보낼_글의_바꿔_쓰기를_미리_알려_준다():
+    """10/27 지시문 녹화: 첫 글에 «PR»이 6번 모두 들어가 코드가 돌려보낸 뒤에야 고쳤다(보고마다 LLM 한 번 더)."""
+    from agent_host.plainwords import EXAMPLES
+    assert EXAMPLES in NODES["report"].prompt and "detail" in NODES["report"].prompt
 
 
 def test_진행_답변_노드는_PR_목록도_본다():
     """S3-2(C5 10/26): 리뷰 대기 PR 을 볼 도구가 없었다."""
-    assert allowed(NODES["status"], "tracker__list_pulls") and NODES["status"].label == "status@3"
+    assert allowed(NODES["status"], "tracker__list_pulls") and NODES["status"].label == "status@4"
     assert "list_pulls" in NODES["status"].prompt
 
 
@@ -348,3 +354,8 @@ def test_meeting_node_v13_owner_missing_is_still_task():
     p = NODES["meeting"].prompt
     assert NODES["meeting"].version >= 13
     assert "담당자 정해지면" in p and "누가 할지는 다음 회의에서" in p and "일 자체를 미룬 것만" in p
+
+
+def test_진행_답변은_개발자에게도_제목을_준다():
+    """10/28 직군별 측정: status@3 «개발자에게는 번호 · 상태 · 링크»에서 개발자 답 12번 중 11번이 일 이름 없이 «#10 · 리뷰 대기»만 줬다."""
+    assert "번호 · 제목 · 상태 · 링크" in NODES["status"].prompt and NODES["status"].label == "status@4"
