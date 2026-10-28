@@ -95,6 +95,9 @@ class OpenAILLM:
         kwargs = {"model": self.model, "messages": messages, "stream": True}
         if tools:
             kwargs["tools"] = tools
+            # 오케스트레이터가 «이번 호출은 도구를 꼭 불러라»를 meta 로 넘긴다(통역 · 진행 답변 첫 호출). 헤더로는 보내지 않는다
+            if meta and meta.get("tool_choice"):
+                kwargs["tool_choice"] = meta["tool_choice"]
         if self.reasoning_effort:
             kwargs["reasoning_effort"] = self.reasoning_effort
         if headers := agency_headers(meta):

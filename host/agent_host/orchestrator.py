@@ -20,6 +20,7 @@ from agent_host.attachments import content_for_llm
 from agent_host.flow import (DATE_NOTE, NODES, Node, Route, allowed, already_asked, answering_question, ask_missing,
                              asks_list, check_missing, classify, missing_input, needs_date_note, only_pointing)
 from agent_host.llm import LLM, LLMError, ToolCall, TurnEnd
+from agent_host.project import without_members
 from agent_host.presets import DEFAULT_PRESET, Preset
 from agent_host.registry import SEPARATOR, Registry
 from agent_host.spec import ToolContext, ToolError
@@ -32,6 +33,8 @@ MEMO_FIRST_TURN = ("이번 턴에는 저장 도구가 없다. 결정 · 할 일(
                    " 회의록 칸 이름(kind · quote · time · owner · speakers · how 같은 영어 칸 이름)은 쓰지 않는다."
                    " 끝에 «이 내용을 회의록과 할 일 이슈로 남길까요?»라고 묻는다.")
 MEMO_WRITE_TOOLS = ("tracker__draft_minutes", "tracker__save_minutes", "tracker__create_task")   # 글 메모 첫 턴에 빼는 도구
+NO_MEMBER_NODES = ("change", "status")   # 규칙 ⑤: 구성원 목록 없이 답하는 노드
+MUST_LOOKUP_NODES = ("change", "status")   # 첫 호출에 도구를 꼭 부르는 노드(조회한 사실로만 답하는 일)
 
 
 def _result(ok: bool, summary: str = "", table=None, error: str | None = None, denied: bool = False) -> dict:
@@ -196,6 +199,10 @@ class Orchestrator:
                 yield {"type": "done"}
                 return
         if node is not None:
+            if node.id in NO_MEMBER_NODES and context:
+                # 규칙 ⑤: 통역 · 진행 답변에는 구성원 목록을 넘기지 않는다. 서버 모델이 조회 결과에 없는 담당 이름을
+                # 이 목록에서 골라 붙였다(10/28). 이름은 사람 말 · 조회 결과에 나온 것만 쓰게 된다
+                system = f"{preset.system_prompt}\n\n{without_members(context)}"
             system = f"{system}\n\n{node.prompt}"
             meta["task"] = f"node/{node.id}"
             tools = [t for t in tools if allowed(node, t["function"]["name"])]
@@ -211,6 +218,8 @@ class Orchestrator:
         answered: set[str] = set()  # 결과를 저장한 도구 호출
         calls_made = 0
         looked: set[tuple[str, str]] = set()  # 이번 턴에 실행한 조회(도구 이름, 인자)
+        # 통역 · 진행 답변 첫 호출은 도구를 꼭 부르게 한다. 서버 모델이 검색하지 않고 «찾아봤지만 없음»이라고 썼다(10/28 S4-1)
+        must_look = node is not None and node.id in MUST_LOOKUP_NODES and bool(tools)
         try:
             while True:
                 messages = [{"role": "system", "content": system}]
@@ -218,7 +227,9 @@ class Orchestrator:
                 end = None
                 trace.llm_calls += 1
                 try:
-                    async for part in self.llm.stream(messages, tools, meta=dict(meta)):
+                    call_meta = {**meta, "tool_choice": "required"} if must_look else dict(meta)
+                    must_look = False
+                    async for part in self.llm.stream(messages, tools, meta=call_meta):
                         if isinstance(part, str):
                             yield {"type": "text_delta", "text": part}
                         else:

@@ -366,7 +366,14 @@ def test_통역은_조회_결과에_없는_담당을_쓰지_않고_개발자에�
     3건이 개발자 답에 이슈 번호 없음, 2건이 비개발자 답에 «PR»."""
     prompt = NODES["change"].prompt
     assert "담당 · 일정은 조회 결과에 있을 때만" in prompt and "번호" in prompt and "PR → 코드 변경" in prompt
-    assert NODES["change"].label == "change@2"
+    assert NODES["change"].label == "change@3"
+
+
+def test_통역은_핵심_낱말_하나로_먼저_찾는다():
+    """규칙 ⑤ 뒤 서버 시나리오 S4-1 이 3번 중 2번 실패: «쿠폰 함께 사용»처럼 여러 낱말로 찾아 0건(낱말이 모두 든 항목만 찾는다),
+    또는 찾지 않고 지어냄. 통과한 판은 모두 «쿠폰» 한 낱말로 찾았다(10/28)."""
+    prompt = NODES["change"].prompt
+    assert "핵심 낱말 하나" in prompt and "한 번 더" in prompt
 
 
 def test_요청_정리는_칸으로_이슈를_만든다():
@@ -465,3 +472,9 @@ def test_가리키는_말과_부탁만_있으면_되묻기(text, vague):
     """서버 모델이 «이거 좀 봐 주세요»를 개발자는 요청, 비개발자는 일반 대화로 분류했다(P-unclear-1 · U-1, 3번 모두)."""
     from agent_host.flow import only_pointing
     assert only_pointing(text) is vague
+
+
+def test_구성원_줄만_뺀다():
+    from agent_host.project import without_members
+    text = "전담 매니저다.\n구성원: 지수(기획), 현우(개발)\n지금 말하는 사람: 지수(기획).\n작업 도구(사람마다): 지수 Notion, 현우 GitHub o/r\n팀 지침:\n- 쿠폰은 1장"
+    assert without_members(text) == "전담 매니저다.\n지금 말하는 사람: 지수(기획).\n팀 지침:\n- 쿠폰은 1장"
