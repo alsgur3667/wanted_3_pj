@@ -238,7 +238,7 @@ def build_page(recording: dict, out: Path, conf_dir: Path = OUT_DIR) -> Path:
     blob = json.dumps(page_data(recording, conf_dir), ensure_ascii=False).replace("</", "<\\/")
     out.parent.mkdir(parents=True, exist_ok=True)
     page = TEMPLATE.read_text(encoding="utf-8").replace("/*TOKENS*/", TOKENS.read_text(encoding="utf-8"))
-    out.write_text(page.replace("/*DATA*/", blob), encoding="utf-8")
+    out.write_text(page.replace("/*DATA*/", blob), encoding="utf-8", newline="\n")   # 줄 끝을 LF 로(다시 만들 때 줄 끝만 바뀌지 않게)
     return out
 
 
