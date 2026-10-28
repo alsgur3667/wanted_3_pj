@@ -390,10 +390,52 @@ async def test_기기_빈도_낱말이_있으면_모델이_없다고_해도_묻�
     ("배포 후부터 계속 그래요", {"when"}),
     ("쿠폰 쓰면 금액이 이상해요", set()),
     ("PRice 표시가 이상해요", set()),
+    ("윈도우 11 에서 결제가 안 돼요", {"device"}),
+    ("윈도우에서만 그래요", {"device"}),
+    ("엣지 브라우저에서 안 열려요", {"device"}),
+    ("MS Edge 로 열면 깨져요", {"device"}),
+    ("edge에서 안 열려요", {"device"}),
+    # #129 리뷰(민혁): 기기가 아닌 뜻으로 쓰인 «윈도우 · edge»는 세지 않는다
+    ("팝업 윈도우가 안 닫혀요", set()),
+    ("edge case에서 결제가 실패해요", set()),
+    ("엣지 케이스에서 금액이 틀려요", set()),
 ])
 def test_코드가_찾는_기기_빈도_낱말(text, found):
     from agent_host.flow import seen_in_text
     assert seen_in_text(text) == found
+
+
+# ---------- 진행 답변 규칙(10/28 서버 모델: «지금 열려 있는 일 전부 알려 줘»를 진행 보고로 6번 모두) ----------
+
+@pytest.mark.parametrize("text, listing", [
+    ("지금 열려 있는 일 전부 알려 줘", True),
+    ("오늘 새로 올라온 이슈 보여줘", True),
+    ("지금 검토 기다리는 거 있어요?", True),
+    ("남은 작업 뭐 있어?", True),
+    ("열린 이슈 목록 보여 줘", True),
+    ("정렬 PR 올렸어. 진행 보고 보내 줘", False),
+    ("남은 일 팀에 진행 보고로 남겨 줘", False),
+    ("열린 이슈 중에 로그인 버그 이슈로 만들어 줘", False),
+    ("쿠폰 쓰면 금액이 이상해요", False),
+])
+def test_목록을_묻는_말(text, listing):
+    from agent_host.flow import asks_list
+    assert asks_list(text) is listing
+
+
+@pytest.mark.parametrize("question, reply, add", [
+    ("주문 내역 정렬은 언제 나와요?", "#6 주문 내역 정렬 — 열림", True),
+    ("정렬 며칠에 끝나요?", "아직 끝나지 않았어요", True),
+    ("정렬은 언제 나와요?", "일정은 확인 필요합니다", False),
+    ("정렬은 언제 나와요?", "일정이 아직 정해지지 않았어요", False),
+    ("정렬은 언제 나와요?", "10/30 배포 예정이에요", False),
+    ("정렬은 언제 나와요?", "11월 2일까지 해요", False),
+    ("쿠폰 일은 어디까지 됐어요?", "#8 보류", False),
+])
+def test_일정을_물었는데_답에_날짜도_확인_필요도_없으면_한_줄_붙인다(question, reply, add):
+    """서버 모델이 «언제 나와요?»에 «#6 … — 열림» 한 줄로 끝냈다(P-status-3 개발자 3번 모두). 날짜는 조회 결과에 없다."""
+    from agent_host.flow import needs_date_note
+    assert needs_date_note(question, reply) is add
 
 
 # ---------- 코드 규칙 ④: 가리키는 말과 부탁만 있는 짧은 말은 되묻기(10/28 서버 모델) ----------

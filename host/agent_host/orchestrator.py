@@ -17,9 +17,9 @@ from pydantic import ValidationError
 
 from agent_host.approvals import ApprovalBroker
 from agent_host.attachments import content_for_llm
-from agent_host.flow import (NODES, Node, Route, allowed, already_asked, answering_question, ask_missing,
-                             check_missing, classify, missing_input, only_pointing)
-from agent_host.llm import LLM, LLMError, ToolCall
+from agent_host.flow import (DATE_NOTE, NODES, Node, Route, allowed, already_asked, answering_question, ask_missing,
+                             asks_list, check_missing, classify, missing_input, needs_date_note, only_pointing)
+from agent_host.llm import LLM, LLMError, ToolCall, TurnEnd
 from agent_host.presets import DEFAULT_PRESET, Preset
 from agent_host.registry import SEPARATOR, Registry
 from agent_host.spec import ToolContext, ToolError
@@ -163,6 +163,9 @@ class Orchestrator:
                 if not message.get("images") and only_pointing(message.get("content") or ""):
                     # «이거 좀 봐 주세요»: 무엇을 원하는지 글에 없다. 서버 모델은 요청 · 대화로 분류했다(10/28) — 코드가 되묻기로
                     route = Route("unclear", "가리키는 말만 있음", route.confidence)
+                if route.intent in ("report", "chat", "unclear") and asks_list(message.get("content") or ""):
+                    # «지금 열려 있는 일 전부 알려 줘»: 목록을 묻는 말이다. 서버 모델은 진행 보고(보내기)로 분류했다(10/28)
+                    route = Route("status", "목록을 묻는 말", route.confidence)
                 node = NODES[route.intent]
                 if route.intent == "request" and not already_asked(self.store.messages(conversation_id)):
                     earlier = [content_for_llm(m) for m in self.store.messages(conversation_id)[:-1]
@@ -227,6 +230,12 @@ class Orchestrator:
                     yield {"type": "done"}
                     return
 
+                if not end.tool_calls and node is not None and node.id == "status" and needs_date_note(
+                        message.get("content") or "", end.text):
+                    # 일정을 물었는데 날짜도 «확인 필요»도 없이 끝냈다(10/28 서버 모델) — 코드가 한 줄 붙인다
+                    note = f"\n\n{DATE_NOTE}" if end.text else DATE_NOTE
+                    yield {"type": "text_delta", "text": note}
+                    end = TurnEnd(end.text + note, end.tool_calls)
                 self.store.add_message(conversation_id, _assistant_message(end.text, end.tool_calls))
                 if not end.tool_calls:
                     yield {"type": "done"}

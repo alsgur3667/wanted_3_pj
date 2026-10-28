@@ -12,7 +12,7 @@ from datetime import date
 from difflib import SequenceMatcher
 
 from agent_host.issue_format import kind_of, render
-from agent_host.plainwords import EXAMPLES, report_jargon
+from agent_host.plainwords import EXAMPLES, plain_note, report_jargon
 from agent_host.spec import Agent, ToolContext, ToolError, tool
 from agent_host.trackers import TrackerError
 
@@ -80,7 +80,8 @@ def _rows(ctx: ToolContext, items, note: bool = False) -> dict:
     extra = ["내용"] if note else []
     if _non_dev(ctx):
         return {"columns": ["일", "상태", *extra, "번호", "주소"],
-                "rows": [[i.title, plain_state(i.state), *([i.note] if note else []), i.key, i.url] for i in items]}
+                "rows": [[i.title, plain_state(i.state), *([plain_note(i.note)] if note else []), i.key, i.url]
+                         for i in items]}
     return {"columns": ["항목", "제목", "상태", "쉬운 말", *extra, "주소"],
             "rows": [[i.key, i.title, i.state, plain_state(i.state), *([i.note] if note else []), i.url] for i in items]}
 

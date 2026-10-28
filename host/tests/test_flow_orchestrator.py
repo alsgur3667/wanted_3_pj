@@ -601,3 +601,34 @@ async def test_글_메모_첫_턴은_칸_이름_없이_사람이_읽는_목록�
     await collect(orch.run_turn(conv, "응 남겨 줘", "non_dev"))
     first, second = llm.calls[1][0][0]["content"], llm.calls[3][0][0]["content"]
     assert "칸 이름" in first and "칸 이름" not in second
+
+
+# ---------- 진행 답변 규칙(10/28 서버 모델) ----------
+
+async def test_목록을_물으면_진행_보고로_분류돼도_진행_답변으로(store, conv):
+    """서버 모델이 «지금 열려 있는 일 전부 알려 줘»를 진행 보고(보내기)로 분류했다(P-status-4 6번 모두)."""
+    orch, _ = make(store, [route("report"), TurnEnd("열린 일은 이래요", [])])
+    events = await collect(orch.run_turn(conv, "지금 열려 있는 일 전부 알려 줘", "non_dev"))
+    assert next(e for e in events if e["type"] == "route")["intent"] == "status"
+
+
+async def test_보내_달라는_말이_있으면_진행_보고_그대로(store, conv):
+    orch, _ = make(store, [route("report"), TurnEnd("보낼게요", [])])
+    events = await collect(orch.run_turn(conv, "남은 일 팀에 진행 보고로 남겨 줘", "non_dev"))
+    assert next(e for e in events if e["type"] == "route")["intent"] == "report"
+
+
+async def test_일정을_묻는데_답에_없으면_확인_필요_한_줄을_붙여_남긴다(store, conv):
+    orch, _ = make(store, [route("status"), TurnEnd("", [ToolCall("c1", "tracker__search_tasks", '{"query": "정렬"}')]),
+                           TurnEnd("#6 주문 내역 정렬 — 열림", [])])
+    events = await collect(orch.run_turn(conv, "주문 내역 정렬은 언제 나와요?", "non_dev"))
+    text = "".join(e["text"] for e in events if e["type"] == "text_delta")
+    assert text.startswith("#6 주문 내역 정렬 — 열림") and "확인이 필요" in text
+    saved = [m for m in store.messages(conv) if m["role"] == "assistant" and m.get("content")][-1]
+    assert "확인이 필요" in saved["content"]
+
+
+async def test_진행_답변이_아니면_일정_줄을_붙이지_않는다(store, conv):
+    orch, _ = make(store, [route("chat"), TurnEnd("내일이에요", [])])
+    events = await collect(orch.run_turn(conv, "회의 언제예요?", "non_dev"))
+    assert "확인이 필요" not in "".join(e["text"] for e in events if e["type"] == "text_delta")
