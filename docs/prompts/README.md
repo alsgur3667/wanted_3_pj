@@ -45,3 +45,4 @@ python scripts/build_prompt_viewer.py --build-only        # 녹화 없이 페이
 | 녹화 | LLM 자리 | 코드 | 메모 |
 |---|---|---|---|
 | [2026-10-27-1805-questions](recordings/2026-10-27-1805-questions.json) | 예비 모델(GPT, 시연 설정) | a4786e9 | 비개발자에게 넘기는 말 · 이슈 본문 앞부분을 넣은 뒤. 첫 녹화 |
+| [2026-10-28-1033-questions](recordings/2026-10-28-1033-questions.json) | 예비 모델(GPT, 시연 설정) | db84df7 | B · C · A · D 를 넣은 뒤(진행 보고 ref · 쉬운 말 미리, 팀 맥락 짧게, 이슈 본문 형식, 재현 방법 · 앞선 말) |
