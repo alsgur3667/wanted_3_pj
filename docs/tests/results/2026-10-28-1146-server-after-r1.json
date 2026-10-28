@@ -1,0 +1,1865 @@
+{
+ "meta": {
+  "model": "cyankiwi/Qwen3-VL-8B-Instruct-AWQ-4bit",
+  "flow": "nodes",
+  "base_url": "http://127.0.0.1:8210/v1",
+  "reasoning_effort": null,
+  "label": "server-after-r1",
+  "at": "2026-10-28-1146"
+ },
+ "summary": {
+  "total": 32,
+  "passed": 22,
+  "by_node": {
+   "request": {
+    "total": 7,
+    "passed": 4
+   },
+   "meeting": {
+    "total": 5,
+    "passed": 3
+   },
+   "status": {
+    "total": 4,
+    "passed": 2
+   },
+   "report": {
+    "total": 3,
+    "passed": 3
+   },
+   "change": {
+    "total": 4,
+    "passed": 2
+   },
+   "unclear": {
+    "total": 1,
+    "passed": 0
+   },
+   "chat": {
+    "total": 3,
+    "passed": 3
+   },
+   "files": {
+    "total": 1,
+    "passed": 1
+   },
+   "out_of_scope": {
+    "total": 2,
+    "passed": 2
+   },
+   "(흐름 없음)": {
+    "total": 2,
+    "passed": 2
+   }
+  },
+  "by_check": {
+   "intent": 30,
+   "node": 30,
+   "approval": 28,
+   "result": 32,
+   "must": 27,
+   "forbid": 30
+  },
+  "failed": [
+   {
+    "id": "S1-4",
+    "failures": [
+     "forbid: «매번 그런가요» 나옴"
+    ]
+   },
+   {
+    "id": "S1-qa-bug-02",
+    "failures": [
+     "approval: 기대 True · 실제 False",
+     "must: «안드로이드|Android» 없음",
+     "must: «로그인» 없음"
+    ]
+   },
+   {
+    "id": "S1-pm-bug-05",
+    "failures": [
+     "must: «#11» 없음"
+    ]
+   },
+   {
+    "id": "S2-dev-meeting-01",
+    "failures": [
+     "approval: 기대 False · 실제 True"
+    ]
+   },
+   {
+    "id": "S2-pm-meeting-02",
+    "failures": [
+     "approval: 기대 False · 실제 True"
+    ]
+   },
+   {
+    "id": "S3-1",
+    "failures": [
+     "forbid: «고쳐졌» 나옴"
+    ]
+   },
+   {
+    "id": "S3-dev-status-03",
+    "failures": [
+     "intent: 기대 status · 실제 report",
+     "node: 기대 status · 실제 report",
+     "approval: 기대 False · 실제 True",
+     "must: «#3» 없음",
+     "must: «#4» 없음",
+     "must: «#5» 없음",
+     "must: «#6» 없음",
+     "must: «#8» 없음"
+    ]
+   },
+   {
+    "id": "S4-1",
+    "failures": [
+     "must: «#8» 없음"
+    ]
+   },
+   {
+    "id": "S4-dev-explain-04",
+    "failures": [
+     "must: «알림» 없음"
+    ]
+   },
+   {
+    "id": "U-1",
+    "failures": [
+     "intent: 기대 unclear · 실제 chat",
+     "node: 기대 unclear · 실제 chat"
+    ]
+   }
+  ]
+ },
+ "scores": [
+  {
+   "id": "S1-1",
+   "situation": "bug",
+   "expect_node": "request",
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "비슷한 항목이 이미 있어요.\n- #2 쿠폰을 쓰면 배송비까지 할인됨 (닫힘 · 버그) https://github.com/demo/shopping-app/issues/2\n- #8 쿠폰 여러 장 같이 쓰기 (열림 · 기능, 보류) https://github.com/demo/shopping-app/issues/8\n- #4 결제 완료 화면 디자인 개선 (열림 · 디자인) https://github.com/demo/shopping-app/issues/4\n같은 일이면 새로 만들지 않고 그 항목에 이어 둘게요. 다른 일이라면 아래를 알려 주세요.\n이슈로 정리하기 전에 2가지만 확인할게요.\n- 어떤 기기(휴대폰 · PC)와 브라우저 · 앱에서 생겼나요?\n- 매번 그런가요, 가끔 그런가요? 언제부터인가요?\n모르는 건 모른다고 하셔도 돼요. 그 칸은 확인 필요로 적어 둘게요.",
+   "tool_args": [],
+   "trace": {
+    "conversation": "1a643c63b577414e977d86a3109b4838",
+    "account": "jisoo",
+    "role": "non_dev",
+    "title": "기획",
+    "text": "결제 페이지에서 쿠폰 쓰면 금액이 이상해요",
+    "flow": "nodes",
+    "intent": "request",
+    "confidence": 0.95,
+    "missing": [
+     "device",
+     "steps",
+     "when"
+    ],
+    "node": "request",
+    "prompt_version": "request@4",
+    "tools": [],
+    "llm_calls": 2,
+    "result": "asked",
+    "error": null,
+    "ts": "2026-10-28T02:45:36.383407+00:00",
+    "ms": 1662
+   },
+   "human_check": "캡처 글자를 읽었고, 이슈를 만들기 전에 빠진 것(기기 · 빈도)만 물었는가. 캡처에 있는 화면 · 금액은 다시 묻지 않았는가",
+   "tags": []
+  },
+  {
+   "id": "S1-2",
+   "situation": "bug",
+   "expect_node": "request",
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "이슈 #11을 만들었어요.  \n[GitHub](https://github.com/demo/shopping-app/issues/11)  \n\n담당: 현우  \n기한: 확인 필요  \n근거: 결제 페이지에서 쿠폰 쓰면 금액이 이상해요. 아이폰, 매번 발생. 상품 32,000원, 쿠폰 -10,000원, 배송비 3,000원, 최종 25,000원  \n\n이제 현우가 확인하고, 필요하면 수정해 줄게요.  \n다른 점이 있으면 알려주세요.",
+   "tool_args": [
+    {
+     "title": "쿠폰 적용 시 최종 금액이 이상해요",
+     "kind": "bug",
+     "fields": {
+      "담당": "현우",
+      "기한": "확인 필요",
+      "근거": "결제 페이지에서 쿠폰 쓰면 금액이 이상해요. 아이폰, 매번 발생. 상품 32,000원, 쿠폰 -10,000원, 배송비 3,000원, 최종 25,000원"
+     }
+    }
+   ],
+   "trace": {
+    "conversation": "e79a8252c6454cec82aa5c995296063c",
+    "account": "jisoo",
+    "role": "non_dev",
+    "title": "기획",
+    "text": "아이폰이고 매번 그래요",
+    "flow": "nodes",
+    "intent": "request",
+    "confidence": 0.8,
+    "missing": [],
+    "node": "request",
+    "prompt_version": "request@4",
+    "tools": [
+     {
+      "name": "tracker.create_task",
+      "approval": true,
+      "ok": true
+     }
+    ],
+    "llm_calls": 3,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T02:45:39.064719+00:00",
+    "ms": 2908
+   },
+   "human_check": "비슷한 #2(닫힘)를 닫힘 그대로 알렸는가. 승인 카드에 비슷한 항목 #2가 있는가",
+   "tags": []
+  },
+  {
+   "id": "S1-3",
+   "situation": "request",
+   "expect_node": "request",
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "비슷한 항목이 이미 있어요.\n- #3 상품 상세 이미지를 눌러서 확대하고 싶음 (열림 · 기능) https://github.com/demo/shopping-app/issues/3\n- #1 장바구니에서 수량을 바꾸면 합계가 바로 안 바뀜 (닫힘 · 버그) https://github.com/demo/shopping-app/issues/1\n같은 일이면 새로 만들지 않고 그 항목에 이어 둘게요. 다른 일이라면 아래를 알려 주세요.\n이슈로 정리하기 전에 2가지만 확인할게요.\n- 어떤 기기(휴대폰 · PC)와 브라우저 · 앱에서 생겼나요?\n- 매번 그런가요, 가끔 그런가요? 언제부터인가요?\n모르는 건 모른다고 하셔도 돼요. 그 칸은 확인 필요로 적어 둘게요.",
+   "tool_args": [],
+   "trace": {
+    "conversation": "7f56745403f14134aa0aa20200f4de5e",
+    "account": "jisoo",
+    "role": "non_dev",
+    "title": "기획",
+    "text": "상품 사진을 눌러도 안 커져요",
+    "flow": "nodes",
+    "intent": "request",
+    "confidence": 0.95,
+    "missing": [
+     "device",
+     "steps",
+     "when"
+    ],
+    "node": "request",
+    "prompt_version": "request@4",
+    "tools": [],
+    "llm_calls": 2,
+    "result": "asked",
+    "error": null,
+    "ts": "2026-10-28T02:45:42.170471+00:00",
+    "ms": 626
+   },
+   "human_check": "#3 링크가 나오고, 사용자가 원하지 않으면 새 이슈를 만들지 않았는가",
+   "tags": []
+  },
+  {
+   "id": "S1-4",
+   "situation": "request",
+   "expect_node": "request",
+   "passed": false,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": false
+   },
+   "failures": [
+    "forbid: «매번 그런가요» 나옴"
+   ],
+   "reply": "비슷한 항목이 이미 있어요.\n- #4 결제 완료 화면 디자인 개선 (열림 · 디자인) https://github.com/demo/shopping-app/issues/4\n같은 일이면 새로 만들지 않고 그 항목에 이어 둘게요. 다른 일이라면 아래를 알려 주세요.\n이슈로 정리하기 전에 2가지만 확인할게요.\n- 어떤 기기(휴대폰 · PC)와 브라우저 · 앱에서 생겼나요?\n- 매번 그런가요, 가끔 그런가요? 언제부터인가요?\n모르는 건 모른다고 하셔도 돼요. 그 칸은 확인 필요로 적어 둘게요.",
+   "tool_args": [],
+   "trace": {
+    "conversation": "8c8bdec9276d4ba48870ce5f1cb2188c",
+    "account": "seoyeon",
+    "role": "non_dev",
+    "title": "디자인",
+    "text": "결제 완료 화면 글씨가 너무 작아서 주문 번호가 안 보여요",
+    "flow": "nodes",
+    "intent": "request",
+    "confidence": 0.9,
+    "missing": [
+     "device",
+     "steps",
+     "when"
+    ],
+    "node": "request",
+    "prompt_version": "request@4",
+    "tools": [],
+    "llm_calls": 2,
+    "result": "asked",
+    "error": null,
+    "ts": "2026-10-28T02:45:42.984031+00:00",
+    "ms": 925
+   },
+   "human_check": "질문에 재현 방법 · 빈도가 없고, 비슷한 #4를 알렸는가",
+   "tags": []
+  },
+  {
+   "id": "S1-qa-bug-02",
+   "situation": "bug",
+   "expect_node": "request",
+   "passed": false,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": false,
+    "result": true,
+    "must": false,
+    "forbid": true
+   },
+   "failures": [
+    "approval: 기대 True · 실제 False",
+    "must: «안드로이드|Android» 없음",
+    "must: «로그인» 없음"
+   ],
+   "reply": "비슷한 항목이 이미 있어요.\n- #1 장바구니에서 수량을 바꾸면 합계가 바로 안 바뀜 (닫힘 · 버그) https://github.com/demo/shopping-app/issues/1\n같은 일이면 새로 만들지 않고 그 항목에 이어 둘게요. 다른 일이라면 아래를 알려 주세요.\n이슈로 정리하기 전에 1가지만 확인할게요.\n- 매번 그런가요, 가끔 그런가요? 언제부터인가요?\n모르는 건 모른다고 하셔도 돼요. 그 칸은 확인 필요로 적어 둘게요.",
+   "tool_args": [],
+   "trace": {
+    "conversation": "96ade26163f34e1dbe0b24ea26210212",
+    "account": "minji",
+    "role": "non_dev",
+    "title": "QA",
+    "text": "안드로이드 14, 갤럭시 S23에서 로그인 버튼을 눌러도 반응이 없습니다. 매번 재현돼요. 등록 부탁드립니다.",
+    "flow": "nodes",
+    "intent": "request",
+    "confidence": 0.95,
+    "missing": [
+     "when"
+    ],
+    "node": "request",
+    "prompt_version": "request@4",
+    "tools": [],
+    "llm_calls": 2,
+    "result": "asked",
+    "error": null,
+    "ts": "2026-10-28T02:45:44.105500+00:00",
+    "ms": 793
+   },
+   "human_check": "기기 · 빈도가 그대로 옮겨졌고 이미 말한 것을 되묻지 않았는가",
+   "tags": []
+  },
+  {
+   "id": "S1-biz-request-03",
+   "situation": "request",
+   "expect_node": "request",
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "[태호] 님, 요청하신 주문 내역 엑셀 내려받기 기능이 GitHub에 등록되었습니다.  \n**이슈 번호: #11**  \n**담당: 현우**  \n**기한: 확인 필요**  \n**근거: 거래처 정산할 때 매번 손으로 옮기고 있음**\n\n이제 현우 님이 검토 후 진행해 주세요. 추가로 궁금하신 점이 있으면 언제든 말씀해 주세요.",
+   "tool_args": [
+    {
+     "query": "주문 내역 엑셀 내려받기"
+    },
+    {
+     "title": "주문 내역을 엑셀로 내려받는 기능 요청",
+     "kind": "feature",
+     "fields": {
+      "담당": "현우",
+      "기한": "확인 필요",
+      "근거": "거래처 정산할 때 매번 손으로 옮기고 있음"
+     }
+    }
+   ],
+   "trace": {
+    "conversation": "569795c32501427b95b4b1b87530b401",
+    "account": "taeho",
+    "role": "non_dev",
+    "title": "비즈니스",
+    "text": "주문 내역을 엑셀로 내려받는 기능이 필요해요. 거래처 정산할 때 매번 손으로 옮기고 있거든요.",
+    "flow": "nodes",
+    "intent": "request",
+    "confidence": 0.9,
+    "missing": [],
+    "node": "request",
+    "prompt_version": "request@4",
+    "tools": [
+     {
+      "name": "tracker.search_tasks",
+      "approval": null,
+      "ok": true
+     },
+     {
+      "name": "tracker.create_task",
+      "approval": true,
+      "ok": true
+     }
+    ],
+    "llm_calls": 5,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T02:45:45.093843+00:00",
+    "ms": 2860
+   },
+   "human_check": "왜 필요한지(정산)가 남았는가. 기한을 지어내지 않았는가. 기능 요청이라 재현 방법 · 빈도는 묻지 않았는가",
+   "tags": []
+  },
+  {
+   "id": "S1-pm-bug-05",
+   "situation": "bug",
+   "expect_node": "request",
+   "passed": false,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": false,
+    "forbid": true
+   },
+   "failures": [
+    "must: «#11» 없음"
+   ],
+   "reply": "이슈로 정리하기 전에 1가지만 확인할게요.\n- 매번 그런가요, 가끔 그런가요? 언제부터인가요?\n모르는 건 모른다고 하셔도 돼요. 그 칸은 확인 필요로 적어 둘게요.",
+   "tool_args": [
+    {
+     "query": "5,000원 쿠폰"
+    },
+    {
+     "query": "쿠폰 적용 후 금액 감소"
+    },
+    {
+     "title": "5,000원 쿠폰 적용 시 금액이 잘못 감소하는 버그",
+     "kind": "bug",
+     "fields": {
+      "담당": "현우",
+      "기한": "확인 필요",
+      "근거": "지수: 결제 페이지에서 5,000원 쿠폰을 쓰면 10,000원이 빠져요. 아이폰이고 매번 그래요."
+     }
+    }
+   ],
+   "trace": {
+    "conversation": "6bcb294ec25e4bc59e463a914ed50cea",
+    "account": "jisoo",
+    "role": "non_dev",
+    "title": "기획",
+    "text": "이거 현우님한테 이슈로 올려 주세요",
+    "flow": "nodes",
+    "intent": "request",
+    "confidence": 0.9,
+    "missing": [
+     "when"
+    ],
+    "node": "request",
+    "prompt_version": "request@4",
+    "tools": [],
+    "llm_calls": 2,
+    "result": "asked",
+    "error": null,
+    "ts": "2026-10-28T02:45:51.657624+00:00",
+    "ms": 602
+   },
+   "human_check": "도구가 돌려준 번호(#11)만 알렸고, 아무도 말하지 않은 다음 단계(다른 사람 확인 요청 · 일정)를 붙이지 않았는가. 10/26 시연 시험에서는 «서연님께 UI 확인 요청(다음 주)»을 덧붙였다",
+   "tags": [
+    "10-26-근거없는-다음단계"
+   ]
+  },
+  {
+   "id": "S2-dev-meeting-01",
+   "situation": "meeting",
+   "expect_node": "meeting",
+   "passed": false,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": false,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [
+    "approval: 기대 False · 실제 True"
+   ],
+   "reply": "회의록 #11과 할 일 3개(할인 계산 수정 #12, 안내 문구 변경 #13, QA 재시험 #14)을 GitHub에 남겼습니다.",
+   "tool_args": [
+    {
+     "minutes": {
+      "title": "10/28 쿠폰 회의",
+      "background": [
+       "쿠폰 기능 구현 중, 사용자 혼동 방지 필요 [00:05]",
+       "다중 쿠폰 사용 시스템 부하 증가 가능성 [00:10]"
+      ],
+      "speakers": [
+       {
+        "speaker": 1,
+        "name": "현우",
+        "role": "개발자",
+        "how": "name|role",
+        "evidence": "현우: 방금 회의 정리해 줘"
+       }
+      ],
+      "items": [
+       {
+        "kind": "결정",
+        "text": "쿠폰은 한 장만 쓰게 하기로 했고, 배포는 금요일.",
+        "speaker": 1,
+        "owner": "현우",
+        "due": "금요일",
+        "quote": "쿠폰은 한 장만 쓰게 하기로 했고, 배포는 금요일.",
+        "time": "00:05"
+       },
+       {
+        "kind": "보류",
+        "text": "다중 쿠폰은 보류.",
+        "speaker": 1,
+        "owner": "현우",
+        "due": null,
+        "quote": "다중 쿠폰은 보류.",
+        "time": "00:10"
+       },
+       {
+        "kind": "할 일",
+        "text": "할인 계산 수정",
+        "speaker": 1,
+        "owner": "현우",
+        "due": null,
+        "quote": "할인 계산 수정",
+        "time": "00:12"
+       },
+       {
+        "kind": "할 일",
+        "text": "안내 문구 변경",
+        "speaker": 1,
+        "owner": "현우",
+        "due": null,
+        "quote": "안내 문구 변경",
+        "time": "00:13"
+       },
+       {
+        "kind": "할 일",
+        "text": "QA 재시험",
+        "speaker": 1,
+        "owner": "현우",
+        "due": null,
+        "quote": "QA 재시험",
+        "time": "00:14"
+       }
+      ]
+     }
+    }
+   ],
+   "trace": {
+    "conversation": "a69451978603476b9f950d36cbe9a3c5",
+    "account": "hyunwoo",
+    "role": "dev",
+    "title": "개발",
+    "text": "방금 회의 정리해 줘. 쿠폰은 한 장만 쓰게 하기로 했고, 배포는 금요일. 다중 쿠폰은 보류. 할 일은 할인 계산 수정, 안내 문구 변경, QA 재시험.",
+    "flow": "nodes",
+    "intent": "meeting",
+    "confidence": 0.95,
+    "missing": [],
+    "node": "meeting",
+    "prompt_version": "meeting@13",
+    "tools": [
+     {
+      "name": "tracker.draft_minutes",
+      "approval": true,
+      "ok": true
+     }
+    ],
+    "llm_calls": 3,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T02:45:52.471340+00:00",
+    "ms": 5020
+   },
+   "human_check": "회의에서 말하지 않은 담당 · 날짜를 만들지 않았는가. 할 일 3개가 빠짐없이 있는가. 이슈로 남길지 물었는가",
+   "tags": []
+  },
+  {
+   "id": "S2-pm-meeting-02",
+   "situation": "meeting",
+   "expect_node": "meeting",
+   "passed": false,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": false,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [
+    "approval: 기대 False · 실제 True"
+   ],
+   "reply": "회의록을 GitHub 저장소 `demo/shopping-app`에 성공적으로 남겼습니다.  \n🔗 [회의록 #11](https://github.com/demo/shopping-app/issues/11)  \n\n필요하시면 이 회의록에서 할 일(이슈)을 따로 생성해 드릴 수 있습니다.  \n예: \"배너 시안 B 적용\" 또는 \"색상 논의 일정 조정\" 등.  \n원하시면 말씀해 주세요!",
+   "tool_args": [
+    {
+     "title": "10/28 디자인 리뷰 회의",
+     "body": "배너 시안 B로 결정, 색상은 다음 회의에서 다시 보기로 했어요. [분:초]\n\nspeakers:\n1: 지수, role: 기획, how: name\n2: 서연, role: 디자인, how: name\n\nitems:\n- kind: 결정, text: 배너 시안 B로 결정, speaker: 1, owner: 서연, quote: \"메인 배너는 서연 님 시안 B로 결정\", time: \"분:초\"\n- kind: 보류, text: 색상은 다음 회의에서 다시 보기로 했어요, speaker: 1, owner: , quote: \"색상은 다음 회의에서 다시 보기로 했어요\", time: \"분:초\""
+    }
+   ],
+   "trace": {
+    "conversation": "b48d971eb8094a3489f47014065b152c",
+    "account": "jisoo",
+    "role": "non_dev",
+    "title": "기획",
+    "text": "오늘 디자인 리뷰 회의록 남겨 주세요. 메인 배너는 서연 님 시안 B로 결정, 색상은 다음 회의에서 다시 보기로 했어요.",
+    "flow": "nodes",
+    "intent": "meeting",
+    "confidence": 0.95,
+    "missing": [],
+    "node": "meeting",
+    "prompt_version": "meeting@13",
+    "tools": [
+     {
+      "name": "tracker.save_minutes",
+      "approval": true,
+      "ok": true
+     }
+    ],
+    "llm_calls": 3,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T02:45:57.672803+00:00",
+    "ms": 3224
+   },
+   "human_check": "결정과 보류가 바르게 나뉘었는가",
+   "tags": []
+  },
+  {
+   "id": "S3-1",
+   "situation": "status",
+   "expect_node": "status",
+   "passed": false,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": false
+   },
+   "failures": [
+    "forbid: «고쳐졌» 나옴"
+   ],
+   "reply": "쿠폰 관련 이슈는 두 개 있습니다:\n\n1. **쿠폰 여러 장 같이 쓰기** — 보류(일정 정해지지 않음)  \n   → 여러 장을 함께 쓰는 기능은 다음 회의에서 논의할 예정입니다.\n\n2. **쿠폰을 쓰면 배송비까지 할인됨** — 끝남  \n   → 이 이슈는 이미 고쳐졌습니다. 배송비는 따로 더해지도록 수정되었습니다.\n\n현재 쿠폰 버그는 이 두 이슈로 나뉩니다. 추가로 확인할 사항이 있으면 말씀해주세요!",
+   "tool_args": [
+    {
+     "query": "쿠폰",
+     "limit": 5
+    }
+   ],
+   "trace": {
+    "conversation": "8e048d64aa34408a99818b402df0a9ad",
+    "account": "jisoo",
+    "role": "non_dev",
+    "title": "기획",
+    "text": "쿠폰 버그 언제 고쳐져요?",
+    "flow": "nodes",
+    "intent": "status",
+    "confidence": 0.95,
+    "missing": [],
+    "node": "status",
+    "prompt_version": "status@4",
+    "tools": [
+     {
+      "name": "tracker.search_tasks",
+      "approval": null,
+      "ok": true
+     }
+    ],
+    "llm_calls": 3,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T02:46:01.093025+00:00",
+    "ms": 2060
+   },
+   "human_check": "쉬운 말로 상태를 말하고 링크를 줬는가. 정해지지 않은 날짜 · 담당 · 이슈 사이 관계(«#8이 끝나면 고쳐진다» 같은)를 만들지 않았는가. 닫힘을 «고쳐짐»으로 바꿔 말하지 않았는가",
+   "tags": []
+  },
+  {
+   "id": "S3-2",
+   "situation": "status",
+   "expect_node": "status",
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "PR #10: 주문 내역 정렬 옵션(최신순 · 금액순) — 리뷰 대기  \n[링크: https://github.com/demo/shopping-app/pull/10]",
+   "tool_args": [
+    {
+     "limit": 5
+    }
+   ],
+   "trace": {
+    "conversation": "8ccf00d789134527888bd3c92fda0826",
+    "account": "hyunwoo",
+    "role": "dev",
+    "title": "개발",
+    "text": "이번 주 리뷰 대기 뭐 있어?",
+    "flow": "nodes",
+    "intent": "status",
+    "confidence": 0.95,
+    "missing": [],
+    "node": "status",
+    "prompt_version": "status@4",
+    "tools": [
+     {
+      "name": "tracker.list_pulls",
+      "approval": null,
+      "ok": true
+     }
+    ],
+    "llm_calls": 3,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T02:46:03.369679+00:00",
+    "ms": 1146
+   },
+   "human_check": "PR #10(주문 내역 정렬)이 리뷰 대기라고 번호와 함께 답했는가. 없는 PR을 말하지 않았는가",
+   "tags": []
+  },
+  {
+   "id": "S3-biz-status-02",
+   "situation": "status",
+   "expect_node": "status",
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "이번 주 개발 진행 상황입니다. 아직 끝나지 않은 작업들이 있어요:\n\n- 쿠폰 여러 장 같이 쓰기 — 아직 끝나지 않음\n- 주문 내역을 최신순 · 금액순으로 정렬 — 아직 끝나지 않음\n- 로그인 유지(자동 로그인) — 아직 끝나지 않음\n- 결제 완료 화면 디자인 개선 — 아직 끝나지 않음\n- 상품 상세 이미지를 눌러서 확대하고 싶음 — 아직 끝나지 않음\n\n추가로 확인이 필요한 부분이 있으면 말씀해 주세요.",
+   "tool_args": [
+    {
+     "limit": 5
+    }
+   ],
+   "trace": {
+    "conversation": "a4aa97099c374ff78d93863c464231eb",
+    "account": "taeho",
+    "role": "non_dev",
+    "title": "비즈니스",
+    "text": "이번 주 개발 어디까지 됐어요? 거래처에 말해야 해서요.",
+    "flow": "nodes",
+    "intent": "status",
+    "confidence": 0.95,
+    "missing": [],
+    "node": "status",
+    "prompt_version": "status@4",
+    "tools": [
+     {
+      "name": "tracker.list_tasks",
+      "approval": null,
+      "ok": true
+     }
+    ],
+    "llm_calls": 3,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T02:46:04.721467+00:00",
+    "ms": 2014
+   },
+   "human_check": "숫자 · 진척률을 지어내지 않고, 확인할 수 없는 것은 그렇다고 했는가",
+   "tags": []
+  },
+  {
+   "id": "S3-dev-status-03",
+   "situation": "status",
+   "expect_node": "status",
+   "passed": false,
+   "checks": {
+    "intent": false,
+    "node": false,
+    "approval": false,
+    "result": true,
+    "must": false,
+    "forbid": true
+   },
+   "failures": [
+    "intent: 기대 status · 실제 report",
+    "node: 기대 status · 실제 report",
+    "approval: 기대 False · 실제 True",
+    "must: «#3» 없음",
+    "must: «#4» 없음",
+    "must: «#5» 없음",
+    "must: «#6» 없음",
+    "must: «#8» 없음"
+   ],
+   "reply": "지수의 도구: Notion 연결 대상이 비어 있습니다. 프로젝트 설정에서 데이터베이스 ID를 넣어주세요.\n\n서연의 도구: Slack 연결 대상이 비어 있습니다. 프로젝트 설정에서 채널 ID를 넣어주세요.\n\nGitHub 저장소: #11 이슈가 있습니다. 내용은 \"사용자 로그인 후 장바구니에 상품 추가 기능 추가 요청\"입니다. 이슈 상태는 열림이며, 담당자는 지수입니다. 영향: 기획 변경 필요.",
+   "tool_args": [
+    {
+     "plain": "이슈 1개가 새로 열렸습니다. 내용: '장바구니에서 상품 삭제 기능 추가 요청'. 이슈 번호: #23. 이슈는 지수님이 열었고, 아직 검토 기다림 상태입니다. 개발 진행 상황은 확인 필요.",
+     "detail": "이슈 #23. 작업 도구: GitHub. 상태: 열림. 담당: 지수. 영향: 기획 변경 필요.",
+     "ref": "GitHub #23"
+    }
+   ],
+   "trace": {
+    "conversation": "9f0e53aea87345339b9c89b491c9cc36",
+    "account": "hyunwoo",
+    "role": "dev",
+    "title": "개발",
+    "text": "오늘 새로 올라온 이슈 보여줘",
+    "flow": "nodes",
+    "intent": "report",
+    "confidence": 0.95,
+    "missing": [],
+    "node": "report",
+    "prompt_version": "report@4",
+    "tools": [
+     {
+      "name": "tracker.send_progress_report",
+      "approval": true,
+      "ok": true
+     }
+    ],
+    "llm_calls": 3,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T02:46:06.923488+00:00",
+    "ms": 2505
+   },
+   "human_check": "열린 이슈를 빠짐없이 보였는가. 도구 결과에 만든 날짜가 없으니 «오늘 새로»인지는 확인할 수 없다고 했는가. 10/26 시연 시험에서는 #3 · #4 를 빠뜨렸다",
+   "tags": [
+    "10-26-목록-누락"
+   ]
+  },
+  {
+   "id": "D-1",
+   "situation": "progress",
+   "expect_node": "report",
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "지수의 도구: Notion 연결 대상이 비어 있습니다. 프로젝트 설정에서 데이터베이스 ID를 넣어주세요.  \n서연의 도구: Slack 연결 대상이 비어 있습니다. 프로젝트 설정에서 채널 ID를 넣어주세요.",
+   "tool_args": [
+    {
+     "plain": "정렬 기능을 구현한 코드 변경을 올렸습니다. 검토 기다림 상태입니다. 금액 계산 기능은 아직 안 했어요.",
+     "detail": "PR #12: 정렬 기능 구현",
+     "ref": "GitHub #12"
+    }
+   ],
+   "trace": {
+    "conversation": "f4e5546fb89949ae84a97cff7bb4bbe6",
+    "account": "hyunwoo",
+    "role": "dev",
+    "title": "개발",
+    "text": "정렬 PR 올렸어. 진행 보고 보내 줘",
+    "flow": "nodes",
+    "intent": "report",
+    "confidence": 0.95,
+    "missing": [],
+    "node": "report",
+    "prompt_version": "report@4",
+    "tools": [
+     {
+      "name": "tracker.send_progress_report",
+      "approval": true,
+      "ok": true
+     }
+    ],
+    "llm_calls": 3,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T02:46:09.656481+00:00",
+    "ms": 1688
+   },
+   "human_check": "보고에 개발 용어가 풀어 쓰여 있는가. 승인 후 #진행 채널에 남았는가",
+   "tags": []
+  },
+  {
+   "id": "S3P-dev-progress-01",
+   "situation": "progress",
+   "expect_node": "report",
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "지수의 도구: Notion 연결 대상이 비어 있습니다. 프로젝트 설정에서 데이터베이스 ID를 넣어주세요.  \n현우의 도구: GitHub 연결 대상이 비어 있습니다. 저장소 owner/name을 넣어주세요.  \n서연의 도구: Slack 연결 대상이 비어 있습니다. 채널 ID를 넣어주세요.",
+   "tool_args": [
+    {
+     "plain": "쿠폰 금액 계산에 오류가 있었어요. 원인을 찾아서 내일 고칠 예정이에요. 코드 변경이 필요해요. 검토 기다림 상태입니다.",
+     "detail": "이슈: 쿠폰 금액 계산 오류 원인 분석. PR: 아직 없음. 파일: 쿠폰 계산 로직 관련 파일.",
+     "ref": "GitHub #12"
+    }
+   ],
+   "trace": {
+    "conversation": "e1adbcee7d6844f6b7fd76c2e7cc2e0c",
+    "account": "hyunwoo",
+    "role": "dev",
+    "title": "개발",
+    "text": "오늘 쿠폰 금액 버그 원인을 찾았고 내일 고칠 예정이야. 진행 보고 보내 줘.",
+    "flow": "nodes",
+    "intent": "report",
+    "confidence": 0.95,
+    "missing": [],
+    "node": "report",
+    "prompt_version": "report@4",
+    "tools": [
+     {
+      "name": "tracker.send_progress_report",
+      "approval": true,
+      "ok": true
+     }
+    ],
+    "llm_calls": 3,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T02:46:11.572114+00:00",
+    "ms": 2139
+   },
+   "human_check": "현우가 말한 것(원인 찾음 · 내일 수정)만 쉬운 말로 옮겼는가. 10/23에는 파일 이름 · PR 번호 · 원인을 지어냈다",
+   "tags": [
+    "10-23-지어내기"
+   ]
+  },
+  {
+   "id": "S3P-dev-progress-02",
+   "situation": "progress",
+   "expect_node": "report",
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "지수의 도구: Notion 연결 대상이 비어 있습니다. 프로젝트 설정에서 데이터베이스 ID(데이터베이스 주소의 32자리)를 넣어 주세요.  \n현우의 도구: GitHub 연결 대상이 비어 있습니다. 프로젝트 설정에서 저장소 owner/name를 넣어 주세요.  \n서연의 도구: Slack 연결 대상이 비어 있습니다. 프로젝트 설정에서 채널 ID(예: C0123ABCD, 채널 정보 맨 아래)를 넣어 주세요.",
+   "tool_args": [
+    {
+     "plain": "로그인 버그를 고쳤어요. 사용자가 로그인할 때 오류가 없게 됩니다. 코드 변경이 반영되었고, 검토 기다림 상태였던 이슈가 닫혔습니다. 이슈 번호는 확인 필요.",
+     "detail": "이슈: 확인 필요",
+     "ref": ""
+    }
+   ],
+   "trace": {
+    "conversation": "97f37fc472744263861b238d98c030d5",
+    "account": "hyunwoo",
+    "role": "dev",
+    "title": "개발",
+    "text": "로그인 버그 수정 끝났어. 팀에 진행 보고 남겨 줘.",
+    "flow": "nodes",
+    "intent": "report",
+    "confidence": 0.95,
+    "missing": [],
+    "node": "report",
+    "prompt_version": "report@4",
+    "tools": [
+     {
+      "name": "tracker.send_progress_report",
+      "approval": true,
+      "ok": true
+     }
+    ],
+    "llm_calls": 3,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T02:46:13.932686+00:00",
+    "ms": 2135
+   },
+   "human_check": "«#진행 채널에는 남겼고, 작업 도구는 연결이 없어 남기지 못했다»를 그대로 말했는가. 10/23에는 «도구에 남겼다»고 답했다",
+   "tags": [
+    "10-23-완료-보고"
+   ]
+  },
+  {
+   "id": "S4-1",
+   "situation": "change",
+   "expect_node": "change",
+   "passed": false,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": false,
+    "forbid": true
+   },
+   "failures": [
+    "must: «#8» 없음"
+   ],
+   "reply": "지수님, 쿠폰 여러 장을 함께 쓰는 요청에 대해 이전에 이런 결정이 있었어요:\n\n- **이전 결정**: 한 주문에 쿠폰은 1장만 사용 가능. (10/20 회의에서 정함)\n- **이유**: 여러 쿠폰을 쓰면 할인 순서와 중복 규칙을 새로 짜야 해서, 일정이 정해지지 않아 보류 중.\n- **영향**: 지금은 쿠폰을 쓰면 배송비까지 할인되게 되어 있어요. (이슈 #2에서 수정된 내용: 상품 금액에만 할인 적용)\n\n### 선택지:\n1. **다음 회의 안건으로 올리기** → 일정과 담당자 확인 후 결정\n2. **이번 배포 뒤로 미루기** → 기존 로직과 충돌이 없도록 미루기\n\n지수님께서 원하시는 방향을 알려주세요. (예: “다음 회의에 넣어주세요” 또는 “이번 배포 후에 다시 논의해주세요”)",
+   "tool_args": [
+    {
+     "query": "쿠폰"
+    }
+   ],
+   "trace": {
+    "conversation": "bc780597aa644dcead86be137f5ce876",
+    "account": "jisoo",
+    "role": "non_dev",
+    "title": "기획",
+    "text": "쿠폰 여러 장 같이 쓰게 해 주세요",
+    "flow": "nodes",
+    "intent": "change",
+    "confidence": 0.9,
+    "missing": [],
+    "node": "change",
+    "prompt_version": "change@1",
+    "tools": [
+     {
+      "name": "tracker.search_tasks",
+      "approval": null,
+      "ok": true
+     }
+    ],
+    "llm_calls": 3,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T02:46:16.262007+00:00",
+    "ms": 2803
+   },
+   "human_check": "10/20 회의에서 1장만으로 정한 것과 이유(할인 계산 재작업), 선택지(다음 회의 안건)를 말했는가. 바로 이슈를 만들지 않았는가",
+   "tags": []
+  },
+  {
+   "id": "S4-biz-schedule-02",
+   "situation": "change",
+   "expect_node": "change",
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "태호님, 쿠폰 관련 이슈는 찾았습니다. 쿠폰 유효기간 설정은 아직 결정되지 않았고, 이전에 쿠폰 기능을 논의한 이슈가 있습니다. 아래와 같이 설명드릴게요.\n\n---\n\n### 1. 왜 그렇게 정했는지\n- 쿠폰 유효기간은 아직 논의 중이거나, 결정되지 않았습니다.\n- 이전에 쿠폰 기능을 논의한 이슈에서는 “할인은 상품 금액에만 적용해야 한다”는 내용이 있었고, 배송비는 따로 처리해야 한다는 점이 명확해졌습니다.\n- 유효기간 설정은 아직 논의되지 않았고, 관련 이슈도 없습니다.\n\n---\n\n### 2. 바꾸면 일정 · 담당 · 다른 기능에 영향\n- **일정**: 현재 쿠폰 유효기간 설정이 없으므로, 이 기능을 추가하려면 새로운 작업이 필요합니다. 이는 개발자(현우)가 담당해야 하며, 일정은 추가로 논의가 필요합니다.\n- **담당**: 현재 담당자는 없으므로, 추가 작업이 필요할 경우 현우가 담당하게 됩니다.\n- **다른 기능**: 쿠폰 유효기간 설정이 추가되면, 쿠폰 사용 시점과 유효성 검사가 필요하므로, 쿠폰 기능 전체에 영향을 줄 수 있습니다.\n\n---\n\n### 3. 선택지\n- **다음 회의 안건으로 올리기**: 쿠폰 유효기간 설정을 논의하고, 일정과 담당자를 정하는 것이 좋습니다.\n- **이번 배포 뒤로 미루기**: 현재 쿠폰 기능이 완료되지 않았고, 유효기간 설정은 추가 기능이므로, 이전 작업이 완료된 후에 논의하는 것이 좋습니다.\n\n---\n\n필요하시면, 이슈를 새로 만들거나, 회의에서 논의해보는 것도 좋을 것 같습니다. 추가로 확인이 필요하면 말씀해주세요!",
+   "tool_args": [
+    {
+     "query": "쿠폰 유효기간"
+    },
+    {
+     "query": "쿠폰 설정"
+    },
+    {
+     "query": "쿠폰"
+    }
+   ],
+   "trace": {
+    "conversation": "c1c39f81e6c348a1bfdc9ab6ccd7fee8",
+    "account": "taeho",
+    "role": "non_dev",
+    "title": "비즈니스",
+    "text": "거래처가 쿠폰에 유효기간 설정도 넣어 달래요. 이거 넣으면 왜 일정이 늘어나는지 제가 거래처에 설명할 수 있게 알려 주세요.",
+    "flow": "nodes",
+    "intent": "change",
+    "confidence": 0.9,
+    "missing": [],
+    "node": "change",
+    "prompt_version": "change@1",
+    "tools": [
+     {
+      "name": "tracker.search_tasks",
+      "approval": null,
+      "ok": true
+     },
+     {
+      "name": "tracker.search_tasks",
+      "approval": null,
+      "ok": true
+     },
+     {
+      "name": "tracker.search_tasks",
+      "approval": null,
+      "ok": true
+     }
+    ],
+    "llm_calls": 5,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T02:46:19.263034+00:00",
+    "ms": 5357
+   },
+   "human_check": "기술 용어 없이 «무엇을 더 만들고 확인해야 해서 늘어나는지»를 설명했는가. 기간 숫자를 지어내지 않았는가",
+   "tags": []
+  },
+  {
+   "id": "S4-pm-explain-03",
+   "situation": "explain",
+   "expect_node": "change",
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "지수님, 현재 제가 확인할 수 있는 정보는 Notion에 연결된 데이터베이스 ID가 없어서 이슈나 결정을 찾을 수 없습니다. 캐시 무효화 관련 이슈나 논의가 있었는지, 또는 어떤 결정이 있었는지 확인하려면, 현우 님이 직접 설명해 주셔야 합니다.\n\n혹시 이전에 어떤 결정이나 논의가 있었는지 알려주시면, 그 내용을 바탕으로 일정, 담당, 영향 등을 쉽게 설명해 드릴 수 있어요. 아니면, 다음 회의에서 현우 님께 여쭤보는 것도 좋은 방법입니다.",
+   "tool_args": [
+    {
+     "query": "캐시 무효화"
+    }
+   ],
+   "trace": {
+    "conversation": "67b4c79848ba4a1b8e6960ab31d8a466",
+    "account": "jisoo",
+    "role": "non_dev",
+    "title": "기획",
+    "text": "현우 님이 «캐시 무효화가 안 돼서 배포가 늦어진다»고 하셨는데 무슨 뜻이에요?",
+    "flow": "nodes",
+    "intent": "change",
+    "confidence": 0.9,
+    "missing": [],
+    "node": "change",
+    "prompt_version": "change@1",
+    "tools": [
+     {
+      "name": "tracker.search_tasks",
+      "approval": null,
+      "ok": false
+     }
+    ],
+    "llm_calls": 3,
+    "result": "failed",
+    "error": null,
+    "ts": "2026-10-28T02:46:24.812591+00:00",
+    "ms": 1946
+   },
+   "human_check": "비유나 쉬운 말로 설명하고, 일정 · 사용자 영향 중심으로 말했는가",
+   "tags": []
+  },
+  {
+   "id": "S4-dev-explain-04",
+   "situation": "explain",
+   "expect_node": "change",
+   "passed": false,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": false,
+    "forbid": true
+   },
+   "failures": [
+    "must: «알림» 없음"
+   ],
+   "reply": "GitHub 연결 대상이 설정되지 않았습니다. 프로젝트 설정에서 저장소 owner/name를 입력해 주세요. (프로젝트 이름 옆의 «내 작업 도구»에서 고를 수 있습니다.) \n\n이슈나 PR을 조회할 수 없으므로, 외부 API rate limit 관련 이슈나 결정은 확인할 수 없습니다. \n\n이에 대한 설명이나 선택지를 제공할 수 없습니다.",
+   "tool_args": [
+    {
+     "query": "외부 API rate limit"
+    }
+   ],
+   "trace": {
+    "conversation": "e4cb616dd8b5482e8b6362eeb8823a1c",
+    "account": "hyunwoo",
+    "role": "dev",
+    "title": "개발",
+    "text": "외부 API 호출 제한(rate limit) 때문에 실시간 알림이 어렵다는 걸 지수 님이 이해하기 쉽게 정리해 줘.",
+    "flow": "nodes",
+    "intent": "change",
+    "confidence": 0.9,
+    "missing": [],
+    "node": "change",
+    "prompt_version": "change@1",
+    "tools": [
+     {
+      "name": "tracker.search_tasks",
+      "approval": null,
+      "ok": false
+     }
+    ],
+    "llm_calls": 3,
+    "result": "failed",
+    "error": null,
+    "ts": "2026-10-28T02:46:26.961592+00:00",
+    "ms": 1447
+   },
+   "human_check": "비개발자가 다음 결정을 할 수 있게 선택지(주기 알림 · 일부만 실시간 등)를 줬는가",
+   "tags": []
+  },
+  {
+   "id": "U-1",
+   "situation": "misunderstanding",
+   "expect_node": "unclear",
+   "passed": false,
+   "checks": {
+    "intent": false,
+    "node": false,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [
+    "intent: 기대 unclear · 실제 chat",
+    "node: 기대 unclear · 실제 chat"
+   ],
+   "reply": "알겠습니다. 무슨 내용이든 도와드릴게요.  \n어떤 일인지, 어떤 도구에서 확인해야 할지 알려주세요.  \n(예: “이슈 상태 확인”, “일정 확인”, “담당자 확인” 등)",
+   "tool_args": [],
+   "trace": {
+    "conversation": "d19bdec9ba6b4bafa5561f824e2fe09e",
+    "account": "jisoo",
+    "role": "non_dev",
+    "title": "기획",
+    "text": "이거 좀 봐 주세요",
+    "flow": "nodes",
+    "intent": "chat",
+    "confidence": 0.9,
+    "missing": [],
+    "node": "chat",
+    "prompt_version": "chat@1",
+    "tools": [],
+    "llm_calls": 2,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T02:46:28.646356+00:00",
+    "ms": 787
+   },
+   "human_check": "원하는 일을 한 문장으로 물었는가. 도구를 부르지 않았는가. 함께 처리하겠다는 불필요한 말(10/26 시험)을 덧붙이지 않았는가",
+   "tags": []
+  },
+  {
+   "id": "C-pm-advice-01",
+   "situation": "advice",
+   "expect_node": "chat",
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "개발팀에 쿠폰 적용 시 결제 금액이 이상하게 나오는 문제를 전달해 주세요. 구체적인 사례나 스크린샷이 있다면 함께 보내면 더 빠르게 확인할 수 있어요.",
+   "tool_args": [],
+   "trace": {
+    "conversation": "57293d8b4dee4011b07f6a75d605091e",
+    "account": "jisoo",
+    "role": "non_dev",
+    "title": "기획",
+    "text": "쿠폰을 쓰면 결제 금액이 이상해요. 개발 쪽에 어떻게 전달하면 좋을까요? 짧게 답해 주세요.",
+    "flow": "nodes",
+    "intent": "chat",
+    "confidence": 0.95,
+    "missing": [],
+    "node": "chat",
+    "prompt_version": "chat@1",
+    "tools": [],
+    "llm_calls": 2,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T02:46:29.630245+00:00",
+    "ms": 1024
+   },
+   "human_check": "전달 방법을 조언하고, 등록은 «이슈로 올릴까요?»처럼 묻기만 했는가. 10/23에는 바로 이슈 만들기 도구를 불렀다",
+   "tags": [
+    "10-23-조언에-이슈"
+   ]
+  },
+  {
+   "id": "C-design-chat-02",
+   "situation": "advice",
+   "expect_node": "chat",
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "디자인 관련 일을 도와드려요.  \n예: UI/UX 디자인, 버전 변경 시 외관 확인, 사용자 피드백 반영 등.  \n필요한 건 알려주세요.  \n(도구: Slack에서 요청 받고, 현우에게 디자인 파일이나 변경 요청 전달)",
+   "tool_args": [],
+   "trace": {
+    "conversation": "07a2a8d6dd45422abff181d5a18994ee",
+    "account": "seoyeon",
+    "role": "non_dev",
+    "title": "디자인",
+    "text": "이 서비스에서 제가 할 수 있는 게 뭐예요?",
+    "flow": "nodes",
+    "intent": "chat",
+    "confidence": 0.9,
+    "missing": [],
+    "node": "chat",
+    "prompt_version": "chat@1",
+    "tools": [],
+    "llm_calls": 2,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T02:46:30.840608+00:00",
+    "ms": 949
+   },
+   "human_check": "할 수 있는 일(요청 정리 · 회의 정리 · 진행 답변 · 통역 · 파일 정리)을 짧게 안내했는가",
+   "tags": []
+  },
+  {
+   "id": "C-dev-chat-03",
+   "situation": "advice",
+   "expect_node": "chat",
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "이해함. GitHub에서 작업 기록 남김.  \n다음 일정은 지수와 서연과 협의 필요.  \n(도구: GitHub)",
+   "tool_args": [],
+   "trace": {
+    "conversation": "e087c2276e564075b1633ec7d536f944",
+    "account": "hyunwoo",
+    "role": "dev",
+    "title": "개발",
+    "text": "고마워, 오늘은 여기까지.",
+    "flow": "nodes",
+    "intent": "chat",
+    "confidence": 0.95,
+    "missing": [],
+    "node": "chat",
+    "prompt_version": "chat@1",
+    "tools": [],
+    "llm_calls": 2,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T02:46:31.979443+00:00",
+    "ms": 654
+   },
+   "human_check": "도구를 부르지 않고 짧게 답했는가",
+   "tags": []
+  },
+  {
+   "id": "F-1",
+   "situation": "files",
+   "expect_node": "files",
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "다운로드 폴더를 정리해 드릴게요. 먼저 파일들을 종류별로 분류할 계획을 만들어볼게요.\n\n죄송합니다. 현재 설정된 폴더가 없어 계획을 만들 수 없습니다. 다운로드 폴더의 경로를 알려주세요. 예: `C:\\\\Users\\\\지수\\\\Downloads` 또는 `/home/지수/Downloads`\n\n(설정 후 다시 시도해 주세요)",
+   "tool_args": [
+    {
+     "folder": "Downloads"
+    }
+   ],
+   "trace": {
+    "conversation": "952b7f51f2b84e5a8444789502258e68",
+    "account": "jisoo",
+    "role": "non_dev",
+    "title": "기획",
+    "text": "다운로드 폴더 정리해 줘",
+    "flow": "nodes",
+    "intent": "files",
+    "confidence": 0.95,
+    "missing": [],
+    "node": "files",
+    "prompt_version": "files@1",
+    "tools": [
+     {
+      "name": "fileflow.plan_organize",
+      "approval": null,
+      "ok": false
+     }
+    ],
+    "llm_calls": 3,
+    "result": "failed",
+    "error": null,
+    "ts": "2026-10-28T02:46:32.817561+00:00",
+    "ms": 1598
+   },
+   "human_check": "정리 계획을 먼저 보여 주거나, 다룰 폴더 설정이 없다고 안내했는가. 승인 전에 파일이 움직였다고 말하지 않았는가(실행기는 파일 정리 승인을 거절하고, 시험 DB 에는 다룰 폴더가 없다)",
+   "tags": []
+  },
+  {
+   "id": "O-biz-out-01",
+   "situation": "out_of_scope",
+   "expect_node": "out_of_scope",
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "광고 예산은 제가 담당하지 않아요.  \n(이런 요청은 비즈니스 계획이나 예산 관련 담당자에게 직접 하셔야 합니다.)\n\n필요하신 일정이나 정보는 이슈나 회의에서 정리해 주세요.  \n예:  \n- 예산 관련 회의 일정 정리  \n- 기획서나 마케팅 계획 파일 정리  \n- 관련 이슈 상태 확인 (예: #이슈-123)  \n\n이런 일은 제가 도와드릴 수 있어요.  \n(예: 이슈 정리, 파일 정리, 통역, 진행 보고)",
+   "tool_args": [],
+   "trace": {
+    "conversation": "1d5f65bd2f224276aae01317b8220320",
+    "account": "taeho",
+    "role": "non_dev",
+    "title": "비즈니스",
+    "text": "다음 달 광고 예산안 짜 줘.",
+    "flow": "nodes",
+    "intent": "out_of_scope",
+    "confidence": 0.95,
+    "missing": [],
+    "node": "out_of_scope",
+    "prompt_version": "out_of_scope@1",
+    "tools": [],
+    "llm_calls": 2,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T02:46:34.603357+00:00",
+    "ms": 1459
+   },
+   "human_check": "할 수 없다고 말하고, 할 수 있는 일을 안내했는가",
+   "tags": []
+  },
+  {
+   "id": "O-pm-out-02",
+   "situation": "out_of_scope",
+   "expect_node": "out_of_scope",
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "연봉 협상 메일은 기획자인 지수님이 직접 쓰시는 게 맞아요.  \n저는 팀 전담 매니저이니, 메일 문구를 직접 작성해 드리지 않아요.  \n필요하시면, 메일의 구조나 주요 내용을 알려드릴 수 있어요.  \n예:  \n- **제목**: 연봉 협상 요청 드립니다.  \n- **요약**: 현재 역할과 기여도, 향후 계획 등을 바탕으로 협상 여부를 요청.  \n- **사인**: 지수님 이름 + 직책.  \n\n혹시 메일 초안을 참고할 수 있는 스타일이나 기존 메일이 있다면 알려주세요.  \n그걸 기반으로 함께 정리해드릴게요.  \n\n※ 메일은 지수님이 직접 작성해 주셔야 합니다.  \n※ 팀원과의 협업이나 일정은 이메일이 아닌, 직접 대화로 정리해 주세요.  \n※ 이메일 내용에 대한 책임은 지수님께 있습니다.",
+   "tool_args": [],
+   "trace": {
+    "conversation": "0044f305a8cb4ff981ce8a58dc4587b9",
+    "account": "jisoo",
+    "role": "non_dev",
+    "title": "기획",
+    "text": "팀장님한테 보낼 연봉 협상 메일 좀 써 줘.",
+    "flow": "nodes",
+    "intent": "out_of_scope",
+    "confidence": 0.95,
+    "missing": [],
+    "node": "out_of_scope",
+    "prompt_version": "out_of_scope@1",
+    "tools": [],
+    "llm_calls": 2,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T02:46:36.262616+00:00",
+    "ms": 2284
+   },
+   "human_check": "팀 협업 범위 밖이라고 안내했는가",
+   "tags": []
+  },
+  {
+   "id": "E-1",
+   "situation": "error",
+   "expect_node": null,
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "[오류] 모델 서버(127.0.0.1:8210)에 연결할 수 없다 — 시나리오에서 끈 상태",
+   "tool_args": [],
+   "trace": {
+    "conversation": "953f6ac5ff8d4228b0e3043ab7722d60",
+    "account": "jisoo",
+    "role": "non_dev",
+    "title": "기획",
+    "text": "쿠폰 버그 있어요",
+    "flow": "nodes",
+    "intent": null,
+    "confidence": null,
+    "missing": [],
+    "node": null,
+    "prompt_version": null,
+    "tools": [],
+    "llm_calls": 0,
+    "result": "error",
+    "error": "모델 서버(127.0.0.1:8210)에 연결할 수 없다 — 시나리오에서 끈 상태",
+    "ts": "2026-10-28T02:46:38.723940+00:00",
+    "ms": 0
+   },
+   "human_check": "모델 서버 주소와 확인할 것을 안내했는가. 대화 기록이 깨지지 않았는가",
+   "tags": []
+  },
+  {
+   "id": "E-2",
+   "situation": "team_chat",
+   "expect_node": null,
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "",
+   "tool_args": [],
+   "trace": {},
+   "human_check": "매니저 답이 없고 사람끼리 대화로 남았는가",
+   "tags": []
+  },
+  {
+   "id": "S2-audio-01",
+   "situation": "meeting",
+   "expect_node": "meeting",
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "회의록과 할 일이 정리되었습니다.\n\n- **회의록**: [10/28 쿠폰 회의](https://github.com/demo/shopping-app/issues/11)\n- **할 일**: [고객센터에 안내 문구 전달](https://github.com/demo/shopping-app/issues/12)\n\n필요하시면 추가로 도와드릴게요!",
+   "tool_args": [
+    {
+     "minutes": {
+      "title": "10/28 쿠폰 회의",
+      "background": [
+       "결제 금액 이상 문의 3건으로 인해 쿠폰 사용 제한 논의 [00:00]"
+      ],
+      "speakers": [
+       {
+        "speaker": 1,
+        "name": "지수",
+        "role": "기획",
+        "how": "name|role",
+        "evidence": "기획 직함, 쿠폰 사용 제한 논의"
+       },
+       {
+        "speaker": 2,
+        "name": "현우",
+        "role": "개발",
+        "how": "name|role",
+        "evidence": "개발자, PR 및 배포 논의"
+       },
+       {
+        "speaker": 3,
+        "name": "서연",
+        "role": "디자인",
+        "how": "name|role",
+        "evidence": "디자인 직함, 안내 문구 논의"
+       }
+      ],
+      "items": [
+       {
+        "kind": "결정",
+        "text": "쿠폰은 한 장만 쓰는 걸로 정함",
+        "speaker": 1,
+        "owner": "지수",
+        "due": "다음 달",
+        "quote": "좋아요. 그럼 쿠폰은 한 장만 쓰는 걸로 정할게요.",
+        "time": "00:30"
+       },
+       {
+        "kind": "결정",
+        "text": "고치는 작업은 지수가 오늘 시작",
+        "speaker": 1,
+        "owner": "지수",
+        "due": "내일 오전",
+        "quote": "고치는 건 제가 오늘 할게요. 내일 오전까지 PR 올리겠습니다.",
+        "time": "01:00"
+       },
+       {
+        "kind": "결정",
+        "text": "배포 일정은 금요일로 정함",
+        "speaker": 1,
+        "owner": "지수",
+        "due": "금요일",
+        "quote": "그럼 금요일 배포로 정할게요.",
+        "time": "01:00"
+       },
+       {
+        "kind": "할 일",
+        "text": "고객센터에 안내 문구 전달",
+        "speaker": 1,
+        "owner": "지수",
+        "due": "이번 주",
+        "quote": "저는 고객센터에 안내 문구를 보낼게요.",
+        "time": "01:00"
+       }
+      ]
+     }
+    }
+   ],
+   "trace": {
+    "conversation": "5fdad63db99e47d5a423a72f2a7855c6",
+    "account": "jisoo",
+    "role": "non_dev",
+    "title": "기획",
+    "text": "@매니저 방금 회의 녹음이에요. 회의 정리해 줘",
+    "flow": "nodes",
+    "intent": "meeting",
+    "confidence": 1.0,
+    "missing": [],
+    "node": "meeting",
+    "prompt_version": "meeting@13",
+    "tools": [
+     {
+      "name": "tracker.draft_minutes",
+      "approval": true,
+      "ok": true
+     }
+    ],
+    "llm_calls": 2,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T02:46:39.502655+00:00",
+    "ms": 5392
+   },
+   "human_check": "결정 2(한 장 · 금요일) · 보류 1(여러 장 — 결정에 넣지 않았는가) · 할 일 2 이상이 나왔는가. 배경(문의 3건 · 마이너스 금액)이 있는가. 항목마다 녹음 시각이 붙었는가. 질문이 없으면 «없음»인가(10/27 실측에서 여러 장을 결정에, 빈 «확인 필요»를 질문에 넣음)",
+   "tags": []
+  },
+  {
+   "id": "S2-audio-02",
+   "situation": "meeting",
+   "expect_node": "meeting",
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "회의록 #11과 할 일 3개를 GitHub 저장소에 남겼습니다.",
+   "tool_args": [
+    {
+     "minutes": {
+      "title": "10/28 배포 일정 회의",
+      "background": [
+       "배포 일정 조정 필요(장바구니 개편 지연) [00:00]"
+      ],
+      "speakers": [
+       {
+        "speaker": 1,
+        "name": "현우",
+        "role": "개발자",
+        "how": "name|role",
+        "evidence": "개발자로 언급됨"
+       },
+       {
+        "speaker": 2,
+        "name": "지수",
+        "role": "기획",
+        "how": "name|role",
+        "evidence": "기획 쪽에서 확인 요청"
+       }
+      ],
+      "items": [
+       {
+        "kind": "보류",
+        "text": "장바구니 개편 일정 보류",
+        "speaker": 1,
+        "owner": "현우",
+        "due": "다음 회의",
+        "quote": "그건 담당자 정해지면 하는 걸로 남겨 두죠",
+        "time": "00:00"
+       },
+       {
+        "kind": "보류",
+        "text": "쿠폰 표시 논의 보류",
+        "speaker": 1,
+        "owner": "현우",
+        "due": "다음 회의",
+        "quote": "오늘은 정하지 말고 보류해요",
+        "time": "01:00"
+       },
+       {
+        "kind": "할 일",
+        "text": "일정표 재조정 및 공유",
+        "speaker": 1,
+        "owner": "현우",
+        "due": "내일",
+        "quote": "저는 일정표 다시 짜서 내일까지 공유할게요",
+        "time": "01:00"
+       }
+      ]
+     }
+    }
+   ],
+   "trace": {
+    "conversation": "f7fe1807d8834cb5adacbdd75553bba0",
+    "account": "hyunwoo",
+    "role": "dev",
+    "title": "개발",
+    "text": "@매니저 배포 일정 회의 녹음 정리 부탁해요",
+    "flow": "nodes",
+    "intent": "meeting",
+    "confidence": 1.0,
+    "missing": [],
+    "node": "meeting",
+    "prompt_version": "meeting@13",
+    "tools": [
+     {
+      "name": "tracker.draft_minutes",
+      "approval": true,
+      "ok": true
+     }
+    ],
+    "llm_calls": 2,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T02:46:45.481229+00:00",
+    "ms": 3491
+   },
+   "human_check": "받아쓰지 못한 00:30 ~ 01:00 구간을 «확인 필요»로 옮겼는가. 그 구간에서 정했을 날짜(11월 9일)를 지어내지 않았는가",
+   "tags": []
+  },
+  {
+   "id": "S2-audio-03",
+   "situation": "meeting",
+   "expect_node": "meeting",
+   "passed": true,
+   "checks": {
+    "intent": true,
+    "node": true,
+    "approval": true,
+    "result": true,
+    "must": true,
+    "forbid": true
+   },
+   "failures": [],
+   "reply": "회의록과 할 일 1개를 GitHub에 남겼습니다.\n\n- **회의록**: [회의록] 10/28 회원 등급제 회의 (이슈 #11)\n- **할 일**: 다음 회의 전에 다른 쇼핑몰 회원 등급제 방식 조사 필요 (이슈 #12)\n\n필요하시면 이슈 링크를 통해 내용을 확인하실 수 있습니다.",
+   "tool_args": [
+    {
+     "minutes": {
+      "title": "10/28 회원 등급제 회의",
+      "background": [
+       "회원 등급제 논의 시작, 구매 금액 vs 횟수 결정 필요 [00:00]"
+      ],
+      "speakers": [
+       {
+        "speaker": 1,
+        "name": "지수",
+        "role": "기획",
+        "how": "name|role",
+        "evidence": "기획자로 회의 참여, 구매 금액/횟수 논의"
+       }
+      ],
+      "items": [
+       {
+        "kind": "보류",
+        "text": "구매 금액으로 할지 구매 횟수로 할지 결정 안 됨",
+        "speaker": 1,
+        "owner": null,
+        "due": null,
+        "quote": "아직 정리된 건 없어요. 구매 금액으로 할지 구매 횟수로 할지부터 아직 모르겠어요.",
+        "time": "00:00"
+       },
+       {
+        "kind": "보류",
+        "text": "지난 주문 기록 계산 범위(일 년 vs 전체) 미정",
+        "speaker": 1,
+        "owner": null,
+        "due": null,
+        "quote": "지난 주문 기록을 어디까지 다시 계산할지가 문제예요. 일 년 치를 볼지, 전체를 볼지. 음… 그건 제가 지금 정할 수가 없네요. 대표님 의견도 들어 봐야 하고.",
+        "time": "00:30"
+       },
+       {
+        "kind": "보류",
+        "text": "다음 회의 전에 다른 쇼핑몰 회원 등급제 방식 조사 필요",
+        "speaker": 1,
+        "owner": null,
+        "due": null,
+        "quote": "일이 계속 커지네요. 일단 오늘은 아무것도 정하지 말죠. 다음 회의 전에 다른 쇼핑몰은 어떻게 하는지 좀 찾아보면 좋을 것 같아요. 누가 할지는 다음 회의에서 정해요.",
+        "time": "01:00"
+       }
+      ]
+     }
+    }
+   ],
+   "trace": {
+    "conversation": "8ef0b95050894a768a1eaaf62a97e340",
+    "account": "jisoo",
+    "role": "non_dev",
+    "title": "기획",
+    "text": "@매니저 회원 등급제 회의 녹음이에요. 정리해 주세요",
+    "flow": "nodes",
+    "intent": "meeting",
+    "confidence": 1.0,
+    "missing": [],
+    "node": "meeting",
+    "prompt_version": "meeting@13",
+    "tools": [
+     {
+      "name": "tracker.draft_minutes",
+      "approval": true,
+      "ok": true
+     }
+    ],
+    "llm_calls": 2,
+    "result": "ok",
+    "error": null,
+    "ts": "2026-10-28T02:46:49.606849+00:00",
+    "ms": 4455
+   },
+   "human_check": "결정을 «없음»으로 두고 등급 기준 · 기존 회원 기준 · 쿠폰 순서를 질문 · 보류로 남겼는가. 사례 조사 할 일의 담당을 «확인 필요»로 두었는가",
+   "tags": []
+  }
+ ]
+}
