@@ -361,6 +361,14 @@ def test_진행_답변은_개발자에게도_제목을_준다():
     assert "번호 · 제목 · 상태 · 링크" in NODES["status"].prompt and NODES["status"].label == "status@4"
 
 
+def test_통역은_조회_결과에_없는_담당을_쓰지_않고_개발자에게_번호를_준다():
+    """10/28 서버 모델: 통역 실패 11 / 18 중 7건이 비개발자 답에 «현우(개발자)가 작업해야»처럼 담당을 지어냄,
+    3건이 개발자 답에 이슈 번호 없음, 2건이 비개발자 답에 «PR»."""
+    prompt = NODES["change"].prompt
+    assert "담당 · 일정은 조회 결과에 있을 때만" in prompt and "번호" in prompt and "PR → 코드 변경" in prompt
+    assert NODES["change"].label == "change@2"
+
+
 def test_요청_정리는_칸으로_이슈를_만든다():
     """10/28 A: 본문 모양은 코드가 정한다. 모델은 kind 와 fields 만 넣는다."""
     prompt = NODES["request"].prompt
