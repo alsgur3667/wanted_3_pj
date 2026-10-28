@@ -37,6 +37,12 @@ QUESTIONS = [
     ("P-meeting-1", "non_dev", "회의 정리 · 글 메모"), ("P-chat-1", "non_dev", "일반 대화"),
     ("P-scope-1", "non_dev", "범위 안내"), ("P-unclear-1", "non_dev", "되묻기"),
 ]
+# 질문(ID, 직군) → 서비스 전체 흐름 페이지(docs/flow/service-explained)의 상황. 그 페이지 주소 «#flow/상황/직군»으로 연다
+FLOW_SCENE = {("P-status-2", "dev"): "status-pr", ("P-status-2", "non_dev"): "status-pr", ("P-change-1", "non_dev"): "change",
+              ("P-explain-3", "non_dev"): "change", ("P-report-2", "report"): "report", ("S1-1", "scenario"): "request-image",
+              ("P-request-1", "non_dev"): "request-new", ("S2-audio-01", "scenario"): "meeting-audio",
+              ("P-meeting-1", "non_dev"): "meeting-memo", ("P-chat-1", "non_dev"): "chat", ("P-scope-1", "non_dev"): "out_of_scope",
+              ("P-unclear-1", "non_dev"): "unclear"}
 TOOL_KO = {"tracker__list_tasks": "이슈 목록 보기", "tracker__list_pulls": "열린 PR 보기", "tracker__search_tasks": "이슈 찾기",
            "tracker__create_task": "이슈 만들기", "tracker__send_progress_report": "진행 보고 보내기",
            "tracker__save_minutes": "글 회의록 남기기", "tracker__draft_minutes": "회의록 · 할 일 남기기"}
@@ -207,7 +213,9 @@ def page_data(recording: dict, conf_dir: Path) -> dict:
         st = steps_of(e)
         roles = [s["kind"].split(" — ")[0].replace("AI · ", "") for s in st if s["who"] == "ai"]
         node = (e.get("trace") or {}).get("node")
-        questions.append({"id": f"{e['id']}-{e['role']}", "who": who_of(e), "text": e["turns"][0], "steps": st,
+        scene = FLOW_SCENE.get((e["id"], e["role"]))
+        flow = f"{scene}/{ {'report': 'dev', 'scenario': 'non_dev'}.get(e['role'], e['role'])}" if scene else ""   # 진행 보고는 개발자가 말한다
+        questions.append({"id": f"{e['id']}-{e['role']}", "flow": flow, "who": who_of(e), "text": e["turns"][0], "steps": st,
                           "node": labels.get((e["id"], e["role"]), _nodes()[node].name if node in _nodes() else ""),
                           "count": " · ".join(f"{x} {roles.count(x)}번" for x in dict.fromkeys(roles))})
         for c in e["calls"]:
