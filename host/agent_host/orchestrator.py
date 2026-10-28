@@ -27,6 +27,8 @@ from agent_host.trace import TraceLog, TurnTrace
 from agent_host.transcribe import UNAVAILABLE, SttClient, SttUnavailable, TranscribeError, stt_prompt, transcribe
 from agent_host.store import Store, effective_settings, missing_required
 
+MEMO_WRITE_TOOLS = ("tracker__draft_minutes", "tracker__save_minutes", "tracker__create_task")   # 글 메모 첫 턴에 빼는 도구
+
 
 def _result(ok: bool, summary: str = "", table=None, error: str | None = None, denied: bool = False) -> dict:
     return {"ok": ok, "summary": summary, "table": table, "error": error, "denied": denied}
@@ -187,6 +189,10 @@ class Orchestrator:
             system = f"{system}\n\n{node.prompt}"
             meta["task"] = f"node/{node.id}"
             tools = [t for t in tools if allowed(node, t["function"]["name"])]
+            if node.id == "meeting" and self._first_memo_turn(conversation_id, message):
+                # 글 메모는 먼저 정리해 보여 주고 묻는다(지시문). 서버 모델은 이 지시를 따르지 않고 바로 저장했다(10/28) —
+                # 처음 받은 턴에는 저장 도구를 주지 않아 물을 수밖에 없게 한다. 다음 턴(«남겨 줘»)부터 준다
+                tools = [t for t in tools if t["function"]["name"] not in MEMO_WRITE_TOOLS]
 
         opened: list[str] = []
         unanswered: list[str] = []  # 이번 LLM 응답의 도구 호출
@@ -263,6 +269,13 @@ class Orchestrator:
             return list(await asyncio.to_thread(tracker.similar_items, text))[:3]
         except Exception:  # noqa: BLE001 — 찾기 실패가 되묻기를 막지 않게
             return []
+
+    def _first_memo_turn(self, conversation_id: str, message: dict) -> bool:
+        """녹음 없이 글로 회의 정리를 처음 부탁한 턴인가. 이 턴의 경로 기록 바로 앞 기록이 회의 정리가 아니면 처음이다."""
+        if message.get("transcript"):
+            return False
+        routes = [m for m in self.store.messages(conversation_id) if m.get("role") == "route"]
+        return len(routes) < 2 or routes[-2].get("intent") != "meeting"
 
     def _meeting_material(self, conversation_id: str, message: dict) -> dict:
         """회의 정리 근거 글. 이 턴에 녹음이 있으면 그 받아쓴 글, 없으면 이 대화의 가장 최근 녹음 받아쓰기,
