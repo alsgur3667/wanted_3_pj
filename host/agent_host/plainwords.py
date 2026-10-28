@@ -25,3 +25,13 @@ def report_jargon(text: str) -> list[str]:
             found.append(w)
     found += [m for m in _CALL.findall(text) if m not in found]
     return found
+
+
+_CODE = re.compile(r"`[^`]*`|" + _CALL.pattern)
+
+
+def plain_note(note: str) -> str:
+    """비개발자에게 넘기는 이슈 본문 앞부분에서 코드 이름이 든 조각(문장 · 목록 줄)을 뺀다. 모델이 «`total()`이 배송비를
+    더한 뒤…»를 그대로 옮겼다(10/28, P-status-1 비개발자 3번 모두). 본문은 줄바꿈이 공백으로 합쳐져 오므로 « - »도 경계로 본다."""
+    parts = re.split(r"(?<=[.!?])\s+|\s+-\s+", note or "")
+    return " ".join(p for p in parts if p and not _CODE.search(p))

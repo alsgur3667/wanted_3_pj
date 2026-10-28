@@ -460,6 +460,23 @@ def test_찾기_결과_표에_본문_앞부분이_들어간다(setup):
     assert out["table"]["rows"] == [["#8", "쿠폰 여러 장", "열림 · 보류", "보류(일정 정해지지 않음)", "10/20 회의에서 한 주문에 1장만으로 정했다", "u8"]]
 
 
+
+def test_비개발자_찾기_결과_내용_칸에서는_코드_이름이_든_문장을_뺀다(setup):
+    """비개발자 진행 답변에 이슈 본문의 «`total()`이 배송비를 더한 뒤…»가 그대로 옮겨졌다(P-status-1 3번 모두, 10/28)."""
+    _, _, ctx = setup
+
+    class Noted(FakeTracker):
+        def search_items(self, query, limit=10):
+            return [Item("#2", "배송비 할인", "u2", "닫힘",
+                         note="할인은 상품 금액에만 적용해야 한다. - 원인: `total()`이 배송비를 더한 뒤에 할인을 계산 - 수정: 배송비는 따로 더함")]
+
+    jisoo = run("search_tasks", ctx(tracker=Noted(), author="jisoo"), query="쿠폰")["table"]
+    note = dict(zip(jisoo["columns"], jisoo["rows"][0]))["내용"]
+    assert "total()" not in note and "`" not in note
+    assert "상품 금액에만" in note and "배송비는 따로 더함" in note
+    hyunwoo = run("search_tasks", ctx(tracker=Noted(), author="hyunwoo"), query="쿠폰")["table"]
+    assert "total()" in dict(zip(hyunwoo["columns"], hyunwoo["rows"][0]))["내용"]
+
 # ---------- 이슈 본문 형식(10/28 A: 칸만 받고 본문은 코드가 형식으로) ----------
 
 BUG = {"현상": "결제 버튼이 안 눌린다", "화면": "결제", "재현 방법": "1. 장바구니 2. 결제 누름", "근거": "결제 버튼이 안 눌려요"}

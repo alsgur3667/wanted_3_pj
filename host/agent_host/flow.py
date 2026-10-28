@@ -273,8 +273,11 @@ def missing_input(current: str, earlier: list[str]) -> str:
 # 기기 · 빈도가 없다고 답했다(10/28, P-request-1 3번 모두). 찾으면 모델 판단과 상관없이 있는 것으로 본다.
 # 영어 낱말은 앞뒤가 영문자가 아닐 때만(«PRice» 의 «PC» 같은 것을 세지 않게)
 _SEEN = {
-    "device": re.compile(r"아이폰|아이패드|갤럭시|안드로이드|휴대폰|핸드폰|맥북|윈도우|노트북|데스크톱|크롬|사파리|엣지|파이어폭스|웨일|"
-                         r"(?<![A-Za-z])(iphone|ipad|galaxy|android|ios|mac|windows|pc|chrome|safari|edge|firefox)(?![A-Za-z])",
+    # «윈도우 · 엣지 · edge»는 기기가 아닌 뜻(팝업 윈도우, edge case)으로도 써서 뒤에 기기 · 브라우저 말이 올 때만(#129 리뷰)
+    "device": re.compile(r"아이폰|아이패드|갤럭시|안드로이드|휴대폰|핸드폰|맥북|노트북|데스크톱|크롬|사파리|파이어폭스|웨일|"
+                         r"윈도우\s*(에서|10|11|PC|노트북|컴퓨터|데스크톱)|"
+                         r"(엣지|(?<![A-Za-z])edge(?![A-Za-z]))\s*(브라우저|browser|에서|로)|(?<![A-Za-z])ms\s*edge(?![A-Za-z])|"
+                         r"(?<![A-Za-z])(iphone|ipad|galaxy|android|ios|mac|windows|pc|chrome|safari|firefox)(?![A-Za-z])",
                          re.I),
     "when": re.compile(r"매번|항상|가끔|자주|종종|간혹|계속|때때로|\d+\s*번\s*중|"
                        r"(어제|오늘|아까|지난주|이번\s*주|업데이트\s*(후|뒤)|배포\s*(후|뒤))\s*부터"),
@@ -291,6 +294,30 @@ def only_pointing(text: str) -> bool:
     plain = re.sub(r"@매니저|[\s.!?~,…]+$", "", (text or "").strip()).strip()
     plain = re.sub(r"[.!?~,…]", "", plain).strip()
     return bool(_POINTING.match(plain))
+
+
+# 목록을 묻는 말(«지금 열려 있는 일 전부 알려 줘»). 서버 모델이 진행 보고(보내기)로 분류해 조회 없이 «남겼습니다»라고
+# 답했다(10/28, P-status-4 6번 모두). 보내기 · 만들기 말이 함께 있으면 쓰지 않는다
+_LIST = re.compile(r"(열려\s*있는|열린|남은|남아\s*있는|진행\s*중인|새로\s*올라온|올라온|밀린|리뷰\s*대기|검토\s*기다리)"
+                   r"\S*\s*(일|이슈|작업|것|거|PR|목록)")
+_WRITE = re.compile(r"보내|남겨|올려|공유해|전해|보고로|만들|등록|추가|바꿔|미뤄|닫아")
+
+
+def asks_list(text: str) -> bool:
+    return bool(_LIST.search(text or "")) and not _WRITE.search(text or "")
+
+
+# 일정을 물었는데 답에 날짜도 «확인 필요»도 없으면 코드가 한 줄 붙인다. 시연 저장소에는 날짜가 없는데 서버 모델이
+# «#6 … — 열림» 한 줄로 끝냈다(10/28, P-status-3 개발자 3번 모두)
+_WHEN = re.compile(r"언제|며칠|몇\s*일|까지\s*(돼|되|나와|끝나)|일정")
+# «확인이 필요»는 일정 · 날짜를 말한 문장에서만 센다(«추가로 확인이 필요한 사항이 없습니다»를 세지 않게, 10/28 재측정)
+_DATED = re.compile(r"확인\s*필요|정해지지|알 수 없|나와 있지|(일정|날짜|기한|담당)[^.\n]{0,20}확인이\s*필요|"
+                    r"\d+\s*/\s*\d+|\d+\s*월\s*\d+\s*일|오늘|내일|모레|이번\s*주|다음\s*주|\d+\s*일\s*(뒤|후)")
+DATE_NOTE = "일정은 조회 결과에 나와 있지 않아 확인이 필요합니다."  # «확인이 필요»만 쓰면 채점(확인 필요|나와 있지)이 못 알아봤다
+
+
+def needs_date_note(question: str, reply: str) -> bool:
+    return bool(_WHEN.search(question or "")) and not _DATED.search(reply or "")
 
 
 def seen_in_text(text: str) -> set[str]:
