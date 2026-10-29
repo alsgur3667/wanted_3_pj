@@ -88,3 +88,139 @@ def test_other_attributes_come_from_wrapped_llm():
     inner.base_url = None
     wrapped = RecordingLLM(inner, lambda r: None, client="x")
     assert wrapped.model == "gpt-5.6-luna" and wrapped.base_url is None
+
+
+# ── CallLogSender: 보내기 · 대기 파일 · 다시 보내기 ──
+import json  # noqa: E402
+from datetime import datetime, timedelta, timezone  # noqa: E402
+
+import httpx  # noqa: E402
+
+from agent_host.call_log import CallLogSender  # noqa: E402
+
+
+def _rec(uid, days_ago=0):
+    ts = (datetime.now(timezone.utc) - timedelta(days=days_ago)).isoformat()
+    return {"uid": uid, "ts": ts, "model": "gpt-5.6-luna"}
+
+
+class _Server:
+    """게이트웨이 /log 흉내. mode: ok · down · reject · partial(첫 uid 만 받음) · slow."""
+
+    def __init__(self, mode="ok"):
+        self.mode, self.got, self.requests = mode, [], 0
+
+    async def __call__(self, request: httpx.Request):
+        self.requests += 1
+        if self.mode == "down":
+            raise httpx.ConnectError("꺼짐", request=request)
+        if self.mode == "slow":
+            await asyncio.sleep(2)
+        rows = json.loads(request.content)
+        if self.mode == "reject":
+            return httpx.Response(422, json={"error": "형식"})
+        keep = rows[:1] if self.mode == "partial" else rows
+        new = [r for r in keep if r["uid"] not in {g["uid"] for g in self.got}]
+        self.got += new
+        return httpx.Response(200, json={"added": len(new), "skipped": len(keep) - len(new), "uids": [r["uid"] for r in keep]})
+
+
+def _sender(tmp_path, server, **kw):
+    http = httpx.AsyncClient(transport=httpx.MockTransport(server))
+    return CallLogSender("http://gw", tmp_path / "call-outbox.jsonl", http=http, **kw)
+
+
+def _outbox(tmp_path):
+    p = tmp_path / "call-outbox.jsonl"
+    return [json.loads(x)["uid"] for x in p.read_text(encoding="utf-8").splitlines() if x.strip()] if p.exists() else []
+
+
+def _write_outbox(tmp_path, lines):
+    (tmp_path / "call-outbox.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def test_flush_sends_and_removes_accepted(tmp_path):
+    server = _Server()
+    _write_outbox(tmp_path, [json.dumps(_rec("a")), json.dumps(_rec("b"))])
+    assert asyncio.run(_sender(tmp_path, server).flush()) == 2
+    assert [g["uid"] for g in server.got] == ["a", "b"] and _outbox(tmp_path) == []
+
+
+def test_server_down_keeps_outbox(tmp_path):
+    _write_outbox(tmp_path, [json.dumps(_rec("a"))])
+    assert asyncio.run(_sender(tmp_path, _Server("down")).flush()) == 0
+    assert _outbox(tmp_path) == ["a"]
+
+
+def test_only_returned_uids_are_removed(tmp_path):
+    _write_outbox(tmp_path, [json.dumps(_rec("a")), json.dumps(_rec("b"))])
+    asyncio.run(_sender(tmp_path, _Server("partial")).flush())
+    assert _outbox(tmp_path) == ["b"]
+
+
+def test_4xx_drops_batch(tmp_path):
+    _write_outbox(tmp_path, [json.dumps(_rec("a"))])
+    asyncio.run(_sender(tmp_path, _Server("reject")).flush())
+    assert _outbox(tmp_path) == []
+
+
+def test_old_rows_are_dropped(tmp_path):
+    server = _Server()
+    _write_outbox(tmp_path, [json.dumps(_rec("old", days_ago=31)), json.dumps(_rec("new"))])
+    asyncio.run(_sender(tmp_path, server).flush())
+    assert [g["uid"] for g in server.got] == ["new"] and _outbox(tmp_path) == []
+
+
+def test_broken_line_is_dropped(tmp_path):
+    server = _Server()
+    _write_outbox(tmp_path, ['{"uid": "a", "ts"', json.dumps(_rec("b"))])
+    asyncio.run(_sender(tmp_path, server).flush())
+    assert [g["uid"] for g in server.got] == ["b"] and _outbox(tmp_path) == []
+
+
+def test_batches_of_500(tmp_path):
+    server = _Server()
+    _write_outbox(tmp_path, [json.dumps(_rec(f"u{i}")) for i in range(1001)])
+    asyncio.run(_sender(tmp_path, server).flush())
+    assert server.requests == 3 and len(server.got) == 1001 and _outbox(tmp_path) == []
+
+
+def test_concurrent_flush_keeps_every_record(tmp_path):
+    server = _Server()
+
+    async def go():
+        s = _sender(tmp_path, server)
+        for i in range(20):
+            s.submit(_rec(f"u{i}"))
+        await asyncio.gather(s.flush(), s.flush(), *s.pending())
+        await s.flush()
+
+    asyncio.run(go())
+    assert sorted(g["uid"] for g in server.got) == sorted(f"u{i}" for i in range(20))
+    assert len(server.got) == 20 and _outbox(tmp_path) == []
+
+
+def test_send_does_not_block_stream(tmp_path):
+    async def go():
+        s = _sender(tmp_path, _Server("slow"), timeout=5)
+        started = asyncio.get_running_loop().time()
+        s.submit(_rec("a"))
+        took = asyncio.get_running_loop().time() - started
+        await asyncio.gather(*s.pending())
+        return took
+
+    assert asyncio.run(go()) < 0.5
+    assert _outbox(tmp_path) == []
+
+
+def test_submit_outside_event_loop_only_writes_outbox(tmp_path):
+    s = _sender(tmp_path, _Server())
+    s.submit(_rec("a"))   # 돌고 있는 루프가 없으면 파일에만 쌓고, 다음 flush 가 보낸다
+    assert _outbox(tmp_path) == ["a"]
+
+
+def test_naive_timestamp_does_not_stop_flush(tmp_path):
+    server = _Server()
+    _write_outbox(tmp_path, [json.dumps({"uid": "a", "ts": datetime.now().isoformat()}), json.dumps(_rec("b"))])
+    asyncio.run(_sender(tmp_path, server).flush())
+    assert sorted(g["uid"] for g in server.got) == ["a", "b"]
