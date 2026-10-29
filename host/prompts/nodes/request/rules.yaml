@@ -1,0 +1,4 @@
+# 요청 정리 — 코드가 지키는 값. 지시문은 같은 폴더의 prompt.md, 적용은 agent_host/flow.py · orchestrator.py
+
+# 이 노드에서 모델이 쓸 수 있는 도구(끝이 __* 이면 그 에이전트의 도구 전부). 목록 밖 도구는 코드가 막는다
+tools: [tracker__create_task]

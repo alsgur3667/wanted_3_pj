@@ -345,9 +345,9 @@ def test_meeting_node_v11_limits_fixes_and_names():
 
 
 def test_stt_fixes_missing_file_does_not_break_import(tmp_path, monkeypatch):
-    from agent_host import flow
+    from agent_host import flow, prompts
 
-    monkeypatch.setattr(flow, "_HERE", tmp_path)
+    monkeypatch.setattr(prompts, "ROOT", tmp_path)
     assert flow._stt_fixes() == ""
 
 

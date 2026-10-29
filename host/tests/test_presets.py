@@ -20,7 +20,7 @@ def test_프리셋을_읽고_모르는_에이전트는_뺀다(tmp_path):
 
 
 def test_실제_프리셋은_개발자와_비개발자_두_개다():
-    presets = load_presets(HOST / "presets", known_agents={"fileflow"})
+    presets = load_presets(HOST / "prompts" / "presets", known_agents={"fileflow"})
     assert set(presets) == {"dev", "non_dev"}
     assert {p.name for p in presets.values()} == {"개발자", "비개발자"}
     assert DEFAULT_PRESET in presets
@@ -29,5 +29,5 @@ def test_실제_프리셋은_개발자와_비개발자_두_개다():
 
 
 def test_비개발자_말투에_개발_용어_바꿔_쓰기가_있다():
-    text = load_presets(HOST / "presets", known_agents={"fileflow", "tracker"})["non_dev"].system_prompt
+    text = load_presets(HOST / "prompts" / "presets", known_agents={"fileflow", "tracker"})["non_dev"].system_prompt
     assert "PR" in text and "코드 변경" in text and "검토 기다림" in text

@@ -11,11 +11,11 @@ description: Use when a team member asks to refresh or rebuild the manager promp
 
 | 바뀐 것 | 할 일 | 유료 API |
 |---|---|---|
-| 지시문(`host/agent_host/flow.py` · `host/presets/`) · 도구 설명 · 흐름 코드 | 전부 다시 녹화 | 부른다(5분 안팎) |
+| 지시문(`host/prompts/`) · 도구 설명 · 흐름 코드 | 전부 다시 녹화 | 부른다(5분 안팎) |
 | 특정 노드만 | 그 질문만 다시 녹화(`--only`) | 조금 |
 | `docs/flow/prompts/models.yaml` · `notes.yaml` 만 | 녹화 없이 페이지만 | 안 부른다 |
 
-무엇이 바뀌었는지 모르면 `git log -- host/agent_host/flow.py host/presets host/agents` 와 최근 녹화(`docs/flow/prompts/recordings/` 맨 마지막 파일의 meta.commit)를 비교해 정한다. 유료 API 를 부르기 전에 사용자에게 한 번 알린다.
+무엇이 바뀌었는지 모르면 `git log -- host/prompts host/agent_host/flow.py host/agents` 와 최근 녹화(`docs/flow/prompts/recordings/` 맨 마지막 파일의 meta.commit)를 비교해 정한다. 유료 API 를 부르기 전에 사용자에게 한 번 알린다.
 
 ## 진행 순서
 

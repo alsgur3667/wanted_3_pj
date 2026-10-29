@@ -1,0 +1,7 @@
+# 회의 정리 — 코드가 지키는 값. 지시문은 같은 폴더의 prompt.md, 적용은 agent_host/flow.py · orchestrator.py
+
+# 이 노드에서 모델이 쓸 수 있는 도구(끝이 __* 이면 그 에이전트의 도구 전부). 목록 밖 도구는 코드가 막는다
+tools: [tracker__create_task, tracker__save_minutes, tracker__draft_minutes]
+
+# 글로 붙인 메모의 첫 턴에는 이 도구를 빼고 memo_first_turn.md 를 지시문 끝에 붙인다(먼저 보여 주고 남길지 묻는다)
+memo_write_tools: [tracker__create_task, tracker__draft_minutes, tracker__save_minutes]

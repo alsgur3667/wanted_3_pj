@@ -199,7 +199,7 @@ def split(path: Path, workdir: Path, seconds: int = CHUNK_SECONDS, ffmpeg: str =
 
 
 PROMPT_CHARS = 200  # Whisper 처음 문맥은 224 토큰까지라 글자로 넉넉히 자른다
-TERMS = Path(__file__).with_name("stt_terms.txt")
+TERMS = Path(__file__).parent.parent / "prompts" / "nodes" / "meeting" / "stt_terms.txt"   # 회의 정리 지시문과 같은 팀 용어 파일
 
 
 def stt_prompt(names: list[str] = (), terms: Path = TERMS) -> str:
