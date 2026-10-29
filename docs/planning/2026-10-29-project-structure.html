@@ -140,6 +140,7 @@ ol.ask li{margin:8px 0}
     <li><a href="#prompt">프롬프트 위치</a></li>
     <li><a href="#host">호스트 안쪽</a></li>
     <li><a href="#improve">개선 방향 세 가지</a></li>
+    <li><a href="#next">다음 · 확장 구상</a></li>
     <li><a href="#folders">폴더 구조</a></li>
     <li><a href="#ask">피드백 받고 싶은 것</a></li>
     <li><a href="#more">함께 볼 자료</a></li>
@@ -151,7 +152,7 @@ ol.ask li{margin:8px 0}
   <div class="kpi"><b>73 / 78</b><span>서버 모델 질문 세트</span><small>처음 23 · GPT 77</small></div>
   <div class="kpi"><b>0건</b><span>지어낸 사람 이름</span><small>처음 7건(3번 실행)</small></div>
   <div class="kpi"><b>9 → 4</b><span>노드 → 직원</span><small>새 에이전트 없이 묶음</small></div>
-  <div class="kpi"><b>4종</b><span>쓰는 모델</span><small>LLM · STT · 화자 구분 · OCR</small></div>
+  <div class="kpi"><b>2 + 2</b><span>서버 모델 LLM · STT</span><small>CPU 모델 OCR · 화자 구분</small></div>
 </div>
 
 <section id="what">
@@ -233,8 +234,17 @@ ol.ask li{margin:8px 0}
       <text class="s" x="560" y="443">base_url 만 바꿔 전환(OpenAI 호환)</text>
     </svg>
     <div class="legend"><span><i class="lg-h"></i>사람 · 사람이 쓰는 도구</span><span><i class="lg-c"></i>우리 코드</span><span><i class="lg-a"></i>AI 모델</span></div>
-    <figcaption>호스트는 내 PC 에서도, 팀 서버에서도 돈다. 서버의 임베딩(KURE-v1)은 설정에만 있고 지금 흐름은 부르지 않는다.</figcaption>
+    <figcaption>호스트는 내 PC 에서도, 팀 서버에서도 돈다. 팀 서버 GPU 에서 지금 부르는 모델은 LLM · STT 둘이고, 화자 구분 · OCR 은 CPU 에서 도는 작은 모델이다.</figcaption>
   </figure>
+  <h3>계획한 모델과 지금</h3>
+  <p>기획서 제출본의 서버 모델은 «LLM · 이미지 이해 · 임베딩 · 음성 → 글자» 넷이었다. <code>server/compose.yml</code> 에도 <code>llm</code> · <code>vision</code> · <code>embed</code> · <code>stt</code> 네 서비스가 있다.</p>
+  <div class="tbl"><table>
+    <tr><th>계획한 모델</th><th>지금</th><th>이유 · 다음</th></tr>
+    <tr><td>LLM</td><td>사용. Qwen3-VL-8B AWQ 를 글자 전용으로</td><td>—</td></tr>
+    <tr><td>STT</td><td>사용. Whisper turbo</td><td>—</td></tr>
+    <tr><td>이미지 이해(Vision)</td><td>안 씀. 10/23 에 캡처 읽기를 PaddleOCR(내 PC)로 옮김</td><td>글자 정확도 98.7%(VL-8B 97.3%), 캡처가 PC 밖으로 나가지 않음. 글자가 아닌 쓰임(화면 상태 · 차이)으로 다시 넣는다(<a href="#next">8절</a>)</td></tr>
+    <tr><td>임베딩(KURE-v1)</td><td>안 씀. 10/21 에 1.8GB · 같은 뜻 이슈 1위(0.867) 확인</td><td>«비슷한 이슈 찾기»를 낱말 겹침으로 만들었다. 요청 정리 실패의 원인이라 임베딩으로 바꾼다(<a href="#next">8절</a>)</td></tr>
+  </table></div>
   <details class="fold"><summary>구성 요소 표로 보기</summary><div class="tbl"><table>
     <tr><th>구성</th><th>위치</th><th>하는 일</th></tr>
     <tr><td>앱(Flutter)</td><td>팀원 PC</td><td>채팅 화면, 캡처 · 녹음 첨부, 승인 카드</td></tr>
@@ -513,8 +523,78 @@ ol.ask li{margin:8px 0}
   <p>남은 약점은 요청 정리 3 / 6(비슷한 이슈가 있으면 승인 카드 대신 되물음)과 자주 흔들리는 시나리오 S1-4 · S4-dev-explain-04 다.</p>
 </section>
 
+<section id="next">
+  <h2><span class="n">8</span>다음 — 임베딩 · Vision · 확장 구조</h2>
+  <div class="note">8-1 은 진행 중이고, 8-2 · 8-3 은 구현 전 구상이다.</div>
+  <h3>8-1. 임베딩으로 비슷한 이슈 찾기</h3>
+  <ul>
+    <li><code>similar_items</code>(비슷한 이슈 찾기)를 KURE-v1 임베딩 유사도 + 기준값으로 바꾼다. 서버가 꺼져 있으면 낱말 겹침으로 돌아간다.</li>
+    <li>요청 정리 P-request-1 은 디자인 이슈 #4 를 주문 번호 버그와 비슷하다고 보고 되물었다. 기준값을 «같은 증상 · 다른 일» 쌍으로 정해 이 판단을 숫자로 한다. 되묻는 게 정답인 S1-4 도 같은 기준으로 본다.</li>
+    <li>GPU: LLM 약 10GB + STT 약 3.6GB + 임베딩 약 2.5GB = 약 16GB(여유 약 19GB).</li>
+  </ul>
+  <h3>8-2. Vision — OCR 과 다른 쓰임</h3>
+  <p>지금 LLM(Qwen3-VL-8B)이 이미지를 읽는 모델이라 모델을 더 띄우지 않는다. 글자는 OCR, 화면의 상태 · 배치 · 두 장의 차이는 Vision 으로 나눈다.</p>
+  <div class="tbl"><table>
+    <tr><th>직군</th><th>쓰임</th><th>맡을 직원</th></tr>
+    <tr><td>개발</td><td>화면 상태 읽기 — 비활성 버튼 · 경고 · 깨진 배치를 이슈 «지금 동작» 칸에</td><td>접수</td></tr>
+    <tr><td>개발</td><td>수정 전후 비교 — PR 전후 캡처의 차이를 비개발자 말로</td><td>보고</td></tr>
+    <tr><td>기획</td><td>화이트보드 · 포스트잇 사진 → 결정 · 할 일을 회의록에 합침</td><td>회의 서기</td></tr>
+    <tr><td>기획</td><td>참고 서비스 화면 → 기능 요청 초안</td><td>접수</td></tr>
+    <tr><td>디자인</td><td>시안 ↔ 구현 비교 → 디자인 QA 이슈</td><td>통역</td></tr>
+    <tr><td>디자인</td><td>시안 설명 — 개발자에게 요소 목록, 비개발자에게 화면 흐름</td><td>통역</td></tr>
+    <tr><td>QA</td><td>재현 단계 캡처 여러 장 → 재현 절차 · 기대 결과</td><td>접수</td></tr>
+    <tr><td>CS · 운영</td><td>고객 화면 캡처 → 이슈 초안, 개인정보가 보이면 경고</td><td>접수</td></tr>
+    <tr><td>마케팅</td><td>배너 · 랜딩 시안의 문구 · 가격을 기획 문서와 대조</td><td>통역</td></tr>
+    <tr><td>PM</td><td>화이트보드 일정표 · 보드 사진 → 일정 표</td><td>회의 서기</td></tr>
+    <tr><td>데이터 · 운영</td><td>대시보드 차트 캡처 → 무엇이 튀었나를 쉬운 말로</td><td>보고</td></tr>
+  </table></div>
+  <p>작은 글씨는 Vision 이 OCR 보다 틀렸다(«채팅» → «체임»). 이미지는 사용자가 «이미지로 보기»를 고를 때만 서버로 보낸다. 쓰임마다 이미지와 정답으로 재 본 뒤에 넣는다. 첫 시험은 «화면 상태 읽기», 다음은 «시안 ↔ 구현 비교»다.</p>
+  <h3>8-3. 직군 · 직원 · 쓰임을 카드로</h3>
+  <p>지금 직군은 코드에 둘(<code>team.py</code> <code>ROLES</code>: 개발자 · 비개발자)이고, 직원 넷은 문서상의 묶음이며 코드는 노드 9개다. 직군 · 직원 · Vision 쓰임이 늘어도 코드를 고치지 않도록 셋을 설정 파일(카드)로 두고 이름으로 잇는다.</p>
+  <figure class="dia">
+    <svg viewBox="0 0 960 400" role="img" aria-label="카드 구조: 직군 카드, 직원 카드, 쓰임 카드가 이름으로 이어지고 코드가 후보를 고른다">
+      <rect class="bh" x="30" y="40" width="250" height="170" rx="12"/>
+      <text class="t" x="50" y="70">직군 카드</text><text class="s" x="50" y="92">presets/&lt;직군&gt;.yaml</text>
+      <text class="s" x="50" y="118">말투 · 바꿔 쓸 용어</text><text class="s" x="50" y="138">받는 결과의 모양</text>
+      <text class="s" x="50" y="170">개발자 · 비개발자 →</text><text class="s" x="50" y="190">디자이너 · QA · 마케팅 …</text>
+
+      <rect class="bc" x="355" y="40" width="250" height="170" rx="12"/>
+      <text class="t" x="375" y="70">직원 카드</text><text class="s" x="375" y="92">staff/&lt;직원&gt;.yaml</text>
+      <text class="s" x="375" y="118">묶는 노드 · 받는 입력 종류</text><text class="s" x="375" y="138">맡는 쓰임(이름으로)</text>
+      <text class="s" x="375" y="170">접수 · 통역 · 회의 서기 · 보고</text><text class="s" x="375" y="190">→ QA 담당 · 디자인 리뷰 …</text>
+
+      <rect class="ba" x="680" y="40" width="250" height="170" rx="12"/>
+      <text class="t" x="700" y="70">쓰임 카드</text><text class="s" x="700" y="92">vision/&lt;쓰임&gt;.yaml</text>
+      <text class="s" x="700" y="118">입력 모양 · 결과 칸 · 지시문 판</text><text class="s" x="700" y="138">직군별 결과 · 개인정보 · 측정</text>
+      <text class="s" x="700" y="170">화면 상태 · 시안 비교 →</text><text class="s" x="700" y="190">재현 단계 · 차트 설명 …</text>
+
+      <path class="ln" d="M353,125 H282" marker-end="url(#ar)"/>
+      <path class="ln" d="M678,125 H607" marker-end="url(#ar)"/>
+      <text class="s" x="318" y="30" text-anchor="middle">누구에게</text>
+      <text class="s" x="642" y="30" text-anchor="middle">누가 맡나</text>
+
+      <rect x="30" y="236" width="900" height="150" rx="14" fill="var(--acc-soft)" stroke="var(--acc)" stroke-width="2"/>
+      <text class="t" x="50" y="262">이미지가 왔을 때 — 코드가 순서를 정함</text>
+      <rect class="bn" x="50" y="282" width="160" height="84" rx="10"/><text class="t" x="130" y="310" text-anchor="middle">① OCR</text><text class="s" x="130" y="332" text-anchor="middle">지금처럼 항상</text>
+      <rect class="bc" x="230" y="282" width="190" height="84" rx="10"/><text class="t" x="325" y="310" text-anchor="middle">② 후보 고르기</text><text class="s" x="325" y="332" text-anchor="middle">직원의 쓰임 ∩</text><text class="s" x="325" y="350" text-anchor="middle">직군에 열린 쓰임</text>
+      <rect class="bh" x="440" y="282" width="150" height="84" rx="10"/><text class="t" x="515" y="310" text-anchor="middle">③ 버튼</text><text class="s" x="515" y="332" text-anchor="middle">둘 이상이면</text><text class="s" x="515" y="350" text-anchor="middle">사람이 고름</text>
+      <rect class="ba" x="610" y="282" width="150" height="84" rx="10"/><text class="t" x="685" y="310" text-anchor="middle">④ 칸 채우기</text><text class="s" x="685" y="332" text-anchor="middle">모델은 칸만</text><text class="s" x="685" y="350" text-anchor="middle">코드가 확인</text>
+      <rect class="bo" x="780" y="282" width="130" height="84" rx="10"/><text class="t" x="845" y="310" text-anchor="middle">⑤ 직군별</text><text class="s" x="845" y="332" text-anchor="middle">결과 모양</text>
+      <path class="ln" d="M210,324 H228" marker-end="url(#ar)"/><path class="ln" d="M420,324 H438" marker-end="url(#ar)"/>
+      <path class="ln" d="M590,324 H608" marker-end="url(#ar)"/><path class="ln" d="M760,324 H778" marker-end="url(#ar)"/>
+    </svg>
+    <figcaption>직군 · 직원 · 쓰임 중 무엇을 늘려도 카드 하나를 더한다. 쓰임은 측정 이미지 · 정답을 함께 둔다. 직군 · 직원 · 노드를 함께 건드리므로 구현 전에 설계 문서를 따로 쓴다.</figcaption>
+  </figure>
+  <div class="tbl"><table>
+    <tr><th>늘리는 것</th><th>할 일</th></tr>
+    <tr><td>직군(디자이너 · QA · 마케팅 등)</td><td>직군 카드 하나. 쓰임별 결과 모양은 필요할 때만</td></tr>
+    <tr><td>직원(QA 담당 · 디자인 리뷰 담당 등)</td><td>직원 카드 하나 + 묶을 노드</td></tr>
+    <tr><td>Vision 쓰임</td><td>쓰임 카드 하나 + 측정 이미지 · 정답</td></tr>
+  </table></div>
+</section>
+
 <section id="folders">
-  <h2><span class="n">8</span>폴더 구조</h2>
+  <h2><span class="n">9</span>폴더 구조</h2>
 <pre class="tree"><b>app/</b>          <em>Flutter 앱 (lib/ui · state · api)</em>
 <b>host/</b>         <em>매니저 호스트</em>
 ├─ <b>agent_host/</b>   orchestrator.py <em>순서</em> · flow.py <em>분류 · 노드 · 지시문</em> · llm.py <em>모델 연결</em>
@@ -532,16 +612,17 @@ ol.ask li{margin:8px 0}
 </section>
 
 <section id="ask">
-  <h2><span class="n">9</span>피드백 받고 싶은 것</h2>
+  <h2><span class="n">10</span>피드백 받고 싶은 것</h2>
   <ol class="ask">
     <li>A · B · C 를 어떤 기준으로 나눠 쓰면 좋을지. 지금은 «작은 모델이 반복해서 틀리는 판단은 B, 말투 · 내용은 A, C 는 실험만»으로 나눴다.</li>
     <li>B 를 늘릴수록 규칙이 많아진다. 규칙을 언제 지시문으로 되돌리거나 C 로 옮길지.</li>
-    <li>남은 약점 중 요청 정리(비슷한 이슈가 있을 때 되물을지 · 새로 만들지)를 어느 방향으로 풀지.</li>
+    <li>남은 약점 중 요청 정리(비슷한 이슈가 있을 때 되물을지 · 새로 만들지)를 어느 방향으로 풀지. 지금은 임베딩(8-1)으로 풀려 한다.</li>
+    <li>Vision 쓰임(8-2) 중 이 서비스에 가장 맞는 것과, 카드 구조(8-3)로 직군 · 직원을 늘리는 방식.</li>
   </ol>
 </section>
 
 <section id="more">
-  <h2><span class="n">10</span>함께 볼 자료</h2>
+  <h2><span class="n">11</span>함께 볼 자료</h2>
   <div class="tbl"><table>
     <tr><th>자료</th><th>보여 주는 것</th></tr>
     <tr><td><a href="../flow/service-explained/ai-service-explained.html">서비스 전체 흐름</a></td><td>상황별로 사람 · 코드 · AI 가 움직이는 순서와 코드 근거</td></tr>
