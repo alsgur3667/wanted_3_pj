@@ -205,6 +205,53 @@ def test_GitHub_비슷한_항목은_제목_낱말이_많이_겹치는_순서로(
         JiraTracker("SHOP", "https://x.atlassian.net", "a@b", "t", FakeHttp({})).similar_items("쿠폰")
 
 
+class FakeEmbedder:
+    """글 → 벡터 표. down 이면 서버가 꺼진 것처럼 EmbedUnavailable."""
+
+    def __init__(self, vectors: dict, min_score: float = 0.70, down: bool = False):
+        self.vectors, self.min_score, self.down, self.calls = vectors, min_score, down, []
+
+    def embed(self, texts):
+        from agent_host.embed import EmbedUnavailable
+
+        self.calls.append(list(texts))
+        if self.down:
+            raise EmbedUnavailable("꺼짐")
+        return [self.vectors[t] for t in texts]
+
+
+SIMILAR_ISSUES = [
+    {"number": 3, "title": "상품 상세 이미지를 눌러서 확대하고 싶음", "html_url": "u3", "state": "open", "body": ""},
+    {"number": 8, "title": "쿠폰 여러 장 같이 쓰기", "html_url": "u8", "state": "open", "body": "할인 순서"},
+    {"number": 2, "title": "쿠폰을 쓰면 배송비까지 할인됨", "html_url": "u2", "state": "closed", "body": ""},
+]
+
+
+def test_GitHub_비슷한_항목은_임베딩으로_찾은_것을_먼저_낱말_겹침을_뒤에():
+    """A 정책(10/29): 같은 일인지는 사람이 승인 카드에서 정한다. 비슷한 이슈는 놓치지 않게 임베딩(0.70 이상)과
+    낱말 겹침을 합쳐 보인다. «사진을 크게 보고 싶어요»는 #3 과 낱말이 안 겹친다."""
+    text = "사진 크게 쿠폰 같이"
+    e = FakeEmbedder({text: [1.0, 0.0], "상품 상세 이미지를 눌러서 확대하고 싶음": [0.8, 0.6],
+                      "쿠폰 여러 장 같이 쓰기": [0.0, 1.0], "쿠폰을 쓰면 배송비까지 할인됨": [0.0, 1.0]})
+    gh = GitHubTracker("o/r", "tok", FakeHttp({("GET", f"{GH}/issues"): (200, SIMILAR_ISSUES)}), embedder=e)
+    # #3 은 임베딩(0.80)으로만, #8 은 낱말 «쿠폰 · 같이»로만 찾는다. #2 는 둘 다 아님(낱말 하나 · 점수 0)
+    assert [i.key for i in gh.similar_items(text)] == ["#3", "#8"]
+    assert [i.key for i in gh.similar_items(text, limit=1)] == ["#3"]
+    assert e.calls[0][1:] == [i["title"] for i in SIMILAR_ISSUES]          # 이슈 쪽은 제목만
+
+
+def test_GitHub_임베딩_서버가_꺼져_있으면_낱말_겹침만():
+    gh = GitHubTracker("o/r", "tok", FakeHttp({("GET", f"{GH}/issues"): (200, SIMILAR_ISSUES)}),
+                       embedder=FakeEmbedder({}, down=True))
+    assert [i.key for i in gh.similar_items("쿠폰")] == ["#8", "#2"]
+
+
+def test_make_tracker_는_임베딩을_GitHub_에_넘긴다():
+    e = FakeEmbedder({})
+    assert make_tracker("github", "o/r", {"GITHUB_TOKEN": "t"}, FakeHttp({}), embedder=e).embedder is e
+    assert make_tracker("github", "o/r", {"GITHUB_TOKEN": "t"}, FakeHttp({})).embedder is None
+
+
 def test_GitHub_열린_PR_목록은_리뷰_대기와_작성_중을_가린다():
     """S3-2(C5 10/26): «리뷰 대기 뭐 있어?»에 이슈 목록만 있어 PR #10 을 없다고 답했다."""
     http = FakeHttp({("GET", f"{GH}/pulls"): (200, [

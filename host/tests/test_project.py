@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from agent_host.project import Workspace, mentions_manager, project_prompt, restore_team_project, tracker_label
 from agent_host.store import Store
 from agent_host.team import TeamService
 from agent_host.trackers import GitHubTracker, SlackTracker, TrackerError
+
+HOST_DIR = Path(__file__).resolve().parent.parent
 
 TEAM_FILE = """team: AI Agency 팀
 members:
@@ -96,6 +100,39 @@ def test_작업_도구는_말한_사람이_고른_것을_쓴다(tmp_path):
         ws.tracker(project, "jisoo")
     with pytest.raises(TrackerError, match="연결되지 않았다"):
         ws.tracker(project, "seoyeon")  # 구성원이 아니면 연결 없음
+
+
+def test_작업_도구에_임베딩을_넘긴다(tmp_path):
+    """비슷한 이슈 찾기(#151): 호스트가 만든 임베딩 연결을 사람마다 만드는 GitHub 어댑터가 함께 쓴다."""
+    store, project = setup(tmp_path)
+    embedder = object()
+    ws = Workspace(store, env={"GITHUB_TOKEN": "t"}, embedder=embedder)
+    assert ws.tracker(project, "hyunwoo").embedder is embedder
+    github = [t for _, t in ws.team_trackers(project) if isinstance(t, GitHubTracker)]
+    assert github and all(t.embedder is embedder for t in github)
+    assert Workspace(store, env={"GITHUB_TOKEN": "t"}).tracker(project, "hyunwoo").embedder is None
+
+
+def test_앱은_EMBED_BASE_URL_이_있으면_임베딩을_만든다(tmp_path, monkeypatch):
+    from agent_host import api
+    from agent_host.embed import Embedder
+    from agent_host.llm import FakeLLM
+
+    seen = []
+    real = api.Workspace
+
+    def spy(*args, **kwargs):
+        ws = real(*args, **kwargs)
+        seen.append(ws)
+        return ws
+
+    monkeypatch.setattr(api, "Workspace", spy)
+    monkeypatch.setenv("EMBED_BASE_URL", "http://127.0.0.1:8220/v1")
+    api.create_app(HOST_DIR, FakeLLM([]), tmp_path / "a.db", tracker_env={}, require_token=False)
+    assert isinstance(seen[-1].embedder, Embedder)
+    monkeypatch.delenv("EMBED_BASE_URL")
+    api.create_app(HOST_DIR, FakeLLM([]), tmp_path / "b.db", tracker_env={}, require_token=False)
+    assert seen[-1].embedder is None
 
 
 def test_팀원들의_작업_도구는_같은_것을_한_번만(tmp_path):

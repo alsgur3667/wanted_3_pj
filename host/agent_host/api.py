@@ -30,6 +30,7 @@ from agent_host.attachments import MAX_IMAGES, AttachmentError, Attachments
 from agent_host.picker import pick
 from agent_host import attachments as att_mod
 from agent_host.diarize import diarizer_from_env
+from agent_host.embed import embedder_from_env
 from agent_host.issue_format import DEFAULT_FORMATS
 from agent_host.transcribe import AUDIO_EXT, stt_from_env
 from agent_host.llm import LLM
@@ -155,7 +156,8 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     managed = {k for keys in ENV_KEYS.values() for k in keys}
     env = Credentials(os.environ if tracker_env is None else tracker_env, credential_ring, managed)
     teams = TeamService(team_source or default_source())
-    workspace = Workspace(store, teams, env=env, http=tracker_http)
+    # 비슷한 이슈 찾기 임베딩(#151): 작업 도구 토큰과 달리 시험 · 시나리오도 셸의 EMBED_BASE_URL 을 따른다
+    workspace = Workspace(store, teams, env=env, http=tracker_http, embedder=embedder_from_env(os.environ))
     restore_team_project(store, teams, DEFAULT_PRESET)
     # 경로 기록(턴마다 한 줄): DB 옆 trace.jsonl. 시나리오 채점 · 대시보드가 읽는다(설계 2026-10-26 5절)
     tracer = TraceLog(os.environ.get("AGENT_HOST_TRACE") or Path(db_path).parent / "trace.jsonl")

@@ -18,7 +18,8 @@ from pydantic import ValidationError
 from agent_host.approvals import ApprovalBroker
 from agent_host.attachments import content_for_llm
 from agent_host.flow import (DATE_NOTE, NODES, Node, Route, allowed, already_asked, answering_question, ask_missing,
-                             asks_list, check_missing, classify, missing_input, needs_date_note, only_pointing)
+                             asks_list, check_missing, classify, missing_input, needs_date_note, only_pointing,
+                             similar_block)
 from agent_host.llm import LLM, LLMError, ToolCall, TurnEnd
 from agent_host.project import without_members
 from agent_host.presets import DEFAULT_PRESET, Preset
@@ -135,6 +136,7 @@ class Orchestrator:
                           node=meta["task"])
 
         node = None
+        related: list = []
         if audio:
             route = Route("meeting", "녹음 첨부", 1.0)
             node = NODES["meeting"]
@@ -153,12 +155,18 @@ class Orchestrator:
             asked: list[str] = []
             _checked_missing = False
             try:
-                # 관련 항목은 한 턴에 한 번 찾아 분류(결정 변경 알아보기)와 되묻기(비슷한 항목 보이기)에 같이 쓴다
-                related = await self._similar(project, author, content_for_llm(message))
+                # 관련 항목은 한 턴에 한 번 찾아 분류(결정 변경 알아보기) · 되묻기 · 요청 정리 노드(비슷한 이슈)에 같이 쓴다.
+                # 되물은 질문에 답하는 턴은 처음 요청 글도 함께 넣어 찾는다 — «아이폰이고 매번 그래요»만으로는 못 찾았다(10/29 S1-2)
+                history = self.store.messages(conversation_id)[:-1]
+                answering = answering_question(history)
+                query = content_for_llm(message)
+                if answering:
+                    asked_about = [content_for_llm(m) for m in history if m.get("role") == "user" and m.get("author") == author]
+                    query = "\n".join([*asked_about[-1:], query])
+                related = await self._similar(project, author, query)
                 route = await classify(self.llm, content_for_llm(message), self._role_label(preset, author), meta,
                                        related=related)
-                if route.intent in ("unclear", "chat") and answering_question(
-                        self.store.messages(conversation_id)[:-1]):
+                if route.intent in ("unclear", "chat") and answering:
                     # 분류는 지금 말 하나만 본다. 직전에 빠진 정보를 물었으면 이 말은 그 답이라 요청 정리로 이어 간다.
                     # 짧은 답(아이폰이에요)은 chat으로 자신 있게, 형식이 깨지면 확신도 없는 unclear로 온다.
                     # 다른 일(status 등)을 분명히 고르면 화제를 바꾼 것이라 그대로 둔다. 원치 않는 이슈는 승인 카드에서 거절된다
@@ -204,6 +212,9 @@ class Orchestrator:
                 # 이 목록에서 골라 붙였다(10/28). 이름은 사람 말 · 조회 결과에 나온 것만 쓰게 된다
                 system = f"{preset.system_prompt}\n\n{without_members(context)}"
             system = f"{system}\n\n{node.prompt}"
+            if node.id == "request":
+                # 요청 정리 판 5: 비슷한 이슈는 코드가 찾아 넣는다. 모델은 검색하지 않고, 묻지 않고 카드까지 간다(10/29 A 정책)
+                system = f"{system}\n\n{similar_block(related)}"
             meta["task"] = f"node/{node.id}"
             tools = [t for t in tools if allowed(node, t["function"]["name"])]
             if node.id == "meeting" and self._first_memo_turn(conversation_id, message):

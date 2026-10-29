@@ -174,7 +174,9 @@ def test_되물을_때_비슷한_항목을_먼저_보인다():
     from agent_host.trackers import Item
 
     s = ask_missing(["expected"], similar=[Item("#3", "상품 상세 이미지를 눌러서 확대하고 싶음", "https://x/3", "열림")])
-    assert s.index("#3") < s.index(QUESTIONS["expected"]) and "열림" in s and "새로 만들지 않" in s
+    assert s.index("#3") < s.index(QUESTIONS["expected"]) and "열림" in s
+    # A 정책(10/29): 같은 일인지는 사람이 초안 카드에서 정한다. «새로 만들지 않겠다»고 미리 말하지 않는다
+    assert "새로 만들지 않" not in s and "초안 카드" in s
 
 
 def test_빠진_정보_판단은_말에서_뻔한_것을_있다고_본다():
@@ -186,9 +188,21 @@ def test_조언_방법_질문은_chat_으로_분류하라고_알려_준다():
     assert "어떻게" in CLASSIFY_PROMPT and "chat" in INTENTS and "조언" in INTENTS["chat"]
 
 
-def test_요청_정리_노드는_판_3():
-    """2: 되묻기 전 비슷한 항목 · 꼭 필요한 칸만. 3: 디자인 · 기능 요청 판단 예시(C5 10/26 두 번째 실행)."""
-    assert NODES["request"].label == "request@4"
+def test_요청_정리_판5는_묻지_않고_카드까지_간다():
+    """A 정책(10/29): 비슷한 이슈가 있어도 «새로 만들까요?»라고 묻지 않고 초안 카드를 띄운다. 같은 일인지는 사람이 카드에서
+    정한다(P-request-1 이 #4 를 보고 되물었다). 비슷한 이슈는 코드가 찾아 지시문에 넣으므로 검색 도구는 주지 않는다."""
+    node = NODES["request"]
+    assert node.label == "request@5" and node.tools == ("tracker__create_task",)
+    assert "먼저 묻는다" not in node.prompt and "search_tasks" not in node.prompt and "비슷한 이슈(코드가 찾음)" in node.prompt
+
+
+def test_비슷한_이슈_묶음():
+    from agent_host.flow import similar_block
+    from agent_host.trackers import Item
+
+    assert similar_block([]) == "비슷한 이슈(코드가 찾음): 없음"
+    lines = similar_block([Item("#2", "쿠폰을 쓰면 배송비까지 할인됨", "u2", "닫힘 · 버그")]).split(chr(10))
+    assert lines == ["비슷한 이슈(코드가 찾음):", "- #2 쿠폰을 쓰면 배송비까지 할인됨 (닫힘 · 버그) u2"]
 
 
 def test_빠진_정보_판단은_디자인과_기능_요청을_가린다():
@@ -379,7 +393,7 @@ def test_통역은_핵심_낱말_하나로_먼저_찾는다():
 def test_요청_정리는_칸으로_이슈를_만든다():
     """10/28 A: 본문 모양은 코드가 정한다. 모델은 kind 와 fields 만 넣는다."""
     prompt = NODES["request"].prompt
-    assert "kind" in prompt and "fields" in prompt and NODES["request"].label == "request@4"
+    assert "kind" in prompt and "fields" in prompt and NODES["request"].label == "request@5"
 
 
 def test_빠진_정보_확인은_한_동작이나_말한_순서를_재현_방법으로_본다():
