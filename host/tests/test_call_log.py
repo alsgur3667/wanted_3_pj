@@ -1,6 +1,7 @@
 """상용 API 호출 기록(설계 docs/superpowers/specs/2026-10-29-direct-call-log-design.md) 시험."""
 
 import asyncio
+import time
 
 import pytest
 
@@ -224,3 +225,49 @@ def test_naive_timestamp_does_not_stop_flush(tmp_path):
     _write_outbox(tmp_path, [json.dumps({"uid": "a", "ts": datetime.now().isoformat()}), json.dumps(_rec("b"))])
     asyncio.run(_sender(tmp_path, server).flush())
     assert sorted(g["uid"] for g in server.got) == ["a", "b"]
+
+
+# ── 호스트에 연결: CALL_LOG_URL ──
+from fastapi import FastAPI  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+from agent_host.call_log import call_log_from_env, start_background  # noqa: E402
+
+
+class _Model:
+    def __init__(self, base_url=None):
+        self.model, self.base_url = "gpt-5.6-luna", base_url
+
+
+def test_wraps_only_when_direct_and_url_set(tmp_path):
+    llm, sender = call_log_from_env({"CALL_LOG_URL": "http://127.0.0.1:8210", "AGENT_HOST_CLIENT": "jh-pc"},
+                                    _Model(), tmp_path / "host.db")
+    assert isinstance(llm, RecordingLLM) and llm.model == "gpt-5.6-luna"
+    assert sender.url == "http://127.0.0.1:8210" and sender.outbox == tmp_path / "call-outbox.jsonl"
+    assert llm._client == "jh-pc"
+
+
+def test_gateway_route_is_not_wrapped(tmp_path):
+    inner = _Model("http://127.0.0.1:8210/v1")
+    llm, sender = call_log_from_env({"CALL_LOG_URL": "http://127.0.0.1:8210"}, inner, tmp_path / "host.db")
+    assert llm is inner and sender is None
+
+
+def test_no_url_is_not_wrapped(tmp_path):
+    inner = _Model()
+    llm, sender = call_log_from_env({}, inner, tmp_path / "host.db")
+    assert llm is inner and sender is None
+
+
+def test_start_background_flushes_on_startup(tmp_path):
+    server = _Server()
+    _write_outbox(tmp_path, [json.dumps(_rec("a"))])
+    sender = _sender(tmp_path, server)
+    app = FastAPI()
+    start_background(app, sender, every=3600)
+    with TestClient(app):
+        for _ in range(50):
+            if server.got:
+                break
+            time.sleep(0.05)
+    assert [g["uid"] for g in server.got] == ["a"]

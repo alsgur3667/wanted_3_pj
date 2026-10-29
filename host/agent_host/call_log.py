@@ -203,3 +203,31 @@ class CallLogSender:
             tmp = self.outbox.with_suffix(".tmp")
             tmp.write_text("".join(x + "\n" for x in keep), encoding="utf-8")
             os.replace(tmp, self.outbox)
+
+
+def call_log_from_env(env, llm, db_path: Path):
+    """(모델 연결, 보내는 쪽). OpenAI 로 바로 갈 때(base_url 없음)와 CALL_LOG_URL 이 있을 때만 감싼다.
+    게이트웨이를 거치는 호출은 게이트웨이가 기록하므로 감싸지 않는다(두 번 남지 않게)."""
+    url = (env.get("CALL_LOG_URL") or "").strip()
+    if not url or getattr(llm, "base_url", None):
+        return llm, None
+    sender = CallLogSender(url, Path(db_path).parent / "call-outbox.jsonl")
+    return RecordingLLM(llm, sender.submit, client=env.get("AGENT_HOST_CLIENT") or "local-host"), sender
+
+
+def start_background(app, sender: CallLogSender, every: float = 300) -> None:
+    """앱이 켜질 때 대기 파일을 보내고, 그 뒤 every 초마다 다시 보낸다. 앱의 원래 lifespan 은 그대로 감싼다."""
+    from contextlib import asynccontextmanager
+
+    original = app.router.lifespan_context
+
+    @asynccontextmanager
+    async def lifespan(a):
+        task = asyncio.create_task(sender.run_forever(every))
+        try:
+            async with original(a) as state:
+                yield state
+        finally:
+            task.cancel()
+
+    app.router.lifespan_context = lifespan
