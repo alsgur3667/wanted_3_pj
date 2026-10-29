@@ -205,6 +205,67 @@ def test_GitHub_비슷한_항목은_제목_낱말이_많이_겹치는_순서로(
         JiraTracker("SHOP", "https://x.atlassian.net", "a@b", "t", FakeHttp({})).similar_items("쿠폰")
 
 
+class FakeEmbedder:
+    """글 → 벡터 표. 표에 없는 글이면 시험이 바로 실패한다. down 이면 서버가 꺼진 것처럼 EmbedUnavailable."""
+
+    def __init__(self, vectors: dict, min_score: float = 0.70, down: bool = False):
+        self.vectors, self.min_score, self.down, self.calls = vectors, min_score, down, []
+
+    def embed(self, texts):
+        from agent_host.embed import EmbedUnavailable
+
+        self.calls.append(list(texts))
+        if self.down:
+            raise EmbedUnavailable("꺼짐")
+        return [self.vectors[t] for t in texts]
+
+
+DEMO_ISSUES = [
+    {"number": 8, "title": "쿠폰 여러 장 같이 쓰기", "html_url": "u8", "state": "open", "body": "할인 순서"},
+    {"number": 4, "title": "결제 완료 화면 디자인 개선", "html_url": "u4", "state": "open",
+     "body": "결제 완료 후 주문 번호가 한눈에 안 들어온다"},
+    {"number": 2, "title": "쿠폰을 쓰면 배송비까지 할인됨", "html_url": "u2", "state": "closed", "body": ""},
+]
+
+
+def test_GitHub_비슷한_항목은_임베딩이_있으면_제목과의_유사도가_기준값_이상인_것만():
+    """P-request-1(10/28 서버 1921): 주문 번호 버그를 낱말이 겹치는 디자인 이슈 #4 와 같은 일로 봐 되물었다.
+    뜻으로 비교하면 기준값(0.70) 아래라 비슷하다고 보지 않는다. 디자인 요청(S1-4)은 #4 와 가까워 그대로 알린다."""
+    bug, design = "결제 완료 화면에서 주문 번호가 안 보여요", "결제 완료 화면 글씨가 작아서 주문 번호가 안 보여요"
+    e = FakeEmbedder({
+        bug: [1.0, 0.0, 0.0], design: [0.0, 1.0, 0.0],
+        "쿠폰 여러 장 같이 쓰기": [0.0, 0.0, 1.0],
+        "결제 완료 화면 디자인 개선": [0.6, 0.8, 0.0],        # bug 와 0.60 · design 과 0.80
+        "쿠폰을 쓰면 배송비까지 할인됨": [0.0, 0.3, 0.954],
+    })
+    gh = GitHubTracker("o/r", "tok", FakeHttp({("GET", f"{GH}/issues"): (200, DEMO_ISSUES)}), embedder=e)
+    assert gh.similar_items(bug) == []          # 낱말 겹침이었다면 #4
+    assert [i.key for i in gh.similar_items(design)] == ["#4"]
+    # 이슈 쪽은 제목만 비교한다(본문까지 넣으면 버그 · 디자인 요청이 #4 와 0.63 · 0.65 로 붙었다, 10/29 KURE-v1)
+    assert e.calls[0] == [bug, "쿠폰 여러 장 같이 쓰기", "결제 완료 화면 디자인 개선", "쿠폰을 쓰면 배송비까지 할인됨"]
+
+
+def test_GitHub_비슷한_항목은_유사도가_높은_순서로_limit_개까지():
+    e = FakeEmbedder({"쿠폰 여러 장": [0.0, 0.0, 1.0], "쿠폰 여러 장 같이 쓰기": [0.0, 0.0, 1.0],
+                      "결제 완료 화면 디자인 개선": [1.0, 0.0, 0.0], "쿠폰을 쓰면 배송비까지 할인됨": [0.0, 0.6, 0.8]})
+    gh = GitHubTracker("o/r", "tok", FakeHttp({("GET", f"{GH}/issues"): (200, DEMO_ISSUES)}), embedder=e)
+    assert [i.key for i in gh.similar_items("쿠폰 여러 장")] == ["#8", "#2"]
+    assert [i.key for i in gh.similar_items("쿠폰 여러 장", limit=1)] == ["#8"]
+    assert gh.similar_items("   ") == []
+
+
+def test_GitHub_임베딩_서버가_꺼져_있으면_낱말_겹침으로_찾는다():
+    gh = GitHubTracker("o/r", "tok", FakeHttp({("GET", f"{GH}/issues"): (200, DEMO_ISSUES)}),
+                       embedder=FakeEmbedder({}, down=True))
+    assert [i.key for i in gh.similar_items("쿠폰")] == ["#8", "#2"]
+
+
+def test_make_tracker_는_임베딩을_GitHub_에_넘긴다():
+    e = FakeEmbedder({})
+    assert make_tracker("github", "o/r", {"GITHUB_TOKEN": "t"}, FakeHttp({}), embedder=e).embedder is e
+    assert make_tracker("github", "o/r", {"GITHUB_TOKEN": "t"}, FakeHttp({})).embedder is None
+
+
 def test_GitHub_열린_PR_목록은_리뷰_대기와_작성_중을_가린다():
     """S3-2(C5 10/26): «리뷰 대기 뭐 있어?»에 이슈 목록만 있어 PR #10 을 없다고 답했다."""
     http = FakeHttp({("GET", f"{GH}/pulls"): (200, [

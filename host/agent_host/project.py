@@ -73,8 +73,9 @@ def without_members(text: str) -> str:
 
 class Workspace:
     def __init__(self, store: Store, teams: TeamService | None = None, env: Mapping[str, str] = os.environ,
-                 http: Http = urllib_http):
+                 http: Http = urllib_http, embedder=None):
         self.store, self.teams, self.env, self.http = store, teams, env, http
+        self.embedder = embedder   # 비슷한 이슈 찾기에 쓰는 임베딩 연결(embed.py). 없으면 낱말 겹침
 
     # --- 오케스트레이터가 쓰는 것 ---
 
@@ -133,7 +134,7 @@ class Workspace:
         """이 사람이 이 프로젝트에서 고른 작업 도구. 쓸 수 없으면 TrackerError."""
         member = self.connection(project, account_id)
         try:
-            return make_tracker(member["tracker"], member["target"], self.env, self.http)
+            return make_tracker(member["tracker"], member["target"], self.env, self.http, self.embedder)
         except TrackerError as e:
             who = member.get("name") or "나"
             raise TrackerError(f"{who}의 작업 도구: {e}") from e
@@ -147,7 +148,7 @@ class Workspace:
                 continue
             seen.add(key)
             try:
-                out.append((m, make_tracker(m["tracker"], m["target"], self.env, self.http)))
+                out.append((m, make_tracker(m["tracker"], m["target"], self.env, self.http, self.embedder)))
             except TrackerError as e:
                 out.append((m, e))
         return out
