@@ -14,5 +14,8 @@ ml/intent/base/
 # 받아쓰기 비교용 녹음 · 정답 글(저장소에 넣지 않는다, docs/tests/stt/README.md)
 local/stt/
 
+# 측정 스크립트용 키(SCENARIO_API_KEY 등, docs/demo/README.md «키 다루기»)
+local/eval.env
+
 # 내 PC 지켜보기 기록(server/pc-watch.ps1)
 server/pc-watch.log
