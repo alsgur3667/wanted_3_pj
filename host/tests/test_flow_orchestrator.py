@@ -267,11 +267,12 @@ async def test_되묻기와_상관없는_말은_확신도가_낮으면_되묻는
 
 async def test_되묻기_전에_작업_도구에서_비슷한_항목을_찾아_함께_보인다(store, conv):
     """C5 1순위(10/26): 되묻고 멈추느라 이미 열린 #3 · #4 를 알려 줄 기회가 없었다(S1-3 · S1-4)."""
-    from agent_host.trackers import Item
+    from agent_host.trackers import Item, Similar
 
     class Tracker:
-        def similar_items(self, text, limit=3):
-            return [Item("#3", "상품 상세 이미지를 눌러서 확대하고 싶음", "https://x/3", "열림")]
+        def find_similar(self, text, limit=3):
+            items = [Item("#3", "상품 상세 이미지를 눌러서 확대하고 싶음", "https://x/3", "열림")]
+            return Similar(items, items, "embed")
 
     class Workspace:
         def project_of(self, conv):
@@ -295,14 +296,15 @@ async def test_되묻기_전에_작업_도구에서_비슷한_항목을_찾아_�
 
 
 async def test_관련_항목은_한_턴에_한_번만_찾아_분류와_되묻기에_같이_쓴다(store, conv):
-    from agent_host.trackers import Item
+    from agent_host.trackers import Item, Similar
 
     asked = []
 
     class Tracker:
-        def similar_items(self, text, limit=3):
+        def find_similar(self, text, limit=3):
             asked.append(text)
-            return [Item("#8", "쿠폰 여러 장 같이 쓰기", "u8", "열림 · 기능, 보류")]
+            items = [Item("#8", "쿠폰 여러 장 같이 쓰기", "u8", "열림 · 기능, 보류")]
+            return Similar(items, items, "embed")
 
     class Workspace:
         def project_of(self, conv):
@@ -323,6 +325,56 @@ async def test_관련_항목은_한_턴에_한_번만_찾아_분류와_되묻기
     events = await collect(orch.run_turn(conv, "쿠폰 여러 장 같이 쓰게 해 주세요", "non_dev"))
     assert len(asked) == 1 and "#8" in llm.calls[0][0][1]["content"]
     assert "#8" in "".join(e["text"] for e in events if e["type"] == "text_delta")
+
+
+def similar_workspace(tracker):
+    class Workspace:
+        def project_of(self, conv):
+            return {"id": "p1"}
+
+        def prompt(self, conv, author):
+            return ""
+
+        def for_llm(self, messages):
+            return [{k: v for k, v in m.items() if k in ("role", "content")} for m in messages]
+
+        def tracker(self, project, author):
+            return tracker
+    return Workspace()
+
+
+async def test_분류는_관련_항목을_되묻기_목록은_같은_일_후보를_받는다(store, conv):
+    """C안(10/29): 분류는 놓치지 않게 관련 항목(임베딩 + 낱말)을, 되묻기의 «비슷한 항목» 목록은 같은 일 후보(임베딩)만.
+    P-change-2 의 #5 는 분류에 가야 하고, 같은 일이 아닌 항목을 «이미 있어요»라고 보이면 안 된다."""
+    from agent_host.trackers import Item, Similar
+
+    class Tracker:
+        def find_similar(self, text, limit=3):
+            return Similar([Item("#5", "로그인 유지(자동 로그인)", "u5", "열림 · 기능")], [], "embed")
+
+    reg = Registry(agents={"tracker": TRACKER, "fileflow": FILEFLOW})
+    llm = FakeLLM([route("request"), TurnEnd('{"kind":"feature","present":[]}', [])])
+    orch = Orchestrator(reg, PRESETS, store, llm, ApprovalBroker(), flow=True, workspace=similar_workspace(Tracker()))
+    events = await collect(orch.run_turn(conv, "자동 로그인 이번 배포에 꼭 넣어 주세요", "non_dev"))
+    assert "#5" in llm.calls[0][0][1]["content"]
+    said = "".join(e["text"] for e in events if e["type"] == "text_delta")
+    assert "비슷한 항목" not in said and "#5" not in said
+
+
+async def test_작업_도구가_비슷한_항목을_못_찾으면_빈_후보로_진행한다(store, conv):
+    """Notion · Jira · Slack 은 찾기가 아직 없다(TrackerError). 분류 · 요청 정리는 후보 없이 이어 간다."""
+    from agent_host.trackers import TrackerError
+
+    class Tracker:
+        def find_similar(self, text, limit=3):
+            raise TrackerError("Notion: 찾기는 아직 GitHub만 된다")
+
+    reg = Registry(agents={"tracker": TRACKER, "fileflow": FILEFLOW})
+    llm = FakeLLM([route("request"), TurnEnd('{"kind":"feature","present":[]}', [])])
+    orch = Orchestrator(reg, PRESETS, store, llm, ApprovalBroker(), flow=True, workspace=similar_workspace(Tracker()))
+    events = await collect(orch.run_turn(conv, "상품 사진을 눌러도 안 커져요", "non_dev"))
+    assert not [e for e in events if e["type"] == "error"]
+    assert next(e for e in events if e["type"] == "route")["node"] == "request"
 
 
 # ---------- 녹음 턴(회의 서기) ----------
@@ -653,9 +705,11 @@ def member_workspace():
             return [{k: v for k, v in m.items() if k in ("role", "content")} for m in messages]
 
         def tracker(self, project, author):
+            from agent_host.trackers import Similar
+
             class T:
-                def similar_items(self, text, limit=3):
-                    return []
+                def find_similar(self, text, limit=3):
+                    return Similar([], [], "words")
             return T()
     return Workspace()
 

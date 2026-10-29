@@ -25,6 +25,7 @@ from agent_host.presets import DEFAULT_PRESET, Preset
 from agent_host.registry import SEPARATOR, Registry
 from agent_host.spec import ToolContext, ToolError
 from agent_host.trace import TraceLog, TurnTrace
+from agent_host.trackers import Similar
 from agent_host.transcribe import UNAVAILABLE, SttClient, SttUnavailable, TranscribeError, stt_prompt, transcribe
 from agent_host.store import Store, effective_settings, missing_required
 
@@ -43,6 +44,9 @@ def _result(ok: bool, summary: str = "", table=None, error: str | None = None, d
 
 def _fail(error: str) -> dict:
     return _result(False, summary=error, error=error)
+
+
+NO_SIMILAR = Similar([], [], "words")
 
 
 class Orchestrator:
@@ -153,10 +157,11 @@ class Orchestrator:
             asked: list[str] = []
             _checked_missing = False
             try:
-                # 관련 항목은 한 턴에 한 번 찾아 분류(결정 변경 알아보기)와 되묻기(비슷한 항목 보이기)에 같이 쓴다
-                related = await self._similar(project, author, content_for_llm(message))
+                # 비슷한 이슈는 한 턴에 한 번 찾는다. 분류(결정 변경 알아보기)는 놓치지 않게 관련 항목을,
+                # 되묻기(«비슷한 항목이 이미 있어요»)는 같은 일 후보만 쓴다(C안 10/29, trackers.Similar)
+                similar = await self._similar(project, author, content_for_llm(message))
                 route = await classify(self.llm, content_for_llm(message), self._role_label(preset, author), meta,
-                                       related=related)
+                                       related=similar.related)
                 if route.intent in ("unclear", "chat") and answering_question(
                         self.store.messages(conversation_id)[:-1]):
                     # 분류는 지금 말 하나만 본다. 직전에 빠진 정보를 물었으면 이 말은 그 답이라 요청 정리로 이어 간다.
@@ -191,7 +196,7 @@ class Orchestrator:
                                                      "reason": route.reason, "asked": asked})
             yield {"type": "route", "intent": route.intent, "node": node.id, "reason": route.reason}
             if asked:
-                question = ask_missing(asked, related)
+                question = ask_missing(asked, similar.same)
                 yield {"type": "text_delta", "text": question}
                 self.store.add_message(conversation_id, {"role": "assistant", "content": question})
                 trace.result = "asked"
@@ -289,15 +294,15 @@ class Orchestrator:
         keys = ("role", "content", "tool_calls", "tool_call_id")
         return [{**{k: v for k, v in m.items() if k in keys}, "content": content_for_llm(m)} for m in messages]
 
-    async def _similar(self, project: dict | None, author: str | None, text: str) -> list:
-        """되묻기 전에 이 사람의 작업 도구에서 비슷한 항목을 찾는다(C5 10/26). 못 찾거나 도구가 없으면 빈 목록."""
+    async def _similar(self, project: dict | None, author: str | None, text: str) -> Similar:
+        """이 사람의 작업 도구에서 비슷한 이슈를 용도별로 찾는다(C5 10/26, C안 10/29). 못 찾거나 도구가 없으면 빈 후보."""
         if not self.workspace or not project:
-            return []
+            return NO_SIMILAR
         try:
             tracker = self.workspace.tracker(project, author)
-            return list(await asyncio.to_thread(tracker.similar_items, text))[:3]
-        except Exception:  # noqa: BLE001 — 찾기 실패가 되묻기를 막지 않게
-            return []
+            return await asyncio.to_thread(tracker.find_similar, text)
+        except Exception:  # noqa: BLE001 — 찾기 실패가 분류 · 되묻기를 막지 않게
+            return NO_SIMILAR
 
     def _first_memo_turn(self, conversation_id: str, message: dict) -> bool:
         """녹음 없이 글로 회의 정리를 처음 부탁한 턴인가. 이 턴의 경로 기록 바로 앞 기록이 회의 정리가 아니면 처음이다."""

@@ -152,7 +152,7 @@ def preview_create(ctx: ToolContext, title: str, kind: str = "", fields: dict[st
     rows = [["제목", title], ["내용", _task_body(ctx, kind, fields, body)]]
     summary = f"{tracker.where()}에 할 일을 만든다: «{title}»"
     try:
-        similar = tracker.similar_items(title)
+        similar = tracker.find_similar(title).same   # 같은 일 후보만(낱말만 겹친 관련 항목은 보이지 않는다, C안 10/29)
     except TrackerError as e:
         rows.append(["비슷한 항목", f"찾지 못함 — {e}"])
     else:

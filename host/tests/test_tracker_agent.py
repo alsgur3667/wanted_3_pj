@@ -10,7 +10,7 @@ from agent_host.project import Workspace
 from agent_host.registry import load_agents
 from agent_host.spec import ToolContext, ToolError
 from agent_host.store import Store
-from agent_host.trackers import Item, TrackerError
+from agent_host.trackers import Item, Similar, TrackerError
 
 REG = load_agents(Path(__file__).resolve().parent.parent / "agents")
 
@@ -50,8 +50,8 @@ class FakeTracker:
         self.comments.append((ref, body))
         return f"c-{ref}"
 
-    def similar_items(self, text, limit=3):
-        return []
+    def find_similar(self, text, limit=3):
+        return Similar([], [], "words")
 
 
 class FakeWorkspace(Workspace):
@@ -226,12 +226,13 @@ def test_할_일_만들기_전에_비슷한_것을_찾으라고_적혀_있다():
 def test_할_일_미리보기에_비슷한_항목을_같이_보여_준다(setup):
     _, _, ctx = setup
 
-    class Similar(FakeTracker):
-        def similar_items(self, text, limit=3):
+    class Found(FakeTracker):
+        def find_similar(self, text, limit=3):
             self.text = text
-            return [Item("#2", "쿠폰을 쓰면 배송비까지 할인됨", "u2", "닫힘")]
+            items = [Item("#2", "쿠폰을 쓰면 배송비까지 할인됨", "u2", "닫힘")]
+            return Similar(items, items, "embed")
 
-    tracker = Similar()
+    tracker = Found()
     out = preview("create_task", ctx(tracker), title="쿠폰 적용 시 금액 오류", body="5,000원 쿠폰인데 10,000원이 빠짐")
     assert tracker.text == "쿠폰 적용 시 금액 오류"
     assert ["비슷한 항목", "#2 쿠폰을 쓰면 배송비까지 할인됨 (닫힘) u2"] in out["table"]["rows"]
@@ -242,13 +243,25 @@ def test_비슷한_항목을_못_찾아도_미리보기는_보인다(setup):
     _, _, ctx = setup
 
     class Broken(FakeTracker):
-        def similar_items(self, text, limit=3):
+        def find_similar(self, text, limit=3):
             raise TrackerError("Jira: 찾기는 아직 GitHub만 된다")
 
     rows = preview("create_task", ctx(Broken()), title="a", body="b")["table"]["rows"]
     assert rows[-1] == ["비슷한 항목", "찾지 못함 — Jira: 찾기는 아직 GitHub만 된다"]
     rows = preview("create_task", ctx(FakeTracker()), title="a", body="b")["table"]["rows"]
     assert rows[-1] == ["비슷한 항목", "없음"]
+
+
+def test_승인_카드의_비슷한_항목은_같은_일_후보만(setup):
+    """C안(10/29): 낱말만 겹친 관련 항목(#4 디자인 개선)을 버그 신고의 «비슷한 항목»으로 보이지 않는다."""
+    _, _, ctx = setup
+
+    class WordsOnly(FakeTracker):
+        def find_similar(self, text, limit=3):
+            return Similar([Item("#4", "결제 완료 화면 디자인 개선", "u4", "열림")], [], "embed")
+
+    out = preview("create_task", ctx(WordsOnly()), title="결제 완료 화면 주문 번호 안 보임", body="")
+    assert out["table"]["rows"][-1] == ["비슷한 항목", "없음"] and "비슷한 항목" not in out["summary"]
 
 
 class PullTracker(FakeTracker):
