@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 
+from agent_host import prompts
 from agent_host.attachments import content_for_llm
 from agent_host.store import Store
 from agent_host.team import ROLES, TeamService
@@ -41,28 +42,32 @@ def tracker_label(connection: dict) -> str:
     return f"{KINDS[kind]} {target}" if target else f"{KINDS[kind]}(연결 대상 없음)"
 
 
+def _say(key: str, **values: str) -> str:
+    return prompts.sentence("team_context", key, **values)   # 문장은 host/prompts/team_context/sentences.yaml
+
+
 def project_prompt(project: dict, speaker: dict | None, conversation: dict, extra_guide: dict | None = None) -> str:
     lines = [
-        f"당신은 «{project['name']}» 프로젝트에 붙은 전담 매니저다. 일을 정리하고 전하지만, 결정은 사람이 한다.",
-        "구성원: " + ", ".join(member_label(m) for m in project["members"]),
+        _say("project_intro", name=project["name"]),
+        _say("members", members=", ".join(member_label(m) for m in project["members"])),
     ]
     if speaker:
-        lines.append(f"지금 말하는 사람: {member_label(speaker)}. 이 사람의 직군에 맞는 말로 답한다.")
+        lines.append(_say("speaker", speaker=member_label(speaker)))
     if conversation.get("kind") == "team":
-        lines.append("지금 있는 곳: 팀 채팅(팀원끼리 대화하는 방). 누군가 @매니저로 불렀으니 그 부탁에만 짧게 답한다.")
+        lines.append(_say("team_room"))
     elif conversation.get("channel"):
-        lines.append(f"지금 있는 곳: #{conversation['channel']} 채널")
-    lines.append("대화 기록에서 «[이름] 말»은 그 사람이 한 말이다.")
-    lines.append("작업 도구(사람마다): " + ", ".join(f"{m['name']} {tracker_label(m)}" for m in project["members"]))
+        lines.append(_say("channel", channel=conversation["channel"]))
+    lines.append(_say("history"))
+    lines.append(_say("trackers", trackers=", ".join(f"{m['name']} {tracker_label(m)}" for m in project["members"])))
     guide = [project["guide"].strip()] if project.get("guide", "").strip() else []
     guide += [f"{k}: {', '.join(map(str, v)) if isinstance(v, list) else v}" for k, v in (extra_guide or {}).items()]
     if guide:
-        lines.append("팀 지침:")
+        lines.append(_say("guide"))
         lines += [f"- {g}" for g in guide]
     return "\n".join(lines)
 
 
-MEMBER_LINES = ("구성원: ", "작업 도구(사람마다): ")
+MEMBER_LINES = (_say("members", members=""), _say("trackers", trackers=""))   # 규칙 ⑤ 로 빼는 두 줄의 앞머리
 
 
 def without_members(text: str) -> str:

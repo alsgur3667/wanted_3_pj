@@ -85,8 +85,8 @@ def _owner_ok(item: dict, line: str) -> bool:
 
 
 def _slips() -> tuple[str, ...]:
-    """받아쓰기가 자주 틀리는 말 — 회의 정리 지시문과 같은 파일(host/agent_host/stt_fixes.txt)의 왼쪽 말."""
-    path = HOST / "agent_host" / "stt_fixes.txt"
+    """받아쓰기가 자주 틀리는 말 — 회의 정리 지시문과 같은 파일(host/prompts/nodes/meeting/stt_fixes.txt)의 왼쪽 말."""
+    path = HOST / "prompts" / "nodes" / "meeting" / "stt_fixes.txt"
     lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
     return tuple(line.split("→")[0].strip() for line in lines if "→" in line and not line.startswith("#"))
 

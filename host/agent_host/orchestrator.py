@@ -15,6 +15,7 @@ from collections.abc import AsyncIterator
 
 from pydantic import ValidationError
 
+from agent_host import prompts
 from agent_host.approvals import ApprovalBroker
 from agent_host.attachments import content_for_llm
 from agent_host.flow import (DATE_NOTE, NODES, Node, Route, allowed, already_asked, answering_question, ask_missing,
@@ -29,13 +30,11 @@ from agent_host.trace import TraceLog, TurnTrace
 from agent_host.transcribe import UNAVAILABLE, SttClient, SttUnavailable, TranscribeError, stt_prompt, transcribe
 from agent_host.store import Store, effective_settings, missing_required
 
-# 글 메모 첫 턴에 지시문 끝에 붙이는 줄. 위 지시문의 회의록 칸(kind · quote · time · speakers)을 글에 그대로 옮기는 일이 있었다(10/28)
-MEMO_FIRST_TURN = ("이번 턴에는 저장 도구가 없다. 결정 · 할 일(담당 · 기한) · 보류 · 질문을 사람이 읽는 목록으로 정리해 보여 준다."
-                   " 회의록 칸 이름(kind · quote · time · owner · speakers · how 같은 영어 칸 이름)은 쓰지 않는다."
-                   " 끝에 «이 내용을 회의록과 할 일 이슈로 남길까요?»라고 묻는다.")
-MEMO_WRITE_TOOLS = ("tracker__draft_minutes", "tracker__save_minutes", "tracker__create_task")   # 글 메모 첫 턴에 빼는 도구
-NO_MEMBER_NODES = ("change", "status")   # 규칙 ⑤: 구성원 목록 없이 답하는 노드
-MUST_LOOKUP_NODES = ("change", "status")   # 첫 호출에 도구를 꼭 부르는 노드(조회한 사실로만 답하는 일)
+# 글 메모 첫 턴 · 규칙 ⑤ · 첫 호출 도구 필수의 값은 host/prompts/nodes/*/rules.yaml(목록: host/prompts/README.md)
+MEMO_FIRST_TURN = prompts.text("nodes/meeting/memo_first_turn")   # 글 메모 첫 턴에 지시문 끝에 붙이는 줄
+MEMO_WRITE_TOOLS = tuple(prompts.rules("nodes/meeting")["memo_write_tools"])   # 글 메모 첫 턴에 빼는 도구
+NO_MEMBER_NODES = tuple(n for n in NODES if prompts.rules(f"nodes/{n}").get("no_members"))   # 규칙 ⑤: 구성원 목록 없이 답하는 노드
+MUST_LOOKUP_NODES = tuple(n for n in NODES if prompts.rules(f"nodes/{n}").get("must_lookup"))   # 첫 호출에 도구를 꼭 부르는 노드
 
 
 def _result(ok: bool, summary: str = "", table=None, error: str | None = None, denied: bool = False) -> dict:

@@ -55,7 +55,7 @@ RELATED = "관련 항목(작업 도구에서 찾음):"
 def presets():
     from agent_host.presets import load_presets
 
-    return load_presets(HOST / "presets", known_agents={"fileflow", "tracker"})
+    return load_presets(HOST / "prompts" / "presets", known_agents={"fileflow", "tracker"})
 
 
 def _nodes():
@@ -194,14 +194,14 @@ def _prompts(context_example: str) -> list[dict]:
     p = presets()
     four = "네 겹 지시문(노드의 LLM)"
     return [
-        {"group": four, "name": "① 직군 말투 — 개발자", "where": "host/presets/dev.yaml", "text": p["dev"].system_prompt},
-        {"group": four, "name": "① 직군 말투 — 비개발자", "where": "host/presets/non_dev.yaml", "text": p["non_dev"].system_prompt},
-        {"group": four, "name": "② 팀 맥락(녹화의 한 예)", "where": "코드가 프로젝트 설정으로 만듦", "text": context_example},
-        *[{"group": four, "name": f"③ 노드 — {n.name}", "where": f"host/agent_host/flow.py · {n.label}",
+        {"group": four, "name": "① 직군 말투 — 개발자", "where": "host/prompts/presets/dev.yaml", "text": p["dev"].system_prompt},
+        {"group": four, "name": "① 직군 말투 — 비개발자", "where": "host/prompts/presets/non_dev.yaml", "text": p["non_dev"].system_prompt},
+        {"group": four, "name": "② 팀 맥락(녹화의 한 예)", "where": "host/prompts/team_context/sentences.yaml + 프로젝트 설정", "text": context_example},
+        *[{"group": four, "name": f"③ 노드 — {n.name}", "where": f"host/prompts/nodes/{n.id}/prompt.md · {n.label}",
            "text": n.prompt.replace(COMMON, "").strip()} for n in _nodes().values()],
-        {"group": four, "name": "④ 공통 규칙", "where": "host/agent_host/flow.py COMMON(모든 노드 끝)", "text": COMMON},
-        {"group": "노드 앞 LLM", "name": "의도 분류", "where": "host/agent_host/flow.py CLASSIFY_PROMPT", "text": CLASSIFY_PROMPT},
-        {"group": "노드 앞 LLM", "name": "빠진 정보 확인", "where": "host/agent_host/flow.py MISSING_PROMPT", "text": MISSING_PROMPT},
+        {"group": four, "name": "④ 공통 규칙", "where": "host/prompts/common.md(모든 노드 끝)", "text": COMMON},
+        {"group": "노드 앞 LLM", "name": "의도 분류", "where": "host/prompts/classify/prompt.md", "text": CLASSIFY_PROMPT},
+        {"group": "노드 앞 LLM", "name": "빠진 정보 확인", "where": "host/prompts/missing/prompt.md", "text": MISSING_PROMPT},
     ]
 
 

@@ -33,14 +33,14 @@ flowchart LR
 
 ### LLM 이 받는 지시문 네 겹
 
-노드에서 LLM 을 부를 때 시스템 지시문은 아래 순서로 쌓인다. 의도 분류 · 빠진 정보 확인은 이 네 겹을 쓰지 않고 짧은 전용 지시문으로 JSON 하나만 받는다.
+노드에서 LLM 을 부를 때 시스템 지시문은 아래 순서로 쌓인다. 의도 분류 · 빠진 정보 확인은 이 네 겹을 쓰지 않고 짧은 전용 지시문으로 JSON 하나만 받는다. 지시문 글과 코드 규칙 값은 모두 `host/prompts/` 한 곳에 있다(목록: [host/prompts/README.md](../../host/prompts/README.md)).
 
 | 순서 | 무엇 | 어디서 | 팀이 바꾸나 |
 |---|---|---|---|
-| 1 | 직군 말투 | `host/presets/dev.yaml` · `non_dev.yaml`(계정 직군으로 고름) | 바꾼다(말투 · 바꿔 쓸 용어) |
-| 2 | 팀 맥락 | `host/agent_host/project.py` — 구성원, 말하는 사람, 지금 있는 곳, 사람마다 작업 도구(대상이 없으면 «연결 대상 없음»), 팀 지침, 팀 이슈 형식의 칸 이름. 통역 · 진행 답변 노드에는 구성원 · 사람마다 작업 도구 두 줄을 빼고 넘긴다(조회 결과에 없는 담당 이름을 짐작하지 않게) | 바꾼다(앱 «팀 지침» · `.agency/team.yaml` · 이슈 형식) |
-| 3 | 노드 지시문 | `host/agent_host/flow.py` `NODES`(판 번호가 붙음, 예: request@4) | 고정(측정으로 확인한 것) |
-| 4 | 공통 규칙 | `flow.py` `COMMON` — 조회하지 않은 사실은 쓰지 않는다, 모르면 «확인 필요», 도구 결과에 나온 것만 «했다» | 고정 |
+| 1 | 직군 말투 | `host/prompts/presets/dev.yaml` · `non_dev.yaml`(계정 직군으로 고름) | 바꾼다(말투 · 바꿔 쓸 용어) |
+| 2 | 팀 맥락 | 문장 틀 `host/prompts/team_context/sentences.yaml`, 채우는 코드 `host/agent_host/project.py` — 구성원, 말하는 사람, 지금 있는 곳, 사람마다 작업 도구(대상이 없으면 «연결 대상 없음»), 팀 지침, 팀 이슈 형식의 칸 이름. 통역 · 진행 답변 노드에는 구성원 · 사람마다 작업 도구 두 줄을 빼고 넘긴다(조회 결과에 없는 담당 이름을 짐작하지 않게) | 바꾼다(앱 «팀 지침» · `.agency/team.yaml` · 이슈 형식) |
+| 3 | 노드 지시문 | `host/prompts/nodes/<노드>/prompt.md`(판 번호가 붙음, 예: request@5). 같은 폴더 `rules.yaml` 에 그 노드의 코드 규칙 값 | 고정(측정으로 확인한 것) |
+| 4 | 공통 규칙 | `host/prompts/common.md` — 조회하지 않은 사실은 쓰지 않는다, 모르면 «확인 필요», 도구 결과에 나온 것만 «했다» | 고정 |
 
 ### 한 턴에 LLM 을 몇 번 부르나
 
@@ -80,7 +80,7 @@ docs/flow/
 
 | 페이지 | 언제 | 어떻게 |
 |---|---|---|
-| prompts | 지시문(`host/agent_host/flow.py` · `host/presets/`) · 도구 설명 · 흐름 코드를 바꾼 뒤 | 지시문만 바뀌었으면 `python docs/flow/prompts/build/build_prompt_viewer.py --build-only`(유료 API 없이 최근 녹화로, «지시문 원문» 탭은 지금 코드에서 읽는다). 답까지 새로 보려면 `--build-only` 없이 — 유료 API 로 질문 12개를 녹화한다. 자세한 것은 [prompts/README.md](prompts/README.md), 스킬 `prompt-viewer` |
+| prompts | 지시문(`host/prompts/`) · 도구 설명 · 흐름 코드를 바꾼 뒤 | 지시문만 바뀌었으면 `python docs/flow/prompts/build/build_prompt_viewer.py --build-only`(유료 API 없이 최근 녹화로, «지시문 원문» 탭은 지금 코드에서 읽는다). 답까지 새로 보려면 `--build-only` 없이 — 유료 API 로 질문 12개를 녹화한다. 자세한 것은 [prompts/README.md](prompts/README.md), 스킬 `prompt-viewer` |
 | service-explained | 흐름 코드를 바꾼 뒤 | [service-explained/README.md](service-explained/README.md) |
 | portfolio | 모델을 바꾸거나 새로 쟀을 때, 결정이 바뀌었을 때 | `content.yaml` 을 고치고 `python docs/flow/portfolio/build/build_portfolio.py`. 모델 · 서버 없이 돈다. 저장소 경로 링크가 가리키는 파일이 없으면 멈춘다 |
 

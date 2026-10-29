@@ -142,7 +142,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
 
     only = {a.strip() for a in os.environ.get("AGENT_HOST_AGENTS", "").split(",") if a.strip()} or None
     registry = load_agents(host_dir / "agents", only=only)
-    presets = load_presets(host_dir / "presets", known_agents=registry.agents.keys())
+    presets = load_presets(host_dir / "prompts" / "presets", known_agents=registry.agents.keys())
     store = Store(db_path)
     store.ensure_demo(DEFAULT_PRESET)
     attachments = Attachments(Path(db_path).parent / "uploads", **({"ocr": ocr} if ocr else {}))

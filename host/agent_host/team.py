@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 
 import yaml
 
+from agent_host import prompts
+
 TEAM_PATH = ".agency/team.yaml"
 ROLES = {"dev": "개발자", "non_dev": "비개발자"}
 CACHE_SECONDS = 300
@@ -84,16 +86,16 @@ def parse_team(text: str) -> Team:
 
 
 def team_prompt(team: Team, me_id: str) -> str:
-    """매니저 지시문에 붙이는 팀 맥락."""
+    """매니저 지시문에 붙이는 팀 맥락. 문장은 host/prompts/team_context/sentences.yaml."""
     lines = [
-        f"당신은 «{team.name}» 팀에 붙은 전담 매니저다. 일을 정리하고 전하지만, 결정은 사람이 한다.",
-        "팀원: " + ", ".join(m.label() for m in team.members),
+        prompts.sentence("team_context", "team_intro", name=team.name),
+        prompts.sentence("team_context", "team_members", members=", ".join(m.label() for m in team.members)),
     ]
     me = team.member(me_id) if me_id else None
     if me:
-        lines.append(f"지금 말하는 사람: {me.label()}. 이 사람의 직군에 맞는 말로 답한다.")
+        lines.append(prompts.sentence("team_context", "speaker", speaker=me.label()))
     if team.guide:
-        lines.append("팀 지침:")
+        lines.append(prompts.sentence("team_context", "guide"))
         lines += [f"- {k}: {', '.join(map(str, v)) if isinstance(v, list) else v}" for k, v in team.guide.items()]
     return "\n".join(lines)
 
