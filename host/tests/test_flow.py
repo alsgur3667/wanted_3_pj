@@ -167,7 +167,7 @@ def test_버그는_꼭_필요한_세_칸만_묻는다():
 def test_한_번에_두_가지까지만_묻는다():
     s = ask_missing(["device", "steps", "when"])
     assert QUESTIONS["device"] in s and QUESTIONS["when"] in s and QUESTIONS["steps"] not in s
-    assert s.startswith("이슈로 정리하기 전에 2가지만")
+    assert s.startswith("등록하기 전에 2가지만")
 
 
 def test_되물을_때_비슷한_항목을_먼저_보인다():
@@ -492,3 +492,12 @@ def test_구성원_줄만_뺀다():
     from agent_host.project import without_members
     text = "전담 매니저다.\n구성원: 지수(기획), 현우(개발)\n지금 말하는 사람: 지수(기획).\n작업 도구(사람마다): 지수 Notion, 현우 GitHub o/r\n팀 지침:\n- 쿠폰은 1장"
     assert without_members(text) == "전담 매니저다.\n지금 말하는 사람: 지수(기획).\n팀 지침:\n- 쿠폰은 1장"
+
+
+def test_되묻는_말에는_이슈라는_말이_없다():
+    """빠진 정보 질문은 비개발자에게 가는 고정 문장이다(10/29: 이슈 대신 등록한 문제)."""
+    from agent_host.flow import ask_missing
+    from agent_host.trackers import Item
+
+    s = ask_missing(["device", "when"], similar=[Item("#2", "쿠폰 금액 오류", "https://x/2", "닫힘")])
+    assert "이슈" not in s and "등록하기 전에 2가지만 확인할게요." in s

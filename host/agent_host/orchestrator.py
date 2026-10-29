@@ -25,6 +25,7 @@ from agent_host.flow import (DATE_NOTE, NODES, Node, Route, allowed, already_ask
                              similar_block)
 from agent_host.llm import LLM, LLMError, ToolCall, TurnEnd
 from agent_host.project import without_members
+from agent_host.plainwords import PlainIssueStream, plain_issue
 from agent_host.presets import DEFAULT_PRESET, Preset
 from agent_host.registry import SEPARATOR, Registry
 from agent_host.spec import ToolContext, ToolError
@@ -247,7 +248,7 @@ class Orchestrator:
             system = f"{system}\n\n{node.prompt}"
             if node.id == "request":
                 # 요청 정리 판 5: 비슷한 이슈는 코드가 찾아 넣는다. 모델은 검색하지 않고, 묻지 않고 카드까지 간다(10/29 A 정책)
-                system = f"{system}\n\n{similar_block(related)}"
+                system = f"{system}\n\n{similar_block(related)}"   # 노드 지시문이 이 이름으로 가리키므로 바꾸지 않는다(답은 아래에서 바꾼다)
             meta["task"] = f"node/{node.id}"
             tools = [t for t in tools if allowed(node, t["function"]["name"])]
             if node.id == "meeting" and self._first_memo_turn(conversation_id, message):
@@ -273,11 +274,20 @@ class Orchestrator:
                 try:
                     call_meta = {**meta, "tool_choice": "required"} if must_look else dict(meta)
                     must_look = False
+                    # 비개발자에게는 «이슈»를 «등록한 문제»로 바꿔 보낸다(10/29, 지시문만으로는 남았다)
+                    plain = PlainIssueStream() if preset.id == "non_dev" else None
                     async for part in self.llm.stream(messages, tools, meta=call_meta):
                         if isinstance(part, str):
-                            yield {"type": "text_delta", "text": part}
+                            part = plain.feed(part) if plain else part
+                            if part:
+                                yield {"type": "text_delta", "text": part}
                         else:
                             end = part
+                    rest = plain.flush() if plain else ""
+                    if rest:
+                        yield {"type": "text_delta", "text": rest}
+                    if plain and end is not None:
+                        end = TurnEnd(plain_issue(end.text), end.tool_calls)
                 except LLMError as e:
                     error = {"type": "error", "message": str(e), "retryable": e.retryable}
                     trace.see(error)
@@ -524,6 +534,8 @@ class Orchestrator:
                     started.add(tool_call.id)
                     result = await self._call(spec.func, ctx, kwargs)
 
+        if preset.id == "non_dev":   # 모델과 앱이 받는 조회 결과도 «이슈» 대신 «등록한 문제»
+            result = _plain_result(result)
         # 먼저 저장한다. 보내는 도중 끊겨도 기록은 실제 결과와 같아야 한다
         self._save_result(conversation_id, tool_call.id, result)
         answered.add(tool_call.id)
@@ -610,6 +622,16 @@ def _turn_log(route: dict | None, used: dict, tools: list[str], started: float) 
             "prompt_tokens": used["prompt"] if used["known"] else None,
             "completion_tokens": used["completion"] if used["known"] else None,
             "tools": tools, "steps": used["steps"], "ms": int((time.monotonic() - started) * 1000)}
+
+
+def _plain_result(result: dict) -> dict:
+    table = result.get("table")
+    if table:
+        table = {**table, "columns": [plain_issue(c) for c in table.get("columns", [])],
+                 "rows": [[plain_issue(c) if isinstance(c, str) else c for c in row] for row in table.get("rows", [])]}
+    error = result.get("error")
+    return {**result, "summary": plain_issue(result.get("summary") or ""), "error": plain_issue(error) if error else error,
+            "table": table}
 
 
 def _assistant_message(text: str, tool_calls: list[ToolCall]) -> dict:

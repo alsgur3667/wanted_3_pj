@@ -298,7 +298,9 @@ def _run_one(sc, llm, flow, acc, create_app, Store, TestClient) -> dict:
         members = list(dict.fromkeys([m["id"] for m in project["members"]] + [acc["id"]]))
         store.update_project(project["id"], name=project["name"], guide=project.get("guide", ""), members=members)
         if sc.get("tracker"):
-            store.set_connection(project["id"], acc["id"], "github", DEMO_REPO)
+            # 팀 전원이 시연 저장소를 쓴다. 비개발자의 할 일은 개발자 도구로 가므로(10/29) 말한 사람만 바꾸면 다른 곳으로 간다
+            for member in members:
+                store.set_connection(project["id"], member, "github", DEMO_REPO)
         project = store.get_project(project["id"])
         from scenarios import channel_of   # 채널은 시나리오 문서 표와 같은 규칙으로
         place = channel_of(sc)

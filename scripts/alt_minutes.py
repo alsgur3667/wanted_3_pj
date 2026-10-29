@@ -80,7 +80,14 @@ def to_markdown(html: str) -> tuple[str, str]:
         out.append(line)
     title = out[0].lstrip("# ").strip() if out and out[0].startswith("# ") else ""
     body = "\n".join(out[1:] if title else out).strip() + "\n"
+    if not title and out and out[0].startswith("## "):   # 10/29 부터 Alt 요약이 h2 로 시작한다 — 제목만 읽고 본문은 그대로
+        title = out[0][3:].strip()
     return title, body
+
+
+def compare_text(title: str, body: str) -> str:
+    """원문과 대조할 글. h2 제목은 본문에 이미 있으므로 한 번만 넣는다."""
+    return body if body.startswith(f"## {title}\n") else title + "\n" + body
 
 
 def _plain(text: str) -> str:
@@ -158,7 +165,7 @@ def main(argv: list[str] | None = None) -> int:
             alt_title, html, text = fetch(url)
             meta = parse_title(alt_title)
             title, body = to_markdown(html)
-            ok = same_text(text, title + "\n" + body)
+            ok = same_text(text, compare_text(title, body))
             path = MEETINGS / meta.relpath
             status = "원문과 일치" if ok else "원문과 다름 — 직접 확인 필요"
             if path.exists() and not a.force:

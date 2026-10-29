@@ -148,3 +148,17 @@ def test_main_writes_when_text_matches(monkeypatch, tmp_path):
     source = "제목 한 줄\n개요\n목적: 기획을 정리한다.\n둘째 항목\n실행 항목\n담당 할 일\n개발팀 한 줄 소개 정리"
     assert _fake_run(monkeypatch, tmp_path, source) == 0
     assert (tmp_path / "2026-10-22" / "1000-팀회의.md").exists()
+
+
+def test_to_markdown_reads_title_from_h2_when_summary_has_no_h1():
+    # 10/29 Alt 요약은 첫 제목이 h2 로 온다. 제목은 읽고, 본문의 «## 제목»은 남긴다(10/27 회의록과 같은 모양)
+    title, body = am.to_markdown("<h2>시연 준비 회의</h2><h3>개요</h3><ul><li>요약</li></ul>")
+    assert title == "시연 준비 회의"
+    assert body.startswith("## 시연 준비 회의")
+
+
+def test_compare_text_does_not_repeat_h2_title():
+    title, body = am.to_markdown("<h2>시연 준비 회의</h2><p>요약</p>")
+    assert am.compare_text(title, body).count("시연 준비 회의") == 1
+    title, body = am.to_markdown(HTML)
+    assert am.compare_text(title, body) == title + "\n" + body

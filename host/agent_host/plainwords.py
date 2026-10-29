@@ -35,3 +35,31 @@ def plain_note(note: str) -> str:
     더한 뒤…»를 그대로 옮겼다(10/28, P-status-1 비개발자 3번 모두). 본문은 줄바꿈이 공백으로 합쳐져 오므로 « - »도 경계로 본다."""
     parts = re.split(r"(?<=[.!?])\s+|\s+-\s+", note or "")
     return " ".join(p for p in parts if p and not _CODE.search(p))
+
+
+# 비개발자에게 가는 답 · 조회 결과의 «이슈»(10/29 민혁: 개발자에게는 편하지만 비개발자가 받아들이기 어렵다).
+# 지시문(non_dev 말투)만 고쳤을 때 서버 모델 답 42개 중 30개에 «이슈»가 남아 코드가 바꾼다.
+# «이슈» · «등록한 문제» 모두 모음으로 끝나 뒤의 조사(을 · 는 · 가 · 로)를 바꾸지 않아도 된다
+ISSUE, REGISTERED = "이슈", "등록한 문제"
+
+
+def plain_issue(text: str) -> str:
+    return text.replace(ISSUE, REGISTERED) if text else text
+
+
+class PlainIssueStream:
+    """흘려 보내는 답 조각에서 «이슈»를 바꾼다. 조각이 «이»로 끝나면 다음 조각과 이어 볼 때까지 남겨 둔다."""
+
+    def __init__(self):
+        self._held = ""
+
+    def feed(self, part: str) -> str:
+        text = plain_issue(self._held + part)
+        self._held = ""
+        if text.endswith(ISSUE[0]):
+            text, self._held = text[:-1], ISSUE[0]
+        return text
+
+    def flush(self) -> str:
+        held, self._held = self._held, ""
+        return held
