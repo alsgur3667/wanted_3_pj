@@ -23,6 +23,7 @@ class ToolCall:
 class TurnEnd:
     text: str
     tool_calls: list[ToolCall] = field(default_factory=list)
+    usage: dict | None = None  # {"prompt_tokens", "completion_tokens"}. 서버가 알려 주지 않으면 None
 
 
 class LLMError(Exception):
@@ -92,7 +93,8 @@ class OpenAILLM:
 
         if self._client is None:
             self._client = openai.AsyncOpenAI(api_key=self.api_key, base_url=self.base_url)
-        kwargs = {"model": self.model, "messages": messages, "stream": True}
+        # 마지막 조각에 토큰 사용량을 함께 받는다(처리 기록 · 10/29). vLLM · OpenAI 모두 받는다
+        kwargs = {"model": self.model, "messages": messages, "stream": True, "stream_options": {"include_usage": True}}
         if tools:
             kwargs["tools"] = tools
             # 오케스트레이터가 «이번 호출은 도구를 꼭 불러라»를 meta 로 넘긴다(통역 · 진행 답변 첫 호출). 헤더로는 보내지 않는다
@@ -105,9 +107,12 @@ class OpenAILLM:
 
         text: list[str] = []
         calls: dict[int, dict] = {}
+        usage = None
         try:
             stream = await self._client.chat.completions.create(**kwargs)
             async for chunk in stream:
+                if getattr(chunk, "usage", None):
+                    usage = {"prompt_tokens": chunk.usage.prompt_tokens, "completion_tokens": chunk.usage.completion_tokens}
                 if not chunk.choices:
                     continue
                 delta = chunk.choices[0].delta
@@ -136,4 +141,5 @@ class OpenAILLM:
         yield TurnEnd(
             "".join(text),
             [ToolCall(c["id"], c["name"], c["arguments"]) for _, c in sorted(calls.items())],
+            usage,
         )

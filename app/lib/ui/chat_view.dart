@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
+import '../api/events.dart';
 import '../state/chat_controller.dart';
 import '../state/timeline.dart';
 import 'cards/approval_card.dart';
@@ -183,6 +184,7 @@ class _ChatViewState extends State<ChatView> {
           ],
         ),
       ),
+      TurnLogItem() => ctrl.turnLogOn ? _TurnLogLine(item.log) : const SizedBox.shrink(),
       TranscribeItem() => Padding(
         padding: const EdgeInsets.only(top: 8),
         child: Row(
@@ -432,6 +434,60 @@ class _Empty extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+
+/// 처리 기록 한 줄. 누르면 분류 · 이유 · 부른 도구를 펼친다
+class _TurnLogLine extends StatefulWidget {
+  const _TurnLogLine(this.log);
+  final TurnLogEvent log;
+
+  @override
+  State<_TurnLogLine> createState() => _TurnLogLineState();
+}
+
+class _TurnLogLineState extends State<_TurnLogLine> {
+  bool open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final log = widget.log;
+    final style = TextStyle(fontSize: 12, color: c.muted);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: InkWell(
+        onTap: () => setState(() => open = !open),
+        borderRadius: BorderRadius.circular(6),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(Icons.receipt_long, size: 14, color: c.muted),
+              const SizedBox(width: 6),
+              Flexible(child: Text('처리 기록 · ${log.summary}', style: style)),
+              Icon(open ? Icons.expand_less : Icons.expand_more, size: 14, color: c.muted),
+            ]),
+            if (open)
+              Padding(
+                padding: const EdgeInsets.only(left: 20, top: 4),
+                child: SelectableText(
+                  [
+                    if (log.intent != null)
+                      '분류: ${log.intent}${log.confidence == null ? '' : ' (확신도 ${log.confidence!.toStringAsFixed(2)})'}'
+                          '${log.reason.isEmpty ? '' : ' — ${log.reason}'}',
+                    '부른 도구: ${log.tools.isEmpty ? '없음' : log.tools.join(', ')}',
+                    if (log.steps.isNotEmpty) '모델 호출 순서:',
+                    for (final (i, step) in log.steps.indexed) '  ${i + 1}. ${step.line}',
+                  ].join('\n'),
+                  style: style,
+                ),
+              ),
+          ]),
+        ),
       ),
     );
   }

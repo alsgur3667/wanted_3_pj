@@ -37,6 +37,7 @@ sealed class HostEvent {
           ),
         'transcribe_progress' => TranscribeProgress((j['done'] as num).toInt(), (j['total'] as num).toInt()),
         'route' => RouteEvent(j['intent'] as String, j['node'] as String, (j['reason'] ?? '') as String),
+        'turn_log' => TurnLogEvent.fromJson(j),
         'error' => ErrorEvent(j['message'] as String, (j['retryable'] ?? false) as bool),
         'done' => const Done(),
         _ => throw FormatException('모르는 이벤트: $type'),
@@ -49,6 +50,78 @@ class RouteEvent extends HostEvent {
   final String intent;
   final String node;
   final String reason;
+}
+
+/// 처리 기록(10/29 시연용): 이 요청을 어느 직원 · 단계가 맡았고, 모델을 몇 번 부르고 토큰을 얼마나 썼는지.
+/// 호스트 설정 «처리 기록 보기»가 켜져 있을 때만 온다.
+class TurnLogEvent extends HostEvent {
+  const TurnLogEvent({required this.staff, this.label, this.intent, this.confidence, this.reason = '',
+      required this.llmCalls, this.promptTokens, this.completionTokens, this.tools = const [], this.steps = const [],
+      required this.ms});
+
+  factory TurnLogEvent.fromJson(Map<String, dynamic> j) => TurnLogEvent(
+        staff: (j['staff'] ?? '') as String,
+        label: j['label'] as String?,
+        intent: j['intent'] as String?,
+        confidence: (j['confidence'] as num?)?.toDouble(),
+        reason: (j['reason'] ?? '') as String,
+        llmCalls: (j['llm_calls'] as num? ?? 0).toInt(),
+        promptTokens: (j['prompt_tokens'] as num?)?.toInt(),
+        completionTokens: (j['completion_tokens'] as num?)?.toInt(),
+        tools: [for (final t in (j['tools'] as List? ?? const [])) t.toString()],
+        steps: [for (final s in (j['steps'] as List? ?? const [])) TurnStep.fromJson((s as Map).cast<String, dynamic>())],
+        ms: (j['ms'] as num? ?? 0).toInt(),
+      );
+
+  final String staff;
+  final String? label;
+  final String? intent;
+  final double? confidence;
+  final String reason;
+  final int llmCalls;
+  final int? promptTokens;
+  final int? completionTokens;
+  final List<String> tools;
+  final List<TurnStep> steps;
+  final int ms;
+
+  static String _n(int v) => v.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
+
+  /// 한 줄 요약: «통역 담당 · change@3 · 모델 3번 · 토큰 2,500 → 130 · 4.2초»
+  String get summary => [
+        if (staff.isNotEmpty) staff,
+        ?label,
+        '모델 $llmCalls번',
+        promptTokens == null ? '토큰 모름' : '토큰 ${_n(promptTokens!)} → ${_n(completionTokens ?? 0)}',
+        '${(ms / 1000).toStringAsFixed(1)}초',
+      ].join(' · ');
+}
+
+/// 처리 기록의 모델 호출 하나: 무엇을 했나 · 토큰 · 이 호출이 요청한 도구 · 걸린 시간
+class TurnStep {
+  const TurnStep(this.what, this.promptTokens, this.completionTokens, this.tools, this.ms);
+
+  factory TurnStep.fromJson(Map<String, dynamic> j) => TurnStep(
+        (j['what'] ?? '') as String,
+        (j['prompt_tokens'] as num?)?.toInt(),
+        (j['completion_tokens'] as num?)?.toInt(),
+        [for (final t in (j['tools'] as List? ?? const [])) t.toString()],
+        (j['ms'] as num? ?? 0).toInt(),
+      );
+
+  final String what;
+  final int? promptTokens;
+  final int? completionTokens;
+  final List<String> tools;
+  final int ms;
+
+  /// «도구 결과 읽고 답 · 토큰 1,200 → 80 · 0.9초 · 도구 요청: 이슈 찾기»
+  String get line => [
+        what,
+        promptTokens == null ? '토큰 모름' : '토큰 ${TurnLogEvent._n(promptTokens!)} → ${TurnLogEvent._n(completionTokens ?? 0)}',
+        '${(ms / 1000).toStringAsFixed(1)}초',
+        if (tools.isNotEmpty) '도구 요청: ${tools.join(', ')}',
+      ].join(' · ');
 }
 
 /// 회의 녹음 받아쓰기 진행: 조각 done / total 개를 받아썼다.

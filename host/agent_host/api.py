@@ -521,6 +521,16 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         except ValueError as e:
             raise HTTPException(422, f"since 가 ISO 시각이 아니다: {e}") from e
 
+    @app.get("/turn-log/setting")
+    async def turn_log_setting():
+        """처리 기록 보기(10/29 시연용). 켜면 이 호스트를 쓰는 모든 앱이 답마다 처리 기록 줄을 보인다. 기본은 끔."""
+        return {"enabled": store.get_config("turn_log") == "on"}
+
+    @app.put("/turn-log/setting")
+    async def set_turn_log_setting(body: SummarySetting):
+        store.set_config("turn_log", "on" if body.enabled else "off")
+        return {"enabled": body.enabled}
+
     @app.put("/local-summary/setting")
     async def local_summary_setting(body: SummarySetting):
         store.set_config("local_summary", "on" if body.enabled else "off")

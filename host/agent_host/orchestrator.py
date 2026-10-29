@@ -11,6 +11,8 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+import time
+from contextvars import ContextVar
 from collections.abc import AsyncIterator
 
 from pydantic import ValidationError
@@ -67,7 +69,7 @@ class Orchestrator:
         self.registry = registry
         self.presets = presets
         self.store = store
-        self.llm = llm
+        self.llm = _Counting(llm)   # 처리 기록용: 이 턴의 모델 호출 수 · 토큰을 센다
         self.approvals = approvals
         self.max_tool_calls = max_tool_calls
         self.workspace = workspace  # 프로젝트 맥락(구성원 · 말하는 사람 · 채널 · 보관소)과 도구 창구
@@ -87,6 +89,36 @@ class Orchestrator:
     async def run_turn(self, conversation_id: str, text: str, preset_id: str,
                        author: str | None = None, images: list[dict] | None = None,
                        audio: list[dict] | None = None) -> AsyncIterator[dict]:
+        """한 턴. 설정 «처리 기록 보기»(turn_log)가 켜져 있으면 끝날 때(done 직전) 처리 기록을 보내고 대화에 남긴다 —
+        어느 직원 · 단계가 맡았는지, 모델을 몇 번 부르고 토큰을 얼마나 썼는지, 어떤 도구를 불렀는지(10/29 시연용)."""
+        logging = self.store.get_config("turn_log") == "on"
+        used = {"calls": 0, "prompt": 0, "completion": 0, "known": False, "steps": []}
+        token = _USAGE.set(used)
+        started, route, tools = time.monotonic(), None, []
+        turn = self._run_turn(conversation_id, text, preset_id, author, images, audio)
+        try:
+            async for event in turn:
+                if not logging:
+                    pass
+                elif event["type"] == "route":
+                    route = event
+                elif event["type"] == "tool_call":
+                    tools.append(_tool_name(event.get("agent"), event.get("tool")))
+                elif event["type"] == "done":
+                    log = _turn_log(route, used, tools, started)
+                    self.store.add_message(conversation_id, {"role": "turn_log", **log})
+                    yield {"type": "turn_log", **log}
+                yield event
+        finally:
+            await turn.aclose()
+            try:
+                _USAGE.reset(token)
+            except ValueError:   # 앱이 연결을 끊어 다른 맥락에서 닫힐 때
+                pass
+
+    async def _run_turn(self, conversation_id: str, text: str, preset_id: str,
+                        author: str | None = None, images: list[dict] | None = None,
+                        audio: list[dict] | None = None) -> AsyncIterator[dict]:
         conv = self.store.get_conversation(conversation_id)
         if conv is not None and conv["preset_id"] != preset_id:
             self.store.set_preset(conversation_id, preset_id)
@@ -197,6 +229,8 @@ class Orchestrator:
             trace.llm_calls += 2 if _checked_missing else 1   # 분류 · 빠진 정보 판단
             self.store.add_message(conversation_id, {"role": "route", "intent": route.intent, "node": node.id,
                                                      "reason": route.reason, "asked": asked})
+            if (used := _USAGE.get()) is not None:
+                used["confidence"] = route.confidence   # 처리 기록에만(경로 이벤트 모양은 그대로)
             yield {"type": "route", "intent": route.intent, "node": node.id, "reason": route.reason}
             if asked:
                 question = ask_missing(asked, related)
@@ -303,7 +337,7 @@ class Orchestrator:
                 self._save_result(conversation_id, call_id, _fail(message))
 
     def _for_llm(self, messages: list[dict]) -> list[dict]:
-        messages = [m for m in messages if m.get("role") != "route"]  # 경로 기록은 사람 · 시험 기록용, LLM에는 보내지 않는다
+        messages = [m for m in messages if m.get("role") not in ("route", "turn_log")]  # 경로 · 처리 기록은 사람용, LLM에는 보내지 않는다
         if self.workspace:
             return self.workspace.for_llm(messages)
         keys = ("role", "content", "tool_calls", "tool_call_id")
@@ -522,6 +556,72 @@ class Orchestrator:
             conversation_id,
             {"role": "tool", "tool_call_id": call_id, "content": json.dumps(result, ensure_ascii=False)},
         )
+
+
+_USAGE: ContextVar[dict | None] = ContextVar("turn_usage", default=None)
+
+
+class _Counting:
+    """모델 연결을 감싸 지금 턴(_USAGE)의 호출 수 · 토큰을 더한다. 나머지는 감싼 연결 그대로."""
+
+    def __init__(self, llm):
+        self._llm = llm
+
+    def __getattr__(self, name):
+        return getattr(self._llm, name)
+
+    async def stream(self, messages, tools, meta=None):
+        started = time.monotonic()
+        async for part in self._llm.stream(messages, tools, meta=meta):
+            used = _USAGE.get()
+            if isinstance(part, TurnEnd) and used is not None:
+                used["calls"] += 1
+                usage = part.usage or {}
+                if part.usage:
+                    used["known"] = True
+                    used["prompt"] += usage.get("prompt_tokens") or 0
+                    used["completion"] += usage.get("completion_tokens") or 0
+                # 호출마다: 무엇을 했나 · 토큰 · 이 호출이 요청한 도구 · 걸린 시간(처리 기록을 펼치면 보인다)
+                used["steps"].append({
+                    "what": _step_name((meta or {}).get("task", "")),
+                    "prompt_tokens": usage.get("prompt_tokens"), "completion_tokens": usage.get("completion_tokens"),
+                    "tools": [_tool_name(*c.name.split(SEPARATOR, 1)) if SEPARATOR in c.name else c.name
+                              for c in part.tool_calls],
+                    "ms": int((time.monotonic() - started) * 1000)})
+            yield part
+
+
+# 처리 기록에 보이는 이름. 지시문 페이지(docs/flow/prompts)의 도구 이름과 같다. 없는 것은 원래 이름
+TOOL_NAMES = {"list_tasks": "이슈 목록 보기", "list_pulls": "열린 PR 보기", "search_tasks": "이슈 찾기",
+              "create_task": "이슈 만들기", "send_progress_report": "진행 보고 보내기",
+              "save_minutes": "글 회의록 남기기", "draft_minutes": "회의록 · 할 일 남기기"}
+
+
+def _tool_name(agent: str | None, tool: str | None) -> str:
+    return TOOL_NAMES.get(tool or "", tool or agent or "")
+
+
+def _step_name(task: str) -> str:
+    """게이트웨이 기록용 작업 이름(meta task) → 처리 기록에 보일 말."""
+    if task == "flow/classify":
+        return "의도 분류"
+    if task == "flow/missing":
+        return "빠진 정보 확인"
+    if task.startswith("after/"):
+        return "도구 결과 읽고 답"
+    return "지시문 받고 첫 답"
+
+
+def _turn_log(route: dict | None, used: dict, tools: list[str], started: float) -> dict:
+    node = NODES.get(route["node"]) if route else None
+    return {"staff": prompts.meta(f"nodes/{node.id}/prompt").get("staff", "") if node else "매니저",
+            "node": node.id if node else None, "label": node.label if node else None,
+            "intent": route.get("intent") if route else None, "confidence": used.get("confidence") if route else None,
+            "reason": route.get("reason", "") if route else "",
+            "llm_calls": used["calls"],
+            "prompt_tokens": used["prompt"] if used["known"] else None,
+            "completion_tokens": used["completion"] if used["known"] else None,
+            "tools": tools, "steps": used["steps"], "ms": int((time.monotonic() - started) * 1000)}
 
 
 def _plain_result(result: dict) -> dict:
