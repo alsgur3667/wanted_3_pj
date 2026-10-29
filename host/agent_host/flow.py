@@ -203,7 +203,7 @@ def ask_missing(missing: list[str], similar: list | None = None) -> str:
         lines.append("비슷한 항목이 이미 있어요.")
         lines += [f"- {i.key} {i.title} ({i.state}) {i.url}".rstrip() for i in similar]
         lines.append("같은 일인지는 다음에 뜨는 초안 카드에서 고르시면 돼요. 그 전에 아래를 알려 주세요.")
-    lines.append(f"이슈로 정리하기 전에 {len(shown)}가지만 확인할게요.")
+    lines.append(f"등록하기 전에 {len(shown)}가지만 확인할게요.")   # «이슈»는 비개발자에게 낯설다(10/29)
     lines += [f"- {QUESTIONS[f]}" for f in shown]
     lines.append("모르는 건 모른다고 하셔도 돼요. 그 칸은 확인 필요로 적어 둘게요.")
     return "\n".join(lines)

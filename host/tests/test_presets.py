@@ -31,3 +31,9 @@ def test_실제_프리셋은_개발자와_비개발자_두_개다():
 def test_비개발자_말투에_개발_용어_바꿔_쓰기가_있다():
     text = load_presets(HOST / "prompts" / "presets", known_agents={"fileflow", "tracker"})["non_dev"].system_prompt
     assert "PR" in text and "코드 변경" in text and "검토 기다림" in text
+
+
+def test_비개발자에게는_이슈_대신_등록한_문제로_말한다():
+    """10/29 민혁: «이슈»는 개발자에게는 편하지만 비개발자가 받아들이기 어렵다(«전에도 이런 문제 있었어?»에 «이슈»를 반복)."""
+    text = load_presets(HOST / "prompts" / "presets", known_agents={"fileflow", "tracker"})["non_dev"].system_prompt
+    assert "이슈 → 등록한 문제" in text and "등록한 문제 #" in text
