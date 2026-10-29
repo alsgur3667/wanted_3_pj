@@ -72,6 +72,12 @@ class RouteItem extends TimelineItem {
   String get label => labels[node] ?? node;
 }
 
+/// 처리 기록 줄(설정 «처리 기록 보기»). 누르면 분류 · 이유 · 부른 도구를 펼친다
+class TurnLogItem extends TimelineItem {
+  TurnLogItem(this.log);
+  final TurnLogEvent log;
+}
+
 /// 회의 녹음 받아쓰기 진행 줄. 진행이 올 때마다 같은 줄을 고쳐 쓴다.
 class TranscribeItem extends TimelineItem {
   TranscribeItem(this.done, this.total);
@@ -125,6 +131,8 @@ class Timeline {
         _finish(e);
       case RouteEvent(:final node):
         items.add(RouteItem(node));
+      case TurnLogEvent():
+        items.add(TurnLogItem(e));
       case TranscribeProgress(:final done, :final total):
         final line = items.whereType<TranscribeItem>().lastOrNull;
         if (line != null && identical(items.last, line)) {
@@ -185,6 +193,8 @@ class Timeline {
           }
         case 'route':
           t.items.add(RouteItem(m['node'] as String));
+        case 'turn_log':
+          t.items.add(TurnLogItem(TurnLogEvent.fromJson(m)));
         case 'tool':
           final r = jsonDecode(m['content'] as String) as Map<String, dynamic>;
           t.apply(HostEvent.fromSse('tool_result', {...r, 'call_id': m['tool_call_id']}));

@@ -121,4 +121,22 @@ void main() {
     final user = h.items.single as UserMessage;
     expect(user.images.single, {'name': '회의.m4a', 'kind': 'audio'});
   });
+
+  test('처리 기록은 답 아래 한 줄로 남고, 저장된 기록에서도 되살아난다', () {
+    final log = {
+      'staff': '통역 담당', 'node': 'change', 'label': 'change@3', 'intent': 'change', 'confidence': 0.9,
+      'reason': '결정 변경', 'llm_calls': 3, 'prompt_tokens': 2500, 'completion_tokens': 130,
+      'tools': ['search_tasks'], 'ms': 4200,
+    };
+    final t = Timeline();
+    t.apply(ev('text_delta', {'text': '정한 이유는 이래요'}));
+    t.apply(ev('turn_log', log));
+    final item = t.items.last as TurnLogItem;
+    expect(item.log.staff, '통역 담당');
+    expect(item.log.summary, '통역 담당 · change@3 · 모델 3번 · 토큰 2,500 → 130 · 4.2초');
+    expect(item.log.tools, ['search_tasks']);
+
+    final saved = Timeline.fromHistory([{'role': 'turn_log', ...log, 'prompt_tokens': null, 'completion_tokens': null}]);
+    expect((saved.items.single as TurnLogItem).log.summary, '통역 담당 · change@3 · 모델 3번 · 토큰 모름 · 4.2초');
+  });
 }

@@ -44,7 +44,7 @@
 
 ## 파일 모양
 
-- `prompt.md`: 맨 위 `---` 사이에 `name` · `version`(노드만)을 둔다. 코드가 채우는 빈칸은 `$이름`이다. `$common`은 공통 규칙, `$examples`는 개발 용어 바꿔 쓰기 예시(`agent_host/plainwords.py`), `$intents` · `$fields`는 같은 폴더 `rules.yaml`의 목록, `$stt_fixes`는 받아쓰기 바로잡기 줄이다. 빈칸을 채우지 않으면 호스트가 뜰 때 오류가 난다.
+- `prompt.md`: 맨 위 `---` 사이에 `name` · `staff`(맡는 직원, 처리 기록에 보임) · `version`(노드만)을 둔다. 코드가 채우는 빈칸은 `$이름`이다. `$common`은 공통 규칙, `$examples`는 개발 용어 바꿔 쓰기 예시(`agent_host/plainwords.py`), `$intents` · `$fields`는 같은 폴더 `rules.yaml`의 목록, `$stt_fixes`는 받아쓰기 바로잡기 줄이다. 빈칸을 채우지 않으면 호스트가 뜰 때 오류가 난다.
 - `rules.yaml`: 값과 그 값을 정한 이유(주석)를 함께 둔다. 낱말 규칙은 정규식이고, `{pattern, ignore_case: true}`는 대소문자를 가리지 않는다.
 
 ## 고칠 때

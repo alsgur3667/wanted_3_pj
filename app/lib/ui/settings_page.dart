@@ -44,6 +44,7 @@ class _SettingsPageState extends State<SettingsPage> {
               constraints: const BoxConstraints(maxWidth: 720),
               child: ListView(padding: const EdgeInsets.all(24), children: [
                 if (widget.ctrl?.me != null) ToolsSection(ctrl: widget.ctrl!),
+                if (widget.ctrl?.me != null) _TurnLogSwitch(ctrl: widget.ctrl!),
                 if (widget.ctrl?.split == true) _SummarySwitch(ctrl: widget.ctrl!),
                 if (failures.isNotEmpty) _Failures(failures),
                 for (final agent in agents) _AgentSection(client: widget.client, agent: agent),
@@ -54,6 +55,24 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
   }
+}
+
+/// 처리 기록 보기(시연용): 켜면 이 호스트를 쓰는 모두에게 답마다 처리 기록이 보인다
+class _TurnLogSwitch extends StatelessWidget {
+  const _TurnLogSwitch({required this.ctrl});
+
+  final ChatController ctrl;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: ctrl,
+        builder: (context, _) => SwitchListTile(
+          title: const Text('처리 기록 보기'),
+          subtitle: const Text('답마다 맡은 직원 · 단계, 모델을 부른 횟수, 쓴 토큰, 부른 도구를 한 줄로 보인다. 이 호스트를 쓰는 모두에게 보인다'),
+          value: ctrl.turnLogOn,
+          onChanged: (on) => ctrl.setTurnLog(on),
+        ),
+      );
 }
 
 /// 주소가 둘(팀 서버 · 내 PC)일 때만: 내 PC 의 정리 요약(숫자만)을 팀 서버에 올릴지

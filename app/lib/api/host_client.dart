@@ -171,6 +171,14 @@ class HostClient {
     await _json(_http.put(_u('/local-summary/setting'), headers: _headers, body: jsonEncode({'enabled': enabled})));
   }
 
+  /// 처리 기록 보기(호스트 설정). 켜면 이 호스트를 쓰는 모든 앱에 답마다 처리 기록이 온다
+  Future<bool> turnLog() async =>
+      ((await _json(_http.get(_u('/turn-log/setting'), headers: _headers)) as Map)['enabled'] as bool?) ?? false;
+
+  Future<void> setTurnLog(bool enabled) async {
+    await _json(_http.put(_u('/turn-log/setting'), headers: _headers, body: jsonEncode({'enabled': enabled})));
+  }
+
   /// 팀 서버 호스트에 요약을 올린다(로그인 토큰 필요)
   Future<void> reportSummary(Map<String, dynamic> summary) async {
     await _json(_http.post(_u('/reports/local-summary'), headers: _headers, body: jsonEncode(summary)));

@@ -29,6 +29,9 @@ class ChatController extends ChangeNotifier {
   /// 정리 요약을 팀 서버에 올리는지(내 PC 호스트의 설정)
   bool localSummaryOn = true;
 
+  /// 처리 기록 보기(호스트 설정, 시연용): 답마다 맡은 직원 · 단계 · 모델 호출 · 토큰을 한 줄로
+  bool turnLogOn = false;
+
   /// 열린 대화를 다시 불러오는 간격. null이면 하지 않는다(시험용).
   /// 서버 호스트로 여러 PC 가 같은 팀 채팅을 볼 때 3초는 늦게 느껴져 1초로 줄였다. 서버가 새 글을 밀어 주는 구독은 이슈로 남김
   final Duration? pollEvery;
@@ -179,6 +182,24 @@ class ChatController extends ChangeNotifier {
     notifyListeners();
     unawaited(refreshStatus()); // 모델 서버가 꺼져 있으면 몇 초 걸린다. 기다리지 않는다
     unawaited(sendLocalSummary());
+    unawaited(loadTurnLog());
+  }
+
+  Future<void> loadTurnLog() async {
+    try {
+      turnLogOn = await client.turnLog();
+    } catch (_) {
+      return; // 예전 호스트 · 시험용 가짜 호스트는 이 설정이 없다. 끈 채로 둔다
+    }
+    notifyListeners();
+  }
+
+  /// 설정 화면의 «처리 기록 보기». 팀 호스트(프로젝트 채널)와 내 PC 호스트(내 대화)에 함께 건다
+  Future<void> setTurnLog(bool on) async {
+    await client.setTurnLog(on);
+    if (split) await local.setTurnLog(on);
+    turnLogOn = on;
+    notifyListeners();
   }
 
   /// 내 PC 호스트의 정리 요약(숫자만)을 팀 서버에 올린다. 주소가 하나면 할 일이 없다. 실패해도 조용히 넘어간다
