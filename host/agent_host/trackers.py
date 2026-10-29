@@ -54,6 +54,16 @@ class Item:
     note: str = ""  # 본문 앞부분 한 줄(GitHub 찾기). 결정 이유가 본문에만 있어 통역 · 분류가 몰랐다(10/27)
 
 
+@dataclass(frozen=True)
+class Similar:
+    """비슷한 이슈를 용도별로. related: 분류가 이미 정한 · 보류한 일을 알아보게(놓치지 않기, 임베딩 + 낱말 겹침).
+    same: 요청 정리 · 되묻기 · 승인 카드의 «같은 일 후보»(다른 일을 같은 일로 보지 않기, 임베딩 기준값만).
+    by: 임베딩으로 찾았으면 "embed", 임베딩이 없거나 꺼져 있어 낱말 겹침만 썼으면 "words"(둘이 같다)."""
+    related: list[Item]
+    same: list[Item]
+    by: str
+
+
 def urllib_http(method: str, url: str, headers: dict, body=None, timeout: float = 15) -> tuple[int, object]:
     data = json.dumps(body).encode("utf-8") if body is not None else None
     request = urllib.request.Request(url, data=data, method=method,
@@ -92,6 +102,9 @@ class _Base:
         raise TrackerError(f"{self.name}: 찾기는 아직 GitHub만 된다")
 
     def similar_items(self, text: str, limit: int = 3) -> list[Item]:
+        return self.find_similar(text, limit).related
+
+    def find_similar(self, text: str, limit: int = 3) -> Similar:
         raise TrackerError(f"{self.name}: 찾기는 아직 GitHub만 된다")
 
     def list_pulls(self, limit: int = 10) -> list[Item]:
@@ -132,25 +145,24 @@ class GitHubTracker(_Base):
         hits = [i for i in self._recent() if all(w in _github_text(i) for w in words)]
         return [_github_item(i) for i in hits[:limit]]
 
-    def similar_items(self, text: str, limit: int = 3) -> list[Item]:
-        """새로 만들 항목 · 지금 말과 비슷한 것. 할 일 만들기 승인 카드 · 되묻기 · 분류(보류된 결정 알아보기)에 쓴다.
-        임베딩이 있으면 이슈 제목과의 유사도가 기준값 이상인 것을 높은 순서로. 없거나 서버가 꺼져 있으면
-        두 글자 이상 낱말이 많이 겹치는 순서로, 두 낱말 이상 겹친 것만(낱말이 하나뿐이면 하나만 겹쳐도)."""
+    def find_similar(self, text: str, limit: int = 3) -> Similar:
+        """지금 말 · 새로 만들 항목과 비슷한 이슈를 한 번에 용도별로(Similar). 임베딩이 있으면 같은 일 후보는 이슈 제목
+        유사도가 기준값 이상인 것, 관련 항목은 그 뒤에 낱말이 겹친 것을 더한다. 임베딩만 쓰면 «자동 로그인 이번 배포에»가
+        #5 «로그인 유지(자동 로그인)»와 0.66 이라 빠졌다(10/29 P-change-2). 없거나 꺼져 있으면 둘 다 낱말 겹침."""
         if not text.strip():
-            return []
+            return Similar([], [], "words")
         recent = self._recent()
+        by_words = _word_hits(text, recent)
         if self.embedder is not None:
             try:
-                return [_github_item(i) for i in _closest(self.embedder, text, recent)[:limit]]
+                same = _closest(self.embedder, text, recent)
             except EmbedUnavailable:
                 pass
-        words = [w for w in text.split() if len(w) >= 2]
-        if not words:
-            return []
-        need = min(2, len(words))
-        scored = [(sum(w in _github_text(i) for w in words), i) for i in recent]
-        hits = sorted((pair for pair in scored if pair[0] >= need), key=lambda pair: -pair[0])
-        return [_github_item(i) for _, i in hits[:limit]]
+            else:
+                related = same + [i for i in by_words if i not in same]
+                return Similar([_github_item(i) for i in related[:limit]], [_github_item(i) for i in same[:limit]], "embed")
+        items = [_github_item(i) for i in by_words[:limit]]
+        return Similar(items, items, "words")
 
     def _recent(self) -> list[dict]:
         """최근 100개(닫힌 것 · PR 포함). GitHub 검색 API는 한국어를 띄어쓰기 단위로만 맞춰 «쿠폰»으로 «쿠폰을»을 못 찾아 직접 맞춘다."""
@@ -409,6 +421,16 @@ def _chunks(text: str) -> list[str]:
 
 def _github_text(item: dict) -> str:
     return f"{item['title']}\n{item.get('body') or ''}"
+
+
+def _word_hits(text: str, items: list[dict]) -> list[dict]:
+    """두 글자 이상 낱말이 많이 겹치는 순서로, 두 낱말 이상 겹친 것만(낱말이 하나뿐이면 하나만 겹쳐도)."""
+    words = [w for w in text.split() if len(w) >= 2]
+    if not words:
+        return []
+    need = min(2, len(words))
+    scored = [(sum(w in _github_text(i) for w in words), i) for i in items]
+    return [i for n, i in sorted((pair for pair in scored if pair[0] >= need), key=lambda pair: -pair[0])]
 
 
 def _closest(embedder, text: str, items: list[dict]) -> list[dict]:

@@ -239,7 +239,7 @@ def test_GitHub_비슷한_항목은_임베딩이_있으면_제목과의_유사�
         "쿠폰을 쓰면 배송비까지 할인됨": [0.0, 0.3, 0.954],
     })
     gh = GitHubTracker("o/r", "tok", FakeHttp({("GET", f"{GH}/issues"): (200, DEMO_ISSUES)}), embedder=e)
-    assert gh.similar_items(bug) == []          # 낱말 겹침이었다면 #4
+    assert gh.find_similar(bug).same == []      # 같은 일 후보는 임베딩만(관련 항목에는 낱말 겹침으로 #4 가 남는다)
     assert [i.key for i in gh.similar_items(design)] == ["#4"]
     # 이슈 쪽은 제목만 비교한다(본문까지 넣으면 버그 · 디자인 요청이 #4 와 0.63 · 0.65 로 붙었다, 10/29 KURE-v1)
     assert e.calls[0] == [bug, "쿠폰 여러 장 같이 쓰기", "결제 완료 화면 디자인 개선", "쿠폰을 쓰면 배송비까지 할인됨"]
@@ -258,6 +258,46 @@ def test_GitHub_임베딩_서버가_꺼져_있으면_낱말_겹침으로_찾는�
     gh = GitHubTracker("o/r", "tok", FakeHttp({("GET", f"{GH}/issues"): (200, DEMO_ISSUES)}),
                        embedder=FakeEmbedder({}, down=True))
     assert [i.key for i in gh.similar_items("쿠폰")] == ["#8", "#2"]
+
+
+LOGIN_ISSUES = [
+    {"number": 5, "title": "로그인 유지(자동 로그인)", "html_url": "u5", "state": "open", "body": "이번 배포 범위는 아니다"},
+    {"number": 8, "title": "쿠폰 여러 장 같이 쓰기", "html_url": "u8", "state": "open", "body": "할인 순서"},
+]
+
+
+def test_find_similar_같은_일은_임베딩만_관련_항목은_낱말_겹침도_더한다():
+    """P-change-2(10/29 서버 0951): #5 와 0.66 이라 임베딩만 쓰면 빠져 분류가 «이미 범위 밖으로 정한 일»을 몰랐다.
+    관련 항목(분류용)은 낱말 겹침도 더해 놓치지 않고, 같은 일 후보(요청 정리용)는 임베딩 기준값만 본다."""
+    text = "자동 로그인 이번 배포에 꼭 넣어 주세요"
+    e = FakeEmbedder({text: [1.0, 0.0], "로그인 유지(자동 로그인)": [0.66, 0.7513], "쿠폰 여러 장 같이 쓰기": [0.0, 1.0]})
+    found = GitHubTracker("o/r", "tok", FakeHttp({("GET", f"{GH}/issues"): (200, LOGIN_ISSUES)}), embedder=e).find_similar(text)
+    assert (found.same, [i.key for i in found.related], found.by) == ([], ["#5"], "embed")
+
+
+def test_find_similar_디자인_요청은_같은_일_버그는_아니다():
+    bug, design = "결제 완료 화면에서 주문 번호가 안 보여요", "결제 완료 화면 글씨가 작아서 주문 번호가 안 보여요"
+    e = FakeEmbedder({bug: [1.0, 0.0, 0.0], design: [0.0, 1.0, 0.0], "쿠폰 여러 장 같이 쓰기": [0.0, 0.0, 1.0],
+                      "결제 완료 화면 디자인 개선": [0.6, 0.8, 0.0], "쿠폰을 쓰면 배송비까지 할인됨": [0.0, 0.3, 0.954]})
+    gh = GitHubTracker("o/r", "tok", FakeHttp({("GET", f"{GH}/issues"): (200, DEMO_ISSUES)}), embedder=e)
+    for_bug, for_design = gh.find_similar(bug), gh.find_similar(design)
+    assert for_bug.same == [] and [i.key for i in for_bug.related] == ["#4"]     # 낱말은 겹치지만 같은 일은 아니다
+    assert [i.key for i in for_design.same] == ["#4"] and for_design.related[0].key == "#4"
+
+
+def test_find_similar_임베딩이_꺼지면_둘_다_낱말_겹침():
+    found = GitHubTracker("o/r", "tok", FakeHttp({("GET", f"{GH}/issues"): (200, DEMO_ISSUES)}),
+                          embedder=FakeEmbedder({}, down=True)).find_similar("쿠폰")
+    assert ([i.key for i in found.same], [i.key for i in found.related], found.by) == (["#8", "#2"], ["#8", "#2"], "words")
+
+
+def test_similar_items_는_관련_항목과_같다():
+    text = "자동 로그인 이번 배포에 꼭 넣어 주세요"
+    e = FakeEmbedder({text: [1.0, 0.0], "로그인 유지(자동 로그인)": [0.66, 0.7513], "쿠폰 여러 장 같이 쓰기": [0.0, 1.0]})
+    gh = GitHubTracker("o/r", "tok", FakeHttp({("GET", f"{GH}/issues"): (200, LOGIN_ISSUES)}), embedder=e)
+    assert gh.similar_items(text) == gh.find_similar(text).related
+    with pytest.raises(TrackerError, match="아직 GitHub만"):
+        JiraTracker("SHOP", "https://x.atlassian.net", "a@b", "t", FakeHttp({})).find_similar("쿠폰")
 
 
 def test_make_tracker_는_임베딩을_GitHub_에_넘긴다():
