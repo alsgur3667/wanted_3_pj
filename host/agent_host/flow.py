@@ -127,12 +127,13 @@ class Node:
 NODES = {
     "request": Node("request", "요청 정리", "\n".join([
         "지금 할 일: 요청 정리. 순서를 지킨다.",
-        "1. tracker__search_tasks로 핵심 낱말 1~2개를 넣어 비슷한 이슈를 먼저 찾고, 있으면 번호 · 상태를 알린다.",
+        "1. 아래 «같은 일 후보»가 있으면 번호 · 상태를 알리고 새로 만들지 먼저 묻는다. 닫힌 일이면 다시 생긴 문제로"
+        " 새로 만들 수 있다고 함께 말한다. 후보가 없으면 묻지 말고 바로 2번으로 간다.",
         "2. 이슈 초안을 tracker__create_task로 만든다(승인 카드가 뜬다). 본문은 쓰지 말고 kind와 fields(칸)만 넣는다. 모르는 칸은 넣지 않는다.",
-        "이미 열린 같은 이슈가 있으면 새로 만들지 사용자에게 먼저 묻는다.",
         COMMON,
-    ]), ("tracker__search_tasks", "tracker__create_task"), version=4),
-    # 2: 되묻기 전 비슷한 항목 · 꼭 필요한 칸만, 3: 디자인 · 기능 판단 예시, 4: 칸으로 이슈(본문 형식은 코드, 10/28)
+    ]), ("tracker__create_task",), version=5),
+    # 2: 되묻기 전 비슷한 항목 · 꼭 필요한 칸만, 3: 디자인 · 기능 판단 예시, 4: 칸으로 이슈(본문 형식은 코드, 10/28),
+    # 5: 모델 검색 대신 코드가 찾은 같은 일 후보(10/29 C안 — 낱말로 찾은 디자인 이슈 #4 를 보고 버그 신고를 되물었다, P-request-1)
     "status": Node("status", "진행 답변", "\n".join([
         "지금 할 일: 진행 답변. tracker__list_tasks · tracker__search_tasks로 조회한 내용만으로 답한다.",
         "PR · 리뷰 대기를 물으면 tracker__list_pulls로 열린 PR을 본다(이슈 목록에는 PR이 없다).",
@@ -331,6 +332,13 @@ async def check_missing(llm, text: str, meta: dict | None = None) -> tuple[str, 
     kind, missing = parse_missing(await _ask(llm, MISSING_PROMPT, text, meta, "flow/missing"))
     seen = seen_in_text(text)
     return kind, [f for f in missing if f not in seen]
+
+
+def same_work_block(items: list) -> str:
+    """요청 정리 노드 지시문 끝에 붙이는 같은 일 후보(trackers.Similar.same). 모델이 검색하지 않고 이것만 본다."""
+    if not items:
+        return "같은 일 후보(코드가 찾음): 없음"
+    return "\n".join(["같은 일 후보(코드가 찾음):", *(f"- {i.key} {i.title} ({i.state}) {i.url}".rstrip() for i in items)])
 
 
 def ask_missing(missing: list[str], similar: list | None = None) -> str:

@@ -18,7 +18,8 @@ from pydantic import ValidationError
 from agent_host.approvals import ApprovalBroker
 from agent_host.attachments import content_for_llm
 from agent_host.flow import (DATE_NOTE, NODES, Node, Route, allowed, already_asked, answering_question, ask_missing,
-                             asks_list, check_missing, classify, missing_input, needs_date_note, only_pointing)
+                             asks_list, check_missing, classify, missing_input, needs_date_note, only_pointing,
+                             same_work_block)
 from agent_host.llm import LLM, LLMError, ToolCall, TurnEnd
 from agent_host.project import without_members
 from agent_host.presets import DEFAULT_PRESET, Preset
@@ -139,6 +140,7 @@ class Orchestrator:
                           node=meta["task"])
 
         node = None
+        similar = NO_SIMILAR
         if audio:
             route = Route("meeting", "녹음 첨부", 1.0)
             node = NODES["meeting"]
@@ -209,6 +211,9 @@ class Orchestrator:
                 # 이 목록에서 골라 붙였다(10/28). 이름은 사람 말 · 조회 결과에 나온 것만 쓰게 된다
                 system = f"{preset.system_prompt}\n\n{without_members(context)}"
             system = f"{system}\n\n{node.prompt}"
+            if node.id == "request":
+                # 요청 정리 판 5: 같은 일 후보는 코드가 찾아 준다(임베딩 기준값, 꺼져 있으면 낱말 겹침). 모델은 검색하지 않는다
+                system = f"{system}\n\n{same_work_block(similar.same)}"
             meta["task"] = f"node/{node.id}"
             tools = [t for t in tools if allowed(node, t["function"]["name"])]
             if node.id == "meeting" and self._first_memo_turn(conversation_id, message):

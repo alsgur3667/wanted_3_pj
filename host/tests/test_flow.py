@@ -186,9 +186,19 @@ def test_조언_방법_질문은_chat_으로_분류하라고_알려_준다():
     assert "어떻게" in CLASSIFY_PROMPT and "chat" in INTENTS and "조언" in INTENTS["chat"]
 
 
-def test_요청_정리_노드는_판_3():
-    """2: 되묻기 전 비슷한 항목 · 꼭 필요한 칸만. 3: 디자인 · 기능 요청 판단 예시(C5 10/26 두 번째 실행)."""
-    assert NODES["request"].label == "request@4"
+def test_요청_정리_판5는_검색_도구_없이_만들기만():
+    """5(10/29 C안): 모델이 낱말로 찾은 #4 를 보고 버그 신고를 되물었다(P-request-1). 같은 일 후보는 코드가 찾아 지시문에 넣는다."""
+    assert NODES["request"].label == "request@5" and NODES["request"].tools == ("tracker__create_task",)
+    assert "같은 일 후보" in NODES["request"].prompt and "search_tasks" not in NODES["request"].prompt
+
+
+def test_같은_일_후보_묶음():
+    from agent_host.flow import same_work_block
+    from agent_host.trackers import Item
+
+    assert same_work_block([]) == "같은 일 후보(코드가 찾음): 없음"
+    assert same_work_block([Item("#2", "쿠폰을 쓰면 배송비까지 할인됨", "u2", "닫힘 · 버그")]) == (
+        "같은 일 후보(코드가 찾음):\n- #2 쿠폰을 쓰면 배송비까지 할인됨 (닫힘 · 버그) u2")
 
 
 def test_빠진_정보_판단은_디자인과_기능_요청을_가린다():
@@ -379,7 +389,7 @@ def test_통역은_핵심_낱말_하나로_먼저_찾는다():
 def test_요청_정리는_칸으로_이슈를_만든다():
     """10/28 A: 본문 모양은 코드가 정한다. 모델은 kind 와 fields 만 넣는다."""
     prompt = NODES["request"].prompt
-    assert "kind" in prompt and "fields" in prompt and NODES["request"].label == "request@4"
+    assert "kind" in prompt and "fields" in prompt and NODES["request"].label == "request@5"
 
 
 def test_빠진_정보_확인은_한_동작이나_말한_순서를_재현_방법으로_본다():

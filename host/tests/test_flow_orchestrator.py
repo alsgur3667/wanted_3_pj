@@ -125,16 +125,14 @@ async def test_요청에_빠진_정보가_있으면_한_번_묻고_멈춘다(sto
 
 
 async def test_이미_물었으면_다시_묻지_않고_진행한다(store, conv):
-    search = ToolCall("c1", "tracker__search_tasks", '{"query":"쿠폰"}')
     orch, llm = make(store, [
         route("request"), TurnEnd('{"kind":"bug","present":[]}', []),
-        route("request"), TurnEnd("", [search]), TurnEnd("초안을 만들게요", []),
+        route("request"), TurnEnd("초안을 만들게요", []),
     ])
     await collect(orch.run_turn(conv, "쿠폰 쓰면 금액이 이상해요", "non_dev"))
     events = await collect(orch.run_turn(conv, "아이폰이고 매번 그래요", "non_dev"))
-    assert "search" in ran
-    assert len(llm.calls) == 5  # 둘째 턴은 빠진 정보 판단을 부르지 않는다
-    assert tool_names(llm.calls[3][1]) == {"tracker__search_tasks", "tracker__create_task"}
+    assert len(llm.calls) == 4  # 둘째 턴은 빠진 정보 판단을 부르지 않는다
+    assert tool_names(llm.calls[3][1]) == {"tracker__create_task"}   # 요청 정리 판 5: 검색 도구 없음
     assert any(e["type"] == "route" and e["intent"] == "request" for e in events)
 
 
@@ -158,6 +156,13 @@ async def test_flow를_끄면_분류하지_않는다(store, conv):
     assert len(llm.calls) == 1 and not any(e["type"] == "route" for e in events)
     assert tool_names(llm.calls[0][1]) == {"tracker__list_tasks", "tracker__search_tasks", "tracker__create_task",
                                            "fileflow__index_files"}
+
+
+async def test_요청_정리_노드는_같은_일_후보를_지시문에_받는다(store, conv):
+    orch, llm = make(store, [route("request"), TurnEnd('{"kind":"bug","present":["device","steps","expected","screen","when"]}', []),
+                             TurnEnd("초안을 만들게요", [])])
+    await collect(orch.run_turn(conv, "아이폰에서 쿠폰 쓰면 매번 금액이 이상해요", "non_dev"))
+    assert "같은 일 후보(코드가 찾음): 없음" in llm.calls[2][0][0]["content"]
 
 
 async def test_흐름_호출도_게이트웨이_기록에_작업_이름을_남긴다(store, conv):
