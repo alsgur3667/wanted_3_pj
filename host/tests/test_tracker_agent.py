@@ -521,3 +521,89 @@ def test_칸과_본문을_같이_주면_본문은_메모로_덧붙인다(setup):
     tracker = FakeTracker()
     run("create_task", ctx(tracker), title="결제", kind="bug", fields=BUG, body="#4 와 비슷하다")
     assert tracker.made[0][1].endswith("## 메모\n#4 와 비슷하다")
+
+
+# ---------- 비개발자의 할 일: 개발자 도구에 이슈, 말한 사람 도구에 기록(10/29) ----------
+
+class NamedTracker(FakeTracker):
+    def __init__(self, where, key="#9", fail=False):
+        super().__init__(fail)
+        self._where, self.key = where, key
+
+    def where(self):
+        return self._where
+
+    def create_item(self, title, body, labels=()):
+        if self.fail:
+            raise TrackerError(f"{self._where}: 토큰에 권한이 없다")
+        self.made.append((title, body))
+        return Item(self.key, title, f"u{self.key}")
+
+
+class PerPersonWorkspace(Workspace):
+    """사람마다 다른 도구: 지수 Notion, 현우 GitHub. tools 에 없는 사람은 연결 안 함."""
+
+    def __init__(self, store, tools):
+        super().__init__(store)
+        self.tools = tools   # 계정 → (종류, 대상, 도구)
+
+    def connection(self, project, account_id):
+        kind, target, _ = self.tools.get(account_id, ("none", "", None))
+        return {"tracker": kind, "target": target}
+
+    def tracker(self, project, account_id):
+        if account_id not in self.tools:
+            raise TrackerError("연결되지 않았다")
+        return self.tools[account_id][2]
+
+
+def people(setup, tools, author="jisoo"):
+    store, project, _ = setup
+    project = {**project, "members": [{**m, **dict(zip(("tracker", "target"), tools.get(m["id"], ("none", "", None))[:2]))}
+                                      for m in project["members"]]}
+    return ToolContext(settings={}, state={}, project=project, author=author, services=PerPersonWorkspace(store, tools))
+
+
+def test_비개발자의_할_일은_개발자_도구에_이슈로_말한_사람_도구에는_기록으로(setup):
+    github, notion = NamedTracker("GitHub 저장소 o/r", "#123"), NamedTracker("Notion 데이터베이스 db1", "p-1")
+    ctx = people(setup, {"jisoo": ("notion", "db1", notion), "hyunwoo": ("github", "o/r", github)})
+
+    look = preview("create_task", ctx, title="쿠폰 금액 오류", body="5,000원 쿠폰인데 10,000원이 빠짐")
+    assert "현우의 GitHub 저장소 o/r" in look["summary"] and "지수의 Notion 데이터베이스 db1" in look["summary"]
+    assert github.made == [] and notion.made == []
+
+    out = run("create_task", ctx, title="쿠폰 금액 오류", body="5,000원 쿠폰인데 10,000원이 빠짐")
+    assert github.made == [("쿠폰 금액 오류", "5,000원 쿠폰인데 10,000원이 빠짐")]
+    [(title, record)] = notion.made
+    assert title == "쿠폰 금액 오류" and "#123" in record and "u#123" in record and "10,000원" in record
+    assert "#123" in out["summary"] and "지수의 Notion 데이터베이스 db1" in out["summary"]
+    assert ["지수의 Notion 데이터베이스 db1", "p-1 up-1"] in out["table"]["rows"]
+
+
+def test_기록을_못_남겨도_이슈는_남고_못_남긴_것을_먼저_말한다(setup):
+    github, notion = NamedTracker("GitHub 저장소 o/r", "#123"), NamedTracker("Notion 데이터베이스 db1", fail=True)
+    ctx = people(setup, {"jisoo": ("notion", "db1", notion), "hyunwoo": ("github", "o/r", github)})
+    out = run("create_task", ctx, title="쿠폰 금액 오류", body="본문")
+    assert len(github.made) == 1 and out["summary"].startswith("일부 남기지 못했다")
+    assert "#123" in out["summary"] and "남기지 못함" in str(out["table"]["rows"])
+
+
+def test_말한_사람이_도구를_고르지_않았으면_이슈만(setup):
+    github = NamedTracker("GitHub 저장소 o/r", "#123")
+    ctx = people(setup, {"hyunwoo": ("github", "o/r", github)})
+    out = run("create_task", ctx, title="쿠폰 금액 오류", body="본문")
+    assert len(github.made) == 1 and "기록" not in out["summary"]
+
+
+def test_개발자가_만들면_지금처럼_자기_도구에만(setup):
+    github, notion = NamedTracker("GitHub 저장소 o/r", "#123"), NamedTracker("Notion 데이터베이스 db1", "p-1")
+    ctx = people(setup, {"jisoo": ("notion", "db1", notion), "hyunwoo": ("github", "o/r", github)}, author="hyunwoo")
+    run("create_task", ctx, title="정렬 옵션", body="본문")
+    assert len(github.made) == 1 and notion.made == []
+
+
+def test_같은_도구를_쓰면_기록을_따로_남기지_않는다(setup):
+    github = NamedTracker("GitHub 저장소 o/r", "#123")
+    ctx = people(setup, {"jisoo": ("github", "o/r", github), "hyunwoo": ("github", "o/r", github)})
+    run("create_task", ctx, title="쿠폰 금액 오류", body="본문")
+    assert len(github.made) == 1
