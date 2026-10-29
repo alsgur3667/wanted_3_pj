@@ -20,6 +20,8 @@ import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
+from agent_host.embed import EmbedUnavailable, cosine
+
 KINDS = {"none": "연결 안 함", "github": "GitHub", "jira": "Jira", "notion": "Notion", "confluence": "Confluence",
          "slack": "Slack"}
 TARGET_HINTS = {
@@ -100,9 +102,10 @@ class GitHubTracker(_Base):
     name = "GitHub"
     API = "https://api.github.com"
 
-    def __init__(self, repo: str, token: str, http: Http = urllib_http):
+    def __init__(self, repo: str, token: str, http: Http = urllib_http, embedder=None):
         super().__init__(repo, http)
         self.token = token
+        self.embedder = embedder   # 있으면 비슷한 항목을 뜻으로도 찾는다(embed.py). 없거나 꺼져 있으면 낱말 겹침만
 
     def _headers(self) -> dict:
         return {"Authorization": f"Bearer {self.token}", "Accept": "application/vnd.github+json",
@@ -130,15 +133,20 @@ class GitHubTracker(_Base):
         return [_github_item(i) for i in hits[:limit]]
 
     def similar_items(self, text: str, limit: int = 3) -> list[Item]:
-        """새로 만들 항목의 제목과 비슷한 것. 두 글자 이상 낱말이 많이 겹치는 순서로, 두 낱말 이상 겹친 것만
-        (낱말이 하나뿐이면 하나만 겹쳐도). 할 일 만들기 승인 카드에 «이미 있는 것 아닌가»를 보여 주려고 쓴다."""
-        words = [w for w in text.split() if len(w) >= 2]
-        if not words:
+        """지금 말 · 새로 만들 항목과 비슷한 것. 승인 카드 · 되묻기 · 분류(보류된 결정 알아보기)에 보인다.
+        임베딩이 있으면 이슈 제목과의 유사도가 기준값 이상인 것을 먼저, 그 뒤에 낱말 겹침을 더한다.
+        같은 일인지는 사람이 카드에서 정하므로 놓치지 않는 쪽으로 고른다(10/29 #151)."""
+        if not text.strip():
             return []
-        need = min(2, len(words))
-        scored = [(sum(w in _github_text(i) for w in words), i) for i in self._recent()]
-        hits = sorted((pair for pair in scored if pair[0] >= need), key=lambda pair: -pair[0])
-        return [_github_item(i) for _, i in hits[:limit]]
+        recent = self._recent()
+        found: list[dict] = []
+        if self.embedder is not None:
+            try:
+                found = _closest(self.embedder, text, recent)
+            except EmbedUnavailable:
+                found = []
+        found += [i for i in _word_hits(text, recent) if i not in found]
+        return [_github_item(i) for i in found[:limit]]
 
     def _recent(self) -> list[dict]:
         """최근 100개(닫힌 것 · PR 포함). GitHub 검색 API는 한국어를 띄어쓰기 단위로만 맞춰 «쿠폰»으로 «쿠폰을»을 못 찾아 직접 맞춘다."""
@@ -338,8 +346,9 @@ class SlackTracker(_Base):
         return self._link(data["ts"])
 
 
-def make_tracker(kind: str, target: str, env: Mapping[str, str] = os.environ, http: Http = urllib_http):
-    """프로젝트의 연결로 어댑터를 만든다. 쓸 수 없으면 이유를 담아 TrackerError."""
+def make_tracker(kind: str, target: str, env: Mapping[str, str] = os.environ, http: Http = urllib_http,
+                 embedder=None):
+    """프로젝트의 연결로 어댑터를 만든다. 쓸 수 없으면 이유를 담아 TrackerError. embedder 는 GitHub 의 비슷한 항목 찾기에 쓴다."""
     target = (target or "").strip()
     if kind == "none" or kind not in KINDS:
         raise TrackerError("이 프로젝트는 작업 보관소에 연결되지 않았다")
@@ -349,7 +358,7 @@ def make_tracker(kind: str, target: str, env: Mapping[str, str] = os.environ, ht
     if missing:
         raise TrackerError(f"{KINDS[kind]} 토큰이 없다: host/.env에 {', '.join(missing)}를 넣는다")
     if kind == "github":
-        return GitHubTracker(target, env["GITHUB_TOKEN"], http)
+        return GitHubTracker(target, env["GITHUB_TOKEN"], http, embedder)
     if kind == "notion":
         return NotionTracker(target, env["NOTION_TOKEN"], http)
     if kind == "slack":
@@ -396,6 +405,23 @@ def _chunks(text: str) -> list[str]:
 
 def _github_text(item: dict) -> str:
     return f"{item['title']}\n{item.get('body') or ''}"
+
+
+def _word_hits(text: str, items: list[dict]) -> list[dict]:
+    """두 글자 이상 낱말이 많이 겹치는 순서로, 두 낱말 이상 겹친 것만(낱말이 하나뿐이면 하나만 겹쳐도)."""
+    words = [w for w in text.split() if len(w) >= 2]
+    if not words:
+        return []
+    need = min(2, len(words))
+    scored = [(sum(w in _github_text(i) for w in words), i) for i in items]
+    return [i for n, i in sorted((pair for pair in scored if pair[0] >= need), key=lambda pair: -pair[0])]
+
+
+def _closest(embedder, text: str, items: list[dict]) -> list[dict]:
+    """지금 말과 이슈 제목의 유사도가 기준값 이상인 이슈, 높은 순서. 본문은 넣지 않는다(본문까지 넣으면 점수가 서로 붙었다, 10/29)."""
+    vectors = embedder.embed([text] + [i["title"] for i in items])
+    scored = [(cosine(vectors[0], v), i) for v, i in zip(vectors[1:], items)]
+    return [i for score, i in sorted(scored, key=lambda pair: -pair[0]) if score >= embedder.min_score]
 
 
 NOTE_CHARS = 160
