@@ -2,6 +2,7 @@
 
 도구는 지금 대화의 프로젝트(`ctx.project`)와 말한 사람(`ctx.author`)을 기준으로 동작한다.
 할 일 보기 · 만들기는 «말한 사람이 고른 도구»에, 진행 보고는 «#진행 채널 + 구성원들이 고른 도구»에 쓴다.
+비개발자가 만드는 할 일은 개발자가 고른 도구에 이슈로 만들고, 말한 사람의 도구(예: Notion)에는 그 링크를 담은 기록을 남긴다.
 쓰는 일은 모두 사용자 승인을 거친다. 진행 보고는 «통역»이다: 개발자의 말을 쉬운 말로 바꿔 팀에 알린다.
 """
 
@@ -145,12 +146,40 @@ def _task_body(ctx: ToolContext, kind: str, fields: dict | None, body: str) -> s
     return made + (f"\n\n## 메모\n{body.strip()}" if body.strip() else "")
 
 
+def _homes(ctx: ToolContext):
+    """할 일을 만들 곳과 기록을 남길 곳. (이슈 도구, 그 설명, 기록 도구 또는 None, 그 설명).
+    비개발자가 말하고 개발자가 다른 도구를 쓰면 이슈는 첫 개발자의 도구에, 기록은 말한 사람의 도구에 둔다(10/29:
+    지수가 GitHub 이슈를 직접 다루는 것이 어색했다). 그 밖에는 지금처럼 말한 사람의 도구 하나."""
+    project = _project(ctx)
+    mine = ctx.services.connection(project, ctx.author)
+    dev = next((m for m in project["members"] if _non_dev(ctx) and m.get("role") == "dev"
+                and m.get("tracker", "none") != "none"
+                and (m["tracker"], m["target"]) != (mine.get("tracker"), mine.get("target"))), None)
+    if dev is None:
+        tracker = _tracker(ctx)
+        return tracker, tracker.where(), None, ""
+    try:
+        issues = ctx.services.tracker(project, dev["id"])
+    except TrackerError as e:
+        raise ToolError(f"{e} (개발자의 작업 도구에 이슈를 만든다)") from e
+    if mine.get("tracker", "none") == "none":
+        return issues, f"{dev['name']}의 {issues.where()}", None, ""
+    try:
+        record = _tracker(ctx)
+    except ToolError as e:
+        return issues, f"{dev['name']}의 {issues.where()}", e, f"{_author_name(ctx)}의 작업 도구"
+    return issues, f"{dev['name']}의 {issues.where()}", record, f"{_author_name(ctx)}의 {record.where()}"
+
+
 def preview_create(ctx: ToolContext, title: str, kind: str = "", fields: dict[str, str] | None = None, body: str = "") -> dict:
     """승인 카드. 이미 있는 일을 또 만들지 않게, 모델이 먼저 찾지 않아도 비슷한 항목을 함께 보여 준다.
     본문은 만들 것 그대로 다 보여 준다(사람이 승인하는 것이 본문이다)."""
-    tracker = _tracker(ctx)
+    tracker, where, record, record_where = _homes(ctx)
     rows = [["제목", title], ["내용", _task_body(ctx, kind, fields, body)]]
-    summary = f"{tracker.where()}에 할 일을 만든다: «{title}»"
+    summary = f"{where}에 할 일을 만든다: «{title}»"
+    if record_where:
+        summary += f" — {record_where}에는 이슈 링크를 담은 기록을 남긴다"
+        rows.append(["기록", record_where if not isinstance(record, Exception) else f"남기지 않음 — {record}"])
     try:
         similar = tracker.similar_items(title)
     except TrackerError as e:
@@ -164,7 +193,8 @@ def preview_create(ctx: ToolContext, title: str, kind: str = "", fields: dict[st
 
 @tool(requires_approval=True, preview=preview_create)
 def create_task(ctx: ToolContext, title: str, kind: str = "", fields: dict[str, str] | None = None, body: str = "") -> dict:
-    """말한 사람이 고른 작업 도구에 할 일(이슈 · Jira 작업 · Notion 페이지 · Slack 메시지)을 만든다. title은 한 줄 요약.
+    """할 일(이슈 · Jira 작업 · Notion 페이지 · Slack 메시지)을 만든다. 보통은 말한 사람이 고른 작업 도구에 만들고,
+    비개발자가 말하면 개발자의 작업 도구에 이슈로 만들고 말한 사람의 도구에는 그 링크를 담은 기록을 남긴다. title은 한 줄 요약.
     kind: bug(버그) · feature(기능 요청) · design(디자인 요청 — 글씨 크기 · 색 · 배치처럼 화면 모양 문제).
     fields: 칸 이름 → 말한 내용. 본문 모양은 코드가 팀 형식으로 만든다. 기본 칸 —
     bug: 현상 · 화면 · 환경 · 재현 방법 · 빈도 · 기대 결과 / feature: 하고 싶은 일 · 화면 · 이유 /
@@ -172,14 +202,25 @@ def create_task(ctx: ToolContext, title: str, kind: str = "", fields: dict[str, 
     팀 맥락에 «이슈 칸(팀 형식)»이 있으면 그 칸 이름을 쓴다. 모르는 칸은 넣지 않는다(«확인 필요»로 채워진다). 지어내지 않는다.
     body: 칸에 맞지 않는 덧붙일 말(선택). fields 없이 body만 주면 본문을 그대로 쓴다.
     승인 카드에 비슷한 항목이 자동으로 붙는다. 사용자가 전에 있던 일을 물으면 search_tasks로 찾는다."""
-    tracker = _tracker(ctx)
+    tracker, where, record, record_where = _homes(ctx)
     body = _task_body(ctx, kind, fields, body)
     try:
         item = tracker.create_item(title, body)
     except TrackerError as e:
         raise ToolError(str(e)) from e
-    return {"summary": f"{tracker.where()}에 만들었다: {item.key} {item.title}",
-            "table": {"columns": ["항목", "주소"], "rows": [[item.key, item.url]]}}
+    rows = [[item.key, item.url]]
+    summary = f"{where}에 만들었다: {item.key} {item.title}"
+    if record_where:
+        try:
+            if isinstance(record, Exception):
+                raise TrackerError(str(record))
+            note = record.create_item(title, f"개발 쪽 이슈: {item.key} {item.url}".rstrip() + f"\n\n{body}")
+            rows.append([record_where, f"{note.key} {note.url}".strip()])
+            summary += f". {record_where}에 기록을 남겼다"
+        except TrackerError as e:
+            rows.append([record_where, f"남기지 못함 — {e}"])
+            summary = f"일부 남기지 못했다: {record_where}의 기록. " + summary   # 모델이 «둘 다 남겼다»고 하지 않게
+    return {"summary": summary, "table": {"columns": ["항목", "주소"], "rows": rows}}
 
 
 MINUTES_WHERE = {"issue": "이슈"}   # 회의록 저장 위치. 토큰에 쓰기 권한이 생기면 "pr" 을 더하고, 앱이 승인 카드에서 고르게 한다
