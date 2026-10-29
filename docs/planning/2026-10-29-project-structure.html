@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Agency 프로젝트 구조</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+/* 글꼴 · 색은 docs/flow/shared/tokens.css 와 같은 값(docs/flow/DESIGN.md 2절) */
+:root{
+  --ink:#1a1f2e;--sub:#5f677a;--line:#e3e6ee;--bg:#f6f7fa;--paper:#fff;--soft:#f1f3f7;
+  --acc:#635bff;--acc-soft:#efeeff;
+  --human:#fff3e0;--human-line:#f08c00;--code:#e8f0ff;--code-line:#2563eb;--ai:#f3ecff;--ai-line:#6d28d9;
+  --ok:#e6f7ef;--ok-line:#12a05c;
+  --note:#fff6e5;--note-line:#f0b429;--r:14px;--head:56px;
+  --font:"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --mono:Consolas,"D2Coding",monospace;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--head) + 16px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15.5px;line-height:1.65}
+a{color:var(--acc)}
+a:focus-visible,summary:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+code,pre{font-family:var(--mono)}
+code{font-size:.92em;background:var(--soft);padding:1px 5px;border-radius:5px}
+
+header.top{position:sticky;top:0;z-index:10;height:var(--head);display:flex;align-items:center;gap:14px;padding:0 24px;background:rgba(255,255,255,.94);border-bottom:1px solid var(--line);backdrop-filter:blur(6px)}
+header.top h1{margin:0;font-size:18px;font-weight:800;letter-spacing:-.01em}
+header.top .date{font-size:13px;color:var(--sub)}
+
+.wrap{display:grid;grid-template-columns:220px minmax(0,1fr);gap:32px;max-width:1240px;margin:0 auto;padding:24px}
+nav.toc{position:sticky;top:calc(var(--head) + 24px);align-self:start;font-size:14px}
+nav.toc ol{list-style:none;margin:0;padding:0;border-left:2px solid var(--line)}
+nav.toc a{display:block;padding:5px 12px;margin-left:-2px;border-left:2px solid transparent;color:var(--sub);text-decoration:none}
+nav.toc a:hover{color:var(--ink)}
+nav.toc a[aria-current=true]{color:var(--acc);border-left-color:var(--acc);font-weight:700}
+main{min-width:0}
+
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 28px}
+.kpi{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.kpi b{display:block;font-size:24px;font-weight:800;color:var(--acc);line-height:1.2}
+.kpi span{display:block;font-size:14px;font-weight:600}
+.kpi small{display:block;font-size:12px;color:var(--sub)}
+
+section{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:24px 28px;margin:0 0 20px}
+section h2{margin:0 0 12px;font-size:21px;letter-spacing:-.01em}
+section h2 .n{color:var(--acc);margin-right:8px}
+section h3{font-size:16px;margin:22px 0 8px}
+section p,section ul,section ol{max-width:76ch}
+.lead{font-size:17px;font-weight:600}
+.note{background:var(--note);border-left:4px solid var(--note-line);border-radius:8px;padding:10px 14px;margin:14px 0;font-size:14.5px}
+
+figure.dia{margin:16px 0 8px;padding:14px;background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow-x:auto}
+figure.dia svg{display:block;width:100%;min-width:860px;height:auto}
+figure.dia figcaption{font-size:13px;color:var(--sub);margin-top:8px}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--sub);margin:6px 0 0}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px;border:1.5px solid}
+.lg-h{background:var(--human);border-color:var(--human-line)!important}
+.lg-c{background:var(--code);border-color:var(--code-line)!important}
+.lg-a{background:var(--ai);border-color:var(--ai-line)!important}
+.lg-o{background:var(--ok);border-color:var(--ok-line)!important}
+
+.tbl{overflow-x:auto;margin:12px 0}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{border-bottom:1px solid var(--line);padding:9px 10px;text-align:left;vertical-align:top}
+th{background:var(--soft);font-weight:700;white-space:nowrap}
+td.num{white-space:nowrap;font-weight:700}
+
+.dirs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}
+.dir{border:1px solid var(--line);border-top:4px solid;border-radius:12px;padding:14px 16px;background:var(--paper)}
+.dir.a{border-top-color:#f08c00}.dir.b{border-top-color:#2563eb}.dir.c{border-top-color:#12a05c}
+.dir h4{margin:0 0 4px;font-size:16px}
+.dir .eg{font-size:13px;color:var(--sub);margin:0 0 8px}
+.dir dl{margin:0;font-size:14px}
+.dir dt{font-weight:700;margin-top:8px}
+.dir dd{margin:2px 0 0}
+
+pre.tree{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:16px 18px;font-size:13.5px;line-height:1.7;overflow-x:auto;margin:12px 0}
+pre.tree b{color:var(--acc)}
+pre.tree em{font-style:normal;color:var(--sub)}
+
+details.fold{margin:10px 0;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
+details.fold>summary{cursor:pointer;padding:10px 14px;font-weight:700;font-size:14.5px}
+details.fold>div{padding:0 14px 12px}
+
+ol.ask{padding-left:22px}
+ol.ask li{margin:8px 0}
+
+/* SVG 도면 */
+.dia text{font-family:var(--font)}
+.t{font-size:15px;font-weight:700;fill:var(--ink)}
+.s{font-size:14px;fill:var(--sub)}
+.zl{font-size:14px;font-weight:700;fill:var(--sub)}
+.bh{fill:var(--human);stroke:var(--human-line);stroke-width:1.5}
+.bc{fill:var(--code);stroke:var(--code-line);stroke-width:1.5}
+.ba{fill:var(--ai);stroke:var(--ai-line);stroke-width:1.5}
+.bo{fill:var(--ok);stroke:var(--ok-line);stroke-width:1.5}
+.bn{fill:var(--paper);stroke:#c9cfdc;stroke-width:1.5}
+.z{fill:rgba(255,255,255,.6);stroke:#c3c9d6;stroke-width:1.5;stroke-dasharray:7 5}
+.ln{fill:none;stroke:#7a8296;stroke-width:1.6}
+.ln.dash{stroke-dasharray:6 5}
+.ln.acc{stroke:var(--acc);stroke-width:2}
+
+@media (max-width:900px){
+  .wrap{grid-template-columns:minmax(0,1fr);padding:16px}
+  nav.toc{position:static}
+  nav.toc ol{display:flex;flex-wrap:wrap;gap:4px;border:0}
+  nav.toc a{border:1px solid var(--line);border-radius:999px;padding:3px 10px;margin:0;font-size:13px;background:var(--paper)}
+  nav.toc a[aria-current=true]{border-color:var(--acc)}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dirs{grid-template-columns:minmax(0,1fr)}
+  section{padding:18px 16px}
+  header.top{padding:0 16px}
+  header.top h1{font-size:16px}
+  header.top .date{display:none}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>AI Agency 프로젝트 구조</h1>
+  <span class="date">2026-10-29 · main <code>2923da2</code></span>
+</header>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7a8296"/></marker>
+    <marker id="ara" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#635bff"/></marker>
+  </defs>
+</svg>
+
+<div class="wrap">
+<nav class="toc" aria-label="목차">
+  <ol>
+    <li><a href="#what">무엇을 만드나</a></li>
+    <li><a href="#deploy">어디서 도나</a></li>
+    <li><a href="#flow">말 하나의 처리 순서</a></li>
+    <li><a href="#staff">직원 넷</a></li>
+    <li><a href="#prompt">프롬프트 위치</a></li>
+    <li><a href="#host">호스트 안쪽</a></li>
+    <li><a href="#improve">개선 방향 세 가지</a></li>
+    <li><a href="#folders">폴더 구조</a></li>
+    <li><a href="#ask">피드백 받고 싶은 것</a></li>
+    <li><a href="#more">함께 볼 자료</a></li>
+  </ol>
+</nav>
+
+<main>
+<div class="kpis">
+  <div class="kpi"><b>73 / 78</b><span>서버 모델 질문 세트</span><small>처음 23 · GPT 77</small></div>
+  <div class="kpi"><b>0건</b><span>지어낸 사람 이름</span><small>처음 7건(3번 실행)</small></div>
+  <div class="kpi"><b>9 → 4</b><span>노드 → 직원</span><small>새 에이전트 없이 묶음</small></div>
+  <div class="kpi"><b>4종</b><span>쓰는 모델</span><small>LLM · STT · 화자 구분 · OCR</small></div>
+</div>
+
+<section id="what">
+  <h2><span class="n">1</span>무엇을 만드나</h2>
+  <p class="lead">팀 채팅방에 붙는 AI 매니저다. 비개발자의 요청은 개발자가 바로 쓸 이슈로, 개발자의 작업 상황은 비개발자가 읽을 말로 바꾼다.</p>
+  <p>결정과 실행 승인은 늘 사람이 한다. 설계 원칙은 하나다. <b>모델은 판단과 문장만 만들고, 도구 실행 · 승인 · 순서는 코드가 정한다.</b></p>
+  <div class="note"><code>docs/architecture.md</code> 는 10/16 초안이다(Supabase · Celery · Nginx). 지금 구조는 이 페이지와 <code>docs/flow/README.md</code> 가 맞다.</div>
+</section>
+
+<section id="deploy">
+  <h2><span class="n">2</span>어디서 무엇이 도나</h2>
+  <figure class="dia">
+    <svg viewBox="0 0 960 450" role="img" aria-label="배치도: 팀원 PC의 앱과 호스트, 팀 서버의 LLM과 STT, 외부 작업 도구">
+      <rect class="z" x="20" y="40" width="410" height="360" rx="16"/>
+      <text class="zl" x="36" y="64">팀원 PC</text>
+      <rect class="z" x="460" y="40" width="250" height="360" rx="16"/>
+      <text class="zl" x="476" y="64">팀 서버 · GPU(RTX 4090)</text>
+      <rect class="z" x="740" y="40" width="200" height="360" rx="16"/>
+      <text class="zl" x="756" y="64">외부 서비스</text>
+
+      <rect class="bh" x="45" y="80" width="150" height="56" rx="10"/>
+      <text class="t" x="120" y="104" text-anchor="middle">팀원</text>
+      <text class="s" x="120" y="124" text-anchor="middle">개발자 · 비개발자</text>
+
+      <rect class="bc" x="45" y="180" width="150" height="72" rx="10"/>
+      <text class="t" x="120" y="207" text-anchor="middle">앱 · Flutter</text>
+      <text class="s" x="120" y="227" text-anchor="middle">채팅 · 첨부</text>
+      <text class="s" x="120" y="244" text-anchor="middle">승인 카드</text>
+
+      <rect class="bc" x="245" y="160" width="165" height="112" rx="10"/>
+      <text class="t" x="327" y="188" text-anchor="middle">호스트 · FastAPI</text>
+      <text class="s" x="327" y="210" text-anchor="middle">분류 · 노드 · 도구 실행</text>
+      <text class="s" x="327" y="229" text-anchor="middle">승인 대기 · 코드 규칙</text>
+      <text class="s" x="327" y="248" text-anchor="middle">대화 기록 SQLite</text>
+
+      <rect class="ba" x="45" y="310" width="150" height="64" rx="10"/>
+      <text class="t" x="120" y="335" text-anchor="middle">화자 구분</text>
+      <text class="s" x="120" y="356" text-anchor="middle">sherpa-onnx · CPU</text>
+
+      <rect class="ba" x="245" y="310" width="165" height="64" rx="10"/>
+      <text class="t" x="327" y="335" text-anchor="middle">OCR</text>
+      <text class="s" x="327" y="356" text-anchor="middle">PaddleOCR · 캡처 → 글자</text>
+
+      <rect class="bn" x="490" y="82" width="190" height="52" rx="10"/>
+      <text class="t" x="585" y="104" text-anchor="middle">게이트웨이</text>
+      <text class="s" x="585" y="124" text-anchor="middle">누가 무엇을 불렀나 기록</text>
+
+      <rect class="ba" x="490" y="170" width="190" height="82" rx="10"/>
+      <text class="t" x="585" y="196" text-anchor="middle">LLM</text>
+      <text class="s" x="585" y="217" text-anchor="middle">Qwen3-VL-8B AWQ 4비트</text>
+      <text class="s" x="585" y="236" text-anchor="middle">vLLM · 분류 · 답 문장</text>
+
+      <rect class="ba" x="490" y="290" width="190" height="72" rx="10"/>
+      <text class="t" x="585" y="316" text-anchor="middle">STT</text>
+      <text class="s" x="585" y="337" text-anchor="middle">Whisper turbo · vLLM</text>
+      <text class="s" x="585" y="354" text-anchor="middle">녹음은 처리 뒤 지움</text>
+
+      <rect class="bh" x="765" y="120" width="150" height="100" rx="10"/>
+      <text class="t" x="840" y="148" text-anchor="middle">작업 도구</text>
+      <text class="s" x="840" y="170" text-anchor="middle">사람마다 고름</text>
+      <text class="s" x="840" y="190" text-anchor="middle">GitHub · Jira</text>
+      <text class="s" x="840" y="208" text-anchor="middle">Notion · Slack</text>
+
+      <rect class="ba" x="765" y="290" width="150" height="64" rx="10" stroke-dasharray="6 4"/>
+      <text class="t" x="840" y="316" text-anchor="middle">예비 GPT</text>
+      <text class="s" x="840" y="337" text-anchor="middle">시연 · 장애 때만</text>
+
+      <path class="ln" d="M120,136 V178" marker-end="url(#ar)"/>
+      <path class="ln" d="M197,216 H243" marker-start="url(#ar)" marker-end="url(#ar)"/>
+      <path class="ln" d="M265,274 L170,308" marker-end="url(#ar)"/>
+      <path class="ln" d="M327,274 V308" marker-end="url(#ar)"/>
+      <path class="ln" d="M412,190 L488,118" marker-end="url(#ar)"/>
+      <text class="s" x="420" y="146">터널</text>
+      <path class="ln" d="M585,134 V168" marker-end="url(#ar)"/>
+      <path class="ln" d="M412,250 L488,318" marker-end="url(#ar)"/>
+      <path class="ln" d="M330,158 V22 H840 V118" marker-end="url(#ar)"/>
+      <text class="s" x="560" y="16">찾기 · 이슈 만들기 · 댓글(승인 뒤)</text>
+      <path class="ln dash" d="M412,262 H440 V425 H840 V356" marker-end="url(#ar)"/>
+      <text class="s" x="560" y="443">base_url 만 바꿔 전환(OpenAI 호환)</text>
+    </svg>
+    <div class="legend"><span><i class="lg-h"></i>사람 · 사람이 쓰는 도구</span><span><i class="lg-c"></i>우리 코드</span><span><i class="lg-a"></i>AI 모델</span></div>
+    <figcaption>호스트는 내 PC 에서도, 팀 서버에서도 돈다. 서버의 임베딩(KURE-v1)은 설정에만 있고 지금 흐름은 부르지 않는다.</figcaption>
+  </figure>
+  <details class="fold"><summary>구성 요소 표로 보기</summary><div class="tbl"><table>
+    <tr><th>구성</th><th>위치</th><th>하는 일</th></tr>
+    <tr><td>앱(Flutter)</td><td>팀원 PC</td><td>채팅 화면, 캡처 · 녹음 첨부, 승인 카드</td></tr>
+    <tr><td>호스트(FastAPI)</td><td>내 PC 또는 팀 서버</td><td>말을 분류하고 노드로 보내고 도구를 실행한다. 대화 기록은 SQLite</td></tr>
+    <tr><td>LLM — Qwen3-VL-8B AWQ 4비트</td><td>팀 서버 GPU(vLLM)</td><td>분류와 답 문장. GPT 는 시연 · 장애 때 예비</td></tr>
+    <tr><td>STT — Whisper turbo</td><td>팀 서버 GPU(vLLM)</td><td>녹음을 글로. 원본은 처리 뒤 지운다</td></tr>
+    <tr><td>화자 구분 — sherpa-onnx</td><td>호스트 CPU</td><td>누가 말했는지 나눈다</td></tr>
+    <tr><td>OCR — PaddleOCR</td><td>내 PC 호스트</td><td>캡처를 글자로. LLM 에는 이미지가 아니라 글자가 간다</td></tr>
+    <tr><td>작업 도구</td><td>외부 서비스</td><td>사람마다 고른 GitHub · Jira · Notion · Slack</td></tr>
+  </table></div></details>
+</section>
+
+<section id="flow">
+  <h2><span class="n">3</span>말 하나가 처리되는 순서</h2>
+  <figure class="dia">
+    <svg viewBox="0 0 1000 420" role="img" aria-label="처리 흐름: 말, 의도 분류, 빠진 정보 확인, 노드, 도구 실행, 승인 카드, 반영. 녹음은 받아쓰기와 화자 구분을 거쳐 회의 정리로">
+      <rect class="bh" x="10" y="50" width="120" height="76" rx="10"/>
+      <text class="t" x="70" y="80" text-anchor="middle">말 · 캡처</text>
+      <text class="s" x="70" y="101" text-anchor="middle">캡처는 OCR</text>
+      <text class="s" x="70" y="118" text-anchor="middle">글자로</text>
+
+      <rect class="ba" x="150" y="50" width="120" height="76" rx="10"/>
+      <text class="t" x="210" y="80" text-anchor="middle">① 의도 분류</text>
+      <text class="s" x="210" y="101" text-anchor="middle">9가지 중 하나</text>
+      <text class="s" x="210" y="118" text-anchor="middle">LLM · JSON</text>
+
+      <rect class="ba" x="290" y="50" width="120" height="76" rx="10"/>
+      <text class="t" x="350" y="80" text-anchor="middle">② 빠진 정보</text>
+      <text class="s" x="350" y="101" text-anchor="middle">요청일 때만</text>
+      <text class="s" x="350" y="118" text-anchor="middle">LLM · JSON</text>
+
+      <rect class="ba" x="430" y="50" width="120" height="76" rx="10"/>
+      <text class="t" x="490" y="80" text-anchor="middle">③ 노드</text>
+      <text class="s" x="490" y="101" text-anchor="middle">지시문 네 겹</text>
+      <text class="s" x="490" y="118" text-anchor="middle">+ 허락된 도구</text>
+
+      <rect class="bc" x="570" y="50" width="120" height="76" rx="10"/>
+      <text class="t" x="630" y="80" text-anchor="middle">도구 실행</text>
+      <text class="s" x="630" y="101" text-anchor="middle">찾기 · 조회</text>
+      <text class="s" x="630" y="118" text-anchor="middle">호스트 코드</text>
+
+      <rect class="bh" x="710" y="50" width="120" height="76" rx="10"/>
+      <text class="t" x="770" y="80" text-anchor="middle">④ 승인 카드</text>
+      <text class="s" x="770" y="101" text-anchor="middle">바꾸는 일만</text>
+      <text class="s" x="770" y="118" text-anchor="middle">사람이 누름</text>
+
+      <rect class="bo" x="850" y="50" width="140" height="76" rx="10"/>
+      <text class="t" x="920" y="80" text-anchor="middle">반영 · 답</text>
+      <text class="s" x="920" y="101" text-anchor="middle">이슈 · 댓글</text>
+      <text class="s" x="920" y="118" text-anchor="middle">직군별 말투</text>
+
+      <path class="ln" d="M130,88 H148" marker-end="url(#ar)"/>
+      <path class="ln" d="M270,88 H288" marker-end="url(#ar)"/>
+      <path class="ln" d="M410,88 H428" marker-end="url(#ar)"/>
+      <path class="ln" d="M550,76 H568" marker-end="url(#ar)"/>
+      <path class="ln" d="M570,104 H552" marker-end="url(#ar)"/>
+      <text class="s" x="560" y="40" text-anchor="middle">도구 8번까지 오감</text>
+      <path class="ln" d="M690,88 H708" marker-end="url(#ar)"/>
+      <path class="ln" d="M830,88 H848" marker-end="url(#ar)"/>
+      <path class="ln" d="M190,50 V24 H490 V48" marker-end="url(#ar)"/>
+      <text class="s" x="330" y="18" text-anchor="middle">요청이 아니면 바로 노드로</text>
+
+      <rect class="bn" x="150" y="160" width="120" height="58" rx="10"/>
+      <text class="t" x="210" y="184" text-anchor="middle">되묻기</text>
+      <text class="s" x="210" y="205" text-anchor="middle">확신도 0.6 미만</text>
+      <path class="ln" d="M210,126 V158" marker-end="url(#ar)"/>
+
+      <rect class="bc" x="290" y="160" width="120" height="58" rx="10"/>
+      <text class="t" x="350" y="184" text-anchor="middle">코드가 묻기</text>
+      <text class="s" x="350" y="205" text-anchor="middle">질문 2개까지</text>
+      <path class="ln" d="M350,126 V158" marker-end="url(#ar)"/>
+
+      <rect x="150" y="245" width="540" height="56" rx="10" fill="var(--code)" stroke="var(--code-line)" stroke-width="1.5" stroke-dasharray="7 5"/>
+      <text class="t" x="420" y="268" text-anchor="middle">코드 규칙 — 모델보다 먼저 정하거나 막는다</text>
+      <text class="s" x="420" y="289" text-anchor="middle">글에 있는 기기 · 빈도는 묻지 않기 · 같은 조회 막기 · 구성원 목록 빼기 · 첫 호출은 도구 필수</text>
+
+      <rect class="bh" x="10" y="330" width="120" height="64" rx="10"/>
+      <text class="t" x="70" y="358" text-anchor="middle">녹음</text>
+      <text class="s" x="70" y="379" text-anchor="middle">분류 없이 바로</text>
+      <rect class="ba" x="150" y="330" width="120" height="64" rx="10"/>
+      <text class="t" x="210" y="358" text-anchor="middle">STT</text>
+      <text class="s" x="210" y="379" text-anchor="middle">받아쓰기</text>
+      <rect class="ba" x="290" y="330" width="120" height="64" rx="10"/>
+      <text class="t" x="350" y="358" text-anchor="middle">화자 구분</text>
+      <text class="s" x="350" y="379" text-anchor="middle">말한 사람 나누기</text>
+      <path class="ln" d="M130,362 H148" marker-end="url(#ar)"/>
+      <path class="ln" d="M270,362 H288" marker-end="url(#ar)"/>
+      <path class="ln" d="M410,362 H490 V303" marker-end="url(#ar)"/>
+      <text class="s" x="500" y="382">회의 정리 노드 → 정해진 칸 회의록</text>
+    </svg>
+    <div class="legend"><span><i class="lg-h"></i>사람</span><span><i class="lg-a"></i>AI 모델</span><span><i class="lg-c"></i>우리 코드</span><span><i class="lg-o"></i>결과</span></div>
+  </figure>
+  <h3>한 턴에 LLM 을 몇 번 부르나</h3>
+  <p>도구를 부를 때마다 결과를 들고 LLM 을 한 번 더 부른다. 느린 모델에서는 이 수가 그대로 기다리는 시간이 된다. STT · OCR · 화자 구분은 LLM 이 아니라 세지 않는다.</p>
+  <div class="tbl"><table>
+    <tr><th>경우</th><th>분류</th><th>빠진 정보</th><th>노드</th><th>합</th></tr>
+    <tr><td>요청, 정보가 빠짐</td><td>1</td><td>1</td><td>0</td><td class="num">2</td></tr>
+    <tr><td>요청, 정보가 충분함(찾기 → 이슈 만들기 → 답)</td><td>1</td><td>1</td><td>3</td><td class="num">5</td></tr>
+    <tr><td>진행 답변(조회 → 답)</td><td>1</td><td>0</td><td>2</td><td class="num">3</td></tr>
+    <tr><td>회의 정리 · 녹음</td><td>0</td><td>0</td><td>2</td><td class="num">2</td></tr>
+    <tr><td>일반 대화 · 범위 안내 · 되묻기</td><td>1</td><td>0</td><td>1</td><td class="num">2</td></tr>
+  </table></div>
+</section>
+
+<section id="staff">
+  <h2><span class="n">4</span>노드 9개를 직원 넷으로</h2>
+  <p>사용자 눈에 노드 9개가 한꺼번에 보이면 무엇을 맡기면 무엇이 나오는지 흐려진다. 새 에이전트를 더하지 않고 있는 노드를 직원 넷으로 묶었다(10/28 민혁 제안, 병합).</p>
+  <figure class="dia">
+    <svg viewBox="0 0 960 430" role="img" aria-label="노드 9개가 접수 담당, 통역 담당, 회의 서기, 보고 담당, 매니저 접수 창구, PC 전용으로 묶이는 그림">
+      <text class="zl" x="40" y="22">코드의 노드(flow.py)</text>
+      <text class="zl" x="520" y="22">사용자에게 보이는 직원</text>
+      <g>
+        <rect class="ba" x="40" y="34" width="210" height="34" rx="8"/><text class="t" x="145" y="56" text-anchor="middle">요청 정리 · request</text>
+        <rect class="ba" x="40" y="78" width="210" height="34" rx="8"/><text class="t" x="145" y="100" text-anchor="middle">통역 · change</text>
+        <rect class="ba" x="40" y="122" width="210" height="34" rx="8"/><text class="t" x="145" y="144" text-anchor="middle">회의 정리 · meeting</text>
+        <rect class="ba" x="40" y="166" width="210" height="34" rx="8"/><text class="t" x="145" y="188" text-anchor="middle">진행 답변 · status</text>
+        <rect class="ba" x="40" y="210" width="210" height="34" rx="8"/><text class="t" x="145" y="232" text-anchor="middle">진행 보고 · report</text>
+        <rect class="bn" x="40" y="254" width="210" height="34" rx="8"/><text class="t" x="145" y="276" text-anchor="middle">되묻기 · unclear</text>
+        <rect class="bn" x="40" y="298" width="210" height="34" rx="8"/><text class="t" x="145" y="320" text-anchor="middle">범위 안내 · out_of_scope</text>
+        <rect class="bn" x="40" y="342" width="210" height="34" rx="8"/><text class="t" x="145" y="364" text-anchor="middle">일반 대화 · chat</text>
+        <rect class="bn" x="40" y="386" width="210" height="34" rx="8"/><text class="t" x="145" y="408" text-anchor="middle">파일 정리 · files</text>
+      </g>
+      <g>
+        <rect class="bh" x="520" y="30" width="410" height="42" rx="10"/><text class="t" x="540" y="56">접수 담당</text><text class="s" x="640" y="56">요청 · 캡처 → 이슈 초안 카드</text>
+        <rect class="bh" x="520" y="74" width="410" height="42" rx="10"/><text class="t" x="540" y="100">통역 담당</text><text class="s" x="640" y="100">결정 변경 · 기술 설명 → 쉬운 말</text>
+        <rect class="bh" x="520" y="118" width="410" height="42" rx="10"/><text class="t" x="540" y="144">회의 서기</text><text class="s" x="640" y="144">녹음 → 회의록 + 할 일 이슈</text>
+        <rect class="bh" x="520" y="164" width="410" height="84" rx="10"/><text class="t" x="540" y="200">보고 담당</text><text class="s" x="640" y="200">진행 질문 → 직군별 진행 상태</text><text class="s" x="640" y="222">개발자 작업 → 비개발자에게 보고</text>
+        <rect class="bn" x="520" y="252" width="410" height="128" rx="10"/><text class="t" x="540" y="310">매니저 접수 창구</text><text class="s" x="680" y="310">직원에게 넘기기 전 · 넘길 일이 아닐 때</text>
+        <rect class="bn" x="520" y="386" width="410" height="34" rx="10" stroke-dasharray="6 4"/><text class="t" x="540" y="408">PC 전용 기능</text><text class="s" x="680" y="408">내 PC 파일 정리 · 내용으로 찾기</text>
+      </g>
+      <path class="ln" d="M252,51 H518"/>
+      <path class="ln" d="M252,95 H518"/>
+      <path class="ln" d="M252,139 H518"/>
+      <path class="ln" d="M252,183 C380,183 390,206 518,206"/>
+      <path class="ln" d="M252,227 C380,227 390,206 518,206"/>
+      <path class="ln" d="M252,271 C380,271 390,316 518,316"/>
+      <path class="ln" d="M252,315 H518"/>
+      <path class="ln" d="M252,359 C380,359 390,316 518,316"/>
+      <path class="ln dash" d="M252,403 H518"/>
+    </svg>
+    <figcaption>넷 다 서버의 Qwen3-VL-8B 를 쓴다. 회의 서기는 그 앞에 STT · 화자 구분을, 접수 담당은 OCR 을 더 쓴다.</figcaption>
+  </figure>
+</section>
+
+<section id="prompt">
+  <h2><span class="n">5</span>프롬프트는 어디 있나</h2>
+  <p>노드에서 LLM 을 부를 때 시스템 지시문은 네 겹으로 쌓인다. 위 두 겹은 팀이 바꾸고, 아래 두 겹은 측정으로 확인한 것이라 고정이다.</p>
+  <figure class="dia">
+    <svg viewBox="0 0 960 360" role="img" aria-label="지시문 네 겹: 직군 말투, 팀 맥락, 노드 지시문, 공통 규칙이 쌓여 LLM으로 간다. 의도 분류와 빠진 정보 확인은 전용 지시문">
+      <rect class="bh" x="30" y="20" width="640" height="62" rx="10"/>
+      <text class="t" x="50" y="46">1 · 직군 말투</text><text class="s" x="50" y="68">개발자는 근거 번호와 용어 그대로, 비개발자는 쉬운 말</text>
+      <text class="s" x="650" y="46" text-anchor="end">host/presets/dev.yaml · non_dev.yaml</text><text class="s" x="650" y="68" text-anchor="end" style="fill:var(--human-line);font-weight:700">팀이 바꿈</text>
+
+      <rect class="bh" x="30" y="92" width="640" height="62" rx="10"/>
+      <text class="t" x="50" y="118">2 · 팀 맥락</text><text class="s" x="50" y="140">구성원 · 말한 사람 · 채널 · 팀 지침 · 이슈 형식</text>
+      <text class="s" x="650" y="118" text-anchor="end">host/agent_host/project.py</text><text class="s" x="650" y="140" text-anchor="end" style="fill:var(--human-line);font-weight:700">팀이 바꿈(앱 설정 · team.yaml)</text>
+
+      <rect class="bc" x="30" y="164" width="640" height="62" rx="10"/>
+      <text class="t" x="50" y="190">3 · 노드 지시문</text><text class="s" x="50" y="212">노드마다 할 일 · 판 번호(request@4 · meeting@13)</text>
+      <text class="s" x="650" y="190" text-anchor="end">host/agent_host/flow.py · NODES</text><text class="s" x="650" y="212" text-anchor="end" style="fill:var(--code-line);font-weight:700">고정 · 측정으로 확인</text>
+
+      <rect class="bc" x="30" y="236" width="640" height="62" rx="10"/>
+      <text class="t" x="50" y="262">4 · 공통 규칙</text><text class="s" x="50" y="284">조회하지 않은 사실은 쓰지 않는다 · 모르면 «확인 필요»</text>
+      <text class="s" x="650" y="262" text-anchor="end">flow.py · COMMON</text><text class="s" x="650" y="284" text-anchor="end" style="fill:var(--code-line);font-weight:700">고정</text>
+
+      <path class="ln" d="M680,26 Q700,26 700,40 V280 Q700,292 680,292"/>
+      <path class="ln acc" d="M702,159 H768" marker-end="url(#ara)"/>
+      <rect class="ba" x="772" y="114" width="168" height="90" rx="12"/>
+      <text class="t" x="856" y="148" text-anchor="middle">LLM</text>
+      <text class="s" x="856" y="170" text-anchor="middle">+ 대화 기록</text>
+      <text class="s" x="856" y="188" text-anchor="middle">+ 허락된 도구</text>
+
+      <rect class="bn" x="30" y="312" width="640" height="40" rx="10" stroke-dasharray="6 4"/>
+      <text class="t" x="50" y="338">따로: 의도 분류 · 빠진 정보 확인</text>
+      <text class="s" x="650" y="338" text-anchor="end">flow.py · CLASSIFY_PROMPT · MISSING_PROMPT → JSON 하나</text>
+    </svg>
+  </figure>
+  <ul>
+    <li>지시문을 고치면 판 번호를 올리고 같은 질문 세트로 다시 잰다.</li>
+    <li>실제로 받은 지시문과 답은 <a href="../flow/prompts/manager-prompts.html">지시문 페이지</a>에서 본다. 이 페이지는 코드에서 다시 만들며, 다시 만든 것과 같은지 시험이 본다.</li>
+  </ul>
+</section>
+
+<section id="host">
+  <h2><span class="n">6</span>호스트 안쪽 — 파일이 하는 일</h2>
+  <figure class="dia">
+    <svg viewBox="0 0 960 380" role="img" aria-label="호스트 파일 관계: orchestrator.py를 가운데 두고 api, flow, project, presets, llm, approvals, trackers, 회의 서기 파일, store가 둘러쌈">
+      <rect class="bh" x="130" y="20" width="200" height="64" rx="10"/>
+      <text class="t" x="230" y="46" text-anchor="middle">presets/</text><text class="s" x="230" y="68" text-anchor="middle">직군 말투</text>
+      <rect class="bc" x="380" y="20" width="200" height="64" rx="10"/>
+      <text class="t" x="480" y="46" text-anchor="middle">project.py</text><text class="s" x="480" y="68" text-anchor="middle">팀 맥락 · 구성원 빼기</text>
+      <rect class="bc" x="630" y="20" width="200" height="64" rx="10"/>
+      <text class="t" x="730" y="46" text-anchor="middle">flow.py</text><text class="s" x="730" y="68" text-anchor="middle">분류 · 노드 · 지시문 · 규칙</text>
+
+      <rect class="bc" x="20" y="160" width="180" height="76" rx="10"/>
+      <text class="t" x="110" y="190" text-anchor="middle">api.py</text><text class="s" x="110" y="212" text-anchor="middle">앱과 주고받는 창구</text>
+      <rect x="300" y="150" width="340" height="96" rx="14" fill="var(--acc-soft)" stroke="var(--acc)" stroke-width="2"/>
+      <text class="t" x="470" y="186" text-anchor="middle" style="font-size:17px">orchestrator.py</text>
+      <text class="s" x="470" y="210" text-anchor="middle">순서를 정한다 — 분류 → 빠진 정보 → 노드</text>
+      <text class="s" x="470" y="230" text-anchor="middle">도구 반복 · 코드 규칙 적용</text>
+      <rect class="ba" x="760" y="160" width="180" height="76" rx="10"/>
+      <text class="t" x="850" y="190" text-anchor="middle">llm.py</text><text class="s" x="850" y="212" text-anchor="middle">서버 모델 · GPT 연결</text>
+
+      <rect class="bh" x="20" y="300" width="200" height="64" rx="10"/>
+      <text class="t" x="120" y="326" text-anchor="middle">approvals.py</text><text class="s" x="120" y="348" text-anchor="middle">승인 카드 대기</text>
+      <rect class="bc" x="250" y="300" width="220" height="64" rx="10"/>
+      <text class="t" x="360" y="326" text-anchor="middle">agents/tracker · trackers.py</text><text class="s" x="360" y="348" text-anchor="middle">GitHub · Jira · Notion · Slack</text>
+      <rect class="ba" x="500" y="300" width="230" height="64" rx="10"/>
+      <text class="t" x="615" y="326" text-anchor="middle">transcribe · diarize · minutes</text><text class="s" x="615" y="348" text-anchor="middle">회의 서기(STT · 화자 · 회의록)</text>
+      <rect class="bn" x="760" y="300" width="180" height="64" rx="10"/>
+      <text class="t" x="850" y="326" text-anchor="middle">store.py</text><text class="s" x="850" y="348" text-anchor="middle">대화 기록 SQLite</text>
+
+      <path class="ln" d="M230,84 L380,148" marker-end="url(#ar)"/>
+      <path class="ln" d="M480,84 V148" marker-end="url(#ar)"/>
+      <path class="ln" d="M730,84 L580,148" marker-end="url(#ar)"/>
+      <text class="s" x="470" y="118" text-anchor="end">지시문 네 겹</text>
+      <path class="ln" d="M202,198 H298" marker-start="url(#ar)" marker-end="url(#ar)"/>
+      <path class="ln" d="M642,198 H758" marker-start="url(#ar)" marker-end="url(#ar)"/>
+      <path class="ln" d="M360,248 L150,298" marker-end="url(#ar)"/>
+      <path class="ln" d="M430,248 L380,298" marker-end="url(#ar)"/>
+      <path class="ln" d="M520,248 L590,298" marker-end="url(#ar)"/>
+      <path class="ln" d="M600,248 L820,298" marker-end="url(#ar)"/>
+    </svg>
+  </figure>
+</section>
+
+<section id="improve">
+  <h2><span class="n">7</span>품질을 어떻게 올렸나 — 개선 방향 세 가지</h2>
+  <p>같은 질문 13개를 개발자 · 비개발자로 보내 3번씩 채점한다(78점). 기존 시나리오 32개도 함께 돌린다. GPT 로는 처음부터 77 / 78 이었고, 팀 서버 모델은 23 / 78 이었다. 그 차이를 줄이는 방법은 세 갈래다.</p>
+  <div class="dirs">
+    <div class="dir a"><h4>A. 지시문 보완</h4><p class="eg">노드 지시문을 고치고 판 번호를 올린다</p><dl>
+      <dt>해 본 것</dt><dd>통역 2판 60 → 67, 통역 3판 71 → 72</dd>
+      <dt>강점</dt><dd>고치기 쉽고 팀마다 맞출 수 있다</dd>
+      <dt>한계</dt><dd>작은 모델은 지시문을 지키지 않을 때가 있다. 3판 뒤에도 S4-1 은 3번 중 1번만 통과</dd></dl></div>
+    <div class="dir b"><h4>B. 코드 규칙</h4><p class="eg">흔들리는 판단을 코드가 먼저 정하거나 막는다</p><dl>
+      <dt>해 본 것</dt><dd>규칙 ① ~ ⑤ · 진행 답변 규칙 · 첫 호출 도구 필수. 지어낸 사람 이름 7 → 0</dd>
+      <dt>강점</dt><dd>매번 같게 동작하고 시험으로 고정된다. GPT 점수도 떨어지지 않았다</dd>
+      <dt>한계</dt><dd>낱말 규칙이 엉뚱한 말에 걸릴 수 있다(«윈도우 · edge»를 기기로 셈). 규칙이 늘면 관리할 것도 는다</dd></dl></div>
+    <div class="dir c"><h4>C. 모델 쪽</h4><p class="eg">일부 판단을 작은 전용 모델로 바꾸거나 모델을 바꾼다</p><dl>
+      <dt>해 본 것</dt><dd>의도 분류기 실험(KoELECTRA-small, 15MB · CPU 1.6ms). 시나리오는 서버 모델과 비슷, 사람 말투 82문장에서 32 ~ 36%</dd>
+      <dt>강점</dt><dd>호출 비용 · 시간이 준다</dd>
+      <dt>한계</dt><dd>학습 데이터가 모자라다. 지금 흐름에 연결하지 않았다</dd></dl></div>
+  </div>
+  <figure class="dia">
+    <svg viewBox="0 0 960 360" role="img" aria-label="서버 모델 점수 계단: 23, 34, 41, 48, 60, 67, 71, 72, 73. GPT 77">
+      <line x1="60" y1="280" x2="940" y2="280" stroke="#c3c9d6" stroke-width="1.5"/>
+      <line x1="60" y1="62.8" x2="940" y2="62.8" stroke="#7a8296" stroke-width="1.5" stroke-dasharray="6 5"/>
+      <text class="s" x="60" y="54">GPT 77 / 78 (같은 질문 세트)</text>
+      <text class="s" x="52" y="284" text-anchor="end">0</text>
+      <text class="s" x="52" y="66" text-anchor="end">78</text>
+      <g>
+        <rect x="80" y="215.1" width="62" height="64.9" rx="4" fill="#c3c9d6"/><text class="t" x="111" y="239.1" text-anchor="middle" style="fill:#3d4456">23</text><text class="s" x="111" y="302" text-anchor="middle">처음</text>
+        <rect x="175" y="184.1" width="62" height="95.9" rx="4" fill="#6d28d9"/><text class="t" x="206" y="208.1" text-anchor="middle" style="fill:#fff">34</text><text class="s" x="206" y="302" text-anchor="middle">B·C·A·D</text>
+        <rect x="270" y="164.4" width="62" height="115.6" rx="4" fill="#2563eb"/><text class="t" x="301" y="188.4" text-anchor="middle" style="fill:#fff">41</text><text class="s" x="301" y="302" text-anchor="middle">규칙 ①~③</text>
+        <rect x="365" y="144.6" width="62" height="135.4" rx="4" fill="#2563eb"/><text class="t" x="396" y="168.6" text-anchor="middle" style="fill:#fff">48</text><text class="s" x="396" y="302" text-anchor="middle">규칙 ④</text>
+        <rect x="460" y="110.8" width="62" height="169.2" rx="4" fill="#2563eb"/><text class="t" x="491" y="134.8" text-anchor="middle" style="fill:#fff">60</text><text class="s" x="491" y="302" text-anchor="middle">진행 답변</text>
+        <rect x="555" y="91" width="62" height="189" rx="4" fill="#f08c00"/><text class="t" x="586" y="115.0" text-anchor="middle" style="fill:#fff">67</text><text class="s" x="586" y="302" text-anchor="middle">통역 2판</text>
+        <rect x="650" y="79.7" width="62" height="200.3" rx="4" fill="#2563eb"/><text class="t" x="681" y="103.7" text-anchor="middle" style="fill:#fff">71</text><text class="s" x="681" y="302" text-anchor="middle">규칙 ⑤</text>
+        <rect x="745" y="76.9" width="62" height="203.1" rx="4" fill="#f08c00"/><text class="t" x="776" y="100.9" text-anchor="middle" style="fill:#fff">72</text><text class="s" x="776" y="302" text-anchor="middle">통역 3판</text>
+        <rect x="840" y="74.1" width="62" height="205.9" rx="4" fill="#2563eb"/><text class="t" x="871" y="98.1" text-anchor="middle" style="fill:#fff">73</text><text class="s" x="871" y="302" text-anchor="middle">첫 호출 도구</text>
+      </g>
+      <g transform="translate(80,330)">
+        <rect width="14" height="14" rx="3" fill="#f08c00"/><text class="s" x="20" y="12">A 지시문</text>
+        <rect x="120" width="14" height="14" rx="3" fill="#2563eb"/><text class="s" x="140" y="12">B 코드 규칙</text>
+        <rect x="260" width="14" height="14" rx="3" fill="#6d28d9"/><text class="s" x="280" y="12">A + B 함께</text>
+      </g>
+    </svg>
+    <figcaption>서버 모델(Qwen3-VL-8B AWQ) 질문 세트 3번 합계, 10/28. 각 단계는 앞 단계 위에 더한 것이다. 결과 파일은 측정 README 에 실행마다 남아 있다.</figcaption>
+  </figure>
+  <details class="fold"><summary>세 방향 비교표</summary><div class="tbl"><table>
+    <tr><th>방향</th><th>하는 일</th><th>10/28 에 해 본 것(서버 모델)</th><th>강점</th><th>한계</th></tr>
+    <tr><td>A. 지시문 보완</td><td>노드 지시문을 고치고 판 번호를 올린다</td><td>통역 2판 60 → 67, 통역 3판 71 → 72</td><td>고치기 쉽고 팀마다 맞출 수 있다</td><td>작은 모델은 지시문을 지키지 않을 때가 있다</td></tr>
+    <tr><td>B. 코드 규칙</td><td>흔들리는 판단을 코드가 먼저 정하거나 막는다</td><td>①~③ 34 → 41, ④ 41 → 48, 진행 답변 48 → 60, ⑤ 67 → 71, 첫 호출 도구 72 → 73</td><td>매번 같게 동작, 시험으로 고정. 지어낸 사람 7 → 0</td><td>낱말 규칙이 엉뚱한 말에 걸림. 규칙 관리가 는다</td></tr>
+    <tr><td>C. 모델 쪽</td><td>작은 전용 모델 · 모델 교체</td><td>의도 분류기 실험: 시나리오는 비슷, 사람 말투 32 ~ 36%</td><td>호출 비용 · 시간이 준다</td><td>학습 데이터 부족. 흐름에 연결 안 함</td></tr>
+  </table></div></details>
+  <p>남은 약점은 요청 정리 3 / 6(비슷한 이슈가 있으면 승인 카드 대신 되물음)과 자주 흔들리는 시나리오 S1-4 · S4-dev-explain-04 다.</p>
+</section>
+
+<section id="folders">
+  <h2><span class="n">8</span>폴더 구조</h2>
+<pre class="tree"><b>app/</b>          <em>Flutter 앱 (lib/ui · state · api)</em>
+<b>host/</b>         <em>매니저 호스트</em>
+├─ <b>agent_host/</b>   orchestrator.py <em>순서</em> · flow.py <em>분류 · 노드 · 지시문</em> · llm.py <em>모델 연결</em>
+│                project.py <em>팀 맥락</em> · trackers.py <em>GitHub 등</em> · store.py <em>SQLite</em>
+│                transcribe.py · diarize.py · minutes.py <em>회의 서기</em>
+├─ <b>agents/</b>       <em>도구 묶음: tracker(작업 도구) · fileflow(PC 파일 정리)</em>
+├─ <b>presets/</b>      <em>직군 말투 (dev · non_dev)</em>
+└─ <b>tests/</b>        <em>호스트 시험 739 / 740 통과 (실패 1 은 원래 있던 것)</em>
+<b>server/</b>       <em>GPU 서버 운영: compose.yml · gateway(호출 기록) · dashboard · ops.py</em>
+<b>ml/intent/</b>    <em>의도 분류 소형 모델 실험 (흐름에 연결 안 함)</em>
+<b>scripts/</b>      <em>측정 도구: eval_roles.py · run_scenarios.py · eval_meeting.py · compare_stt.py · score_ocr.py</em>
+<b>docs/</b>         flow/ <em>설명 페이지 셋</em> · decisions/ <em>모델 선정 · 서빙 결정</em> · tests/ <em>측정 결과</em>
+              devlog/ · retro/ · planning/
+<b>skills/</b>       <em>팀이 같이 쓰는 AI 작업 스킬 (일일 기록 · 문서 문장 · 지시문 페이지 등)</em></pre>
+</section>
+
+<section id="ask">
+  <h2><span class="n">9</span>피드백 받고 싶은 것</h2>
+  <ol class="ask">
+    <li>A · B · C 를 어떤 기준으로 나눠 쓰면 좋을지. 지금은 «작은 모델이 반복해서 틀리는 판단은 B, 말투 · 내용은 A, C 는 실험만»으로 나눴다.</li>
+    <li>B 를 늘릴수록 규칙이 많아진다. 규칙을 언제 지시문으로 되돌리거나 C 로 옮길지.</li>
+    <li>남은 약점 중 요청 정리(비슷한 이슈가 있을 때 되물을지 · 새로 만들지)를 어느 방향으로 풀지.</li>
+  </ol>
+</section>
+
+<section id="more">
+  <h2><span class="n">10</span>함께 볼 자료</h2>
+  <div class="tbl"><table>
+    <tr><th>자료</th><th>보여 주는 것</th></tr>
+    <tr><td><a href="../flow/service-explained/ai-service-explained.html">서비스 전체 흐름</a></td><td>상황별로 사람 · 코드 · AI 가 움직이는 순서와 코드 근거</td></tr>
+    <tr><td><a href="../flow/prompts/manager-prompts.html">지시문과 실제 답</a></td><td>각 단계의 모델이 받은 지시문과 돌려준 답(녹화)</td></tr>
+    <tr><td><a href="../flow/portfolio/portfolio.html">왜 이렇게 만들었나</a></td><td>모델 선정 이유 · 지시문 검증 과정</td></tr>
+    <tr><td><a href="../tests/role-pairs/README.md">측정 README</a></td><td>단계별 점수와 결과 파일</td></tr>
+    <tr><td><a href="2026-10-29-project-structure.md">이 페이지의 글 원본</a></td><td>같은 내용의 md</td></tr>
+  </table></div>
+</section>
+</main>
+</div>
+
+<script>
+(function(){
+  var links=[].slice.call(document.querySelectorAll('nav.toc a'));
+  var secs=links.map(function(a){return document.getElementById(a.getAttribute('href').slice(1))});
+  function spy(){
+    var y=window.scrollY+80, cur=0;
+    secs.forEach(function(s,i){if(s&&s.offsetTop<=y)cur=i});
+    if(window.innerHeight+window.scrollY>=document.body.scrollHeight-2)cur=secs.length-1;
+    links.forEach(function(a,i){a.setAttribute('aria-current',i===cur?'true':'false')});
+  }
+  window.addEventListener('scroll',spy,{passive:true});
+  window.addEventListener('resize',spy);
+  spy();
+})();
+</script>
+</body>
+</html>
