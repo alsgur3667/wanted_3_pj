@@ -271,3 +271,44 @@ def test_start_background_flushes_on_startup(tmp_path):
                 break
             time.sleep(0.05)
     assert [g["uid"] for g in server.got] == ["a"]
+
+
+# ── 리뷰 지적(10/29): 404 · 잘린 줄 ──
+class _Status(_Server):
+    def __init__(self, code):
+        super().__init__()
+        self.code = code
+
+    async def __call__(self, request):
+        self.requests += 1
+        return httpx.Response(self.code, text="없음")
+
+
+def test_404_keeps_outbox(tmp_path):   # 게이트웨이를 다시 배포하기 전 · 주소 잘못: 지우지 않는다
+    _write_outbox(tmp_path, [json.dumps(_rec("a"))])
+    for code in (404, 401, 429):
+        asyncio.run(_sender(tmp_path, _Status(code)).flush())
+    assert _outbox(tmp_path) == ["a"]
+
+
+def test_v1_suffix_is_removed(tmp_path):
+    _, sender = call_log_from_env({"CALL_LOG_URL": "http://127.0.0.1:8210/v1/"}, _Model(), tmp_path / "host.db")
+    assert sender.url == "http://127.0.0.1:8210"
+
+
+def test_partial_last_line_does_not_eat_next_record(tmp_path):   # 쓰다가 꺼져 줄 끝 \n 이 없다
+    server = _Server()
+    (tmp_path / "call-outbox.jsonl").write_text('{"uid": "a", "ts": "2026', encoding="utf-8")
+    s = _sender(tmp_path, server)
+    s.submit(_rec("b"))
+    asyncio.run(s.flush())
+    assert [g["uid"] for g in server.got] == ["b"]
+
+
+def test_cut_korean_byte_does_not_stop_flush(tmp_path):   # 한글 글자 중간에서 잘린 줄
+    server = _Server()
+    good = json.dumps(_rec("b"), ensure_ascii=False).encode()
+    cut = json.dumps({"uid": "a", "prompt_head": "쿠폰"}, ensure_ascii=False).encode()[:-4]
+    (tmp_path / "call-outbox.jsonl").write_bytes(cut + b"\n" + good + b"\n")
+    asyncio.run(_sender(tmp_path, server).flush())
+    assert [g["uid"] for g in server.got] == ["b"] and _outbox(tmp_path) == []

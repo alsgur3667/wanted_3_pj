@@ -83,12 +83,15 @@ def _ms(started: float) -> int:
 class CallLogSender:
     """기록을 대기 파일(jsonl)에 먼저 쌓고, 게이트웨이 POST /log 로 보낸다. 서버가 받았다고 답한 uid 만 지운다.
 
-    - 4xx(형식 거절): 그 묶음을 지운다(끝없이 다시 보내지 않게). 5xx · 연결 실패: 그대로 두고 다음에 다시 보낸다
+    - 422 · 413(게이트웨이가 형식을 거절): 그 묶음을 지운다(끝없이 다시 보내지 않게).
+      그 밖의 응답(404 · 401 · 429 · 5xx)과 연결 실패: 그대로 두고 다음에 다시 보낸다 — 배포 전 게이트웨이 · 잘못된 주소에 기록을 잃지 않게
+    - 쓰다가 꺼져 끊긴 줄 · 글자가 중간에 잘린 줄은 깨진 줄로 버리고, 다음 기록은 새 줄에서 시작한다
     - 깨진 줄 · keep_days 가 지난 줄은 보내지 않고 지운다
     - 대기 파일을 고치는 곳은 잠금 하나로 줄 세운다. 지울 때는 파일을 다시 읽어, 보내는 동안 새로 붙은 줄을 잃지 않는다
     """
 
     BATCH = 500
+    REJECTED = (413, 422)   # 게이트웨이 POST /log 가 «형식이 틀렸다»로 돌려주는 응답만
 
     def __init__(self, url: str, outbox: Path, http: httpx.AsyncClient | None = None, keep_days: int = 30,
                  timeout: float = 5.0):
@@ -103,8 +106,10 @@ class CallLogSender:
         try:
             with self._file_lock:
                 self.outbox.parent.mkdir(parents=True, exist_ok=True)
-                with self.outbox.open("a", encoding="utf-8") as f:
-                    f.write(json.dumps(row, ensure_ascii=False) + "\n")
+                with self.outbox.open("ab") as f:
+                    if f.tell() and not self._ends_with_newline():   # 쓰다가 꺼져 줄이 끊겼으면 새 줄로 시작한다
+                        f.write(b"\n")
+                    f.write((json.dumps(row, ensure_ascii=False) + "\n").encode("utf-8"))
         except OSError as e:
             log.warning("호출 기록 대기 파일에 쓰지 못했다: %s", e)
             return
@@ -133,11 +138,12 @@ class CallLogSender:
                 except httpx.HTTPError as e:
                     log.info("호출 기록을 보내지 못했다(다음에 다시): %s", e)
                     break
-                if 400 <= r.status_code < 500:
+                if r.status_code in self.REJECTED:
                     log.warning("게이트웨이가 호출 기록 %d개를 거절했다(%d): %s", len(batch), r.status_code, r.text[:200])
                     drop |= {row["uid"] for row in batch}
                     continue
-                if r.status_code >= 500:
+                if r.status_code >= 300:
+                    log.info("게이트웨이 응답 %d — 호출 기록을 남겨 두고 다음에 다시 보낸다", r.status_code)
                     break
                 try:
                     got = set(r.json().get("uids") or [])
@@ -158,6 +164,15 @@ class CallLogSender:
                 log.warning("호출 기록 다시 보내기 실패: %s", e)
             await asyncio.sleep(every)
 
+    def _ends_with_newline(self) -> bool:
+        with self.outbox.open("rb") as f:
+            f.seek(-1, os.SEEK_END)
+            return f.read(1) == b"\n"
+
+    def _lines(self) -> list[str]:
+        """한 줄씩. 글자가 중간에 잘린 줄(쓰다가 꺼짐)이 있어도 읽기 전체가 멈추지 않게 바꿔 읽는다 — 그 줄은 깨진 줄로 버린다."""
+        return self.outbox.read_bytes().decode("utf-8", errors="replace").splitlines() if self.outbox.exists() else []
+
     def _client(self) -> httpx.AsyncClient:
         if self._http is None:
             self._http = httpx.AsyncClient()
@@ -168,7 +183,7 @@ class CallLogSender:
         cut = datetime.now(timezone.utc) - timedelta(days=self.keep_days)
         rows, drop = [], set()
         with self._file_lock:
-            lines = self.outbox.read_text(encoding="utf-8").splitlines() if self.outbox.exists() else []
+            lines = self._lines()
         for line in lines:
             if not line.strip():
                 continue
@@ -189,7 +204,7 @@ class CallLogSender:
 
     def _remove(self, drop: set) -> None:
         with self._file_lock:
-            lines = self.outbox.read_text(encoding="utf-8").splitlines() if self.outbox.exists() else []
+            lines = self._lines()
             keep = []
             for line in lines:
                 if not line.strip():
@@ -208,7 +223,9 @@ class CallLogSender:
 def call_log_from_env(env, llm, db_path: Path):
     """(모델 연결, 보내는 쪽). OpenAI 로 바로 갈 때(base_url 없음)와 CALL_LOG_URL 이 있을 때만 감싼다.
     게이트웨이를 거치는 호출은 게이트웨이가 기록하므로 감싸지 않는다(두 번 남지 않게)."""
-    url = (env.get("CALL_LOG_URL") or "").strip()
+    url = (env.get("CALL_LOG_URL") or "").strip().rstrip("/")
+    if url.endswith("/v1"):   # OPENAI_BASE_URL 처럼 /v1 을 붙여도 /log 로 간다(/v1/log 는 게이트웨이의 모델 중계로 빠진다)
+        url = url[:-3]
     if not url or getattr(llm, "base_url", None):
         return llm, None
     sender = CallLogSender(url, Path(db_path).parent / "call-outbox.jsonl")
