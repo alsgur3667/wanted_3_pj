@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>코드 연결 지도</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+/* 글꼴 · 색은 docs/flow/shared/tokens.css 와 같은 값(docs/flow/DESIGN.md 2절) */
+:root{
+  --ink:#1a1f2e;--sub:#5f677a;--line:#e3e6ee;--bg:#f6f7fa;--paper:#fff;--soft:#f1f3f7;
+  --acc:#635bff;--acc-soft:#efeeff;
+  --human:#fff3e0;--human-line:#f08c00;--code:#e8f0ff;--code-line:#2563eb;--ai:#f3ecff;--ai-line:#6d28d9;
+  --ok:#e6f7ef;--ok-line:#12a05c;
+  --note:#fff6e5;--note-line:#f0b429;--r:14px;--head:56px;
+  --font:"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --mono:Consolas,"D2Coding",monospace;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--head) + 16px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15.5px;line-height:1.65}
+a{color:var(--acc)}
+a:focus-visible,summary:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+code,pre{font-family:var(--mono)}
+code{font-size:.92em;background:var(--soft);padding:1px 5px;border-radius:5px}
+
+header.top{position:sticky;top:0;z-index:10;height:var(--head);display:flex;align-items:center;gap:14px;padding:0 24px;background:rgba(255,255,255,.94);border-bottom:1px solid var(--line);backdrop-filter:blur(6px)}
+header.top h1{margin:0;font-size:18px;font-weight:800;letter-spacing:-.01em}
+header.top .date{font-size:13px;color:var(--sub)}
+
+.wrap{display:grid;grid-template-columns:220px minmax(0,1fr);gap:32px;max-width:1240px;margin:0 auto;padding:24px}
+nav.toc{position:sticky;top:calc(var(--head) + 24px);align-self:start;font-size:14px}
+nav.toc ol{list-style:none;margin:0;padding:0;border-left:2px solid var(--line)}
+nav.toc a{display:block;padding:5px 12px;margin-left:-2px;border-left:2px solid transparent;color:var(--sub);text-decoration:none}
+nav.toc a:hover{color:var(--ink)}
+nav.toc a[aria-current=true]{color:var(--acc);border-left-color:var(--acc);font-weight:700}
+main{min-width:0}
+
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 28px}
+.kpi{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.kpi b{display:block;font-size:24px;font-weight:800;color:var(--acc);line-height:1.2}
+.kpi span{display:block;font-size:14px;font-weight:600}
+.kpi small{display:block;font-size:12px;color:var(--sub)}
+
+section{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:24px 28px;margin:0 0 20px}
+section h2{margin:0 0 12px;font-size:21px;letter-spacing:-.01em}
+section h2 .n{color:var(--acc);margin-right:8px}
+section h3{font-size:16px;margin:22px 0 8px}
+section p,section ul,section ol{max-width:76ch}
+.lead{font-size:17px;font-weight:600}
+.note{background:var(--note);border-left:4px solid var(--note-line);border-radius:8px;padding:10px 14px;margin:14px 0;font-size:14.5px}
+
+figure.dia{margin:16px 0 8px;padding:14px;background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow-x:auto}
+figure.dia svg{display:block;width:100%;min-width:860px;height:auto}
+figure.dia figcaption{font-size:13px;color:var(--sub);margin-top:8px}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--sub);margin:6px 0 0}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px;border:1.5px solid}
+.lg-h{background:var(--human);border-color:var(--human-line)!important}
+.lg-c{background:var(--code);border-color:var(--code-line)!important}
+.lg-a{background:var(--ai);border-color:var(--ai-line)!important}
+.lg-o{background:var(--ok);border-color:var(--ok-line)!important}
+
+.tbl{overflow-x:auto;margin:12px 0}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{border-bottom:1px solid var(--line);padding:9px 10px;text-align:left;vertical-align:top}
+th{background:var(--soft);font-weight:700;white-space:nowrap}
+td.num{white-space:nowrap;font-weight:700}
+
+.dirs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}
+.dir{border:1px solid var(--line);border-top:4px solid;border-radius:12px;padding:14px 16px;background:var(--paper)}
+.dir.a{border-top-color:#f08c00}.dir.b{border-top-color:#2563eb}.dir.c{border-top-color:#12a05c}
+.dir h4{margin:0 0 4px;font-size:16px}
+.dir .eg{font-size:13px;color:var(--sub);margin:0 0 8px}
+.dir dl{margin:0;font-size:14px}
+.dir dt{font-weight:700;margin-top:8px}
+.dir dd{margin:2px 0 0}
+
+pre.tree{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:16px 18px;font-size:13.5px;line-height:1.7;overflow-x:auto;margin:12px 0}
+pre.tree b{color:var(--acc)}
+pre.tree em{font-style:normal;color:var(--sub)}
+
+details.fold{margin:10px 0;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
+details.fold>summary{cursor:pointer;padding:10px 14px;font-weight:700;font-size:14.5px}
+details.fold>div{padding:0 14px 12px}
+
+ol.ask{padding-left:22px}
+ol.ask li{margin:8px 0}
+
+/* SVG 도면 */
+.dia text{font-family:var(--font)}
+.t{font-size:15px;font-weight:700;fill:var(--ink)}
+.s{font-size:14px;fill:var(--sub)}
+.zl{font-size:14px;font-weight:700;fill:var(--sub)}
+.bh{fill:var(--human);stroke:var(--human-line);stroke-width:1.5}
+.bc{fill:var(--code);stroke:var(--code-line);stroke-width:1.5}
+.ba{fill:var(--ai);stroke:var(--ai-line);stroke-width:1.5}
+.bo{fill:var(--ok);stroke:var(--ok-line);stroke-width:1.5}
+.bn{fill:var(--paper);stroke:#c9cfdc;stroke-width:1.5}
+.z{fill:rgba(255,255,255,.6);stroke:#c3c9d6;stroke-width:1.5;stroke-dasharray:7 5}
+.ln{fill:none;stroke:#7a8296;stroke-width:1.6}
+.ln.dash{stroke-dasharray:6 5}
+.ln.acc{stroke:var(--acc);stroke-width:2}
+
+@media (max-width:900px){
+  .wrap{grid-template-columns:minmax(0,1fr);padding:16px}
+  nav.toc{position:static}
+  nav.toc ol{display:flex;flex-wrap:wrap;gap:4px;border:0}
+  nav.toc a{border:1px solid var(--line);border-radius:999px;padding:3px 10px;margin:0;font-size:13px;background:var(--paper)}
+  nav.toc a[aria-current=true]{border-color:var(--acc)}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dirs{grid-template-columns:minmax(0,1fr)}
+  section{padding:18px 16px}
+  header.top{padding:0 16px}
+  header.top h1{font-size:16px}
+  header.top .date{display:none}
+  .tbl td:first-child{min-width:5.5em}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>코드 연결 지도</h1>
+  <span class="date">2026-10-29 · main <code>8322633</code></span>
+</header>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7a8296"/></marker>
+    <marker id="ara" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#635bff"/></marker>
+  </defs>
+</svg>
+
+<div class="wrap">
+<nav class="toc" aria-label="목차">
+  <ol>
+    <li><a href="#scope">무엇을 읽었나</a></li>
+    <li><a href="#areas">영역 사이 연결</a></li>
+    <li><a href="#core">호스트 안쪽 연결</a></li>
+    <li><a href="#hubs">가장 많이 연결된 곳</a></li>
+    <li><a href="#check">코드와 대조</a></li>
+    <li><a href="#limits">지도로 알 수 없는 것</a></li>
+    <li><a href="#seen">새로 보인 것</a></li>
+    <li><a href="#rebuild">다시 만드는 방법</a></li>
+  </ol>
+</nav>
+
+<main>
+<div class="kpis">
+  <div class="kpi"><b>2,026</b><span>노드</span><small>함수 · 클래스 · 설정 · 개념</small></div>
+  <div class="kpi"><b>3,747</b><span>연결</span><small>95% 는 코드에서 바로 읽음</small></div>
+  <div class="kpi"><b>12 / 12</b><span>추정 연결 대조</span><small>무작위 표본이 원본 줄과 일치</small></div>
+  <div class="kpi"><b>29개</b><span>손으로 보정한 연결</span><small>코드가 지시문 파일을 읽는 선</small></div>
+</div>
+
+<section id="scope">
+  <h2><span class="n">1</span>무엇을 읽었나</h2>
+  <p class="lead">graphify 로 코드와 흐름 문서를 읽어 «무엇이 무엇과 이어지나» 지도를 만들고, 그 지도를 실제 코드와 맞춰 봤다.</p>
+  <div class="tbl"><table>
+    <tr><th>영역</th><th>폴더</th><th>파일</th><th>노드</th><th>묶음</th></tr>
+    <tr><td>앱</td><td><code>app/lib/</code></td><td class="num">21</td><td class="num">515</td><td class="num">18</td></tr>
+    <tr><td>호스트 코어</td><td><code>host/agent_host/</code></td><td class="num">27</td><td class="num">560</td><td class="num">36</td></tr>
+    <tr><td>지시문 · 코드 규칙</td><td><code>host/prompts/</code></td><td class="num">30</td><td class="num">119</td><td class="num">9</td></tr>
+    <tr><td>직원(에이전트)</td><td><code>host/agents/</code></td><td class="num">2</td><td class="num">73</td><td class="num">3</td></tr>
+    <tr><td>파일 정리 코어</td><td><code>host/fileflow/</code></td><td class="num">12</td><td class="num">160</td><td class="num">9</td></tr>
+    <tr><td>서버</td><td><code>server/</code></td><td class="num">12</td><td class="num">332</td><td class="num">27</td></tr>
+    <tr><td>흐름 문서</td><td><code>docs/flow/</code> README · DESIGN · yaml</td><td class="num">7</td><td class="num">84</td><td class="num">4</td></tr>
+  </table></div>
+  <ul>
+    <li><b>노드</b>는 지도의 점 하나다. 함수 · 클래스 · 설정 항목 · 문서 속 개념이 각각 노드가 된다. 외부 라이브러리 노드 183개는 표에서 뺐다.</li>
+    <li><b>묶음</b>은 서로 많이 이어진 노드를 도구가 자동으로 모은 덩어리다.</li>
+    <li>테스트, 페이지 생성 코드(<code>docs/flow/**/build/</code>), HTML · CSS · 그림은 읽지 않았다.</li>
+  </ul>
+  <div class="note">기준 코드는 main <code>8322633</code> 이다. 지시문을 <code>host/prompts/</code> 로 옮긴 PR #155 까지 들어 있다.</div>
+</section>
+
+<section id="areas">
+  <h2><span class="n">2</span>영역 사이 연결</h2>
+  <p>지도만 보면 앱 · 호스트 · 서버가 세 섬으로 떨어져 보인다. 실제로는 HTTP 로 이어져 있다. 점선은 지도에 없어서 손으로 그린 연결이다.</p>
+  <figure class="dia">
+    <svg viewBox="0 0 960 420" role="img" aria-label="영역 지도: 앱, 호스트 코어, 지시문 폴더, 직원, 파일 정리 코어, 흐름 문서, 서버와 그 사이 연결">
+      <rect class="z" x="250" y="40" width="460" height="340" rx="16"/>
+      <text class="zl" x="266" y="64">호스트(Python)</text>
+      <rect class="z" x="740" y="40" width="200" height="340" rx="16"/>
+      <text class="zl" x="756" y="64">팀 서버</text>
+
+      <rect class="bc" x="30" y="90" width="180" height="84" rx="10"/>
+      <text class="t" x="120" y="120" text-anchor="middle">앱 · Flutter</text>
+      <text class="s" x="120" y="142" text-anchor="middle">app/lib · 21개 파일</text>
+      <text class="s" x="120" y="160" text-anchor="middle">노드 515 · 묶음 18</text>
+
+      <rect class="bn" x="30" y="270" width="180" height="84" rx="10"/>
+      <text class="t" x="120" y="300" text-anchor="middle">흐름 문서</text>
+      <text class="s" x="120" y="322" text-anchor="middle">docs/flow · 7개 파일</text>
+      <text class="s" x="120" y="340" text-anchor="middle">노드 84 · 묶음 4</text>
+
+      <rect class="bc" x="280" y="84" width="200" height="96" rx="10"/>
+      <text class="t" x="380" y="114" text-anchor="middle">호스트 코어</text>
+      <text class="s" x="380" y="136" text-anchor="middle">agent_host · 27개 파일</text>
+      <text class="s" x="380" y="154" text-anchor="middle">API · 오케스트레이터 · 흐름</text>
+      <text class="s" x="380" y="172" text-anchor="middle">노드 560 · 묶음 36</text>
+
+      <rect class="bh" x="525" y="84" width="165" height="76" rx="10"/>
+      <text class="t" x="607" y="110" text-anchor="middle">지시문 폴더</text>
+      <text class="s" x="607" y="130" text-anchor="middle">host/prompts · 30개</text>
+      <text class="s" x="607" y="148" text-anchor="middle">노드 119 · 묶음 9</text>
+
+      <rect class="ba" x="280" y="262" width="200" height="92" rx="10"/>
+      <text class="t" x="380" y="292" text-anchor="middle">직원 2명</text>
+      <text class="s" x="380" y="314" text-anchor="middle">agents/tracker · fileflow</text>
+      <text class="s" x="380" y="332" text-anchor="middle">노드 73 · 묶음 3</text>
+
+      <rect class="bc" x="525" y="262" width="165" height="92" rx="10"/>
+      <text class="t" x="607" y="292" text-anchor="middle">파일 정리 코어</text>
+      <text class="s" x="607" y="314" text-anchor="middle">fileflow · 12개 파일</text>
+      <text class="s" x="607" y="332" text-anchor="middle">노드 160 · 묶음 9</text>
+
+      <rect class="bo" x="765" y="90" width="150" height="110" rx="10"/>
+      <text class="t" x="840" y="120" text-anchor="middle">서버</text>
+      <text class="s" x="840" y="142" text-anchor="middle">게이트웨이 · 상태판</text>
+      <text class="s" x="840" y="160" text-anchor="middle">compose · ops.py</text>
+      <text class="s" x="840" y="178" text-anchor="middle">노드 332 · 묶음 27</text>
+
+      <path class="ln dash" d="M210,132 L280,132" marker-end="url(#ar)"/>
+      <text class="s" x="245" y="122" text-anchor="middle">HTTP</text>
+      <path class="ln acc" d="M480,122 L525,122" marker-end="url(#ara)"/>
+      <text class="s" x="502" y="112" text-anchor="middle">읽기</text>
+      <path class="ln" d="M380,180 L380,262" marker-end="url(#ar)" marker-start="url(#ar)"/>
+      <text class="s" x="390" y="232">spec.py · trackers.py</text>
+      <path class="ln" d="M480,308 L525,308" marker-end="url(#ar)"/>
+      <path class="ln dash" d="M470,180 C560,235 700,235 765,185" marker-end="url(#ar)"/>
+      <text class="s" x="700" y="246" text-anchor="middle">HTTP · LLM · STT</text>
+      <path class="ln acc" d="M210,300 C250,300 250,170 280,160" marker-end="url(#ara)"/>
+      <text class="s" x="228" y="250" text-anchor="end">문서에서</text>
+      <text class="s" x="228" y="268" text-anchor="end">뽑은 연결</text>
+    </svg>
+    <figcaption>실선은 지도에 있는 연결, 점선은 지도에 없어서 손으로 그린 HTTP 연결이다. 보라색 선은 문서에서 뽑았거나 손으로 보정한 연결이다.</figcaption>
+  </figure>
+  <div class="tbl"><table>
+    <tr><th>연결</th><th>지도</th><th>근거</th></tr>
+    <tr><td>앱 → 호스트</td><td>없음</td><td>앱(Dart)은 HTTP 로 호스트(Python)를 부른다. 도구는 언어가 다른 코드 사이를 잇지 않는다. <code>api/host_client.dart</code> → <code>agent_host/api.py</code></td></tr>
+    <tr><td>호스트 코어 → 지시문 폴더</td><td>손으로 넣음</td><td>코드가 <code>prompts.py</code> 로 <code>host/prompts/</code> 의 md · yaml 을 읽는다. 도구가 파일 읽기를 잡지 못해 5절에서 보정했다</td></tr>
+    <tr><td>호스트 코어 ↔ 직원</td><td>있음</td><td>직원 도구는 <code>spec.py</code> 의 <code>ToolContext</code> · <code>tool()</code> 로 만든다. 작업 도구 직원은 <code>trackers.py</code> 를 부른다</td></tr>
+    <tr><td>직원 → 파일 정리 코어</td><td>있음</td><td>파일 정리 직원이 <code>fileflow/</code> 의 계획 · 이동 · 색인을 부른다</td></tr>
+    <tr><td>호스트 → 서버</td><td>없음</td><td>호스트는 HTTP 로 서버의 LLM · STT 를 부른다(<code>llm.py</code> · <code>transcribe.py</code>)</td></tr>
+    <tr><td>흐름 문서 → 호스트</td><td>있음</td><td><code>docs/flow/README.md</code> 와 <code>host/prompts/README.md</code> 가 지시문 네 겹과 한 턴의 순서를 설명한다</td></tr>
+  </table></div>
+</section>
+
+<section id="core">
+  <h2><span class="n">3</span>호스트 안쪽 연결</h2>
+  <p>오케스트레이터(한 턴을 처음부터 끝까지 진행하는 부분)가 가운데 있다. 선 위 숫자는 두 파일(또는 폴더) 사이의 지도 연결 수이고, 선이 굵을수록 많이 이어져 있다. 12개 이상만 그렸다.</p>
+  <figure class="dia">
+    <svg viewBox="0 0 960 560" role="img" aria-label="호스트 안쪽 연결 수: 오케스트레이터를 가운데 두고 지시문 폴더, 흐름 노드, API, 저장소, LLM, 받아쓰기, 아래쪽 직원 도구">
+      <rect class="z" x="40" y="430" width="880" height="115" rx="16"/>
+      <text class="zl" x="56" y="454">직원 도구 쪽</text>
+
+      <path class="ln acc" style="stroke-width:5.4" d="M480,80 L480,140"/>
+      <text class="t" x="494" y="116">27</text>
+      <path class="ln" style="stroke-width:6.6" d="M480,200 L480,295"/>
+      <text class="t" x="494" y="254">36</text>
+      <path class="ln" style="stroke-width:4.6" d="M400,327 L270,330"/>
+      <text class="t" x="335" y="318" text-anchor="middle">22</text>
+      <path class="ln" style="stroke-width:5.2" d="M175,220 L168,300"/>
+      <text class="t" x="186" y="266">26</text>
+      <path class="ln" style="stroke-width:3.5" d="M560,305 L700,205"/>
+      <text class="t" x="608" y="246" text-anchor="end">14</text>
+      <path class="ln" style="stroke-width:3.5" d="M560,330 L700,330"/>
+      <text class="t" x="630" y="320" text-anchor="middle">14</text>
+      <path class="ln" style="stroke-width:7.6" d="M270,505 L385,505"/>
+      <text class="t" x="327" y="495" text-anchor="middle">43</text>
+      <path class="ln" style="stroke-width:3.2" d="M575,505 L700,505"/>
+      <text class="t" x="637" y="495" text-anchor="middle">12</text>
+
+      <rect class="bh" x="385" y="20" width="190" height="60" rx="10"/>
+      <text class="t" x="480" y="46" text-anchor="middle">지시문 폴더</text>
+      <text class="s" x="480" y="66" text-anchor="middle">host/prompts/</text>
+      <rect class="bc" x="385" y="140" width="190" height="60" rx="10"/>
+      <text class="t" x="480" y="166" text-anchor="middle">흐름 노드 · 승인</text>
+      <text class="s" x="480" y="186" text-anchor="middle">flow.py · approvals.py</text>
+      <rect class="bc" x="80" y="160" width="190" height="60" rx="10"/>
+      <text class="t" x="175" y="186" text-anchor="middle">호스트 HTTP API</text>
+      <text class="s" x="175" y="206" text-anchor="middle">api.py</text>
+      <rect class="ba" x="700" y="160" width="180" height="60" rx="10"/>
+      <text class="t" x="790" y="186" text-anchor="middle">LLM 연결</text>
+      <text class="s" x="790" y="206" text-anchor="middle">llm.py</text>
+      <rect class="bc" x="60" y="300" width="210" height="60" rx="10"/>
+      <text class="t" x="165" y="326" text-anchor="middle">저장소 · 프로젝트 설정</text>
+      <text class="s" x="165" y="346" text-anchor="middle">store.py · project.py</text>
+      <rect class="bo" x="400" y="295" width="160" height="64" rx="10" style="stroke-width:2.5"/>
+      <text class="t" x="480" y="322" text-anchor="middle">오케스트레이터</text>
+      <text class="s" x="480" y="343" text-anchor="middle">orchestrator.py</text>
+      <rect class="ba" x="700" y="300" width="180" height="60" rx="10"/>
+      <text class="t" x="790" y="326" text-anchor="middle">회의 받아쓰기</text>
+      <text class="s" x="790" y="346" text-anchor="middle">transcribe.py</text>
+      <rect class="bc" x="80" y="475" width="190" height="60" rx="10"/>
+      <text class="t" x="175" y="501" text-anchor="middle">도구 규격</text>
+      <text class="s" x="175" y="521" text-anchor="middle">spec.py</text>
+      <rect class="bh" x="385" y="475" width="190" height="60" rx="10"/>
+      <text class="t" x="480" y="501" text-anchor="middle">작업 도구 직원</text>
+      <text class="s" x="480" y="521" text-anchor="middle">agents/tracker/agent.py</text>
+      <rect class="bc" x="700" y="475" width="190" height="60" rx="10"/>
+      <text class="t" x="795" y="501" text-anchor="middle">이슈 트래커 연결</text>
+      <text class="s" x="795" y="521" text-anchor="middle">trackers.py</text>
+    </svg>
+    <figcaption>숫자는 두 파일(또는 폴더) 사이에 지도가 찾은 연결(호출 · 사용 · import · 읽기)의 수다. 보라색 선의 27개는 대부분 손으로 넣은 «읽는다» 연결이다.</figcaption>
+  </figure>
+  <div class="tbl"><table>
+    <tr><th>A</th><th>B</th><th>연결</th><th>뜻</th></tr>
+    <tr><td>도구 규격</td><td>작업 도구 직원</td><td class="num">43</td><td>도구 함수가 <code>ToolContext</code> 를 받고 <code>ToolError</code> 를 낸다</td></tr>
+    <tr><td>흐름 노드 · 승인</td><td>오케스트레이터</td><td class="num">36</td><td>분류 뒤 노드로 보내고 승인 카드를 기다린다</td></tr>
+    <tr><td>파일 정리 직원</td><td>파일 정리 코어</td><td class="num">34</td><td>계획 · 이동 · 되돌리기 · 색인을 부른다</td></tr>
+    <tr><td>파일 정리 직원</td><td>도구 규격</td><td class="num">33</td><td>작업 도구 직원과 같은 규격으로 도구를 만든다</td></tr>
+    <tr><td>흐름 노드</td><td>지시문 폴더</td><td class="num">27</td><td>노드마다 <code>prompt.md</code> · <code>rules.yaml</code> 을 읽는다. 대부분 손으로 넣은 연결이다</td></tr>
+    <tr><td>호스트 HTTP API</td><td>저장소 · 프로젝트 설정</td><td class="num">26</td><td>계정 · 대화 · 프로젝트를 읽고 쓴다</td></tr>
+    <tr><td>오케스트레이터</td><td>저장소 · 프로젝트 설정</td><td class="num">22</td><td>대화 기록을 읽고 쓰고, 프로젝트 지시문을 가져온다</td></tr>
+    <tr><td>오케스트레이터</td><td>LLM 연결</td><td class="num">14</td><td>모델을 부르고, 실패(<code>LLMError</code>)를 받는다</td></tr>
+    <tr><td>오케스트레이터</td><td>회의 받아쓰기</td><td class="num">14</td><td>녹음이 오면 받아쓰기를 시작한다</td></tr>
+    <tr><td>작업 도구 직원</td><td>이슈 트래커 연결</td><td class="num">12</td><td>이슈 찾기 · 만들기 · 회의록 저장</td></tr>
+  </table></div>
+  <p>파일 정리 직원 쪽 두 줄(34 · 33)은 도면에서 뺐다. 도면은 작업 도구 직원 쪽만 그렸다.</p>
+</section>
+
+<section id="hubs">
+  <h2><span class="n">4</span>가장 많이 연결된 곳</h2>
+  <p><a href="2026-10-29-project-structure.html">프로젝트 구조 설명</a>이 중심으로 설명한 부분(API · 오케스트레이터 · 흐름 · 도구 규격)과 같다.</p>
+  <div class="tbl"><table>
+    <tr><th>순위</th><th>노드</th><th>위치</th><th>연결</th><th>하는 일</th></tr>
+    <tr><td class="num">1</td><td><code>create_app()</code></td><td><code>agent_host/api.py</code></td><td class="num">86</td><td>호스트 HTTP API 전체를 만든다</td></tr>
+    <tr><td class="num">2</td><td><code>ToolContext</code></td><td><code>agent_host/spec.py</code></td><td class="num">45</td><td>도구가 받는 실행 환경. 두 직원의 도구가 모두 쓴다</td></tr>
+    <tr><td class="num">3</td><td><code>Store</code></td><td><code>agent_host/store.py</code></td><td class="num">41</td><td>대화 · 계정 · 설정을 SQLite 에 저장한다</td></tr>
+    <tr><td class="num">4</td><td><code>Orchestrator</code></td><td><code>agent_host/orchestrator.py</code></td><td class="num">34</td><td>한 턴을 진행한다</td></tr>
+    <tr><td class="num">5</td><td>지시문 폴더 안내</td><td><code>host/prompts/README.md</code></td><td class="num">34</td><td>지시문과 코드 규칙을 어디서 고치는지 설명한다</td></tr>
+    <tr><td class="num">6</td><td><code>TrackerError</code></td><td><code>agent_host/trackers.py</code></td><td class="num">32</td><td>작업 도구 실패. 사용자에게 그대로 보여 준다</td></tr>
+    <tr><td class="num">7</td><td><code>ToolError</code></td><td><code>agent_host/spec.py</code></td><td class="num">26</td><td>도구 실패의 공통 형태</td></tr>
+    <tr><td class="num">8</td><td><code>_node()</code></td><td><code>agent_host/flow.py</code></td><td class="num">24</td><td>노드 하나의 지시문 · 도구 목록을 파일에서 만든다. 24개 가운데 18개는 손으로 넣은 연결이다</td></tr>
+  </table></div>
+  <p>도구 목록에 있던 <code>environment</code>(<code>server/compose.yml</code> 의 설정 칸)는 연결이 많을 뿐 구조의 중심이 아니어서 뺐다.</p>
+</section>
+
+<section id="check">
+  <h2><span class="n">5</span>코드와 대조한 결과</h2>
+  <h3>맞은 것</h3>
+  <p>추정 연결 182개 가운데 호출 · 사용 연결 12개를 무작위로 뽑아, 도구가 적은 줄 번호를 원본에서 열어 봤다. <b>12개 모두</b> 맞았다.</p>
+  <div class="tbl"><table>
+    <tr><th>추정 연결</th><th>원본 줄</th></tr>
+    <tr><td><code>run_turn()</code> 이 <code>add_message()</code> 를 부른다</td><td><code>orchestrator.py:121</code></td></tr>
+    <tr><td><code>run_turn()</code> 이 <code>see()</code> 를 부른다</td><td><code>orchestrator.py:147</code></td></tr>
+    <tr><td><code>run_turn()</code> 이 <code>deny_all()</code> 을 부른다</td><td><code>orchestrator.py:282</code></td></tr>
+    <tr><td><code>Orchestrator</code> 가 <code>LLMError</code> 를 받는다</td><td><code>orchestrator.py:185</code></td></tr>
+    <tr><td><code>Orchestrator</code> 가 <code>Registry</code> 를 받는다</td><td><code>orchestrator.py:51</code></td></tr>
+    <tr><td><code>_write_trace()</code> 가 <code>safe_write()</code> 를 부른다</td><td><code>orchestrator.py:388</code></td></tr>
+    <tr><td><code>restore_team_project()</code> 가 <code>find_project()</code> 를 부른다</td><td><code>project.py:183</code></td></tr>
+    <tr><td><code>restore_team_project()</code> 가 <code>TeamService</code> 를 받는다</td><td><code>project.py:171</code></td></tr>
+    <tr><td><code>search_tasks()</code> 가 <code>ToolError</code> 를 낸다</td><td><code>agents/tracker/agent.py:129</code></td></tr>
+    <tr><td><code>preview_undo()</code> 가 <code>ToolContext</code> 를 받는다</td><td><code>agents/fileflow/agent.py:177</code></td></tr>
+    <tr><td><code>_plan_one()</code> 이 <code>FileEntry</code> 를 받는다</td><td><code>fileflow/planner.py:108</code></td></tr>
+    <tr><td><code>_plan_one()</code> 이 <code>CollisionError</code> 를 받는다</td><td><code>fileflow/planner.py:128</code></td></tr>
+  </table></div>
+  <p>문서에서 뽑은 연결 두 가지도 코드에서 확인했다. 팀 용어 파일 <code>stt_terms.txt</code> 는 받아쓰기 처음 문맥이 된다(<code>transcribe.py:202-205</code>). 회의 정리 지시문의 빈칸 <code>$stt_fixes</code> 는 <code>flow.py:74</code> 가 채운다(<code>host/prompts/nodes/meeting/prompt.md:15</code>).</p>
+  <h3>빠진 것과 보정</h3>
+  <div class="tbl"><table>
+    <tr><th>문제</th><th>원인</th><th>보정</th></tr>
+    <tr><td>코드가 <code>host/prompts/</code> 의 지시문 · 규칙 파일을 읽는데 선이 없다</td><td>도구는 코드가 파일을 읽는 동작을 연결로 잡지 못한다</td><td>«읽는다» 연결 29개를 손으로 넣었다(아래 표)</td></tr>
+    <tr><td><code>team_context/sentences.yaml</code> 이 지도에 없다</td><td>읽기는 했지만 노드가 생기지 않았다. 원인은 확인하지 못했다</td><td>보정하지 못했다. <code>project.py:46</code> · <code>team.py:91</code> 이 이 파일을 읽는다</td></tr>
+    <tr><td>앱 · 호스트 · 서버가 떨어져 보인다</td><td>언어가 다르고 HTTP 로만 이어진다</td><td>지도는 고치지 않았다. 2절 도면에 손으로 그렸다</td></tr>
+  </table></div>
+  <div class="tbl"><table>
+    <tr><th>읽는 코드</th><th>읽는 파일</th><th>개수</th><th>근거</th></tr>
+    <tr><td><code>flow.py</code></td><td><code>classify/</code> · <code>missing/</code> 의 <code>prompt.md</code> · <code>rules.yaml</code>, <code>common.md</code></td><td class="num">5</td><td><code>flow.py:21-22</code>, <code>26</code>, <code>34</code>, <code>47</code></td></tr>
+    <tr><td><code>flow.py</code> 의 <code>_node()</code></td><td>노드 9개의 <code>prompt.md</code> · <code>rules.yaml</code></td><td class="num">18</td><td><code>flow.py:74-75</code></td></tr>
+    <tr><td><code>flow.py</code> 의 <code>_stt_fixes()</code></td><td><code>stt_fixes.txt</code> · <code>stt_terms.txt</code></td><td class="num">2</td><td><code>flow.py:39-40</code></td></tr>
+    <tr><td><code>transcribe.py</code> 의 <code>stt_prompt()</code></td><td><code>stt_terms.txt</code></td><td class="num">1</td><td><code>transcribe.py:202</code></td></tr>
+    <tr><td><code>orchestrator.py</code></td><td><code>nodes/meeting/memo_first_turn.md</code></td><td class="num">1</td><td><code>orchestrator.py:34</code></td></tr>
+    <tr><td><code>api.py</code> 의 <code>create_app()</code></td><td><code>presets/dev.yaml</code> · <code>non_dev.yaml</code></td><td class="num">2</td><td><code>api.py:145</code></td></tr>
+  </table></div>
+  <div class="note">손으로 넣은 연결에는 지도 안에서 <code>note: 수동 대조 보정 10-29</code> 를 달았다.</div>
+</section>
+
+<section id="limits">
+  <h2><span class="n">6</span>이 지도로 알 수 없는 것</h2>
+  <ul>
+    <li><b>실행 순서.</b> 지도는 «이어져 있다»만 보여 준다. 한 턴이 도는 순서는 <a href="../flow/service-explained/ai-service-explained.html">서비스 전체 흐름</a>을 본다.</li>
+    <li><b>지시문 내용.</b> 지도에는 지시문 파일과 그 안의 개념만 노드로 들어간다. 실제 지시문과 모델의 답은 <a href="../flow/prompts/manager-prompts.html">지시문과 실제 답</a>을 본다.</li>
+    <li><b>HTTP 경계.</b> 앱 → 호스트, 호스트 → 서버 연결은 지도에 없다.</li>
+    <li><b>혼자 떨어진 노드 414개.</b> 대부분 Dart 위젯의 필드 이름이나 설정 칸이다. 빠진 기능을 뜻하지 않는다.</li>
+  </ul>
+</section>
+
+<section id="seen">
+  <h2><span class="n">7</span>구조에 대해 새로 보인 것</h2>
+  <ul>
+    <li>지시문이 <code>host/prompts/</code> 로 나오면서, 지시문 폴더를 읽는 코드가 여섯 파일로 정리됐다(<code>flow.py</code> · <code>orchestrator.py</code> · <code>project.py</code> · <code>team.py</code> · <code>transcribe.py</code> · <code>api.py</code>). 앞의 넷은 <code>prompts.py</code> 를 거쳐 읽는다. <code>transcribe.py:202</code> 와 <code>api.py:145</code> 는 경로를 직접 적는다.</li>
+    <li>서버 쪽 묶음이 27개로 잘게 나뉜다. 그중 13개는 <code>compose.yml</code>, 6개는 <code>ops.py</code> 에서 나왔다. compose 는 서비스마다 설정 칸이 따로 있고, <code>ops.py</code> 는 명령마다 함수가 따로 있어서 서로 이어지는 선이 적다.</li>
+    <li>호스트 HTTP API(<code>create_app()</code>)가 연결 86개로 가장 크다. HTTP 경로 31개가 모두 <code>create_app()</code> 한 함수 안에 있어서다(<code>api.py:136</code> 부터). 나눌지는 정하지 않았다.</li>
+    <li>두 직원은 모두 <code>spec.py</code>(<code>ToolContext</code> · <code>tool()</code> · <code>ToolError</code>)로 도구를 만든다. 직원을 늘릴 때도 이 규격을 그대로 쓰면 된다.</li>
+  </ul>
+</section>
+
+<section id="rebuild">
+  <h2><span class="n">8</span>다시 만드는 방법</h2>
+  <ol>
+    <li>graphify 를 설치한다: <code>uv tool install graphifyy</code></li>
+    <li>저장소 루트에서 Claude Code 를 열고 <code>/graphify .</code> 를 실행한다. 범위는 <code>graphify-out/.graphify_build.json</code> 의 <code>excludes</code> 로 정한다.</li>
+    <li>결과는 <code>graphify-out/graph.html</code>(지도) · <code>GRAPH_REPORT.md</code>(요약) · <code>graph.json</code>(원본)이다.</li>
+    <li>코드를 고친 뒤에는 <code>graphify update .</code> 로 코드 부분만 다시 읽는다(모델을 쓰지 않는다). 손으로 넣은 연결은 다시 넣어야 한다.</li>
+  </ol>
+  <p><code>graphify-out/</code> 은 저장소에 올리지 않고 각자 PC 의 <code>.git/info/exclude</code> 로 뺀다. 참고: <a href="https://wanted-dl-project.vercel.app/references/graphify/graphify-guide">graphify 가이드</a> · <a href="2026-10-29-code-graph.md">이 페이지의 글 원본</a></p>
+</section>
+</main>
+</div>
+
+<script>
+(function(){
+  var links=[].slice.call(document.querySelectorAll('nav.toc a'));
+  var secs=links.map(function(a){return document.getElementById(a.getAttribute('href').slice(1))});
+  function spy(){
+    var y=window.scrollY+80, cur=0;
+    secs.forEach(function(s,i){if(s&&s.offsetTop<=y)cur=i});
+    if(window.innerHeight+window.scrollY>=document.body.scrollHeight-2)cur=secs.length-1;
+    links.forEach(function(a,i){a.setAttribute('aria-current',i===cur?'true':'false')});
+  }
+  window.addEventListener('scroll',spy,{passive:true});
+  window.addEventListener('resize',spy);
+  spy();
+})();
+</script>
+</body>
+</html>
