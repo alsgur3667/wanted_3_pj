@@ -49,7 +49,8 @@ def index_files(ctx: ToolContext) -> dict:
 
 TRACKER = Agent(id="tracker", name="작업 도구", description="", tools=[list_tasks, search_tasks, create_task])
 FILEFLOW = Agent(id="fileflow", name="파일", description="", tools=[index_files])
-PRESETS = {"non_dev": Preset("non_dev", "비개발자", "쉬운 말로", ["tracker", "fileflow"])}
+PRESETS = {"non_dev": Preset("non_dev", "비개발자", "쉬운 말로", ["tracker", "fileflow"]),
+           "dev": Preset("dev", "개발자", "짧게", ["tracker", "fileflow"])}
 
 
 @pytest.fixture(autouse=True)
@@ -729,3 +730,22 @@ async def test_통역_진행_답변의_첫_호출만_도구를_꼭_부르게_한
     await collect(orch.run_turn(conv, "고마워요", "non_dev"))
     choices = [(m or {}).get("tool_choice") for m in llm.metas]
     assert choices == [None, "required", None, None, None]   # 분류 · 통역 첫 호출 · 통역 답 · 분류 · 일반 대화
+
+
+async def test_비개발자에게는_답과_조회_결과의_이슈를_등록한_문제로(store, conv):
+    look = ToolCall("c1", "tracker__search_tasks", '{"query":"쿠폰 이슈"}')
+    orch, _ = make(store, [route("change"), TurnEnd("", [look]), TurnEnd("관련 이슈는 #8이에요", [])])
+    events = await collect(orch.run_turn(conv, "쿠폰 여러 장 쓰게 해 주세요", "non_dev"))
+    said = "".join(e["text"] for e in events if e["type"] == "text_delta")
+    result = next(e for e in events if e["type"] == "tool_result")
+    assert said == "관련 등록한 문제는 #8이에요" and result["summary"] == "찾음 쿠폰 등록한 문제"
+    saved = store.messages(conv)
+    assert saved[-1]["content"] == "관련 등록한 문제는 #8이에요"
+    assert "등록한 문제" in next(m for m in saved if m["role"] == "tool")["content"]
+
+
+async def test_개발자에게는_이슈를_그대로(store):
+    conv = store.create_conversation("dev")["id"]
+    orch, _ = make(store, [route("chat"), TurnEnd("관련 이슈는 #8이에요", [])])
+    events = await collect(orch.run_turn(conv, "관련 거 있어?", "dev"))
+    assert "".join(e["text"] for e in events if e["type"] == "text_delta") == "관련 이슈는 #8이에요"
