@@ -20,23 +20,32 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 PAIRS = ROOT / "docs/tests/similar/pairs.yaml"
+SEARCH = ROOT / "docs/tests/similar/search.yaml"
 RESULTS = ROOT / "docs/tests/results"
 STEPS = [round(0.50 + i / 100, 2) for i in range(41)]   # 0.50 ~ 0.90
 
 
-def sweep(scores: dict[str, dict[str, float]], truth: dict[str, set[str]], steps: list[float]) -> list[dict]:
-    """기준값마다: 놓친 쌍 · 잘못 짝지은 쌍 · 말 전체가 맞은 수(짝지은 이슈 묶음이 정답과 같음)."""
+def sweep(scores: dict[str, dict[str, float]], truth: dict[str, set[str]], steps: list[float],
+          base: dict[str, set[str]] | None = None) -> list[dict]:
+    """기준값마다: 놓친 쌍 · 잘못 짝지은 쌍 · 말 전체가 맞은 수(짝지은 이슈 묶음이 정답과 같음).
+    base: 기준값과 상관없이 늘 고른 것(검색 모드의 낱말 AND 결과)."""
     rows = []
     for t in steps:
         missed, wrong, correct = [], [], 0
         for qid, per in scores.items():
-            picked = {k for k, s in per.items() if s >= t}
+            picked = (base or {}).get(qid, set()) | {k for k, s in per.items() if s >= t}
             missed += [f"{qid}→{k}" for k in sorted(truth[qid] - picked)]
             wrong += [f"{qid}→{k}" for k, _ in sorted(per.items(), key=lambda kv: -kv[1]) if k in picked - truth[qid]]
             correct += picked == truth[qid]
         rows.append({"min": t, "missed": len(missed), "wrong": len(wrong), "missed_pairs": missed,
                      "wrong_pairs": wrong, "correct_texts": correct, "texts": len(scores)})
     return rows
+
+
+def word_and(query: str, issues: dict[str, tuple[str, str]]) -> set[str]:
+    """검색 도구의 낱말 찾기와 같다(trackers.GitHubTracker.search_items): 낱말이 모두 제목이나 본문에 든 이슈."""
+    words = query.split()
+    return {k for k, (title, body) in issues.items() if all(w in f"{title}\n{body}" for w in words)}
 
 
 def best(rows: list[dict]) -> dict:
@@ -72,24 +81,33 @@ def _scores(base_url: str, pairs: list[dict], titles: dict[str, str]) -> dict[st
 def main(argv: list[str] | None = None) -> Path:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base-url", default="http://127.0.0.1:8220/v1")
+    ap.add_argument("--mode", choices=["similar", "search"], default="similar",
+                    help="similar: 비슷한 이슈(pairs.yaml) · search: 검색 도구의 짧은 검색어(search.yaml, 낱말 AND 결과에 더함)")
     a = ap.parse_args(argv)
     sys.path.insert(0, str(ROOT / "scripts"))
     from seed_demo_repo import DEMO
 
-    titles = {f"#{n}": i["title"] for n, i in enumerate(DEMO["issues"], start=1)}
-    pairs = yaml.safe_load(PAIRS.read_text(encoding="utf-8"))
+    numbered = {f"#{n}": i for n, i in enumerate(DEMO["issues"], start=1)}
+    titles = {k: i["title"] for k, i in numbered.items()}
+    source = SEARCH if a.mode == "search" else PAIRS
+    pairs = yaml.safe_load(source.read_text(encoding="utf-8"))
     scores = _scores(a.base_url, pairs, titles)
-    rows = sweep(scores, {p["id"]: set(p["same"]) for p in pairs}, STEPS)
+    base = ({p["id"]: word_and(p["text"], {k: (i["title"], i["body"]) for k, i in numbered.items()}) for p in pairs}
+            if a.mode == "search" else None)
+    rows = sweep(scores, {p["id"]: set(p["same"]) for p in pairs}, STEPS, base)
     pick = best(rows)
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=ROOT).stdout.strip()
     stamp = datetime.now().strftime("%Y-%m-%d-%H%M")
-    out = RESULTS / f"{stamp}-similar-calibrate"
+    out = RESULTS / f"{stamp}-{a.mode}-calibrate"
     RESULTS.mkdir(parents=True, exist_ok=True)
-    out.with_suffix(".json").write_text(json.dumps({"commit": commit, "base_url": a.base_url, "pairs": str(PAIRS.relative_to(ROOT)),
-                                                    "titles": titles, "scores": scores, "rows": rows, "pick": pick},
+    out.with_suffix(".json").write_text(json.dumps({"commit": commit, "base_url": a.base_url, "mode": a.mode,
+                                                    "pairs": str(source.relative_to(ROOT)), "titles": titles,
+                                                    "scores": scores, "base": {k: sorted(v) for k, v in (base or {}).items()},
+                                                    "rows": rows, "pick": pick},
                                                    ensure_ascii=False, indent=1), encoding="utf-8")
-    head = (f"# 비슷한 이슈 기준값 — {stamp}\n\n조건: KURE-v1(팀 서버 embed), 이슈 쪽은 제목만, 커밋 `{commit}`, "
-            f"정답 `{PAIRS.relative_to(ROOT).as_posix()}`({len(pairs)}개)\n\n")
+    what = "검색 도구 기준값(낱말 AND 결과에 더함)" if a.mode == "search" else "비슷한 이슈 기준값"
+    head = (f"# {what} — {stamp}\n\n조건: KURE-v1(팀 서버 embed), 이슈 쪽은 제목만, 커밋 `{commit}`, "
+            f"정답 `{source.relative_to(ROOT).as_posix()}`({len(pairs)}개)\n\n")
     out.with_suffix(".md").write_text(head + to_md(rows, pick) + "\n", encoding="utf-8")
     print(head + to_md([r for r in rows if r["min"] in (0.55, 0.60, 0.65, 0.70, 0.75)], pick))
     return out

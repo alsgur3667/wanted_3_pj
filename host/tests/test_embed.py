@@ -7,7 +7,7 @@ import json
 import httpx
 import pytest
 
-from agent_host.embed import EmbedUnavailable, Embedder, cosine, embedder_from_env
+from agent_host.embed import SEARCH_MIN, EmbedUnavailable, Embedder, cosine, embedder_from_env
 
 
 def _client(handler) -> httpx.Client:
@@ -65,6 +65,12 @@ def test_코사인_유사도():
 def test_설정이_없으면_임베딩을_쓰지_않는다():
     assert embedder_from_env({}) is None
     assert embedder_from_env({"EMBED_BASE_URL": "  "}) is None
+
+
+def test_검색_도구_기준값은_따로_정한다():
+    e = embedder_from_env({"EMBED_BASE_URL": "http://x/v1", "EMBED_SEARCH_MIN": "0.6"})
+    assert (e.min_score, e.search_min) == (0.70, 0.6)
+    assert embedder_from_env({"EMBED_BASE_URL": "http://x/v1"}).search_min == SEARCH_MIN
 
 
 def test_설정으로_주소_모델_기준값을_정한다():

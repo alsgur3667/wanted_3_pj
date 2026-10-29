@@ -208,8 +208,9 @@ def test_GitHub_비슷한_항목은_제목_낱말이_많이_겹치는_순서로(
 class FakeEmbedder:
     """글 → 벡터 표. 표에 없는 글이면 시험이 바로 실패한다. down 이면 서버가 꺼진 것처럼 EmbedUnavailable."""
 
-    def __init__(self, vectors: dict, min_score: float = 0.70, down: bool = False):
+    def __init__(self, vectors: dict, min_score: float = 0.70, down: bool = False, search_min: float = 0.60):
         self.vectors, self.min_score, self.down, self.calls = vectors, min_score, down, []
+        self.search_min = search_min
 
     def embed(self, texts):
         from agent_host.embed import EmbedUnavailable
@@ -298,6 +299,23 @@ def test_similar_items_는_관련_항목과_같다():
     assert gh.similar_items(text) == gh.find_similar(text).related
     with pytest.raises(TrackerError, match="아직 GitHub만"):
         JiraTracker("SHOP", "https://x.atlassian.net", "a@b", "t", FakeHttp({})).find_similar("쿠폰")
+
+
+def test_검색은_낱말이_모두_든_것을_먼저_임베딩으로_찾은_것을_뒤에():
+    """10/28 S4-1: 모델이 «쿠폰 함께 사용»으로 찾아 0건이었다(낱말이 모두 든 항목만 찾는다). 뜻으로 찾은 #8 을 더한다."""
+    e = FakeEmbedder({"쿠폰 함께 사용": [1.0, 0.0], "쿠폰 여러 장 같이 쓰기": [0.9, 0.436],
+                      "결제 완료 화면 디자인 개선": [0.0, 1.0], "쿠폰을 쓰면 배송비까지 할인됨": [0.5, 0.866]})
+    gh = GitHubTracker("o/r", "tok", FakeHttp({("GET", f"{GH}/issues"): (200, DEMO_ISSUES)}), embedder=e)
+    assert [i.key for i in gh.search_items("쿠폰 함께 사용")] == ["#8"]        # #2 는 0.50 < 0.60
+    e.vectors.update({"쿠폰": [1.0, 0.0]})
+    assert [i.key for i in gh.search_items("쿠폰")] == ["#8", "#2"]            # 낱말로 찾은 순서 그대로, 더할 것 없음
+
+
+def test_검색은_임베딩이_꺼지면_낱말만():
+    gh = GitHubTracker("o/r", "tok", FakeHttp({("GET", f"{GH}/issues"): (200, DEMO_ISSUES)}),
+                       embedder=FakeEmbedder({}, down=True))
+    assert gh.search_items("쿠폰 함께 사용") == []
+    assert [i.key for i in gh.search_items("쿠폰")] == ["#8", "#2"]
 
 
 def test_make_tracker_는_임베딩을_GitHub_에_넘긴다():

@@ -1,0 +1,22 @@
+# 검색 도구(search_tasks) 기준값 정하기(#151 C안) — 모델이 넣는 짧은 검색어와 시연 저장소 이슈 #1 ~ #8 중 찾아야 할 것.
+# 검색은 놓치지 않는 쪽이 중요하다: 낱말이 모두 든 이슈(지금 방식)에 임베딩으로 찾은 이슈를 더한다.
+# 정답은 점수를 재기 전(10/29)에 정했다. 점수를 보고 정답을 바꾸지 않는다. 바꾸면 이유를 적는다.
+# 이슈 제목: #1 장바구니에서 수량을 바꾸면 합계가 바로 안 바뀜 · #2 쿠폰을 쓰면 배송비까지 할인됨 ·
+#   #3 상품 상세 이미지를 눌러서 확대하고 싶음 · #4 결제 완료 화면 디자인 개선 · #5 로그인 유지(자동 로그인) ·
+#   #6 주문 내역을 최신순 · 금액순으로 정렬 · #7 회원가입 약관 문구 정리 · #8 쿠폰 여러 장 같이 쓰기
+- {id: coupon-together, text: "쿠폰 함께 사용", same: ["#8"]}       # 10/28 S4-1: 낱말 AND 로 0건
+- {id: coupon, text: "쿠폰", same: ["#8", "#2"]}
+- {id: coupon-dup, text: "쿠폰 중복", same: ["#8"]}
+- {id: shipping-discount, text: "배송비 할인", same: ["#2"]}
+- {id: auto-login, text: "자동 로그인", same: ["#5"]}
+- {id: keep-login, text: "로그인 유지", same: ["#5"]}
+- {id: sort, text: "정렬", same: ["#6"]}
+- {id: order-sort, text: "주문 정렬", same: ["#6"]}
+- {id: cart-total, text: "장바구니 합계", same: ["#1"]}
+- {id: image-zoom, text: "이미지 확대", same: ["#3"]}
+- {id: photo-zoom, text: "사진 크게", same: ["#3"]}
+- {id: complete-screen, text: "결제 완료 화면", same: ["#4"]}
+- {id: terms, text: "약관", same: ["#7"]}
+- {id: dark-mode, text: "다크 모드", same: []}
+- {id: search-result, text: "검색 결과", same: []}
+- {id: review-photo, text: "리뷰 사진", same: []}

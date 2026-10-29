@@ -1,0 +1,763 @@
+{
+ "commit": "660580b",
+ "base_url": "http://127.0.0.1:8220/v1",
+ "mode": "search",
+ "pairs": "docs\\tests\\similar\\search.yaml",
+ "titles": {
+  "#1": "장바구니에서 수량을 바꾸면 합계가 바로 안 바뀜",
+  "#2": "쿠폰을 쓰면 배송비까지 할인됨",
+  "#3": "상품 상세 이미지를 눌러서 확대하고 싶음",
+  "#4": "결제 완료 화면 디자인 개선",
+  "#5": "로그인 유지(자동 로그인)",
+  "#6": "주문 내역을 최신순 · 금액순으로 정렬",
+  "#7": "회원가입 약관 문구 정리",
+  "#8": "쿠폰 여러 장 같이 쓰기"
+ },
+ "scores": {
+  "coupon-together": {
+   "#1": 0.4771,
+   "#2": 0.7445,
+   "#3": 0.5191,
+   "#4": 0.4683,
+   "#5": 0.4723,
+   "#6": 0.4525,
+   "#7": 0.4533,
+   "#8": 0.8957
+  },
+  "coupon": {
+   "#1": 0.4134,
+   "#2": 0.7749,
+   "#3": 0.5095,
+   "#4": 0.4588,
+   "#5": 0.4807,
+   "#6": 0.511,
+   "#7": 0.4798,
+   "#8": 0.7677
+  },
+  "coupon-dup": {
+   "#1": 0.5042,
+   "#2": 0.6736,
+   "#3": 0.4816,
+   "#4": 0.4656,
+   "#5": 0.4759,
+   "#6": 0.503,
+   "#7": 0.4541,
+   "#8": 0.8082
+  },
+  "shipping-discount": {
+   "#1": 0.3898,
+   "#2": 0.833,
+   "#3": 0.4949,
+   "#4": 0.5207,
+   "#5": 0.4489,
+   "#6": 0.519,
+   "#7": 0.4764,
+   "#8": 0.5254
+  },
+  "auto-login": {
+   "#1": 0.3534,
+   "#2": 0.433,
+   "#3": 0.3831,
+   "#4": 0.4576,
+   "#5": 0.7984,
+   "#6": 0.426,
+   "#7": 0.5298,
+   "#8": 0.4641
+  },
+  "keep-login": {
+   "#1": 0.3924,
+   "#2": 0.447,
+   "#3": 0.4117,
+   "#4": 0.4542,
+   "#5": 0.8065,
+   "#6": 0.403,
+   "#7": 0.5218,
+   "#8": 0.4521
+  },
+  "sort": {
+   "#1": 0.3898,
+   "#2": 0.3074,
+   "#3": 0.3599,
+   "#4": 0.3918,
+   "#5": 0.3912,
+   "#6": 0.6047,
+   "#7": 0.398,
+   "#8": 0.376
+  },
+  "order-sort": {
+   "#1": 0.4385,
+   "#2": 0.4074,
+   "#3": 0.4028,
+   "#4": 0.4561,
+   "#5": 0.4051,
+   "#6": 0.7941,
+   "#7": 0.4256,
+   "#8": 0.4297
+  },
+  "cart-total": {
+   "#1": 0.7593,
+   "#2": 0.4764,
+   "#3": 0.4394,
+   "#4": 0.4711,
+   "#5": 0.3903,
+   "#6": 0.5245,
+   "#7": 0.4105,
+   "#8": 0.5361
+  },
+  "image-zoom": {
+   "#1": 0.3661,
+   "#2": 0.4125,
+   "#3": 0.7497,
+   "#4": 0.4857,
+   "#5": 0.4439,
+   "#6": 0.3721,
+   "#7": 0.4101,
+   "#8": 0.4372
+  },
+  "photo-zoom": {
+   "#1": 0.3498,
+   "#2": 0.3711,
+   "#3": 0.6175,
+   "#4": 0.4475,
+   "#5": 0.4015,
+   "#6": 0.372,
+   "#7": 0.3758,
+   "#8": 0.4539
+  },
+  "complete-screen": {
+   "#1": 0.4129,
+   "#2": 0.4871,
+   "#3": 0.4604,
+   "#4": 0.8104,
+   "#5": 0.4859,
+   "#6": 0.5527,
+   "#7": 0.5075,
+   "#8": 0.4645
+  },
+  "terms": {
+   "#1": 0.3525,
+   "#2": 0.4501,
+   "#3": 0.4116,
+   "#4": 0.4373,
+   "#5": 0.4427,
+   "#6": 0.4792,
+   "#7": 0.703,
+   "#8": 0.4868
+  },
+  "dark-mode": {
+   "#1": 0.3265,
+   "#2": 0.3179,
+   "#3": 0.3906,
+   "#4": 0.3987,
+   "#5": 0.4155,
+   "#6": 0.3498,
+   "#7": 0.3245,
+   "#8": 0.3879
+  },
+  "search-result": {
+   "#1": 0.3435,
+   "#2": 0.3486,
+   "#3": 0.3923,
+   "#4": 0.4093,
+   "#5": 0.4274,
+   "#6": 0.4097,
+   "#7": 0.4296,
+   "#8": 0.3452
+  },
+  "review-photo": {
+   "#1": 0.2992,
+   "#2": 0.4001,
+   "#3": 0.5276,
+   "#4": 0.4676,
+   "#5": 0.3744,
+   "#6": 0.3773,
+   "#7": 0.422,
+   "#8": 0.4273
+  }
+ },
+ "base": {
+  "coupon-together": [],
+  "coupon": [
+   "#2",
+   "#8"
+  ],
+  "coupon-dup": [
+   "#8"
+  ],
+  "shipping-discount": [
+   "#2",
+   "#8"
+  ],
+  "auto-login": [
+   "#5"
+  ],
+  "keep-login": [
+   "#5"
+  ],
+  "sort": [
+   "#6"
+  ],
+  "order-sort": [
+   "#6"
+  ],
+  "cart-total": [
+   "#1"
+  ],
+  "image-zoom": [
+   "#3"
+  ],
+  "photo-zoom": [
+   "#3"
+  ],
+  "complete-screen": [
+   "#4"
+  ],
+  "terms": [
+   "#7"
+  ],
+  "dark-mode": [],
+  "search-result": [],
+  "review-photo": []
+ },
+ "rows": [
+  {
+   "min": 0.5,
+   "missed": 0,
+   "wrong": 17,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "coupon-together→#2",
+    "coupon-together→#3",
+    "coupon→#6",
+    "coupon→#3",
+    "coupon-dup→#2",
+    "coupon-dup→#1",
+    "coupon-dup→#6",
+    "shipping-discount→#8",
+    "shipping-discount→#4",
+    "shipping-discount→#6",
+    "auto-login→#7",
+    "keep-login→#7",
+    "cart-total→#8",
+    "cart-total→#6",
+    "complete-screen→#6",
+    "complete-screen→#7",
+    "review-photo→#3"
+   ],
+   "correct_texts": 7,
+   "texts": 16
+  },
+  {
+   "min": 0.51,
+   "missed": 0,
+   "wrong": 13,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "coupon-together→#2",
+    "coupon-together→#3",
+    "coupon→#6",
+    "coupon-dup→#2",
+    "shipping-discount→#8",
+    "shipping-discount→#4",
+    "shipping-discount→#6",
+    "auto-login→#7",
+    "keep-login→#7",
+    "cart-total→#8",
+    "cart-total→#6",
+    "complete-screen→#6",
+    "review-photo→#3"
+   ],
+   "correct_texts": 7,
+   "texts": 16
+  },
+  {
+   "min": 0.52,
+   "missed": 0,
+   "wrong": 10,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "coupon-together→#2",
+    "coupon-dup→#2",
+    "shipping-discount→#8",
+    "shipping-discount→#4",
+    "auto-login→#7",
+    "keep-login→#7",
+    "cart-total→#8",
+    "cart-total→#6",
+    "complete-screen→#6",
+    "review-photo→#3"
+   ],
+   "correct_texts": 8,
+   "texts": 16
+  },
+  {
+   "min": 0.53,
+   "missed": 0,
+   "wrong": 5,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "coupon-together→#2",
+    "coupon-dup→#2",
+    "shipping-discount→#8",
+    "cart-total→#8",
+    "complete-screen→#6"
+   ],
+   "correct_texts": 11,
+   "texts": 16
+  },
+  {
+   "min": 0.54,
+   "missed": 0,
+   "wrong": 4,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "coupon-together→#2",
+    "coupon-dup→#2",
+    "shipping-discount→#8",
+    "complete-screen→#6"
+   ],
+   "correct_texts": 12,
+   "texts": 16
+  },
+  {
+   "min": 0.55,
+   "missed": 0,
+   "wrong": 4,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "coupon-together→#2",
+    "coupon-dup→#2",
+    "shipping-discount→#8",
+    "complete-screen→#6"
+   ],
+   "correct_texts": 12,
+   "texts": 16
+  },
+  {
+   "min": 0.56,
+   "missed": 0,
+   "wrong": 3,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "coupon-together→#2",
+    "coupon-dup→#2",
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 13,
+   "texts": 16
+  },
+  {
+   "min": 0.57,
+   "missed": 0,
+   "wrong": 3,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "coupon-together→#2",
+    "coupon-dup→#2",
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 13,
+   "texts": 16
+  },
+  {
+   "min": 0.58,
+   "missed": 0,
+   "wrong": 3,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "coupon-together→#2",
+    "coupon-dup→#2",
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 13,
+   "texts": 16
+  },
+  {
+   "min": 0.59,
+   "missed": 0,
+   "wrong": 3,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "coupon-together→#2",
+    "coupon-dup→#2",
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 13,
+   "texts": 16
+  },
+  {
+   "min": 0.6,
+   "missed": 0,
+   "wrong": 3,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "coupon-together→#2",
+    "coupon-dup→#2",
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 13,
+   "texts": 16
+  },
+  {
+   "min": 0.61,
+   "missed": 0,
+   "wrong": 3,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "coupon-together→#2",
+    "coupon-dup→#2",
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 13,
+   "texts": 16
+  },
+  {
+   "min": 0.62,
+   "missed": 0,
+   "wrong": 3,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "coupon-together→#2",
+    "coupon-dup→#2",
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 13,
+   "texts": 16
+  },
+  {
+   "min": 0.63,
+   "missed": 0,
+   "wrong": 3,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "coupon-together→#2",
+    "coupon-dup→#2",
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 13,
+   "texts": 16
+  },
+  {
+   "min": 0.64,
+   "missed": 0,
+   "wrong": 3,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "coupon-together→#2",
+    "coupon-dup→#2",
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 13,
+   "texts": 16
+  },
+  {
+   "min": 0.65,
+   "missed": 0,
+   "wrong": 3,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "coupon-together→#2",
+    "coupon-dup→#2",
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 13,
+   "texts": 16
+  },
+  {
+   "min": 0.66,
+   "missed": 0,
+   "wrong": 3,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "coupon-together→#2",
+    "coupon-dup→#2",
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 13,
+   "texts": 16
+  },
+  {
+   "min": 0.67,
+   "missed": 0,
+   "wrong": 3,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "coupon-together→#2",
+    "coupon-dup→#2",
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 13,
+   "texts": 16
+  },
+  {
+   "min": 0.68,
+   "missed": 0,
+   "wrong": 2,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "coupon-together→#2",
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 14,
+   "texts": 16
+  },
+  {
+   "min": 0.69,
+   "missed": 0,
+   "wrong": 2,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "coupon-together→#2",
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 14,
+   "texts": 16
+  },
+  {
+   "min": 0.7,
+   "missed": 0,
+   "wrong": 2,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "coupon-together→#2",
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 14,
+   "texts": 16
+  },
+  {
+   "min": 0.71,
+   "missed": 0,
+   "wrong": 2,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "coupon-together→#2",
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 14,
+   "texts": 16
+  },
+  {
+   "min": 0.72,
+   "missed": 0,
+   "wrong": 2,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "coupon-together→#2",
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 14,
+   "texts": 16
+  },
+  {
+   "min": 0.73,
+   "missed": 0,
+   "wrong": 2,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "coupon-together→#2",
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 14,
+   "texts": 16
+  },
+  {
+   "min": 0.74,
+   "missed": 0,
+   "wrong": 2,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "coupon-together→#2",
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 14,
+   "texts": 16
+  },
+  {
+   "min": 0.75,
+   "missed": 0,
+   "wrong": 1,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 15,
+   "texts": 16
+  },
+  {
+   "min": 0.76,
+   "missed": 0,
+   "wrong": 1,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 15,
+   "texts": 16
+  },
+  {
+   "min": 0.77,
+   "missed": 0,
+   "wrong": 1,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 15,
+   "texts": 16
+  },
+  {
+   "min": 0.78,
+   "missed": 0,
+   "wrong": 1,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 15,
+   "texts": 16
+  },
+  {
+   "min": 0.79,
+   "missed": 0,
+   "wrong": 1,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 15,
+   "texts": 16
+  },
+  {
+   "min": 0.8,
+   "missed": 0,
+   "wrong": 1,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 15,
+   "texts": 16
+  },
+  {
+   "min": 0.81,
+   "missed": 0,
+   "wrong": 1,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 15,
+   "texts": 16
+  },
+  {
+   "min": 0.82,
+   "missed": 0,
+   "wrong": 1,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 15,
+   "texts": 16
+  },
+  {
+   "min": 0.83,
+   "missed": 0,
+   "wrong": 1,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 15,
+   "texts": 16
+  },
+  {
+   "min": 0.84,
+   "missed": 0,
+   "wrong": 1,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 15,
+   "texts": 16
+  },
+  {
+   "min": 0.85,
+   "missed": 0,
+   "wrong": 1,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 15,
+   "texts": 16
+  },
+  {
+   "min": 0.86,
+   "missed": 0,
+   "wrong": 1,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 15,
+   "texts": 16
+  },
+  {
+   "min": 0.87,
+   "missed": 0,
+   "wrong": 1,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 15,
+   "texts": 16
+  },
+  {
+   "min": 0.88,
+   "missed": 0,
+   "wrong": 1,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 15,
+   "texts": 16
+  },
+  {
+   "min": 0.89,
+   "missed": 0,
+   "wrong": 1,
+   "missed_pairs": [],
+   "wrong_pairs": [
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 15,
+   "texts": 16
+  },
+  {
+   "min": 0.9,
+   "missed": 1,
+   "wrong": 1,
+   "missed_pairs": [
+    "coupon-together→#8"
+   ],
+   "wrong_pairs": [
+    "shipping-discount→#8"
+   ],
+   "correct_texts": 14,
+   "texts": 16
+  }
+ ],
+ "pick": {
+  "min": 0.82,
+  "errors": 1,
+  "range": [
+   0.75,
+   0.89
+  ]
+ }
+}

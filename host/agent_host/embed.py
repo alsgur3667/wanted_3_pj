@@ -13,6 +13,7 @@ import httpx
 
 MODEL = "nlpai-lab/KURE-v1"
 SIMILAR_MIN = 0.70   # 이슈 제목과의 유사도가 이 값 이상이면 비슷한 항목. 18개 중 17개 맞음(docs/tests/results/2026-10-29-0947-similar-calibrate.md)
+SEARCH_MIN = 0.82    # 검색 도구: 짧은 검색어와 이슈 제목의 유사도가 이 값 이상이면 낱말 결과에 더한다. 16개 중 15개(docs/tests/results/2026-10-29-1023-search-calibrate.md)
 CACHE_MAX = 2000     # 바꿔 둔 글 수. 넘으면 비우고 다시 쌓는다
 
 
@@ -22,10 +23,11 @@ class EmbedUnavailable(Exception):
 
 class Embedder:
     def __init__(self, base_url: str, model: str = MODEL, http: httpx.Client | None = None, api_key: str = "",
-                 min_score: float = SIMILAR_MIN):
+                 min_score: float = SIMILAR_MIN, search_min: float = SEARCH_MIN):
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.min_score = min_score
+        self.search_min = search_min
         self._http = http or httpx.Client(timeout=10)
         self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self._cache: dict[str, list[float]] = {}
@@ -57,8 +59,13 @@ def embedder_from_env(env) -> Embedder | None:
     base = (env.get("EMBED_BASE_URL") or "").strip()
     if not base:
         return None
+    return Embedder(base, env.get("EMBED_MODEL") or MODEL, api_key=env.get("EMBED_API_KEY") or "",
+                    min_score=_number(env.get("EMBED_SIMILAR_MIN"), SIMILAR_MIN),
+                    search_min=_number(env.get("EMBED_SEARCH_MIN"), SEARCH_MIN))
+
+
+def _number(value, default: float) -> float:
     try:
-        min_score = float(env.get("EMBED_SIMILAR_MIN") or SIMILAR_MIN)
+        return float(value) if value else default
     except ValueError:
-        min_score = SIMILAR_MIN
-    return Embedder(base, env.get("EMBED_MODEL") or MODEL, api_key=env.get("EMBED_API_KEY") or "", min_score=min_score)
+        return default

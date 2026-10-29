@@ -138,11 +138,18 @@ class GitHubTracker(_Base):
                 for p in data]
 
     def search_items(self, query: str, limit: int = 10) -> list[Item]:
-        """닫힌 이슈 · PR까지 낱말로 찾는다. 낱말이 모두 제목이나 본문에 들어 있는 것만."""
+        """닫힌 이슈 · PR까지 찾는다. 낱말이 모두 제목이나 본문에 들어 있는 것을 먼저, 임베딩이 있으면 검색어와 제목의
+        유사도가 검색 기준값 이상인 것을 뒤에 더한다(«쿠폰 함께 사용»이 낱말로 0건이었다, 10/28 S4-1 · C안 10/29)."""
         words = query.split()
         if not words:
             raise TrackerError("GitHub: 찾을 낱말이 비어 있다")
-        hits = [i for i in self._recent() if all(w in _github_text(i) for w in words)]
+        recent = self._recent()
+        hits = [i for i in recent if all(w in _github_text(i) for w in words)]
+        if self.embedder is not None:
+            try:
+                hits += [i for i in _closest(self.embedder, query, recent, self.embedder.search_min) if i not in hits]
+            except EmbedUnavailable:
+                pass
         return [_github_item(i) for i in hits[:limit]]
 
     def find_similar(self, text: str, limit: int = 3) -> Similar:
@@ -433,12 +440,13 @@ def _word_hits(text: str, items: list[dict]) -> list[dict]:
     return [i for n, i in sorted((pair for pair in scored if pair[0] >= need), key=lambda pair: -pair[0])]
 
 
-def _closest(embedder, text: str, items: list[dict]) -> list[dict]:
+def _closest(embedder, text: str, items: list[dict], min_score: float | None = None) -> list[dict]:
     """지금 말과 이슈 제목의 유사도가 기준값 이상인 이슈, 높은 순서. 본문은 넣지 않는다 — 본문까지 넣으면
     주문 번호 버그와 디자인 요청이 디자인 이슈 #4 와 0.63 · 0.65 로 붙어 갈리지 않았다(10/29 KURE-v1)."""
     vectors = embedder.embed([text] + [i["title"] for i in items])
     scored = [(cosine(vectors[0], v), i) for v, i in zip(vectors[1:], items)]
-    return [i for score, i in sorted(scored, key=lambda pair: -pair[0]) if score >= embedder.min_score]
+    least = embedder.min_score if min_score is None else min_score
+    return [i for score, i in sorted(scored, key=lambda pair: -pair[0]) if score >= least]
 
 
 NOTE_CHARS = 160
