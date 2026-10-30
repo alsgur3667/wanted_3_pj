@@ -1,6 +1,6 @@
 # 프로젝트 구조 설명 — 2026-10-29
 
-강사 피드백 자리에서 설명할 내용이다. 도면을 넣은 화면판은 [2026-10-29-project-structure.html](2026-10-29-project-structure.html) 이다. 코드 기준은 2026-10-29 main(`2923da2`)이다.
+강사 피드백 자리에서 설명할 내용이다. 도면을 넣은 화면판은 [2026-10-29-project-structure.html](2026-10-29-project-structure.html) 이다. 코드 기준은 2026-10-29 main(`2923da2`)이다. 10/30 에 main `cb35b50` 기준으로 2 · 3 · 4 · 6절을 고쳤다. 5 · 7절은 10/29 피드백 자리의 내용을 그대로 두고, 그 뒤 결과를 괄호로 덧붙였다.
 
 > `docs/architecture.md` 는 10/16 초안이다(Supabase · Celery · Nginx). 지금 구조는 이 문서와 [docs/flow/README.md](../flow/README.md) 가 맞다.
 
@@ -16,13 +16,13 @@
 |---|---|---|
 | 앱(Flutter) | 팀원 PC | 채팅 화면, 캡처 · 녹음 첨부, 승인 카드 |
 | 호스트(FastAPI) | 내 PC 또는 팀 서버 | 말을 분류하고 노드로 보내고 도구를 실행한다. 대화 기록은 SQLite |
-| LLM — Qwen3-VL-8B AWQ 4비트 | 팀 서버 GPU(vLLM) | 분류와 답 문장. GPT 는 시연 · 장애 때 예비 |
+| LLM — Qwen3-VL-8B AWQ 4비트 | 팀 서버 GPU(vLLM) | 분류와 답 문장. 최종 시연은 같은 자리에 상용 API GPT(`gpt-5.6-luna`)를 넣는다 |
 | STT — Whisper turbo | 팀 서버 GPU(vLLM) | 녹음을 글로. 녹음 원본은 처리 뒤 지운다 |
 | 화자 구분 — sherpa-onnx | 호스트 CPU | 누가 말했는지 나눈다 |
 | OCR — PaddleOCR | 내 PC 호스트 | 캡처를 글자로. LLM 에는 이미지가 아니라 글자가 간다 |
 | 작업 도구 | 외부 서비스 | 사람마다 고른 GitHub · Jira · Notion · Slack 에서 찾기 · 만들기 · 댓글 |
 
-서버의 임베딩(KURE-v1)은 설정에만 있고 지금 흐름은 부르지 않는다. 관련 항목 찾기는 낱말 겹침이다.
+관련 항목 찾기는 낱말 겹침이 기본이다. 서버 임베딩(KURE-v1)은 `EMBED_BASE_URL` 을 설정할 때만 뜻이 가까운 항목을 먼저 넣는다(기본 꺼짐).
 
 ## 3. 말 하나가 처리되는 순서
 
@@ -39,7 +39,7 @@
 | 경우 | 분류 | 빠진 정보 | 노드 | 합 |
 |---|---|---|---|---|
 | 요청, 정보가 빠짐 | 1 | 1 | 0 | 2 |
-| 요청, 정보가 충분함(찾기 → 이슈 만들기 → 답) | 1 | 1 | 3 | 5 |
+| 요청, 정보가 충분함(이슈 만들기 → 답, 비슷한 이슈는 코드가 찾음) | 1 | 1 | 2 | 4 |
 | 진행 답변(조회 → 답) | 1 | 0 | 2 | 3 |
 | 회의 정리 · 녹음 | 0 | 0 | 2 | 2 |
 | 일반 대화 · 범위 안내 · 되묻기 | 1 | 0 | 1 | 2 |
@@ -63,12 +63,12 @@
 
 | 순서 | 무엇 | 파일 | 팀이 바꾸나 |
 |---|---|---|---|
-| 1 | 직군 말투 | `host/presets/dev.yaml` · `non_dev.yaml` | 바꾼다 |
+| 1 | 직군 말투 | `host/prompts/presets/dev.yaml` · `non_dev.yaml` | 바꾼다 |
 | 2 | 팀 맥락 — 구성원 · 말한 사람 · 채널 · 팀 지침 · 이슈 형식 | `host/agent_host/project.py` | 바꾼다(앱 설정 · `.agency/team.yaml`) |
-| 3 | 노드 지시문 | `host/agent_host/flow.py` 의 `NODES`(판 번호, 예: request@4 · meeting@13) | 고정(측정으로 확인한 것) |
-| 4 | 공통 규칙 — 조회하지 않은 사실은 쓰지 않는다 · 모르면 «확인 필요» | `flow.py` 의 `COMMON` | 고정 |
+| 3 | 노드 지시문 | `host/prompts/nodes/<노드>/prompt.md`(판 번호, 예: request 판 5 · meeting 판 13) | 고정(측정으로 확인한 것) |
+| 4 | 공통 규칙 — 조회하지 않은 사실은 쓰지 않는다 · 모르면 «확인 필요» | `host/prompts/common.md` | 고정 |
 
-- 의도 분류(`CLASSIFY_PROMPT`)와 빠진 정보 확인(`MISSING_PROMPT`)은 네 겹을 쓰지 않고 짧은 전용 지시문으로 JSON 하나만 받는다(둘 다 `flow.py`).
+- 의도 분류(`CLASSIFY_PROMPT`)와 빠진 정보 확인(`MISSING_PROMPT`)은 네 겹을 쓰지 않고 짧은 전용 지시문으로 JSON 하나만 받는다(`host/prompts/classify/` · `missing/`). 코드 규칙 값(가리키는 말 · 목록 질문 낱말 등)은 같은 폴더의 `rules.yaml` 에 있다.
 - 지시문을 고치면 판 번호를 올리고 같은 질문 세트로 다시 잰다.
 - 실제로 받은 지시문과 답은 [지시문 페이지](../flow/prompts/manager-prompts.html)에서 본다.
 
@@ -87,18 +87,19 @@ GPT 로는 처음부터 77 / 78 이었고, 팀 서버 모델은 23 / 78 이었�
 - 처음 23 → 34 는 A 와 B 를 함께 고친 결과다(진행 보고 ref 검사 · 이슈 본문 형식 · 재현 순서).
 - B 를 넣어도 GPT 점수는 떨어지지 않았다(마지막 판 25 / 26 · 시나리오 32 / 32).
 - 남은 약점: 요청 정리 3 / 6(비슷한 이슈가 있으면 승인 카드 대신 되물음), 시나리오 S1-4 · S4-dev-explain-04.
+  (10/29 오후: 요청 정리 판 5 — 묻지 않고 카드까지 — 로 주문 번호 버그가 3 / 6 에서 6 / 6 이 됐다, #154)
 
 ## 6. 폴더 구조
 
 ```
 app/          Flutter 앱 (lib/ui · state · api)
 host/         매니저 호스트
-├─ agent_host/   orchestrator.py(순서) · flow.py(분류 · 노드 · 지시문) · llm.py(모델 연결)
+├─ agent_host/   orchestrator.py(순서) · flow.py(분류 · 노드) · llm.py(모델 연결) · call_log.py(상용 API 호출 기록)
 │                project.py(팀 맥락) · trackers.py(GitHub 등) · store.py(SQLite)
 │                transcribe.py · diarize.py · minutes.py(회의 서기)
 ├─ agents/       도구 묶음: tracker(작업 도구) · fileflow(PC 파일 정리)
-├─ presets/      직군 말투(dev · non_dev)
-└─ tests/        호스트 시험(739 / 740 통과, 실패 1 은 원래 있던 것)
+├─ prompts/      지시문 · 코드 규칙 값(presets · nodes · classify · missing · common)
+└─ tests/        호스트 시험(806 / 807 통과, 실패 1 은 원래 있던 것, 10/30)
 server/       GPU 서버 운영: compose.yml · gateway(호출 기록) · dashboard · ops.py
 ml/intent/    의도 분류 소형 모델 실험(흐름에 연결 안 함)
 scripts/      측정 도구: eval_roles.py · run_scenarios.py · eval_meeting.py · compare_stt.py · score_ocr.py
@@ -112,6 +113,7 @@ skills/       팀이 같이 쓰는 AI 작업 스킬(일일 기록 · 문서 문�
 1. A · B · C 를 어떤 기준으로 나눠 쓰면 좋을지. 지금은 «작은 모델이 반복해서 틀리는 판단은 B, 말투 · 내용은 A, C 는 실험만»으로 나눴다.
 2. B 를 늘릴수록 규칙이 많아진다. 규칙을 언제 지시문으로 되돌리거나 C 로 옮길지.
 3. 남은 약점 중 요청 정리(비슷한 이슈가 있을 때 되물을지 · 새로 만들지)를 어느 방향으로 풀지.
+   (10/29 오후에 정함: 묻지 않고 카드까지 가고, 같은 일인지는 승인 카드에서 사람이 판단한다)
 
 ## 함께 볼 자료
 

@@ -3,6 +3,7 @@
 graphify(코드와 문서를 읽어 «무엇이 무엇과 이어지나»를 지도로 만드는 도구)로 프로젝트를 읽고, 그 지도를 실제 코드와 대조한 결과다. 도면을 넣은 화면판은 [2026-10-29-code-graph.html](2026-10-29-code-graph.html) 이다.
 
 - 기준 코드: main `8322633`. 지시문을 `host/prompts/` 로 옮긴 PR #155 까지 들어 있다.
+- 줄 번호: 10/30 main `cb35b50` 에서 다시 열어 맞췄다(#158 · #159 병합으로 `orchestrator.py` 줄이 밀렸다). 지도의 연결 자체는 `8322633` 기준이다.
 - 도구: graphify 0.9.97. 참고 안내는 [graphify 가이드](https://wanted-dl-project.vercel.app/references/graphify/graphify-guide) 다.
 - 지도 원본(`graphify-out/`)은 저장소에 올리지 않는다. 다시 만드는 방법은 8절에 있다.
 
@@ -77,12 +78,12 @@ graphify(코드와 문서를 읽어 «무엇이 무엇과 이어지나»를 지�
 
 | 추정 연결 | 원본 줄 |
 |---|---|
-| `run_turn()` 이 `add_message()` 를 부른다 | `orchestrator.py:121` |
-| `run_turn()` 이 `see()` 를 부른다 | `orchestrator.py:147` |
-| `run_turn()` 이 `deny_all()` 을 부른다 | `orchestrator.py:282` |
-| `Orchestrator` 가 `LLMError` 를 받는다 | `orchestrator.py:185` |
-| `Orchestrator` 가 `Registry` 를 받는다 | `orchestrator.py:51` |
-| `_write_trace()` 가 `safe_write()` 를 부른다 | `orchestrator.py:388` |
+| `run_turn()` 이 `add_message()` 를 부른다 | `orchestrator.py:154` |
+| `run_turn()` 이 `see()` 를 부른다 | `orchestrator.py:180` |
+| `run_turn()` 이 `deny_all()` 을 부른다 | `orchestrator.py:326` |
+| `Orchestrator` 가 `LLMError` 를 받는다 | `orchestrator.py:218` |
+| `Orchestrator` 가 `Registry` 를 받는다 | `orchestrator.py:54` |
+| `_write_trace()` 가 `safe_write()` 를 부른다 | `orchestrator.py:432` |
 | `restore_team_project()` 가 `find_project()` 를 부른다 | `project.py:183` |
 | `restore_team_project()` 가 `TeamService` 를 받는다 | `project.py:171` |
 | `search_tasks()` 가 `ToolError` 를 낸다 | `agents/tracker/agent.py:129` |
@@ -106,7 +107,7 @@ graphify(코드와 문서를 읽어 «무엇이 무엇과 이어지나»를 지�
 | `flow.py` 의 `_node()` | 노드 9개의 `prompt.md` · `rules.yaml` | 18 | `flow.py:74-75` |
 | `flow.py` 의 `_stt_fixes()` | `stt_fixes.txt` · `stt_terms.txt` | 2 | `flow.py:39-40` |
 | `transcribe.py` 의 `stt_prompt()` | `stt_terms.txt` | 1 | `transcribe.py:202` |
-| `orchestrator.py` | `nodes/meeting/memo_first_turn.md` | 1 | `orchestrator.py:34` |
+| `orchestrator.py` | `nodes/meeting/memo_first_turn.md` | 1 | `orchestrator.py:37` |
 | `api.py` 의 `create_app()` | `presets/dev.yaml` · `non_dev.yaml` | 2 | `api.py:145` |
 
 손으로 넣은 연결에는 지도 안에서 `note: 수동 대조 보정 10-29` 를 달았다.

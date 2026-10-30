@@ -28,6 +28,7 @@ code{font-size:.92em;background:var(--soft);padding:1px 5px;border-radius:5px}
 header.top{position:sticky;top:0;z-index:10;height:var(--head);display:flex;align-items:center;gap:14px;padding:0 24px;background:rgba(255,255,255,.94);border-bottom:1px solid var(--line);backdrop-filter:blur(6px)}
 header.top h1{margin:0;font-size:18px;font-weight:800;letter-spacing:-.01em}
 header.top .date{font-size:13px;color:var(--sub)}
+header.top .date code{font-size:12px}
 
 .wrap{display:grid;grid-template-columns:220px minmax(0,1fr);gap:32px;max-width:1240px;margin:0 auto;padding:24px}
 nav.toc{position:sticky;top:calc(var(--head) + 24px);align-self:start;font-size:14px}
@@ -171,7 +172,7 @@ ol.ask li{margin:8px 0}
     <li><b>묶음</b>은 서로 많이 이어진 노드를 도구가 자동으로 모은 덩어리다.</li>
     <li>테스트, 페이지 생성 코드(<code>docs/flow/**/build/</code>), HTML · CSS · 그림은 읽지 않았다.</li>
   </ul>
-  <div class="note">기준 코드는 main <code>8322633</code> 이다. 지시문을 <code>host/prompts/</code> 로 옮긴 PR #155 까지 들어 있다.</div>
+  <div class="note">기준 코드는 main <code>8322633</code> 이다. 지시문을 <code>host/prompts/</code> 로 옮긴 PR #155 까지 들어 있다. 줄 번호는 10/30 main <code>cb35b50</code> 에서 다시 열어 맞췄다(#158 · #159 병합으로 <code>orchestrator.py</code> 줄이 밀렸다).</div>
 </section>
 
 <section id="areas">
@@ -344,12 +345,12 @@ ol.ask li{margin:8px 0}
   <p>추정 연결 182개 가운데 호출 · 사용 연결 12개를 무작위로 뽑아, 도구가 적은 줄 번호를 원본에서 열어 봤다. <b>12개 모두</b> 맞았다.</p>
   <div class="tbl"><table>
     <tr><th>추정 연결</th><th>원본 줄</th></tr>
-    <tr><td><code>run_turn()</code> 이 <code>add_message()</code> 를 부른다</td><td><code>orchestrator.py:121</code></td></tr>
-    <tr><td><code>run_turn()</code> 이 <code>see()</code> 를 부른다</td><td><code>orchestrator.py:147</code></td></tr>
-    <tr><td><code>run_turn()</code> 이 <code>deny_all()</code> 을 부른다</td><td><code>orchestrator.py:282</code></td></tr>
-    <tr><td><code>Orchestrator</code> 가 <code>LLMError</code> 를 받는다</td><td><code>orchestrator.py:185</code></td></tr>
-    <tr><td><code>Orchestrator</code> 가 <code>Registry</code> 를 받는다</td><td><code>orchestrator.py:51</code></td></tr>
-    <tr><td><code>_write_trace()</code> 가 <code>safe_write()</code> 를 부른다</td><td><code>orchestrator.py:388</code></td></tr>
+    <tr><td><code>run_turn()</code> 이 <code>add_message()</code> 를 부른다</td><td><code>orchestrator.py:154</code></td></tr>
+    <tr><td><code>run_turn()</code> 이 <code>see()</code> 를 부른다</td><td><code>orchestrator.py:180</code></td></tr>
+    <tr><td><code>run_turn()</code> 이 <code>deny_all()</code> 을 부른다</td><td><code>orchestrator.py:326</code></td></tr>
+    <tr><td><code>Orchestrator</code> 가 <code>LLMError</code> 를 받는다</td><td><code>orchestrator.py:218</code></td></tr>
+    <tr><td><code>Orchestrator</code> 가 <code>Registry</code> 를 받는다</td><td><code>orchestrator.py:54</code></td></tr>
+    <tr><td><code>_write_trace()</code> 가 <code>safe_write()</code> 를 부른다</td><td><code>orchestrator.py:432</code></td></tr>
     <tr><td><code>restore_team_project()</code> 가 <code>find_project()</code> 를 부른다</td><td><code>project.py:183</code></td></tr>
     <tr><td><code>restore_team_project()</code> 가 <code>TeamService</code> 를 받는다</td><td><code>project.py:171</code></td></tr>
     <tr><td><code>search_tasks()</code> 가 <code>ToolError</code> 를 낸다</td><td><code>agents/tracker/agent.py:129</code></td></tr>
@@ -371,7 +372,7 @@ ol.ask li{margin:8px 0}
     <tr><td><code>flow.py</code> 의 <code>_node()</code></td><td>노드 9개의 <code>prompt.md</code> · <code>rules.yaml</code></td><td class="num">18</td><td><code>flow.py:74-75</code></td></tr>
     <tr><td><code>flow.py</code> 의 <code>_stt_fixes()</code></td><td><code>stt_fixes.txt</code> · <code>stt_terms.txt</code></td><td class="num">2</td><td><code>flow.py:39-40</code></td></tr>
     <tr><td><code>transcribe.py</code> 의 <code>stt_prompt()</code></td><td><code>stt_terms.txt</code></td><td class="num">1</td><td><code>transcribe.py:202</code></td></tr>
-    <tr><td><code>orchestrator.py</code></td><td><code>nodes/meeting/memo_first_turn.md</code></td><td class="num">1</td><td><code>orchestrator.py:34</code></td></tr>
+    <tr><td><code>orchestrator.py</code></td><td><code>nodes/meeting/memo_first_turn.md</code></td><td class="num">1</td><td><code>orchestrator.py:37</code></td></tr>
     <tr><td><code>api.py</code> 의 <code>create_app()</code></td><td><code>presets/dev.yaml</code> · <code>non_dev.yaml</code></td><td class="num">2</td><td><code>api.py:145</code></td></tr>
   </table></div>
   <div class="note">손으로 넣은 연결에는 지도 안에서 <code>note: 수동 대조 보정 10-29</code> 를 달았다.</div>

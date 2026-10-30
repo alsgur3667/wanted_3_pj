@@ -28,6 +28,7 @@ code{font-size:.92em;background:var(--soft);padding:1px 5px;border-radius:5px}
 header.top{position:sticky;top:0;z-index:10;height:var(--head);display:flex;align-items:center;gap:14px;padding:0 24px;background:rgba(255,255,255,.94);border-bottom:1px solid var(--line);backdrop-filter:blur(6px)}
 header.top h1{margin:0;font-size:18px;font-weight:800;letter-spacing:-.01em}
 header.top .date{font-size:13px;color:var(--sub)}
+header.top .date code{font-size:12px}
 
 .wrap{display:grid;grid-template-columns:220px minmax(0,1fr);gap:32px;max-width:1240px;margin:0 auto;padding:24px}
 nav.toc{position:sticky;top:calc(var(--head) + 24px);align-self:start;font-size:14px}
@@ -120,7 +121,7 @@ ol.ask li{margin:8px 0}
 <body>
 <header class="top">
   <h1>AI Agency 프로젝트 구조</h1>
-  <span class="date">2026-10-29 · main <code>2923da2</code></span>
+  <span class="date">2026-10-29 · 10/30 main <code>cb35b50</code> 으로 갱신</span>
 </header>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -216,8 +217,8 @@ ol.ask li{margin:8px 0}
       <text class="s" x="840" y="208" text-anchor="middle">Notion · Slack</text>
 
       <rect class="ba" x="765" y="290" width="150" height="64" rx="10" stroke-dasharray="6 4"/>
-      <text class="t" x="840" y="316" text-anchor="middle">예비 GPT</text>
-      <text class="s" x="840" y="337" text-anchor="middle">시연 · 장애 때만</text>
+      <text class="t" x="840" y="316" text-anchor="middle">상용 API GPT</text>
+      <text class="s" x="840" y="337" text-anchor="middle">최종 시연 모델</text>
 
       <path class="ln" d="M120,136 V178" marker-end="url(#ar)"/>
       <path class="ln" d="M197,216 H243" marker-start="url(#ar)" marker-end="url(#ar)"/>
@@ -233,13 +234,13 @@ ol.ask li{margin:8px 0}
       <text class="s" x="560" y="443">base_url 만 바꿔 전환(OpenAI 호환)</text>
     </svg>
     <div class="legend"><span><i class="lg-h"></i>사람 · 사람이 쓰는 도구</span><span><i class="lg-c"></i>우리 코드</span><span><i class="lg-a"></i>AI 모델</span></div>
-    <figcaption>호스트는 내 PC 에서도, 팀 서버에서도 돈다. 서버의 임베딩(KURE-v1)은 설정에만 있고 지금 흐름은 부르지 않는다.</figcaption>
+    <figcaption>호스트는 내 PC 에서도, 팀 서버에서도 돈다. 관련 항목 찾기는 낱말 겹침이 기본이고, 서버 임베딩(KURE-v1)은 설정할 때만 쓴다.</figcaption>
   </figure>
   <details class="fold"><summary>구성 요소 표로 보기</summary><div class="tbl"><table>
     <tr><th>구성</th><th>위치</th><th>하는 일</th></tr>
     <tr><td>앱(Flutter)</td><td>팀원 PC</td><td>채팅 화면, 캡처 · 녹음 첨부, 승인 카드</td></tr>
     <tr><td>호스트(FastAPI)</td><td>내 PC 또는 팀 서버</td><td>말을 분류하고 노드로 보내고 도구를 실행한다. 대화 기록은 SQLite</td></tr>
-    <tr><td>LLM — Qwen3-VL-8B AWQ 4비트</td><td>팀 서버 GPU(vLLM)</td><td>분류와 답 문장. GPT 는 시연 · 장애 때 예비</td></tr>
+    <tr><td>LLM — Qwen3-VL-8B AWQ 4비트</td><td>팀 서버 GPU(vLLM)</td><td>분류와 답 문장. 최종 시연은 같은 자리에 상용 API GPT(<code>gpt-5.6-luna</code>)</td></tr>
     <tr><td>STT — Whisper turbo</td><td>팀 서버 GPU(vLLM)</td><td>녹음을 글로. 원본은 처리 뒤 지운다</td></tr>
     <tr><td>화자 구분 — sherpa-onnx</td><td>호스트 CPU</td><td>누가 말했는지 나눈다</td></tr>
     <tr><td>OCR — PaddleOCR</td><td>내 PC 호스트</td><td>캡처를 글자로. LLM 에는 이미지가 아니라 글자가 간다</td></tr>
@@ -332,7 +333,7 @@ ol.ask li{margin:8px 0}
   <div class="tbl"><table>
     <tr><th>경우</th><th>분류</th><th>빠진 정보</th><th>노드</th><th>합</th></tr>
     <tr><td>요청, 정보가 빠짐</td><td>1</td><td>1</td><td>0</td><td class="num">2</td></tr>
-    <tr><td>요청, 정보가 충분함(찾기 → 이슈 만들기 → 답)</td><td>1</td><td>1</td><td>3</td><td class="num">5</td></tr>
+    <tr><td>요청, 정보가 충분함(이슈 만들기 → 답, 비슷한 이슈는 코드가 찾음)</td><td>1</td><td>1</td><td>2</td><td class="num">4</td></tr>
     <tr><td>진행 답변(조회 → 답)</td><td>1</td><td>0</td><td>2</td><td class="num">3</td></tr>
     <tr><td>회의 정리 · 녹음</td><td>0</td><td>0</td><td>2</td><td class="num">2</td></tr>
     <tr><td>일반 대화 · 범위 안내 · 되묻기</td><td>1</td><td>0</td><td>1</td><td class="num">2</td></tr>
@@ -344,7 +345,7 @@ ol.ask li{margin:8px 0}
   <p>사용자 눈에 노드 9개가 한꺼번에 보이면 무엇을 맡기면 무엇이 나오는지 흐려진다. 새 에이전트를 더하지 않고 있는 노드를 직원 넷으로 묶었다(10/28 민혁 제안, 병합).</p>
   <figure class="dia">
     <svg viewBox="0 0 960 430" role="img" aria-label="노드 9개가 접수 담당, 통역 담당, 회의 서기, 보고 담당, 매니저 접수 창구, PC 전용으로 묶이는 그림">
-      <text class="zl" x="40" y="22">코드의 노드(flow.py)</text>
+      <text class="zl" x="40" y="22">코드의 노드(host/prompts/nodes)</text>
       <text class="zl" x="520" y="22">사용자에게 보이는 직원</text>
       <g>
         <rect class="ba" x="40" y="34" width="210" height="34" rx="8"/><text class="t" x="145" y="56" text-anchor="middle">요청 정리 · request</text>
@@ -386,19 +387,19 @@ ol.ask li{margin:8px 0}
     <svg viewBox="0 0 960 360" role="img" aria-label="지시문 네 겹: 직군 말투, 팀 맥락, 노드 지시문, 공통 규칙이 쌓여 LLM으로 간다. 의도 분류와 빠진 정보 확인은 전용 지시문">
       <rect class="bh" x="30" y="20" width="640" height="62" rx="10"/>
       <text class="t" x="50" y="46">1 · 직군 말투</text><text class="s" x="50" y="68">개발자는 근거 번호와 용어 그대로, 비개발자는 쉬운 말</text>
-      <text class="s" x="650" y="46" text-anchor="end">host/presets/dev.yaml · non_dev.yaml</text><text class="s" x="650" y="68" text-anchor="end" style="fill:var(--human-line);font-weight:700">팀이 바꿈</text>
+      <text class="s" x="650" y="46" text-anchor="end">host/prompts/presets/dev.yaml · non_dev.yaml</text><text class="s" x="650" y="68" text-anchor="end" style="fill:var(--human-line);font-weight:700">팀이 바꿈</text>
 
       <rect class="bh" x="30" y="92" width="640" height="62" rx="10"/>
       <text class="t" x="50" y="118">2 · 팀 맥락</text><text class="s" x="50" y="140">구성원 · 말한 사람 · 채널 · 팀 지침 · 이슈 형식</text>
       <text class="s" x="650" y="118" text-anchor="end">host/agent_host/project.py</text><text class="s" x="650" y="140" text-anchor="end" style="fill:var(--human-line);font-weight:700">팀이 바꿈(앱 설정 · team.yaml)</text>
 
       <rect class="bc" x="30" y="164" width="640" height="62" rx="10"/>
-      <text class="t" x="50" y="190">3 · 노드 지시문</text><text class="s" x="50" y="212">노드마다 할 일 · 판 번호(request@4 · meeting@13)</text>
-      <text class="s" x="650" y="190" text-anchor="end">host/agent_host/flow.py · NODES</text><text class="s" x="650" y="212" text-anchor="end" style="fill:var(--code-line);font-weight:700">고정 · 측정으로 확인</text>
+      <text class="t" x="50" y="190">3 · 노드 지시문</text><text class="s" x="50" y="212">노드마다 할 일 · 판 번호(request 판 5 · meeting 판 13)</text>
+      <text class="s" x="650" y="190" text-anchor="end">host/prompts/nodes/&lt;노드&gt;/prompt.md</text><text class="s" x="650" y="212" text-anchor="end" style="fill:var(--code-line);font-weight:700">고정 · 측정으로 확인</text>
 
       <rect class="bc" x="30" y="236" width="640" height="62" rx="10"/>
       <text class="t" x="50" y="262">4 · 공통 규칙</text><text class="s" x="50" y="284">조회하지 않은 사실은 쓰지 않는다 · 모르면 «확인 필요»</text>
-      <text class="s" x="650" y="262" text-anchor="end">flow.py · COMMON</text><text class="s" x="650" y="284" text-anchor="end" style="fill:var(--code-line);font-weight:700">고정</text>
+      <text class="s" x="650" y="262" text-anchor="end">host/prompts/common.md</text><text class="s" x="650" y="284" text-anchor="end" style="fill:var(--code-line);font-weight:700">고정</text>
 
       <path class="ln" d="M680,26 Q700,26 700,40 V280 Q700,292 680,292"/>
       <path class="ln acc" d="M702,159 H768" marker-end="url(#ara)"/>
@@ -409,7 +410,7 @@ ol.ask li{margin:8px 0}
 
       <rect class="bn" x="30" y="312" width="640" height="40" rx="10" stroke-dasharray="6 4"/>
       <text class="t" x="50" y="338">따로: 의도 분류 · 빠진 정보 확인</text>
-      <text class="s" x="650" y="338" text-anchor="end">flow.py · CLASSIFY_PROMPT · MISSING_PROMPT → JSON 하나</text>
+      <text class="s" x="650" y="338" text-anchor="end">host/prompts/classify · missing → JSON 하나</text>
     </svg>
   </figure>
   <ul>
@@ -423,11 +424,11 @@ ol.ask li{margin:8px 0}
   <figure class="dia">
     <svg viewBox="0 0 960 380" role="img" aria-label="호스트 파일 관계: orchestrator.py를 가운데 두고 api, flow, project, presets, llm, approvals, trackers, 회의 서기 파일, store가 둘러쌈">
       <rect class="bh" x="130" y="20" width="200" height="64" rx="10"/>
-      <text class="t" x="230" y="46" text-anchor="middle">presets/</text><text class="s" x="230" y="68" text-anchor="middle">직군 말투</text>
+      <text class="t" x="230" y="46" text-anchor="middle">prompts/</text><text class="s" x="230" y="68" text-anchor="middle">지시문 · 규칙 값 · 직군 말투</text>
       <rect class="bc" x="380" y="20" width="200" height="64" rx="10"/>
       <text class="t" x="480" y="46" text-anchor="middle">project.py</text><text class="s" x="480" y="68" text-anchor="middle">팀 맥락 · 구성원 빼기</text>
       <rect class="bc" x="630" y="20" width="200" height="64" rx="10"/>
-      <text class="t" x="730" y="46" text-anchor="middle">flow.py</text><text class="s" x="730" y="68" text-anchor="middle">분류 · 노드 · 지시문 · 규칙</text>
+      <text class="t" x="730" y="46" text-anchor="middle">flow.py</text><text class="s" x="730" y="68" text-anchor="middle">분류 · 노드 · 규칙 적용</text>
 
       <rect class="bc" x="20" y="160" width="180" height="76" rx="10"/>
       <text class="t" x="110" y="190" text-anchor="middle">api.py</text><text class="s" x="110" y="212" text-anchor="middle">앱과 주고받는 창구</text>
@@ -510,19 +511,19 @@ ol.ask li{margin:8px 0}
     <tr><td>B. 코드 규칙</td><td>흔들리는 판단을 코드가 먼저 정하거나 막는다</td><td>①~③ 34 → 41, ④ 41 → 48, 진행 답변 48 → 60, ⑤ 67 → 71, 첫 호출 도구 72 → 73</td><td>매번 같게 동작, 시험으로 고정. 지어낸 사람 7 → 0</td><td>낱말 규칙이 엉뚱한 말에 걸림. 규칙 관리가 는다</td></tr>
     <tr><td>C. 모델 쪽</td><td>작은 전용 모델 · 모델 교체</td><td>의도 분류기 실험: 시나리오는 비슷, 사람 말투 32 ~ 36%</td><td>호출 비용 · 시간이 준다</td><td>학습 데이터 부족. 흐름에 연결 안 함</td></tr>
   </table></div></details>
-  <p>남은 약점은 요청 정리 3 / 6(비슷한 이슈가 있으면 승인 카드 대신 되물음)과 자주 흔들리는 시나리오 S1-4 · S4-dev-explain-04 다.</p>
+  <p>남은 약점은 요청 정리 3 / 6(비슷한 이슈가 있으면 승인 카드 대신 되물음)과 자주 흔들리는 시나리오 S1-4 · S4-dev-explain-04 다. (10/29 오후: 요청 정리 판 5 — 묻지 않고 카드까지 — 로 주문 번호 버그가 3 / 6 에서 6 / 6 이 됐다, #154)</p>
 </section>
 
 <section id="folders">
   <h2><span class="n">8</span>폴더 구조</h2>
 <pre class="tree"><b>app/</b>          <em>Flutter 앱 (lib/ui · state · api)</em>
 <b>host/</b>         <em>매니저 호스트</em>
-├─ <b>agent_host/</b>   orchestrator.py <em>순서</em> · flow.py <em>분류 · 노드 · 지시문</em> · llm.py <em>모델 연결</em>
+├─ <b>agent_host/</b>   orchestrator.py <em>순서</em> · flow.py <em>분류 · 노드</em> · llm.py <em>모델 연결</em> · call_log.py <em>상용 API 호출 기록</em>
 │                project.py <em>팀 맥락</em> · trackers.py <em>GitHub 등</em> · store.py <em>SQLite</em>
 │                transcribe.py · diarize.py · minutes.py <em>회의 서기</em>
 ├─ <b>agents/</b>       <em>도구 묶음: tracker(작업 도구) · fileflow(PC 파일 정리)</em>
-├─ <b>presets/</b>      <em>직군 말투 (dev · non_dev)</em>
-└─ <b>tests/</b>        <em>호스트 시험 739 / 740 통과 (실패 1 은 원래 있던 것)</em>
+├─ <b>prompts/</b>      <em>지시문 · 코드 규칙 값 (presets · nodes · classify · missing · common)</em>
+└─ <b>tests/</b>        <em>호스트 시험 806 / 807 통과 (실패 1 은 원래 있던 것, 10/30)</em>
 <b>server/</b>       <em>GPU 서버 운영: compose.yml · gateway(호출 기록) · dashboard · ops.py</em>
 <b>ml/intent/</b>    <em>의도 분류 소형 모델 실험 (흐름에 연결 안 함)</em>
 <b>scripts/</b>      <em>측정 도구: eval_roles.py · run_scenarios.py · eval_meeting.py · compare_stt.py · score_ocr.py</em>
@@ -536,7 +537,7 @@ ol.ask li{margin:8px 0}
   <ol class="ask">
     <li>A · B · C 를 어떤 기준으로 나눠 쓰면 좋을지. 지금은 «작은 모델이 반복해서 틀리는 판단은 B, 말투 · 내용은 A, C 는 실험만»으로 나눴다.</li>
     <li>B 를 늘릴수록 규칙이 많아진다. 규칙을 언제 지시문으로 되돌리거나 C 로 옮길지.</li>
-    <li>남은 약점 중 요청 정리(비슷한 이슈가 있을 때 되물을지 · 새로 만들지)를 어느 방향으로 풀지.</li>
+    <li>남은 약점 중 요청 정리(비슷한 이슈가 있을 때 되물을지 · 새로 만들지)를 어느 방향으로 풀지. (10/29 오후에 정함: 묻지 않고 카드까지 가고, 같은 일인지는 승인 카드에서 사람이 판단한다)</li>
   </ol>
 </section>
 
