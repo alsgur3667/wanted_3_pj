@@ -1,6 +1,9 @@
 # AI Agency — 시스템 아키텍처 v2
 
 작성일: 2026-10-16 · 상태: **초안 (팀 리뷰 필요)**
+
+> 🔴 **10/16 초안이다. 지금 구조와 크게 다르다**(Supabase · Celery · Nginx · pgvector 는 쓰지 않는다). 지금 구조는 [프로젝트 구조 설명](planning/2026-10-29-project-structure.md) · [docs/flow/README.md](flow/README.md) 를 본다. 이 문서는 처음 설계 기록으로 남겨 둔다(2026-10-30).
+
 기준: 팀 초안 v1(Next.js 웹 대시보드 구성)을 이 프로젝트의 확정 사항에 맞게 수정한 것.
 
 ## 확정 사항
