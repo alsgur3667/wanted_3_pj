@@ -1,0 +1,173 @@
+{
+ "target": "eval_roles",
+ "args": [
+  "--label",
+  "roles-luna-demo",
+  "--runs",
+  "1"
+ ],
+ "total": {
+  "calls": 75,
+  "prompt": 62904,
+  "completion": 5042,
+  "unknown": 0
+ },
+ "per": {
+  "P-status-1-dev": {
+   "calls": 3,
+   "prompt": 2855,
+   "completion": 204,
+   "unknown": 0
+  },
+  "P-status-1-non_dev": {
+   "calls": 3,
+   "prompt": 2697,
+   "completion": 194,
+   "unknown": 0
+  },
+  "P-status-2-dev": {
+   "calls": 3,
+   "prompt": 2339,
+   "completion": 94,
+   "unknown": 0
+  },
+  "P-status-2-non_dev": {
+   "calls": 3,
+   "prompt": 2521,
+   "completion": 96,
+   "unknown": 0
+  },
+  "P-status-3-dev": {
+   "calls": 3,
+   "prompt": 2587,
+   "completion": 142,
+   "unknown": 0
+  },
+  "P-status-3-non_dev": {
+   "calls": 3,
+   "prompt": 2756,
+   "completion": 118,
+   "unknown": 0
+  },
+  "P-status-4-dev": {
+   "calls": 3,
+   "prompt": 2500,
+   "completion": 206,
+   "unknown": 0
+  },
+  "P-status-4-non_dev": {
+   "calls": 3,
+   "prompt": 2659,
+   "completion": 229,
+   "unknown": 0
+  },
+  "P-change-1-dev": {
+   "calls": 3,
+   "prompt": 2633,
+   "completion": 215,
+   "unknown": 0
+  },
+  "P-change-1-non_dev": {
+   "calls": 3,
+   "prompt": 2780,
+   "completion": 357,
+   "unknown": 0
+  },
+  "P-change-2-dev": {
+   "calls": 3,
+   "prompt": 2412,
+   "completion": 190,
+   "unknown": 0
+  },
+  "P-change-2-non_dev": {
+   "calls": 3,
+   "prompt": 2589,
+   "completion": 289,
+   "unknown": 0
+  },
+  "P-explain-3-dev": {
+   "calls": 4,
+   "prompt": 3348,
+   "completion": 291,
+   "unknown": 0
+  },
+  "P-explain-3-non_dev": {
+   "calls": 4,
+   "prompt": 3634,
+   "completion": 357,
+   "unknown": 0
+  },
+  "P-report-1-report": {
+   "calls": 3,
+   "prompt": 2879,
+   "completion": 173,
+   "unknown": 0
+  },
+  "P-report-2-report": {
+   "calls": 4,
+   "prompt": 4339,
+   "completion": 264,
+   "unknown": 0
+  },
+  "P-request-1-dev": {
+   "calls": 4,
+   "prompt": 3475,
+   "completion": 368,
+   "unknown": 0
+  },
+  "P-request-1-non_dev": {
+   "calls": 4,
+   "prompt": 3627,
+   "completion": 360,
+   "unknown": 0
+  },
+  "P-meeting-1-dev": {
+   "calls": 2,
+   "prompt": 2029,
+   "completion": 167,
+   "unknown": 0
+  },
+  "P-meeting-1-non_dev": {
+   "calls": 2,
+   "prompt": 2125,
+   "completion": 165,
+   "unknown": 0
+  },
+  "P-chat-1-dev": {
+   "calls": 2,
+   "prompt": 965,
+   "completion": 109,
+   "unknown": 0
+  },
+  "P-chat-1-non_dev": {
+   "calls": 2,
+   "prompt": 1061,
+   "completion": 148,
+   "unknown": 0
+  },
+  "P-scope-1-dev": {
+   "calls": 2,
+   "prompt": 999,
+   "completion": 98,
+   "unknown": 0
+  },
+  "P-scope-1-non_dev": {
+   "calls": 2,
+   "prompt": 1095,
+   "completion": 102,
+   "unknown": 0
+  },
+  "P-unclear-1-dev": {
+   "calls": 2,
+   "prompt": 952,
+   "completion": 58,
+   "unknown": 0
+  },
+  "P-unclear-1-non_dev": {
+   "calls": 2,
+   "prompt": 1048,
+   "completion": 48,
+   "unknown": 0
+  }
+ }
+}

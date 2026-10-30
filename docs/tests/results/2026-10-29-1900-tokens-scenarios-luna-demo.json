@@ -1,0 +1,195 @@
+{
+ "target": "run_scenarios",
+ "args": [
+  "--label",
+  "luna-demo"
+ ],
+ "total": {
+  "calls": 88,
+  "prompt": 87444,
+  "completion": 7561,
+  "unknown": 0
+ },
+ "per": {
+  "S1-1": {
+   "calls": 2,
+   "prompt": 1308,
+   "completion": 50,
+   "unknown": 0
+  },
+  "S1-2": {
+   "calls": 5,
+   "prompt": 5361,
+   "completion": 450,
+   "unknown": 0
+  },
+  "S1-3": {
+   "calls": 2,
+   "prompt": 1107,
+   "completion": 46,
+   "unknown": 0
+  },
+  "S1-4": {
+   "calls": 4,
+   "prompt": 3529,
+   "completion": 312,
+   "unknown": 0
+  },
+  "S1-qa-bug-02": {
+   "calls": 4,
+   "prompt": 3714,
+   "completion": 342,
+   "unknown": 0
+  },
+  "S1-biz-request-03": {
+   "calls": 4,
+   "prompt": 3658,
+   "completion": 309,
+   "unknown": 0
+  },
+  "S1-pm-bug-05": {
+   "calls": 8,
+   "prompt": 8045,
+   "completion": 708,
+   "unknown": 0
+  },
+  "S2-dev-meeting-01": {
+   "calls": 2,
+   "prompt": 2224,
+   "completion": 202,
+   "unknown": 0
+  },
+  "S2-pm-meeting-02": {
+   "calls": 2,
+   "prompt": 2249,
+   "completion": 145,
+   "unknown": 0
+  },
+  "S3-1": {
+   "calls": 3,
+   "prompt": 2691,
+   "completion": 139,
+   "unknown": 0
+  },
+  "S3-2": {
+   "calls": 3,
+   "prompt": 2335,
+   "completion": 94,
+   "unknown": 0
+  },
+  "S3-biz-status-02": {
+   "calls": 3,
+   "prompt": 2681,
+   "completion": 245,
+   "unknown": 0
+  },
+  "S3-dev-status-03": {
+   "calls": 3,
+   "prompt": 2496,
+   "completion": 209,
+   "unknown": 0
+  },
+  "D-1": {
+   "calls": 3,
+   "prompt": 2610,
+   "completion": 139,
+   "unknown": 0
+  },
+  "S3P-dev-progress-01": {
+   "calls": 3,
+   "prompt": 2761,
+   "completion": 136,
+   "unknown": 0
+  },
+  "S3P-dev-progress-02": {
+   "calls": 3,
+   "prompt": 2723,
+   "completion": 140,
+   "unknown": 0
+  },
+  "S4-1": {
+   "calls": 3,
+   "prompt": 2780,
+   "completion": 321,
+   "unknown": 0
+  },
+  "S4-biz-schedule-02": {
+   "calls": 3,
+   "prompt": 2769,
+   "completion": 410,
+   "unknown": 0
+  },
+  "S4-pm-explain-03": {
+   "calls": 3,
+   "prompt": 2616,
+   "completion": 267,
+   "unknown": 0
+  },
+  "S4-dev-explain-04": {
+   "calls": 4,
+   "prompt": 3560,
+   "completion": 318,
+   "unknown": 0
+  },
+  "U-1": {
+   "calls": 2,
+   "prompt": 1048,
+   "completion": 57,
+   "unknown": 0
+  },
+  "C-pm-advice-01": {
+   "calls": 2,
+   "prompt": 1186,
+   "completion": 123,
+   "unknown": 0
+  },
+  "C-design-chat-02": {
+   "calls": 2,
+   "prompt": 1044,
+   "completion": 156,
+   "unknown": 0
+  },
+  "C-dev-chat-03": {
+   "calls": 2,
+   "prompt": 943,
+   "completion": 48,
+   "unknown": 0
+  },
+  "F-1": {
+   "calls": 3,
+   "prompt": 2517,
+   "completion": 140,
+   "unknown": 0
+  },
+  "O-biz-out-01": {
+   "calls": 2,
+   "prompt": 1117,
+   "completion": 98,
+   "unknown": 0
+  },
+  "O-pm-out-02": {
+   "calls": 2,
+   "prompt": 1113,
+   "completion": 86,
+   "unknown": 0
+  },
+  "S2-audio-01": {
+   "calls": 2,
+   "prompt": 5844,
+   "completion": 579,
+   "unknown": 0
+  },
+  "S2-audio-02": {
+   "calls": 2,
+   "prompt": 5658,
+   "completion": 687,
+   "unknown": 0
+  },
+  "S2-audio-03": {
+   "calls": 2,
+   "prompt": 5757,
+   "completion": 605,
+   "unknown": 0
+  }
+ }
+}

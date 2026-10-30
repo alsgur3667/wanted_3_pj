@@ -29,10 +29,11 @@ HOST = ROOT / "host"
 MEETINGS = ROOT / "docs" / "tests" / "stt" / "meetings"
 RESULTS = ROOT / "docs" / "tests" / "results"
 NAMES = ["01-coupon", "02-release-delay", "03-design-review", "04-standup", "05-undecided"]
+LONG = ["06-release-check"]   # 7분 시연 회의 — 기본 실행에 넣지 않고 --only 로 고를 때만 돈다(지난 결과와 비교가 깨지지 않게)
 SECTIONS = ["배경", "참석", "결정", "보류", "할 일", "질문"]
 PEOPLE = {"지수", "현우", "민준", "서연", "민지", "태호"}
 _HEAD = re.compile(r"^\s*(?:#+\s*)?(배경|참석|결정|보류|할 일|질문)\s*(?:\(업무별\))?\s*:?\s*$")
-ROLE_OF = {"지수": "기획", "현우": "개발", "민준": "디자인"}   # 대본 화자 → 직무(docs/tests/stt/meetings/*.md)
+ROLE_OF = {"지수": "기획", "현우": "개발", "민준": "디자인", "서연": "디자인"}   # 대본 화자 → 직무(docs/tests/stt/meetings/*.md)
 _NONE = re.compile(r"^[-\s]*없음(?:\s*[.,]|\s*$)")   # «없음» · «없음. 오늘은 정하지 않기로 함»
 
 
@@ -325,6 +326,12 @@ def rescore(path: Path) -> dict:
     return {"meta": meta, "runs": runs, "summary": summarize(runs)}
 
 
+def pick_names(only: str) -> list[str]:
+    """--only 가 비면 기본 5개, 주면 그 이름들(긴 회의 포함)을 그 순서대로."""
+    wanted = [n for n in only.split(",") if n]
+    return [n for n in wanted if n in NAMES + LONG] if wanted else list(NAMES)
+
+
 def main(argv: list[str] | None = None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description="회의록 자동 채점")
@@ -351,7 +358,7 @@ def main(argv: list[str] | None = None) -> int:
     if not key or not model:
         print("SCENARIO_API_KEY · SCENARIO_MODEL(또는 OPENAI_*)를 넣어 주세요")
         return 2
-    names = [n for n in NAMES if not a.only or n in a.only.split(",")]
+    names = pick_names(a.only)
     runs = []
     for i in range(1, a.runs + 1):
         for name in names:

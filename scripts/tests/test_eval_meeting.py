@@ -178,3 +178,15 @@ def test_role_label_in_attendance_is_not_a_guessed_name():
     s = em.score({"name": "t", "items": []}, "참석: 화자 1 = 기획(추정: 안내) · 화자 2 = 개발(추정)\n", [],
                  transcript="[00:00] 화자 1: 오늘은")
     assert s["guessed_names"] == 0
+
+
+def test_long_meeting_runs_only_when_named():
+    assert em.pick_names("") == em.NAMES   # 기본 실행은 1~2분 회의 5개 그대로(지난 결과와 비교)
+    assert em.pick_names("06-release-check") == ["06-release-check"]
+    assert em.pick_names("01-coupon,06-release-check") == ["01-coupon", "06-release-check"]
+
+
+def test_every_meeting_has_gold_and_speakers():
+    for name in em.NAMES + em.LONG:
+        assert em.load_gold(name)["items"]
+        assert em.load_truth(name)
