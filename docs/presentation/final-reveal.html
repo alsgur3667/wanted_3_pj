@@ -142,6 +142,90 @@ html,body{background:var(--paper)}
 .reveal .toc li::before{content:counter(t);display:inline-block;width:80px;color:var(--ink-3)}
 .reveal .quotes p{font-size:48px;font-weight:650;letter-spacing:-0.025em;line-height:1.7}
 .reveal .quotes span{font-size:26px;font-weight:500;color:var(--ink-2);margin-left:24px;letter-spacing:0}
+/* 13 ~ : 지시문 네 겹 · 코드 규칙 · 호출 흐름 · 토큰 · 하루 · 한계 · 버전 2 */
+.layers{display:grid;grid-template-columns:1.35fr 1fr;gap:80px;align-items:end}
+.reveal .layers .stack p{font-size:40px;font-weight:700;letter-spacing:-0.025em;padding:14px 0;border-bottom:1px solid var(--ink-3)}
+.reveal .layers .stack p.on{color:#0071E3}
+.reveal .layers .stack b{display:inline-block;width:56px;color:var(--ink-3)}
+.reveal .layers .stack p.on b{color:#0071E3}
+.reveal .layers .stack span{display:block;margin-left:56px;font-size:24px;font-weight:500;color:var(--ink-2)}
+.reveal .layers .side .k{font-size:28px;font-weight:700;color:var(--ink-2);margin-bottom:16px}
+.reveal .layers .side p:not(.k):not(.path){font-size:34px;font-weight:650;line-height:1.55;letter-spacing:-0.02em}
+.reveal .layers .side .path{font-size:20px;color:var(--ink-2);margin-top:20px;font-family:"SF Mono",Consolas,monospace}
+.fixes{display:grid;grid-template-columns:1fr 1fr;gap:120px}
+.reveal .fixes .tag{font-size:28px;font-weight:700;color:var(--ink-2)}
+.reveal .fixes .delta{gap:28px;margin:8px 0 14px}
+.reveal .fixes .delta .from{font-size:120px}.reveal .fixes .delta .arrow{font-size:80px}.reveal .fixes .delta .to{font-size:170px}
+.reveal .fixes .say{font-size:32px;font-weight:600;line-height:1.4}
+.calls{display:flex;align-items:flex-start;justify-content:space-between;gap:20px}
+.reveal .calls div{flex:1}
+.reveal .calls .k{font-size:28px;font-weight:700;color:var(--night-ink)}
+.reveal .calls .n{font-size:96px;font-weight:800;letter-spacing:-0.04em;line-height:1.1;margin-top:12px}
+.reveal .calls .tool .n{color:var(--night-2)}
+.reveal .calls .s{font-size:24px;color:var(--night-2)}
+.reveal .calls .arr{font-size:56px;color:var(--night-2);padding-top:60px;flex:none}
+.reveal .unit-note{font-size:22px;color:var(--ink-2);margin-top:28px}
+.reveal .night .unit-note{color:var(--night-2)}
+.tokens{display:grid;grid-template-columns:1.5fr 1fr;gap:72px;align-items:end}
+.bars{display:flex;align-items:flex-end;gap:18px;height:380px}
+.bars div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+.bars i{display:block;width:100%;height:calc(var(--v) / 3400 * 330px);background:var(--ink-3);border-radius:8px 8px 0 0}
+.bars .hi i{background:#0071E3}
+.reveal .bars span{font-size:20px;color:var(--ink-2);margin-top:10px;white-space:nowrap}
+.reveal .tokens .facts p{font-size:28px;font-weight:600;color:var(--ink-2);margin-bottom:28px;line-height:1.3}
+.reveal .tokens .facts b{display:block;font-size:110px;font-weight:800;color:var(--ink);letter-spacing:-0.05em;line-height:1}
+.days{display:grid;row-gap:48px}
+.reveal .days .who{font-size:28px;font-weight:700;color:var(--ink-2);margin-bottom:10px}
+.reveal .days .line{font-size:38px;font-weight:650;line-height:1.45;letter-spacing:-0.025em}
+.reveal .days .line b{color:#0071E3}
+.limits{display:grid;grid-template-columns:1fr 1fr;gap:96px}
+.reveal .limits .k{font-size:30px;font-weight:700;color:var(--ink-2);margin-bottom:20px}
+.reveal .limits p:not(.k){font-size:42px;font-weight:700;line-height:1.5;letter-spacing:-0.025em}
+.reveal .next p{font-size:44px;font-weight:650;line-height:1.35;letter-spacing:-0.025em;margin-bottom:36px;color:var(--night-ink)}
+.reveal .next b{display:inline-block;width:220px;color:var(--night-2)}
+/* 13 업무 지시서: 제목 + 가운데 메모 한 장 */
+.memo{margin-top:auto;width:900px;background:#fff;border-radius:22px;box-shadow:0 24px 60px rgba(0,0,0,.12);overflow:hidden}
+.reveal .memo .head{background:#F5F5F7;font-size:30px;font-weight:800;padding:26px 44px}
+.memo dl{margin:0;padding:18px 44px 30px;display:grid;grid-template-columns:170px 1fr;row-gap:30px;align-items:baseline}
+.reveal .memo dt{font-size:24px;color:var(--ink-2)}
+.reveal .memo dd{margin:0;font-size:36px;font-weight:700;letter-spacing:-0.025em}
+.reveal .memo .on{color:#0071E3}
+/* 4 다른 팀도: 이끄는 한 줄 + 숫자 셋 */
+.reveal .lead{font-size:34px;font-weight:600;color:var(--ink-2);margin-top:20px;letter-spacing:-0.02em}
+.reveal .lead b{color:var(--ink);font-weight:800}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:64px}
+.reveal .stats .tag{font-size:26px;font-weight:700;color:var(--ink-2);margin-bottom:6px}
+.reveal .stats .num{font-size:150px;font-weight:800;letter-spacing:-0.05em;line-height:1}
+.reveal .stats .say{font-size:30px;font-weight:600;line-height:1.4;letter-spacing:-0.02em;margin-top:18px}
+.reveal .stats .src{font-size:21px;color:var(--ink-2);margin-top:14px}
+/* 3 양쪽 불편: 에어드롭 같은 카드가 한 장씩(스페이스) — 그림이 아니라 HTML 로 그린다 */
+.reveal .slides>section.ad-slide{padding:0 !important}
+.ad-stage{position:relative;width:1600px;height:900px}
+.ad{position:absolute;left:50%;top:50%;width:620px;margin:-300px 0 0 -310px;background:#fff;border-radius:30px;
+  box-shadow:0 30px 80px rgba(0,0,0,.18);overflow:hidden;text-align:center}
+.reveal .ad .ttl{font-size:34px;font-weight:700;margin-top:34px;letter-spacing:-0.02em}
+.reveal .ad .sub{font-size:24px;color:var(--ink-2);margin:8px 0 26px}
+.ad .body{margin:0 34px;height:300px;border-radius:18px;background:#F5F5F7;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px}
+.reveal .ad .body p{font-size:40px;font-weight:700;line-height:1.3;letter-spacing:-0.025em}
+.reveal .ad .btns{display:grid;grid-template-columns:1fr 1fr;margin-top:30px;border-top:1px solid #D2D2D7}
+.reveal .ad .btns span{font-size:30px;color:#0071E3;padding:22px 0}
+.reveal .ad .btns span+span{border-left:1px solid #D2D2D7;font-weight:700}
+/* 열고 닫기: 살짝 커지며 열리고, 작아지며 닫힌다 */
+.reveal .slides section .ad.fragment{transition:opacity .28s ease,transform .38s cubic-bezier(.34,1.45,.64,1),visibility .28s;transform:scale(.88)}
+.reveal .slides section .ad.fragment.visible{transform:none}
+.reveal .slides section .ad.fragment.current-visible:not(.current-fragment){transform:scale(.88)}
+.reveal .slides section .ad.fragment.fade-out{transform:none}
+.reveal .slides section .ad.fragment.fade-out.visible{transform:scale(.88)}
+.ad-end{position:absolute;left:0;right:0;top:330px;text-align:center}
+.reveal .ad-end h2{font-size:84px}
+.reveal .ad-end .bridge{margin-top:36px;font-size:44px}
+.reveal .slides section .ad-end.fragment{transition:opacity .5s ease .25s,transform .5s ease .25s;transform:translateY(20px)}
+.reveal .slides section .ad-end.fragment.visible{transform:none}
+/* 3 양쪽 불편: 두 칸 + 잇는 한 줄 */
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:96px}
+.reveal .sides .who{font-size:28px;font-weight:700;color:var(--ink-2);margin-bottom:22px}
+.reveal .sides .q{font-size:40px;font-weight:650;letter-spacing:-0.025em;line-height:1.38;margin-bottom:30px}
+.reveal .bridge{margin-top:60px;font-size:44px;font-weight:760;letter-spacing:-0.03em;color:#0071E3}
 .gantt{--days:17;display:grid;row-gap:22px}
 .gx,.gr{display:grid;grid-template-columns:360px 1fr;align-items:center}
 .gx{position:relative;height:40px}
@@ -175,16 +259,19 @@ html,body{background:var(--paper)}
 .reveal .sub{font-size:32px;color:var(--night-2);margin-top:24px}
 .reveal .card{width:auto;max-width:980px}
 
-/* 표지: 애플 홈처럼 가운데 이름 · 한 줄, 아래에 앱 화면 전체 */
-.reveal .slides>section.cover{padding:48px 140px 0 !important;align-items:center;text-align:center;justify-content:flex-start}
-.reveal .cover h1{font-size:110px;order:1}
-.reveal .cover .lede{order:2;font-size:40px;line-height:1.5;margin-top:20px}
-.reveal .cover .meta{order:3;margin-top:12px}
-.reveal .cover .shot{order:4;height:540px;width:auto;margin:36px 0 0;border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.18);opacity:0;transform:translateY(40px)}
-.reveal .present.cover .shot{animation:slidein .8s cubic-bezier(.2,.8,.2,1) .4s forwards}
-.reveal .past.cover .shot{opacity:1;transform:none}
-@keyframes slidein{to{opacity:1;transform:none}}
-@media (prefers-reduced-motion:reduce){.reveal .cover .shot{opacity:1;transform:none;animation:none !important}}
+/* 표지: 처음에는 이름 · 한 줄만 크게(가운데). 스페이스를 누르면 앱 화면이 아래에서 올라오고 이름이 작아지며 올라간다 */
+.reveal .slides>section.cover{padding:48px 140px 0 !important;align-items:center;text-align:center;justify-content:center}
+.reveal .cover h1{font-size:190px;order:1;transition:font-size .7s cubic-bezier(.2,.8,.2,1)}
+.reveal .cover .lede{order:2;font-size:52px;line-height:1.5;margin-top:28px;transition:font-size .7s cubic-bezier(.2,.8,.2,1),margin .7s}
+.reveal .cover .meta{order:3;margin-top:18px;font-size:28px;transition:font-size .7s}
+.reveal .slides section.cover .shot.fragment{order:4;height:auto;max-height:0;width:auto;margin:0;border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.18);
+  opacity:0;transform:translateY(120px);visibility:visible;transition:max-height .7s cubic-bezier(.2,.8,.2,1),margin .7s,opacity .5s ease .15s,transform .7s cubic-bezier(.2,.8,.2,1)}
+.reveal .slides section.cover .shot.fragment.visible{max-height:540px;height:540px;margin-top:36px;opacity:1;transform:none}
+.reveal .cover:has(.shot.visible){justify-content:flex-start}
+.reveal .cover:has(.shot.visible) h1{font-size:110px}
+.reveal .cover:has(.shot.visible) .lede{font-size:40px;margin-top:20px}
+.reveal .cover:has(.shot.visible) .meta{font-size:24px;margin-top:12px}
+@media (prefers-reduced-motion:reduce){.reveal .cover *{transition:none !important}}
 
 /* 그림 장: 장 전체가 그림 한 장(1600×900). 제목도 그림 안에 가운데로 둔다(애플 홈처럼) */
 .reveal .slides>section.full{padding:0 !important}
@@ -205,11 +292,11 @@ html,body{background:var(--paper)}
 
 <!-- 1 -->
 <section class="cover">
-  <img class="shot" src="assets/reveal/app-home.png" alt="AI Agency 앱 홈 화면">
+  <img class="shot fragment" src="assets/reveal/app-home.png" alt="AI Agency 앱 홈 화면">
   <h1>AI Agency</h1>
   <p class="lede"><span class="uline">소통 오류</span>와 <span class="uline">기록 누락</span>을 줄이는, 팀 전담 AI 매니저</p>
   <p class="meta">고민혁 · 박준호</p>
-  <aside class="notes">오른쪽은 실제 앱 홈 화면입니다(10/27, 고민혁 계정, 서버 모델 연결). 비개발자의 요청은 개발자의 할 일로, 개발자의 작업은 비개발자의 언어로 바꿔서 소통 오류와 기록 누락을 줄이는 팀 전담 AI 매니저입니다. 오늘은 문제, 쓰는 모습, 만든 방식, 지금까지 잰 결과 순서로 말씀드립니다.</aside>
+  <aside class="notes">처음에는 이름과 한 줄만 보입니다. 스페이스를 누르면 실제 앱 홈 화면이 올라옵니다(10/27, 고민혁 계정, 서버 모델 연결). 비개발자의 요청은 개발자의 할 일로, 개발자의 작업은 비개발자의 언어로 바꿔서 소통 오류와 기록 누락을 줄이는 팀 전담 AI 매니저입니다. 오늘은 문제, 쓰는 모습, 만든 방식, 지금까지 잰 결과 순서로 말씀드립니다.</aside>
 </section>
 
 <!-- 목차 -->
@@ -218,21 +305,46 @@ html,body{background:var(--paper)}
   <ol class="toc bottom stag">
     <li>왜 만들었나</li>
     <li>무엇을 하나</li>
-    <li>어떻게 만들었고, 얼마나 되나</li>
-    <li>시연</li>
-    <li>일정과 남은 일</li>
+    <li>어떻게 만들었나 · 지시문과 코드</li>
+    <li>모델 호출과 토큰</li>
+    <li>하루 시나리오 시연</li>
+    <li>한계와 버전 2</li>
   </ol>
 </section>
 
-<!-- 시작 계기 -->
-<section>
-  <h2>주변 개발자와 비개발자에게<br>불편한 점을 물었습니다</h2>
-  <div class="quotes bottom stag">
-    <p>“자동 배포 로그, 롤백 로그 남기는 것”<span>개발자</span></p>
-    <p>“지라 혹은 노션에 남기는 것”<span>개발자</span></p>
-    <p>“QA나 비즈니스에서 이슈 제시나 요청, 제안 오갈 창구”<span>개발자</span></p>
+<!-- 시작 계기: 에어드롭처럼 불만이 한 장씩 도착(스페이스로 넘김) → 마지막에 결론 -->
+<section class="ad-slide" data-background-color="#EDEDF0">
+  <div class="ad-stage">
+    <div class="ad fragment fade-out" data-fragment-index="1">
+      <p class="ttl">불만이 도착했습니다</p>
+      <p class="sub">개발자가 불편을 공유하려고 합니다.</p>
+      <div class="body"><p>요청 · 제안이 오갈<br>창구가 없어요</p></div>
+      <p class="btns"><span>거절</span><span>받기</span></p>
+    </div>
+    <div class="ad fragment current-visible" data-fragment-index="1">
+      <p class="ttl">불만이 도착했습니다</p>
+      <p class="sub">기획자가 불편을 공유하려고 합니다.</p>
+      <div class="body"><p>쓸 만한 버그 신고를<br>쓰기 어려워요</p></div>
+      <p class="btns"><span>거절</span><span>받기</span></p>
+    </div>
+    <div class="ad fragment current-visible" data-fragment-index="2">
+      <p class="ttl">불만이 도착했습니다</p>
+      <p class="sub">개발자가 불편을 공유하려고 합니다.</p>
+      <div class="body"><p>기록 남기는 것까지<br>제 일이에요</p></div>
+      <p class="btns"><span>거절</span><span>받기</span></p>
+    </div>
+    <div class="ad fragment current-visible" data-fragment-index="3">
+      <p class="ttl">불만이 도착했습니다</p>
+      <p class="sub">기획자가 불편을 공유하려고 합니다.</p>
+      <div class="body"><p>기획서에 있는 걸<br>또 물어봐요</p></div>
+      <p class="btns"><span>거절</span><span>받기</span></p>
+    </div>
+    <div class="ad-end fragment" data-fragment-index="4">
+      <h2>개발자도, 비개발자도<br>불편했습니다</h2>
+      <p class="bridge">한 팀 안에서, 서로 다른 고충</p>
+    </div>
   </div>
-  <aside class="notes">10/16 팀원이 주변 개발자와 비개발자에게 업무 불편을 물어 의견 11개를 모았습니다(정식 조사는 아님). 그중 7개가 요청 창구 · 기록 누락 · 서로 다른 말 문제를 가리켰습니다. 화면의 세 문장은 원문에서 가져왔습니다(첫 문장은 줄임). 우리 둘도 프로젝트를 하며 같은 일을 겪어서, 이 문제부터 풀기로 했습니다.</aside>
+  <aside class="notes">개발자 쪽 두 문장은 10/16 팀원이 주변 개발자 · 비개발자에게 모은 업무 불편 의견 11개 중 개발자 의견(8번 요청 창구, 7번 지라 · 노션 기록)을 줄인 것입니다(정식 조사는 아님). 기획 · 비개발자 쪽은 조사 자료에서 가져왔습니다: 비엔지니어가 쓸 만한 버그 티켓을 올리기 어렵다(Hacker News 글, C-23), PM 이 "엔지니어가 PRD 를 훑고 이미 답이 있는 질문을 다시 한다"(Product Hunt 글, C-30). 한쪽만의 불편이 아니라 양쪽이 서로 다른 말로 일하면서 생기는 불편이라, 양쪽을 동시에 돕는 매니저를 만들었습니다. 근거 파일 docs/research/data/evidence.csv · docs/research/primary/team-opinions-2026-10-16.md.</aside>
 </section>
 
 <!-- 소통 오류 1: 기획 → 개발. 누르면 두 사람 머릿속이 나온다 -->
@@ -331,9 +443,29 @@ html,body{background:var(--paper)}
 
 <!-- 3 -->
 <section>
-  <p class="big bottom" data-count="116">116</p>
-  <p class="big-label">다른 팀도 같은 문제를 겪는다는 기사와 조사</p>
-  <aside class="notes">조사 · 기사 · 사례 116건을 모았습니다. 프롬프트 편차 · 가이드 부재 31건, 기록 · 로그 누락 30건, QA · 요청 창구 25건, 근거 없는 답 24건. 결정을 다른 팀에 빨리 알리는 절차가 있다고 확신하는 사람은 20%입니다(C-04). 근거 파일 docs/research/data/evidence.csv.</aside>
+  <h2>다른 팀도 같은 문제를 겪습니다</h2>
+  <p class="lead">기사 · 조사 <b data-count="116">116</b>건 중, 원문에서 숫자를 확인한 세 가지</p>
+  <div class="stats bottom stag">
+    <div>
+      <p class="tag">기록 누락</p>
+      <p class="num"><span data-count="56">56</span>%</p>
+      <p class="say">정보를 얻으려면 사람에게<br>묻거나 회의를 잡아야 한다</p>
+      <p class="src">Atlassian 2025 · 지식노동자 12,000명</p>
+    </div>
+    <div>
+      <p class="tag">결정 전달</p>
+      <p class="num"><span data-count="20">20</span>%</p>
+      <p class="say">다른 팀에 결정을 빨리 알릴<br>절차가 있다는 사람은 이만큼뿐</p>
+      <p class="src">Atlassian 2025 · 같은 조사</p>
+    </div>
+    <div>
+      <p class="tag">소통 오류</p>
+      <p class="num"><span data-count="52">52</span>%</p>
+      <p class="say">"디자이너가 개발 방식을<br>짐작으로 판단한다"는 개발자</p>
+      <p class="src">Figma 2025 · 프론트엔드 개발자 450명</p>
+    </div>
+  </div>
+  <aside class="notes">기사 · 조사 · 사례 외부 근거 116건을 모았습니다(국내 50건). 주제로는 프롬프트 편차 · 가이드 부재 31건, 기록 · 로그 누락 30건, QA · 요청 창구 25건, 근거 없는 답 24건입니다. 그중 원문에서 숫자를 직접 확인한 세 가지를 골랐습니다. ① 지식노동자의 56%가 정보를 얻는 유일한 방법이 누군가에게 묻거나 회의를 잡는 것인 경우가 많다(C-03, Atlassian State of Teams 2025, 미국 · 영국 · 호주 · 인도 · 독일 · 프랑스 12,000명). ② 다른 팀에 영향을 줄 결정을 빠르게 알리는 효과적인 절차가 자기 팀에 있다고 확신하는 사람은 20%뿐(C-04, 같은 조사). ③ 프론트엔드 개발자의 52%가 디자이너가 개발자의 작업 방식을 자의적으로 추측한다고 답함(C-13, Figma State of the Designer 2025, 450명). 세 숫자 모두 개발자와 비개발자 사이를 직접 잰 조사는 아닙니다. ① · ②는 직군을 가리지 않은 지식노동자 조사, ③은 개발자 · 디자이너 사이입니다. 기획 · QA와 개발자 사이를 직접 잰 국내 수치는 찾지 못했습니다. 근거 파일 docs/research/data/evidence.csv · docs/research/collab-friction.md.</aside>
 </section>
 
 <!-- 해결: 말이 AI 기둥을 지나며 받는 쪽의 말로 바뀐다. 누를 때마다 한 줄씩 -->
@@ -429,49 +561,150 @@ html,body{background:var(--paper)}
   <aside class="notes">앱과 매니저(호스트)는 각자의 PC에서 돕니다. 캡처 글자는 PC 안의 OCR로 읽어 파일이 PC 밖으로 나가지 않습니다. 언어 모델(Qwen3-VL-8B AWQ)과 받아쓰기(Whisper turbo)는 부트캠프 서버 GPU에서 돌고, 호출은 게이트웨이를 거쳐 기록됩니다. 작업 도구는 사람마다 고릅니다. 실제로 연결해 시연한 것은 GitHub이고, Jira · Notion · Slack은 연결 코드와 가짜 HTTP 시험까지 했습니다.</aside>
 </section>
 
+<!-- 프롬프트 구성: 요청마다 붙는 업무 지시서 한 장(사람 · 말풍선 없이) -->
+<section class="memo-slide">
+  <h2>AI에게 매번<br>업무 지시서를 붙입니다</h2>
+  <div class="memo spring">
+    <p class="head">업무 지시서</p>
+    <dl>
+      <dt>말한 사람</dt><dd>기획자 — 쉬운 말로</dd>
+      <dt>우리 팀</dt><dd>쇼핑앱팀 · 개발은 현우</dd>
+      <dt class="on">네 역할</dt><dd class="on">접수 담당 — 이슈 초안 만들기</dd>
+      <dt>꼭 지킬 것</dt><dd>모르면 지어내지 말고 묻기</dd>
+    </dl>
+  </div>
+  <aside class="notes">신입 직원에게 일을 맡길 때 누가 부탁했는지, 우리 팀이 어떤지, 네 역할이 뭔지, 꼭 지킬 것을 알려 주듯이, AI 에게도 요청마다 업무 지시서를 붙여 보냅니다. 지시서는 네 칸입니다. ① 말한 사람 — 개발자인지 비개발자인지에 따라 말투가 바뀝니다 ② 우리 팀 — 구성원 · 채널 · 팀 지침 ③ 네 역할 — 이 일을 맡은 직원(접수 · 통역 · 회의 서기 · 보고)의 지시 ④ 꼭 지킬 것 — 모든 직원 공통(조회하지 않은 사실은 쓰지 않는다, 모르면 확인 필요라고 쓴다, 한 일만 했다고 말한다). 그래서 지수의 "결제 금액이 이상해요"에 접수 담당이 기기와 빈도만 되묻습니다. 지시서는 직원 · 단계마다 한 폴더(host/prompts/)에 파일로 있습니다. 모델에게 하는 말은 prompt.md 에, 모델에게 맡기지 않고 코드가 지키는 값(쓸 수 있는 도구, 되묻는 기준)은 같은 자리의 rules.yaml 에 둡니다. 말투와 내용은 지시서가, 반복해서 틀리는 판단은 코드가 맡는 구조이고, 다음 장이 그 예입니다.</aside>
+</section>
+
+<!-- 코드 규칙: 지시문으로 안 되던 것을 코드가 -->
+<section>
+  <h2>지시문으로 안 되면,<br>코드가 정합니다</h2>
+  <div class="fixes bottom stag">
+    <div>
+      <p class="tag">지어낸 담당 이름</p>
+      <p class="delta"><span class="from">7</span><span class="arrow">→</span><span class="to">0</span><span class="unit">건</span></p>
+      <p class="say">통역 · 진행 답변에는<br>구성원 목록을 넘기지 않는다</p>
+    </div>
+    <div>
+      <p class="tag">비개발자 답의 "이슈"</p>
+      <p class="delta"><span class="from">30</span><span class="arrow">→</span><span class="to">2</span><span class="unit">/ 42</span></p>
+      <p class="say">"등록한 문제"로<br>코드가 바꿔 보낸다</p>
+    </div>
+  </div>
+  <aside class="notes">작은 서버 모델은 지시문을 고쳐도 같은 실수를 반복했습니다. 그래서 반복해서 흔들리는 판단은 코드가 먼저 정하거나 막습니다. ① 통역 답에 조회 결과에 없는 담당 이름("현우가 작업해야")을 3번에 7건 붙였는데, 지시문만 고쳐서는 남았고 통역 · 진행 답변 단계에 구성원 목록 두 줄을 빼고 넘기자 0건이 됐습니다(PR #143). ② 비개발자에게 "이슈"라는 말이 어렵다는 의견에 말투 지시문을 고쳤을 때 비개발자 답 42개 중 30개에 남았고, 코드가 바꿔 보내자 2개(진행 보고 글)로 줄었습니다(PR #158). 기준: 말투 · 내용은 지시문(A), 반복해서 틀리는 판단은 코드 규칙(B), 작은 전용 모델(C)은 실험만. 규칙이 늘면 관리할 것도 늘어나는 것이 한계입니다.</aside>
+</section>
+
 <!-- 14 -->
 <section>
   <h2>같은 질문 78개,<br>몇 개를 제대로 답했나</h2>
   <div class="delta bottom"><span class="from">23</span><span class="arrow">→</span><span class="to" data-count="73">73</span><span class="unit">/ 78<small>팀 서버 모델</small></span></div>
-  <aside class="notes">개발자 · 비개발자에게 같은 일을 물은 질문 78개를 팀 서버 모델(Qwen3-VL-8B AWQ)로 채점했습니다. 처음 23개에서 직군별 지시문(34), 판단을 코드 규칙으로 옮기기(41 · 48 · 60), 통역 지시문(67), 구성원 이름 빼기 · 첫 호출 도구 필수(73)로 올렸습니다. 지어낸 사람 이름은 7건에서 0건이 되었습니다. 기준선인 유료 GPT는 77개입니다. 시나리오 32개는 마지막 판에서 30 · 29 · 27개(3번)이고, 실패한 장면은 이번 변경 전부터 실패하던 것입니다. docs/tests/role-pairs/README.md, PR #123 · #129 · #130 · #132 · #135 · #143.</aside>
+  <aside class="notes">개발자 · 비개발자에게 같은 일을 물은 질문 78개를 팀 서버 모델(Qwen3-VL-8B AWQ)로 채점했습니다. 처음 23개에서 직군별 지시문(34), 판단을 코드 규칙으로 옮기기(41 · 48 · 60), 통역 지시문(67), 구성원 이름 빼기 · 첫 호출 도구 필수(73)로 올렸습니다. 지어낸 사람 이름은 7건에서 0건이 되었습니다. 기준선인 유료 GPT는 77개입니다. 시나리오 32개는 마지막 판에서 30 · 29 · 27개(3번)이고, 실패한 장면은 이번 변경 전부터 실패하던 것입니다. 같은 코드를 다시 돌려도 64 ~ 73 사이로 흔들립니다(10/29, PR #158). docs/tests/role-pairs/README.md, PR #123 · #129 · #130 · #132 · #135 · #143.</aside>
 </section>
 
-<!-- 15 -->
+<!-- LLM 호출 흐름: 한 턴에 2 ~ 3번 -->
+<section class="night" data-background-color="#000000">
+  <h2>요청 하나에,<br>모델을 2 ~ 3번 부릅니다</h2>
+  <div class="calls bottom stag">
+    <div><p class="k">의도 분류</p><p class="n">751</p><p class="s">매 턴</p></div>
+    <p class="arr">→</p>
+    <div><p class="k">직원 지시문으로 첫 답</p><p class="n">2,076</p><p class="s">도구를 고른다</p></div>
+    <p class="arr">→</p>
+    <div class="tool"><p class="k">도구 실행</p><p class="n">0</p><p class="s">코드 · 승인 카드</p></div>
+    <p class="arr">→</p>
+    <div><p class="k">도구 결과 읽고 답</p><p class="n">2,605</p><p class="s">도구를 불렀을 때만</p></div>
+  </div>
+  <p class="unit-note">숫자는 호출 한 번의 평균 입력 토큰 · 하루 시나리오 두 개 13턴 실측(10/30, 처리 기록 보기)</p>
+  <aside class="notes">한 번 입력부터 답까지를 한 턴으로 보고, 앱 설정 "처리 기록 보기"(PR #159)를 켜고 하루 시나리오 두 개(비개발자 6턴 · 개발자 7턴)를 서버 모델로 돌려 모델 호출마다 토큰을 쟀습니다(10/30). 한 턴은 의도 분류 → 직원 지시문으로 첫 답 → (도구를 부르면) 도구 실행 → 도구 결과 읽고 답 순서입니다. 요청 정리에서 정보가 빠졌으면 첫 답 대신 빠진 정보 확인(599 토큰)을 부르고 되묻습니다. 평균 입력 토큰: 의도 분류 751(13번), 첫 답 2,076(12번), 도구 결과 읽고 답 2,605(8번). 도구 실행은 모델을 부르지 않고 코드가 하며, 쓰는 도구는 승인 카드를 거칩니다. 13턴 합계 입력 56,123 · 출력 2,753 토큰입니다.</aside>
+</section>
+
+<!-- 토큰은 어디서 많이 쓰이나 -->
 <section>
-  <h2>회의 녹음 5개로 만든 회의록,<br>틀린 곳은 몇 개인가</h2>
-  <div class="delta bottom"><span class="from">12</span><span class="arrow">→</span><span class="to" data-count="10">10</span><span class="unit">곳</span></div>
-  <aside class="notes">녹음 5개로 만든 회의록을 정답과 비교해 틀린 항목을 셌습니다. 담당을 지어낸 것은 3건에서 0건이 되었습니다. 대신 결론 없는 회의에서 열린 물음을 할 일로 바꾸는 새 실수가 생겼습니다. 판정은 1차이고 두 사람이 다시 확인합니다. 10/27 회의 정리 시험 2차 · 3차.</aside>
+  <h2>토큰은 지난 대화를<br>다시 보내는 데 쓰입니다</h2>
+  <div class="tokens bottom stag">
+    <div class="bars">
+      <div style="--v:1017"><i></i><span>새 이슈</span></div>
+      <div style="--v:1616"><i></i><span>리뷰 대기</span></div>
+      <div style="--v:1976"><i></i><span>원인 보고</span></div>
+      <div style="--v:2506"><i></i><span>하루 더?</span></div>
+      <div style="--v:2581"><i></i><span>쉽게 설명</span></div>
+      <div style="--v:3388"><i></i><span>수정 보고</span></div>
+      <div class="hi" style="--v:3311"><i></i><span>"고마워"</span></div>
+    </div>
+    <div class="facts">
+      <p><b>95%</b>보낸 토큰 · 받은 답은 5%</p>
+      <p><b>3,311</b>"고마워" 한마디에 보낸 토큰</p>
+    </div>
+  </div>
+  <p class="unit-note">막대: 현우의 하루 7턴, 첫 답 호출의 입력 토큰(10/30 실측)</p>
+  <aside class="notes">현우(개발자)의 하루를 한 대화로 이어 갈수록 첫 답 호출의 입력 토큰이 1,017 → 3,388로 늘었습니다. 지난 대화 전체를 매번 다시 보내기 때문입니다. 마지막 "고마워, 오늘은 여기까지."는 답 65 토큰을 쓰려고 3,311 토큰을 보냈습니다. 13턴 전체에서 입력 56,123 · 출력 2,753으로 입력이 95%입니다. 불필요한 호출 후보: ① 인사 · 간단한 말에도 의도 분류와 지난 대화 전체를 보낸다 ② 도구 결과 표를 통째로 다시 읽는다(평균 2,605) ③ 관련 항목을 붙이면 의도 분류 입력이 563 → 1,000 안팎으로 는다. 다음 단계: 단계마다 필요한 지난 대화만 넘기기, 간단한 판단(분류 · 인사)은 작은 모델이나 코드 규칙으로.</aside>
+</section>
+
+<!-- 하루 시나리오 -->
+<section>
+  <h2>기획자의 하루, 개발자의 하루</h2>
+  <div class="days bottom stag">
+    <div>
+      <p class="who">지수 · 기획</p>
+      <p class="line">버그 발견 → 캡처로 신고 → 빠진 것만 되묻기 → 승인<br>→ <b>개발자 GitHub 이슈 + 내 노션 기록</b> → "언제 돼요?"</p>
+    </div>
+    <div>
+      <p class="who">현우 · 개발</p>
+      <p class="line">새 이슈 확인 → 리뷰 대기 → 원인 찾음<br>→ <b>쉬운 말 진행 보고</b> → 기술 제약 설명 → 수정 보고</p>
+    </div>
+  </div>
+  <aside class="notes">기능 목록 대신 처음부터 끝까지 이어지는 업무 흐름으로 보여 드리려고 기존 시나리오(S1 · S3 · S4 · 되묻기 · 조언 · 팀 채팅)를 기획자와 개발자의 하루 두 개로 이었습니다(docs/planning/2026-10-29-day-scenario-*.md). 지수의 버그는 현우의 GitHub 에 이슈로, 지수의 노션에는 링크를 담은 기록으로 남습니다(PR #157). 비개발자에게는 "이슈" 대신 "등록한 문제"(PR #158). 현우의 진행 보고는 쉬운 말로 바꿔 #진행 채널과 도구에 남고, 지수의 다음 질문의 근거가 됩니다.</aside>
 </section>
 
 <!-- 시연 -->
 <section class="night" data-background-color="#000000">
   <h2 class="bottom">시연</h2>
-  <p class="sub">요청 → 되묻기 → 승인 → GitHub 이슈, 회의 녹음 정리</p>
-  <aside class="notes">앱에서 직접 보여 드립니다. 1) 기획 계정으로 결제 화면 캡처와 "결제 페이지에서 쿠폰 쓰면 금액이 이상해요"를 보낸다 → 매니저가 비슷한 이슈 #2를 알리고 기기 · 빈도만 되묻는다. 2) "아이폰이고 매번 그래요" → 이슈 초안과 승인 카드 → 승인하면 GitHub에 이슈가 생긴다. 3) 회의 녹음을 올리면 정한 것 · 미룬 것 · 할 일이 정리된다. 4) 개발자 말("캐시 무효화가 안 돼서 배포가 늦어진다")의 뜻을 묻는다. 서버가 느리면 예비 영상으로 넘어간다.</aside>
+  <p class="sub">지수의 하루 · 처리 기록 보기를 켜고</p>
+  <aside class="notes">앱에서 직접 보여 드립니다. 설정에서 "처리 기록 보기"를 켭니다. 1) 지수 계정으로 결제 화면 캡처와 "결제 페이지에서 쿠폰 쓰면 금액이 이상해요" → 기기 · 빈도만 되묻는다. 2) "아이폰이고 매번 그래요" → 승인 카드(현우 GitHub 이슈 + 지수 노션 기록) → 승인. 3) "쿠폰 버그 언제 고쳐져요?" → 쉬운 말 진행 답변. 답마다 아래 처리 기록 줄을 펼쳐 모델 호출 순서와 토큰을 보여 줍니다. 서버가 느리면 예비 영상으로 넘어갑니다.</aside>
+</section>
+
+<!-- 서버 모델의 한계 -->
+<section>
+  <h2>로컬 서버 모델,<br>어디까지 되나</h2>
+  <div class="limits bottom stag">
+    <div><p class="k">되는 것</p><p>분류 · 되묻기 · 승인 흐름<br>질문 78개 중 73개<br>GPT는 77개</p></div>
+    <div><p class="k">약한 것</p><p>긴 회의 요약(7분 · 3명)<br>하지 않은 일을 했다고 말함<br>없는 번호 · 날짜를 지어냄</p></div>
+  </div>
+  <aside class="notes">팀 서버 GPU 한 장(RTX 4090 24GB)에 Qwen3-VL-8B AWQ 4비트(약 10GB)로 운영했습니다. 질문 세트 78개 중 73개(같은 질문을 GPT 는 77개). 약한 것: ① 클로바 더빙으로 만든 7분 · 3인 회의에서 실제 대화에 없던 내용을 만들었다(10/29) ② 담당 넘기기 부탁에 도구를 부르지 않고 "전달했어요"라고 답했다(하루 시나리오, 10/29 · 10/30) ③ 진행 보고 메모에 없는 PR 번호를 지어냈다. 회의록 틀린 곳은 녹음 5개 기준 12 → 10곳, 지어낸 담당 3 → 0건까지 줄였습니다(10/27). 긴 맥락은 핵심을 먼저 뽑고 정리하거나 상용 API 를 쓰는 것이 대안입니다.</aside>
+</section>
+
+<!-- 버전 2 -->
+<section class="night" data-background-color="#000000">
+  <h2>버전 2에서 할 일</h2>
+  <div class="next bottom stag">
+    <p><b>토큰</b>단계마다 필요한 대화만, 간단한 판단은 작은 모델로</p>
+    <p><b>거짓 완료</b>도구 결과에 없는 "했다" · 번호를 코드가 막기</p>
+    <p><b>권한</b>파일 · 도구마다 읽기 · 쓰기 권한, 샌드박스</p>
+  </div>
+  <aside class="notes">지금 결과물은 버전 1입니다. 우선순위는 콘텐츠 → 서비스 흐름 → 추가 AI 기능 순으로 두었습니다. ① 토큰: 처리 기록으로 본 것처럼 지난 대화를 통째로 다시 보내는 것이 입력의 대부분이라, 단계마다 필요한 대화만 넘기고 분류 · 인사 같은 간단한 판단은 작은 모델이나 코드 규칙으로. ② 거짓 완료 · 지어내기: 답과 진행 보고 메모에 도구 결과에 없는 번호 · "했다"가 있으면 코드가 돌려보낸다(쉬운 말 검사와 같은 방식). ③ 권한: 지금은 팀 매니저가 모든 사용자의 파일을 읽을 수 있는 구조라, 파일 · 도구별 읽기 · 쓰기 권한과 샌드박스가 필요합니다.</aside>
 </section>
 
 <!-- 일정 -->
 <section>
-  <h2>지금까지와 남은 일정</h2>
+  <h2>10월 16일부터 오늘까지</h2>
   <div class="gantt bottom">
-    <div class="gx"><span style="--d:0">10/16</span><span class="ms" style="--d:7">중간 발표 10/23</span><span class="ms" style="--d:17">최종 발표 11/1</span></div>
+    <div class="gx"><span style="--d:0">10/16</span><span class="ms" style="--d:7">중간 발표 10/23</span><span class="ms" style="--d:17">오늘 · 최종 발표 11/1</span></div>
     <div class="gr"><p>기획</p><i style="--a:0;--b:6"></i></div>
     <div class="gr"><p>앱 · AI 매니저</p><i style="--a:3;--b:7"></i></div>
     <div class="gr"><p>서버 · AI 모델</p><i style="--a:3;--b:12"></i></div>
     <div class="gr"><p>처리 순서 · 시험</p><i style="--a:10;--b:13"></i></div>
     <div class="gr"><p>회의 녹음 정리</p><i style="--a:11;--b:11"></i></div>
-    <div class="gr plan"><p>시연 연습</p><i style="--a:14;--b:16"></i></div>
+    <div class="gr"><p>발표 준비 · 시연 연습</p><i style="--a:14;--b:16"></i></div>
   </div>
-  <aside class="notes">10/16 첫 커밋부터의 실제 일정입니다(막대 끝은 PR 병합일). 10/23 중간 발표 피드백(핵심 흐름과 검증이 먼저)을 받고 10/26부터 처리 순서와 시나리오 시험에 집중했습니다. 회색 막대는 앞으로 할 일입니다.</aside>
+  <aside class="notes">10/16 첫 커밋부터의 실제 일정입니다(막대 끝은 PR 병합일). 10/23 중간 발표 뒤 10/26부터 처리 순서와 시나리오 시험에 집중했고, 10/30 ~ 31에 발표와 시연을 준비했습니다.</aside>
 </section>
 
-<!-- 16 -->
+<!-- 버전 1 -->
 <section>
-  <h2>지금 어디까지 됐나</h2>
+  <h2>버전 1에서 된 것</h2>
   <div class="status bottom stag">
-    <div><p class="k">된 것</p><p>요청 → 이슈<br>사람 승인<br>회의록<br>용어 풀이</p></div>
-    <div><p class="k">고치는 것</p><p>지어낸 답<br>회의록 정확도</p></div>
-    <div class="later"><p class="k">다음</p><p>실제 녹음 시험<br>도구 연결</p></div>
+    <div><p class="k">흐름</p><p>요청 → 이슈 · 노션 기록<br>사람 승인<br>회의 녹음 → 회의록</p></div>
+    <div><p class="k">통역</p><p>개발 말 ↔ 쉬운 말<br>쉬운 말 진행 보고<br>"등록한 문제"</p></div>
+    <div><p class="k">보이게</p><p>지시문 한 폴더<br>처리 기록 · 토큰<br>질문 세트 73 / 78</p></div>
   </div>
   <aside class="notes">됨: 요청 → 이슈(S1), 승인 카드, 비슷한 이슈 찾기, 회의 녹음 → 회의록 · 할 일(PR #103), 통역 · 진행 답변 · 진행 보고, PC 안 OCR, 서버 호스트 · 운영 대시보드, 홍보 페이지와 Windows 앱 v0.1.0. 고치는 중: 서버 모델의 지어내기 · 거짓 완료 보고, 결론 없는 회의의 회의록. 다음: 사람이 실제로 녹음한 회의로 시험, Jira · Notion · Slack 실제 연결.</aside>
 </section>
