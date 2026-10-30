@@ -142,7 +142,7 @@ html,body{background:var(--paper)}
 .reveal .toc li::before{content:counter(t);display:inline-block;width:80px;color:var(--ink-3)}
 .reveal .quotes p{font-size:48px;font-weight:650;letter-spacing:-0.025em;line-height:1.7}
 .reveal .quotes span{font-size:26px;font-weight:500;color:var(--ink-2);margin-left:24px;letter-spacing:0}
-.gantt{--days:18;display:grid;row-gap:22px}
+.gantt{--days:17;display:grid;row-gap:22px}
 .gx,.gr{display:grid;grid-template-columns:360px 1fr;align-items:center}
 .gx{position:relative;height:40px}
 .gx span{position:absolute;left:calc(360px + (100% - 360px) * var(--d) / var(--days));font-size:24px;color:var(--ink-2);white-space:nowrap}
@@ -175,24 +175,39 @@ html,body{background:var(--paper)}
 .reveal .sub{font-size:32px;color:var(--night-2);margin-top:24px}
 .reveal .card{width:auto;max-width:980px}
 
-/* 표지 앱 화면: 오른쪽 끝으로 넘겨 창이 이어지는 것처럼 */
-.reveal .cover .shot{position:absolute;right:0;top:120px;height:660px;width:auto;margin:0;border-radius:18px 0 0 18px;opacity:0;transform:translateX(40px)}
+/* 표지: 애플 홈처럼 가운데 이름 · 한 줄, 아래에 앱 화면 전체 */
+.reveal .slides>section.cover{padding:48px 140px 0 !important;align-items:center;text-align:center;justify-content:flex-start}
+.reveal .cover h1{font-size:110px;order:1}
+.reveal .cover .lede{order:2;font-size:40px;line-height:1.5;margin-top:20px}
+.reveal .cover .meta{order:3;margin-top:12px}
+.reveal .cover .shot{order:4;height:540px;width:auto;margin:36px 0 0;border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.18);opacity:0;transform:translateY(40px)}
 .reveal .present.cover .shot{animation:slidein .8s cubic-bezier(.2,.8,.2,1) .4s forwards}
 .reveal .past.cover .shot{opacity:1;transform:none}
 @keyframes slidein{to{opacity:1;transform:none}}
-.reveal .cover h1{font-size:150px}
-.reveal .cover .lede{line-height:1.6}
 @media (prefers-reduced-motion:reduce){.reveal .cover .shot{opacity:1;transform:none;animation:none !important}}
+
+/* 그림 장: 장 전체가 그림 한 장(1600×900). 제목도 그림 안에 가운데로 둔다(애플 홈처럼) */
+.reveal .slides>section.full{padding:0 !important}
+.full svg.pic{width:1600px;height:900px;display:block;will-change:transform}   /* 덱을 줄여 보일 때 크롬이 그림 안 글자를 줄이지 않고 그리는 일이 있어 그림을 따로 그리게 한다 */
+.pic text{font-family:var(--sans)}
+.pic .t{font-size:84px;font-weight:760;letter-spacing:-3px}
+.pic .code{font-family:"SF Mono",Consolas,monospace;font-size:30px}
 </style>
 </head>
 <body>
+<!-- 그림 장이 함께 쓰는 사람 모양 · 그림자 · 화살촉 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+ <symbol id="p" viewBox="0 0 100 130"><circle cx="50" cy="32" r="26"/><path d="M6 130c0-34 20-56 44-56s44 22 44 56z"/></symbol>
+ <filter id="sh" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#000" flood-opacity=".12"/></filter>
+ <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1D1D1F"/></marker>
+</defs></svg>
 <div class="reveal"><div class="slides">
 
 <!-- 1 -->
 <section class="cover">
-  <img class="shot" src="assets/reveal/app-home.jpg" alt="AI Agency 앱 홈 화면">
+  <img class="shot" src="assets/reveal/app-home.png" alt="AI Agency 앱 홈 화면">
   <h1>AI Agency</h1>
-  <p class="lede"><span class="uline">소통 오류</span>와 <span class="uline">기록 누락</span>을 줄이는,<br>팀 전담 AI 매니저</p>
+  <p class="lede"><span class="uline">소통 오류</span>와 <span class="uline">기록 누락</span>을 줄이는, 팀 전담 AI 매니저</p>
   <p class="meta">고민혁 · 박준호</p>
   <aside class="notes">오른쪽은 실제 앱 홈 화면입니다(10/27, 고민혁 계정, 서버 모델 연결). 비개발자의 요청은 개발자의 할 일로, 개발자의 작업은 비개발자의 언어로 바꿔서 소통 오류와 기록 누락을 줄이는 팀 전담 AI 매니저입니다. 오늘은 문제, 쓰는 모습, 만든 방식, 지금까지 잰 결과 순서로 말씀드립니다.</aside>
 </section>
@@ -220,13 +235,98 @@ html,body{background:var(--paper)}
   <aside class="notes">10/16 팀원이 주변 개발자와 비개발자에게 업무 불편을 물어 의견 11개를 모았습니다(정식 조사는 아님). 그중 7개가 요청 창구 · 기록 누락 · 서로 다른 말 문제를 가리켰습니다. 화면의 세 문장은 원문에서 가져왔습니다(첫 문장은 줄임). 우리 둘도 프로젝트를 하며 같은 일을 겪어서, 이 문제부터 풀기로 했습니다.</aside>
 </section>
 
-<!-- 2 -->
-<section>
-  <div class="problems bottom stag">
-    <p class="k">소통 오류</p><p>기획자의 “이상해요”를<br>개발자가 다시 물어야 합니다</p>
-    <p class="k">기록 누락</p><p>요청은 메신저에 묻히고<br>회의에서 정한 것은 남지 않습니다</p>
-  </div>
-  <aside class="notes">이 프로젝트는 우리가 겪은 두 가지 불편에서 시작했습니다. 같은 일을 서로 다른 말로 이해해서 생기는 소통 오류, 요청과 결정이 메신저 · 회의 · 말로 흩어져 남지 않는 기록 누락입니다. 팀원 의견 11개 중 7개가 이를 가리켰습니다(10/16, 정식 조사는 아님).</aside>
+<!-- 소통 오류 1: 기획 → 개발. 누르면 두 사람 머릿속이 나온다 -->
+<section class="full">
+ <svg class="pic" viewBox="0 0 1600 900" role="img" aria-label="버튼 좀 크게 해 주세요라는 같은 말을 듣고 기획자는 눈에 띄는 결제 버튼을, 개발자는 높이 4px 늘리기를 떠올린다">
+  <text class="t" x="800" y="150" text-anchor="middle" fill="#1D1D1F">같은 말, 다른 그림.</text>
+  <use href="#p" x="330" y="640" width="150" height="195" fill="#1D1D1F"/>
+  <use href="#p" x="1120" y="640" width="150" height="195" fill="#86868B"/>
+  <text x="405" y="875" text-anchor="middle" font-size="28" fill="#86868B">기획자</text>
+  <text x="1195" y="875" text-anchor="middle" font-size="28" fill="#86868B">개발자</text>
+  <rect x="500" y="560" width="470" height="92" rx="46" fill="#0071E3"/>
+  <path d="M510 630c-6 18-20 28-34 30 22 4 40-2 52-12z" fill="#0071E3"/>
+  <text x="735" y="618" text-anchor="middle" font-size="38" font-weight="600" fill="#fff">버튼 좀 크게 해 주세요</text>
+  <g class="fragment">
+   <g filter="url(#sh)"><rect x="200" y="240" width="420" height="270" rx="36" fill="#F5F5F7"/></g>
+   <text x="410" y="290" text-anchor="middle" font-size="24" fill="#86868B">한눈에 들어오게</text>
+   <rect x="270" y="330" width="280" height="96" rx="48" fill="#0071E3"/>
+   <text x="410" y="392" text-anchor="middle" font-size="40" font-weight="700" fill="#fff">지금 결제</text>
+   <circle cx="405" cy="545" r="10" fill="#D2D2D7"/><circle cx="405" cy="580" r="6" fill="#D2D2D7"/>
+  </g>
+  <g class="fragment">
+   <g filter="url(#sh)"><rect x="980" y="240" width="430" height="270" rx="36" fill="#F5F5F7"/></g>
+   <text x="1195" y="290" text-anchor="middle" font-size="24" fill="#86868B">어느 화면? 몇 px?</text>
+   <text class="code" x="1040" y="360" fill="#1D1D1F">.btn {</text>
+   <text class="code" x="1080" y="405" fill="#1D1D1F">height: <tspan fill="#86868B" text-decoration="line-through">44</tspan> 48px;</text>
+   <text class="code" x="1040" y="450" fill="#1D1D1F">}</text>
+   <circle cx="1195" cy="545" r="10" fill="#D2D2D7"/><circle cx="1195" cy="580" r="6" fill="#D2D2D7"/>
+  </g>
+ </svg>
+ <aside class="notes">경력자분들이 매번 겪는 장면입니다. 기획자는 "버튼 좀 크게"를 눈에 확 띄게라는 뜻으로 말했고, 개발자는 높이를 몇 px 늘리는 일로 들었습니다. 둘 다 제대로 들었지만 각자의 입장과 말로만 이해해서 결과가 다릅니다. 이 프로젝트는 이런 소통 오류와, 요청이 남지 않는 기록 누락에서 시작했습니다(팀원 의견 11개 중 7개, 10/16, 정식 조사는 아님).</aside>
+</section>
+
+<!-- 소통 오류 2: 개발 → 기획. 캐시(cache)를 캐시(cash)로 듣는다 -->
+<section class="full night" data-background-color="#000000">
+ <svg class="pic" viewBox="0 0 1600 900" role="img" aria-label="캐시 무효화가 안 돼서요라는 말을 듣고 기획자는 내 캐시가 0원이 되는 장면을, 개발자는 예전 화면이 남은 장면을 떠올린다">
+  <text class="t" x="800" y="150" text-anchor="middle" fill="#F5F5F7">반대로도, 마찬가지.</text>
+  <use href="#p" x="330" y="640" width="150" height="195" fill="#6E6E73"/>
+  <use href="#p" x="1120" y="640" width="150" height="195" fill="#F5F5F7"/>
+  <text x="405" y="875" text-anchor="middle" font-size="28" fill="#6E6E73">기획자</text>
+  <text x="1195" y="875" text-anchor="middle" font-size="28" fill="#6E6E73">개발자</text>
+  <rect x="620" y="560" width="480" height="92" rx="46" fill="#3A3A3C"/>
+  <path d="M1090 630c6 18 20 28 34 30-22 4-40-2-52-12z" fill="#3A3A3C"/>
+  <text x="860" y="618" text-anchor="middle" font-size="38" font-weight="600" fill="#F5F5F7">캐시 무효화가 안 돼서요</text>
+  <g class="fragment">
+   <rect x="200" y="240" width="420" height="270" rx="36" fill="#1C1C1E"/>
+   <text x="410" y="290" text-anchor="middle" font-size="24" fill="#6E6E73">캐시가… 사라져요?</text>
+   <rect x="285" y="320" width="250" height="150" rx="22" fill="#2C2C2E"/>
+   <text x="410" y="385" text-anchor="middle" font-size="26" fill="#6E6E73">내 캐시</text>
+   <text x="410" y="440" text-anchor="middle" font-size="46" font-weight="760" fill="#FF453A">0원</text>
+   <circle cx="405" cy="545" r="10" fill="#3A3A3C"/><circle cx="405" cy="580" r="6" fill="#3A3A3C"/>
+  </g>
+  <g class="fragment">
+   <rect x="980" y="240" width="430" height="270" rx="36" fill="#1C1C1E"/>
+   <text x="1195" y="290" text-anchor="middle" font-size="24" fill="#6E6E73">예전 화면이 남아 있음</text>
+   <rect x="1050" y="320" width="130" height="150" rx="14" fill="#2C2C2E"/><text x="1115" y="405" text-anchor="middle" font-size="24" fill="#6E6E73">v1</text>
+   <text x="1215" y="405" text-anchor="middle" font-size="34" fill="#6E6E73">≠</text>
+   <rect x="1250" y="320" width="130" height="150" rx="14" fill="#0A84FF"/><text x="1315" y="405" text-anchor="middle" font-size="24" fill="#fff">v2</text>
+   <circle cx="1195" cy="545" r="10" fill="#3A3A3C"/><circle cx="1195" cy="580" r="6" fill="#3A3A3C"/>
+  </g>
+ </svg>
+ <aside class="notes">반대 방향도 같습니다. 개발자가 "캐시 무효화가 안 돼서요"라고 하면, 기획자에게 캐시는 돈(cash)으로 들립니다. 개발자가 말한 캐시(cache)는 예전 화면을 임시로 저장해 둔 것이고, 그게 지워지지 않아 새 배포가 바로 안 보인다는 뜻입니다.</aside>
+</section>
+
+<!-- 기록 누락: 월요일에 한 요청이 대화에 밀려 사라진다 -->
+<section class="full">
+ <svg class="pic" viewBox="0 0 1600 900" role="img" aria-label="월요일에 한 요청이 메신저 대화에 밀려 흐려지고, 목요일에 기획자가 언제 되냐고 묻자 개발자가 뭐였냐고 되묻는다">
+  <text class="t" x="800" y="150" text-anchor="middle" fill="#1D1D1F">말한 건, 어디로 갔지?</text>
+  <rect x="470" y="200" width="660" height="640" rx="44" fill="#F5F5F7"/>
+  <g opacity=".28">
+   <text x="800" y="248" text-anchor="middle" font-size="22" fill="#86868B">월요일 오전 10:12</text>
+   <rect x="510" y="266" width="400" height="64" rx="32" fill="#0071E3"/>
+   <text x="710" y="307" text-anchor="middle" font-size="28" font-weight="600" fill="#fff">결제 버튼 크게 해 주세요</text>
+  </g>
+  <g fill="#E5E5EA">
+   <rect x="510" y="352" width="300" height="44" rx="22"/>
+   <rect x="830" y="408" width="260" height="44" rx="22"/>
+   <rect x="510" y="464" width="380" height="44" rx="22"/>
+   <rect x="770" y="520" width="320" height="44" rx="22"/>
+   <rect x="510" y="576" width="240" height="44" rx="22"/>
+   <rect x="870" y="632" width="220" height="44" rx="22"/>
+  </g>
+  <g class="fragment">
+   <text x="800" y="712" text-anchor="middle" font-size="22" fill="#86868B">목요일</text>
+   <rect x="510" y="728" width="300" height="60" rx="30" fill="#0071E3"/>
+   <text x="660" y="768" text-anchor="middle" font-size="28" font-weight="600" fill="#fff">그거 언제 돼요?</text>
+   <rect x="830" y="770" width="260" height="56" rx="28" fill="#D1D1D6"/>
+   <text x="960" y="808" text-anchor="middle" font-size="28" font-weight="600" fill="#1D1D1F">그게… 뭐였죠?</text>
+  </g>
+  <use href="#p" x="300" y="680" width="120" height="156" fill="#1D1D1F"/>
+  <use href="#p" x="1180" y="680" width="120" height="156" fill="#86868B"/>
+  <text x="360" y="875" text-anchor="middle" font-size="28" fill="#86868B">기획자</text>
+  <text x="1240" y="875" text-anchor="middle" font-size="28" fill="#86868B">개발자</text>
+ </svg>
+ <aside class="notes">두 번째 문제는 기록 누락입니다. 월요일에 메신저로 한 요청이 다른 대화에 밀려 위로 사라지고, 목요일에 "그거 언제 돼요?"라고 물으면 "그게 뭐였죠?"가 돌아옵니다. 회의에서 정한 것도 같은 식으로 남지 않습니다.</aside>
 </section>
 
 <!-- 3 -->
@@ -236,14 +336,42 @@ html,body{background:var(--paper)}
   <aside class="notes">조사 · 기사 · 사례 116건을 모았습니다. 프롬프트 편차 · 가이드 부재 31건, 기록 · 로그 누락 30건, QA · 요청 창구 25건, 근거 없는 답 24건. 결정을 다른 팀에 빨리 알리는 절차가 있다고 확신하는 사람은 20%입니다(C-04). 근거 파일 docs/research/data/evidence.csv.</aside>
 </section>
 
-<!-- 4 -->
-<section>
-  <h2>기획자와 개발자 사이에서<br>AI가 말을 옮기고 기록을 남깁니다</h2>
-  <div class="relay bottom stag">
-    <p class="who">기획 → 개발</p><p class="from">“결제 페이지에서 쿠폰 쓰면<br>금액이 이상해요”</p><p class="to">이슈: 쿠폰 적용 시 금액 계산 오류<br><span>아이폰 · 매번 · 할인 -10,000원</span></p>
-    <p class="who">개발 → 기획</p><p class="from">“캐시 무효화가 안 돼서<br>배포가 늦어진다”</p><p class="to">예전 화면이 남아서<br>새 배포가 바로 안 보인다는 뜻</p>
-  </div>
-  <aside class="notes">ChatGPT 같은 범용 AI는 똑똑한 개인 한 명이라 묻는 사람에게만 답하고 우리 팀의 이슈 · 결정 · 일정을 모릅니다. 전담 매니저는 팀에 붙어 있어서 양쪽의 요청을 먼저 받고, 각자의 말로 옮기고, 팀의 기록에 기대어 답합니다.</aside>
+<!-- 해결: 말이 AI 기둥을 지나며 받는 쪽의 말로 바뀐다. 누를 때마다 한 줄씩 -->
+<section class="full" data-background-color="#F5F5F7">
+ <svg class="pic" viewBox="0 0 1600 900" role="img" aria-label="기획자의 말은 AI 매니저를 지나 개발자용 이슈 초안으로, 개발자의 말은 AI 매니저를 지나 기획자가 알아듣는 말로 바뀐다">
+  <text class="t" x="800" y="140" text-anchor="middle" fill="#1D1D1F">사이에서, 옮겨 줍니다.</text>
+  <g filter="url(#sh)"><rect x="720" y="230" width="160" height="560" rx="80" fill="#fff"/></g>
+  <text x="800" y="525" text-anchor="middle" font-size="52" font-weight="800" fill="#1D1D1F">AI</text>
+  <text x="800" y="840" text-anchor="middle" font-size="26" fill="#86868B">AI 매니저</text>
+  <use href="#p" x="70" y="290" width="80" height="104" fill="#1D1D1F"/>
+  <text x="110" y="425" text-anchor="middle" font-size="22" fill="#86868B">기획자</text>
+  <use href="#p" x="1450" y="290" width="80" height="104" fill="#1D1D1F"/>
+  <text x="1490" y="425" text-anchor="middle" font-size="22" fill="#86868B">개발자</text>
+  <use href="#p" x="70" y="580" width="80" height="104" fill="#1D1D1F"/>
+  <text x="110" y="715" text-anchor="middle" font-size="22" fill="#86868B">기획자</text>
+  <use href="#p" x="1450" y="580" width="80" height="104" fill="#1D1D1F"/>
+  <text x="1490" y="715" text-anchor="middle" font-size="22" fill="#86868B">개발자</text>
+  <g class="fragment">
+   <rect x="175" y="300" width="460" height="84" rx="42" fill="#0071E3"/>
+   <text x="405" y="355" text-anchor="middle" font-size="34" font-weight="600" fill="#fff">버튼 좀 크게 해 주세요</text>
+   <path d="M645 342H705" stroke="#1D1D1F" stroke-width="5" marker-end="url(#ah)"/>
+   <path d="M895 342H955" stroke="#1D1D1F" stroke-width="5" marker-end="url(#ah)"/>
+   <g filter="url(#sh)"><rect x="965" y="268" width="440" height="148" rx="26" fill="#fff"/></g>
+   <text x="995" y="315" font-size="22" fill="#86868B">이슈 초안</text>
+   <text x="995" y="360" font-size="32" font-weight="760" fill="#1D1D1F">결제 버튼 높이 44 → 56px</text>
+   <text x="995" y="398" font-size="24" fill="#86868B">결제 화면만 · 아이폰</text>
+  </g>
+  <g class="fragment">
+   <rect x="965" y="590" width="440" height="84" rx="42" fill="#D1D1D6"/>
+   <text x="1185" y="645" text-anchor="middle" font-size="32" font-weight="600" fill="#1D1D1F">캐시 무효화가 안 돼서요</text>
+   <path d="M955 632H895" stroke="#1D1D1F" stroke-width="5" marker-end="url(#ah)"/>
+   <path d="M705 632H645" stroke="#1D1D1F" stroke-width="5" marker-end="url(#ah)"/>
+   <g filter="url(#sh)"><rect x="175" y="570" width="460" height="124" rx="26" fill="#fff"/></g>
+   <text x="405" y="622" text-anchor="middle" font-size="30" font-weight="760" fill="#1D1D1F">예전 화면이 남아서</text>
+   <text x="405" y="664" text-anchor="middle" font-size="30" font-weight="760" fill="#1D1D1F">새 배포가 바로 안 보여요</text>
+  </g>
+ </svg>
+  <aside class="notes">같은 두 문장을 AI 매니저가 받는 쪽의 말로 옮깁니다. 기획자의 "버튼 좀 크게"는 어느 화면 · 몇 px인지 되물어 채운 이슈 초안으로, 개발자의 "캐시 무효화"는 기획자가 알아듣는 말로 바뀝니다(실제 통역 답, docs/planning/2026-10-29-role-results.md). 버튼 숫자는 장면 예시입니다. ChatGPT 같은 범용 AI는 똑똑한 개인 한 명이라 묻는 사람에게만 답하고 우리 팀의 이슈 · 결정 · 일정을 모릅니다. 전담 매니저는 팀에 붙어 있어서 양쪽의 요청을 먼저 받고, 각자의 말로 옮기고, 팀의 기록에 기대어 답합니다.</aside>
 </section>
 
 <!-- 5 -->
@@ -264,10 +392,28 @@ html,body{background:var(--paper)}
 </section>
 
 <!-- 12 -->
-<section class="night" data-background-color="#000000">
-  <h2>AI가 단계를 건너뛰지 않게<br>처리 순서를 코드로 정했습니다</h2>
-  <p class="steps bottom stag"><span>요청 받기</span><span>종류 판단</span><span>빠진 것 묻기</span><span>이슈 초안</span><span class="on">사람 승인</span><span>GitHub 등록</span></p>
-  <aside class="notes">처음에는 지시문 하나에 도구를 모두 주었더니 모델이 되묻기와 비슷한 이슈 찾기를 건너뛰었습니다. 그래서 의도를 9가지로 먼저 나누고(확신이 낮으면 되묻기), 빠진 정보는 꼭 필요한 칸만 두 가지까지 묻고, 단계마다 쓸 수 있는 도구를 코드로 정했습니다. 쓰는 일은 승인 뒤에만 합니다. 설계 문서 10/26, PR #90 · #95.</aside>
+<section class="full night" data-background-color="#000000">
+ <svg class="pic" viewBox="0 0 1600 900" role="img" aria-label="창구 하나가 말을 받아 접수 담당, 통역 담당, 회의 서기, 보고 담당 넷에게 나눠 준다">
+  <text class="t" x="800" y="150" text-anchor="middle" fill="#F5F5F7">창구 하나, 직원 넷.</text>
+  <rect x="640" y="230" width="320" height="96" rx="48" fill="#F5F5F7"/>
+  <text x="800" y="292" text-anchor="middle" font-size="40" font-weight="760" fill="#000">@매니저</text>
+  <g stroke="#3A3A3C" stroke-width="4" fill="none">
+   <path d="M800 326V380H260V470"/><path d="M800 380H1340V470"/><path d="M620 380V470"/><path d="M980 380V470"/>
+  </g>
+  <g fill="#F5F5F7">
+   <use href="#p" x="195" y="490" width="130" height="169"/>
+   <use href="#p" x="555" y="490" width="130" height="169"/>
+   <use href="#p" x="915" y="490" width="130" height="169"/>
+   <use href="#p" x="1275" y="490" width="130" height="169"/>
+  </g>
+  <g text-anchor="middle" font-size="40" font-weight="760" fill="#F5F5F7">
+   <text x="260" y="725">접수</text><text x="620" y="725">통역</text><text x="980" y="725">회의 서기</text><text x="1340" y="725">보고</text>
+  </g>
+  <g text-anchor="middle" font-size="28" fill="#6E6E73">
+   <text x="260" y="775">요청 → 이슈</text><text x="620" y="775">개발 말 ↔ 쉬운 말</text><text x="980" y="775">녹음 → 회의록</text><text x="1340" y="775">진행 → 보고</text>
+  </g>
+ </svg>
+  <aside class="notes">@매니저는 창구입니다. 말을 받아 일 종류를 나누고, 모자란 정보는 되묻고, 범위 밖이면 안내한 뒤 직원 넷에게 넘깁니다. 접수 담당은 요청과 캡처를 이슈 초안으로, 통역 담당은 정한 결정 · 개발 말을 쉬운 말로, 회의 서기는 녹음을 결정 · 미결 · 할 일 회의록으로, 보고 담당은 진행 상황을 직군에 맞는 말로 정리합니다. 새 에이전트를 더한 것이 아니라 노드 9개를 사용자에게 보이는 직원 넷으로 묶었습니다(10/28, PR #119 · #120 · #124). 단계마다 쓸 수 있는 도구는 코드로 정했고, 쓰는 일은 사람이 승인한 뒤에만 합니다. 처음에는 지시문 하나에 도구를 모두 주었더니 모델이 되묻기와 비슷한 이슈 찾기를 건너뛰었습니다. 그래서 의도를 9가지로 먼저 나누고(확신이 낮으면 되묻기), 빠진 정보는 꼭 필요한 칸만 두 가지까지 묻고, 단계마다 쓸 수 있는 도구를 코드로 정했습니다. 쓰는 일은 승인 뒤에만 합니다. 설계 문서 10/26, PR #90 · #95.</aside>
 </section>
 
 <!-- 13 -->
@@ -285,9 +431,9 @@ html,body{background:var(--paper)}
 
 <!-- 14 -->
 <section>
-  <h2>미리 정한 29개 상황 중<br>몇 개를 제대로 처리했나</h2>
-  <div class="delta bottom"><span class="from">15</span><span class="arrow">→</span><span class="to" data-count="20.7">20.7</span><span class="unit">개 통과<small>3번 시험한 평균</small></span></div>
-  <aside class="notes">팀이 정한 29개 장면을 서버 모델로 자동 채점했습니다. 처음 15개에서 흐름을 고친 뒤 3회 평균 20.7개가 통과했습니다. 같은 시나리오를 저비용 유료 API로 돌리면 28.3개입니다. 서버 모델이 남긴 약점은 분류보다 조회하지 않은 사실을 지어내는 것, 하지 않은 일을 했다고 말하는 것입니다. 10/26 C5 결과, docs/testing/scenarios.md.</aside>
+  <h2>같은 질문 78개,<br>몇 개를 제대로 답했나</h2>
+  <div class="delta bottom"><span class="from">23</span><span class="arrow">→</span><span class="to" data-count="73">73</span><span class="unit">/ 78<small>팀 서버 모델</small></span></div>
+  <aside class="notes">개발자 · 비개발자에게 같은 일을 물은 질문 78개를 팀 서버 모델(Qwen3-VL-8B AWQ)로 채점했습니다. 처음 23개에서 직군별 지시문(34), 판단을 코드 규칙으로 옮기기(41 · 48 · 60), 통역 지시문(67), 구성원 이름 빼기 · 첫 호출 도구 필수(73)로 올렸습니다. 지어낸 사람 이름은 7건에서 0건이 되었습니다. 기준선인 유료 GPT는 77개입니다. 시나리오 32개는 마지막 판에서 30 · 29 · 27개(3번)이고, 실패한 장면은 이번 변경 전부터 실패하던 것입니다. docs/tests/role-pairs/README.md, PR #123 · #129 · #130 · #132 · #135 · #143.</aside>
 </section>
 
 <!-- 15 -->
@@ -308,13 +454,13 @@ html,body{background:var(--paper)}
 <section>
   <h2>지금까지와 남은 일정</h2>
   <div class="gantt bottom">
-    <div class="gx"><span style="--d:0">10/16</span><span class="ms" style="--d:7">중간 발표 10/23</span><span class="ms" style="--d:18">최종 발표 11/2</span></div>
+    <div class="gx"><span style="--d:0">10/16</span><span class="ms" style="--d:7">중간 발표 10/23</span><span class="ms" style="--d:17">최종 발표 11/1</span></div>
     <div class="gr"><p>기획</p><i style="--a:0;--b:6"></i></div>
     <div class="gr"><p>앱 · AI 매니저</p><i style="--a:3;--b:7"></i></div>
-    <div class="gr"><p>서버 · AI 모델</p><i style="--a:3;--b:10"></i></div>
-    <div class="gr"><p>처리 순서 · 시험</p><i style="--a:10;--b:11"></i></div>
+    <div class="gr"><p>서버 · AI 모델</p><i style="--a:3;--b:12"></i></div>
+    <div class="gr"><p>처리 순서 · 시험</p><i style="--a:10;--b:13"></i></div>
     <div class="gr"><p>회의 녹음 정리</p><i style="--a:11;--b:11"></i></div>
-    <div class="gr plan"><p>다시 시험 · 시연 연습</p><i style="--a:12;--b:16"></i></div>
+    <div class="gr plan"><p>시연 연습</p><i style="--a:14;--b:16"></i></div>
   </div>
   <aside class="notes">10/16 첫 커밋부터의 실제 일정입니다(막대 끝은 PR 병합일). 10/23 중간 발표 피드백(핵심 흐름과 검증이 먼저)을 받고 10/26부터 처리 순서와 시나리오 시험에 집중했습니다. 회색 막대는 앞으로 할 일입니다.</aside>
 </section>
@@ -323,22 +469,11 @@ html,body{background:var(--paper)}
 <section>
   <h2>지금 어디까지 됐나</h2>
   <div class="status bottom stag">
-    <div><p class="k">된 것</p><p>버그 요청을 이슈로 정리<br>등록 전 사람 승인<br>회의 녹음 정리<br>개발 용어 풀어 주기</p></div>
-    <div><p class="k">고치는 것</p><p>지어낸 답 줄이기<br>회의록 정확도 높이기</p></div>
-    <div class="later"><p class="k">다음에 할 것</p><p>실제 사람 녹음으로 시험<br>Jira · Notion · Slack 연결</p></div>
+    <div><p class="k">된 것</p><p>요청 → 이슈<br>사람 승인<br>회의록<br>용어 풀이</p></div>
+    <div><p class="k">고치는 것</p><p>지어낸 답<br>회의록 정확도</p></div>
+    <div class="later"><p class="k">다음</p><p>실제 녹음 시험<br>도구 연결</p></div>
   </div>
   <aside class="notes">됨: 요청 → 이슈(S1), 승인 카드, 비슷한 이슈 찾기, 회의 녹음 → 회의록 · 할 일(PR #103), 통역 · 진행 답변 · 진행 보고, PC 안 OCR, 서버 호스트 · 운영 대시보드, 홍보 페이지와 Windows 앱 v0.1.0. 고치는 중: 서버 모델의 지어내기 · 거짓 완료 보고, 결론 없는 회의의 회의록. 다음: 사람이 실제로 녹음한 회의로 시험, Jira · Notion · Slack 실제 연결.</aside>
-</section>
-
-<!-- 17 -->
-<section>
-  <h2>발표일 11월 2일까지</h2>
-  <div class="todo bottom stag">
-    <p>고친 AI로 29개 상황 다시 시험</p>
-    <p>시연 연습과 예비 영상 녹화</p>
-    <p>시스템 구조 문서 정리</p>
-  </div>
-  <aside class="notes">시나리오 29개를 서버 모델로 3회 다시 돌려 평균을 갱신합니다. 시연 당일 서버가 느리거나 꺼질 때를 대비해 예비 영상을 찍고 리허설합니다. architecture 문서를 지금 구조에 맞춥니다. 평소 · 비교 · 시연에 어떤 모델을 쓸지는 팀 안에서 정하는 중입니다.</aside>
 </section>
 
 <!-- 18 -->
