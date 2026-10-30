@@ -109,7 +109,8 @@ def compose_cmd(action: str, svc: str | None, force: bool = False) -> str:
           force(up 일 때 GPU 여유 확인을 건너뛸지)
     출력: 서버에서 실행할 셸 명령 문자열
     동작: 항상 `-p oct3` 로 우리 프로젝트에만 작용한다. 서비스는 profiles 로 기본 꺼져 있어서
-          켤 때는 그 서비스의 profile 을 함께 넘긴다. up 은 먼저 GPU 여유를 확인한다(#10)."""
+          켤 때는 그 서비스의 profile 을 함께 넘긴다. up 은 먼저 GPU 여유를 확인한다(#10).
+          up 은 늘 --build 로 띄운다. push 로 바뀐 코드가 예전 이미지에 묻히지 않게(바뀐 것이 없으면 캐시로 바로 끝난다)."""
     base = f"cd {REMOTE_ROOT}/server && docker compose -p {PROJECT}"
     if action == "down" and svc is None:
         return f"{base} --profile '*' down"
@@ -117,7 +118,7 @@ def compose_cmd(action: str, svc: str | None, force: bool = False) -> str:
     if action == "up":
         needs_gpu = svc in GPU_NEED                     # 게이트웨이처럼 GPU를 안 쓰는 서비스는 확인하지 않는다
         guard = "" if force or not needs_gpu else f"( {gpu_guard_script(svc)} ) && "
-        return f"cd {REMOTE_ROOT}/server && {guard}docker compose -p {PROJECT} --profile {svc} up -d {svc}"
+        return f"cd {REMOTE_ROOT}/server && {guard}docker compose -p {PROJECT} --profile {svc} up -d --build {svc}"
     if action == "down":
         return f"{base} --profile {svc} stop {svc} && {base} --profile {svc} rm -f {svc}"
     if action == "restart":

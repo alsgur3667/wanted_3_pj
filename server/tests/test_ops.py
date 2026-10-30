@@ -41,7 +41,7 @@ def test_compose_cmd_rejects_unknown_service():
 def test_compose_cmd_only_touches_our_project():
     cmd = ops.compose_cmd("up", "llm")
     assert f"cd {ops.REMOTE_ROOT}/server" in cmd
-    assert "docker compose -p oct3 --profile llm up -d llm" in cmd
+    assert "docker compose -p oct3 --profile llm up -d --build llm" in cmd
 
 
 def test_compose_down_all_stays_in_project():
@@ -144,7 +144,7 @@ def test_tunnel_args_forward_local_port_to_server_loopback():
 def test_up_checks_gpu_before_starting():
     cmd = ops.compose_cmd("up", "llm")
     guard = cmd.index("nvidia-smi")
-    assert guard < cmd.index("up -d llm")                     # 확인이 먼저, 켜기는 나중
+    assert guard < cmd.index("up -d --build llm")                   # 확인이 먼저, 켜기는 나중
     assert "LLM_GPU_UTIL" in cmd and "OCT3_GPU" in cmd and "memory.free" in cmd
 
 
@@ -200,7 +200,13 @@ def test_dashboard_reads_logs_and_gateway_without_gpu():
 
 def test_gateway_up_does_not_check_gpu():
     cmd = ops.compose_cmd("up", "gateway")
-    assert "nvidia-smi" not in cmd and "--profile gateway up -d gateway" in cmd
+    assert "nvidia-smi" not in cmd and "--profile gateway up -d --build gateway" in cmd
+
+
+def test_up_rebuilds_the_image_after_push():
+    """push 로 코드를 바꾼 뒤 up 이 예전 이미지를 그대로 쓰지 않게(10/30 게이트웨이 POST /log 404)."""
+    for svc in ("gateway", "host", "dashboard", "llm"):
+        assert f"up -d --build {svc}" in ops.compose_cmd("up", svc, force=True)
 
 
 def test_llm_runs_with_prefix_caching_and_a_concurrency_limit():
