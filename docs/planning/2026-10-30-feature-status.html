@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>기능 현황 점검</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+
+/* 글꼴 · 색은 docs/flow/shared/tokens.css 와 같은 값(docs/flow/DESIGN.md 2절) */
+:root{
+  --ink:#1a1f2e;--sub:#5f677a;--line:#e3e6ee;--bg:#f6f7fa;--paper:#fff;--soft:#f1f3f7;
+  --acc:#635bff;--acc-soft:#efeeff;
+  --human:#fff3e0;--human-line:#f08c00;--code:#e8f0ff;--code-line:#2563eb;--ai:#f3ecff;--ai-line:#6d28d9;
+  --ok:#e6f7ef;--ok-line:#12a05c;
+  --note:#fff6e5;--note-line:#f0b429;--r:14px;--head:56px;
+  --font:"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --mono:Consolas,"D2Coding",monospace;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--head) + 16px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15.5px;line-height:1.65}
+a{color:var(--acc)}
+a:focus-visible,summary:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+code,pre{font-family:var(--mono)}
+code{font-size:.92em;background:var(--soft);padding:1px 5px;border-radius:5px}
+
+header.top{position:sticky;top:0;z-index:10;height:var(--head);display:flex;align-items:center;gap:14px;padding:0 24px;background:rgba(255,255,255,.94);border-bottom:1px solid var(--line);backdrop-filter:blur(6px)}
+header.top h1{margin:0;font-size:18px;font-weight:800;letter-spacing:-.01em}
+header.top .date{font-size:13px;color:var(--sub)}
+
+.wrap{display:grid;grid-template-columns:220px minmax(0,1fr);gap:32px;max-width:1240px;margin:0 auto;padding:24px}
+nav.toc{position:sticky;top:calc(var(--head) + 24px);align-self:start;font-size:14px}
+nav.toc ol{list-style:none;margin:0;padding:0;border-left:2px solid var(--line)}
+nav.toc a{display:block;padding:5px 12px;margin-left:-2px;border-left:2px solid transparent;color:var(--sub);text-decoration:none}
+nav.toc a:hover{color:var(--ink)}
+nav.toc a[aria-current=true]{color:var(--acc);border-left-color:var(--acc);font-weight:700}
+main{min-width:0}
+
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 28px}
+.kpi{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.kpi b{display:block;font-size:24px;font-weight:800;color:var(--acc);line-height:1.2}
+.kpi span{display:block;font-size:14px;font-weight:600}
+.kpi small{display:block;font-size:12px;color:var(--sub)}
+
+section{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:24px 28px;margin:0 0 20px}
+section h2{margin:0 0 12px;font-size:21px;letter-spacing:-.01em}
+section h2 .n{color:var(--acc);margin-right:8px}
+section h3{font-size:16px;margin:22px 0 8px}
+section p,section ul,section ol{max-width:76ch}
+.lead{font-size:17px;font-weight:600}
+.note{background:var(--note);border-left:4px solid var(--note-line);border-radius:8px;padding:10px 14px;margin:14px 0;font-size:14.5px}
+
+figure.dia{margin:16px 0 8px;padding:14px;background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow-x:auto}
+figure.dia svg{display:block;width:100%;min-width:860px;height:auto}
+figure.dia figcaption{font-size:13px;color:var(--sub);margin-top:8px}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--sub);margin:6px 0 0}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px;border:1.5px solid}
+.lg-h{background:var(--human);border-color:var(--human-line)!important}
+.lg-c{background:var(--code);border-color:var(--code-line)!important}
+.lg-a{background:var(--ai);border-color:var(--ai-line)!important}
+.lg-o{background:var(--ok);border-color:var(--ok-line)!important}
+
+.tbl{overflow-x:auto;margin:12px 0}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{border-bottom:1px solid var(--line);padding:9px 10px;text-align:left;vertical-align:top}
+th{background:var(--soft);font-weight:700;white-space:nowrap}
+td.num{white-space:nowrap;font-weight:700}
+
+.dirs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}
+.dir{border:1px solid var(--line);border-top:4px solid;border-radius:12px;padding:14px 16px;background:var(--paper)}
+.dir.a{border-top-color:#f08c00}.dir.b{border-top-color:#2563eb}.dir.c{border-top-color:#12a05c}
+.dir h4{margin:0 0 4px;font-size:16px}
+.dir .eg{font-size:13px;color:var(--sub);margin:0 0 8px}
+.dir dl{margin:0;font-size:14px}
+.dir dt{font-weight:700;margin-top:8px}
+.dir dd{margin:2px 0 0}
+
+pre.tree{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:16px 18px;font-size:13.5px;line-height:1.7;overflow-x:auto;margin:12px 0}
+pre.tree b{color:var(--acc)}
+pre.tree em{font-style:normal;color:var(--sub)}
+
+details.fold{margin:10px 0;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
+details.fold>summary{cursor:pointer;padding:10px 14px;font-weight:700;font-size:14.5px}
+details.fold>div{padding:0 14px 12px}
+
+ol.ask{padding-left:22px}
+ol.ask li{margin:8px 0}
+
+/* SVG 도면 */
+.dia text{font-family:var(--font)}
+.t{font-size:15px;font-weight:700;fill:var(--ink)}
+.s{font-size:14px;fill:var(--sub)}
+.zl{font-size:14px;font-weight:700;fill:var(--sub)}
+.bh{fill:var(--human);stroke:var(--human-line);stroke-width:1.5}
+.bc{fill:var(--code);stroke:var(--code-line);stroke-width:1.5}
+.ba{fill:var(--ai);stroke:var(--ai-line);stroke-width:1.5}
+.bo{fill:var(--ok);stroke:var(--ok-line);stroke-width:1.5}
+.bn{fill:var(--paper);stroke:#c9cfdc;stroke-width:1.5}
+.z{fill:rgba(255,255,255,.6);stroke:#c3c9d6;stroke-width:1.5;stroke-dasharray:7 5}
+.ln{fill:none;stroke:#7a8296;stroke-width:1.6}
+.ln.dash{stroke-dasharray:6 5}
+.ln.acc{stroke:var(--acc);stroke-width:2}
+
+@media (max-width:900px){
+  .wrap{grid-template-columns:minmax(0,1fr);padding:16px}
+  nav.toc{position:static}
+  nav.toc ol{display:flex;flex-wrap:wrap;gap:4px;border:0}
+  nav.toc a{border:1px solid var(--line);border-radius:999px;padding:3px 10px;margin:0;font-size:13px;background:var(--paper)}
+  nav.toc a[aria-current=true]{border-color:var(--acc)}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dirs{grid-template-columns:minmax(0,1fr)}
+  section{padding:18px 16px}
+  header.top{padding:0 16px}
+  header.top h1{font-size:16px}
+  header.top .date{display:none}
+  .tbl td:first-child{min-width:5.5em}
+}
+
+.st{display:inline-block;white-space:nowrap;font-size:13px;font-weight:700;padding:2px 9px;border-radius:999px;border:1.5px solid}
+.st-ok{background:#e6f7ef;border-color:#12a05c;color:#0b6b3d}
+.st-pre{background:#e8f0ff;border-color:#2563eb;color:#1d4ed8}
+.st-part{background:#fff6e5;border-color:#f0b429;color:#8a5a00}
+.st-no{background:#fdecec;border-color:#d64545;color:#a12a2a}
+.stbar{display:flex;height:14px;border-radius:999px;overflow:hidden;margin:4px 0 8px;border:1px solid var(--line)}
+.stbar i{display:block;border:0}
+.stbar i.st-ok{background:#12a05c}.stbar i.st-pre{background:#2563eb}.stbar i.st-part{background:#f0b429}.stbar i.st-no{background:#d64545}
+.stleg i.st-ok{background:#12a05c}.stleg i.st-pre{background:#2563eb}.stleg i.st-part{background:#f0b429}.stleg i.st-no{background:#d64545}
+.stleg{display:flex;flex-wrap:wrap;gap:16px;font-size:14px;color:var(--sub);margin:0 0 24px}
+.stleg i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px;border:1.5px solid}
+.intro p{max-width:76ch}
+p code,li code,td code{overflow-wrap:anywhere}
+header.top .date code{font-size:12px}
+td:nth-child(2){white-space:nowrap}
+@media (max-width:900px){td:nth-child(2){white-space:normal}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>기능 현황 점검 — 최종 발표 전</h1>
+  <span class="date">2026-10-30 · main <code>cb35b50</code></span>
+</header>
+<div class="wrap">
+<nav class="toc" aria-label="목차"><ol><li><a href="#s1">한눈에</a></li><li><a href="#s2">직원별 기능 현황</a></li><li><a href="#s3">시연 흐름에서 만나는 빈 곳</a></li><li><a href="#s4">흐름 문서 상태</a></li><li><a href="#s5">발표 전에 고칠 것 · 정할 것</a></li><li><a href="#s6">점검 방법</a></li></ol></nav>
+<main>
+<div class="kpis">
+<div class="kpi"><b>41</b><span>점검한 기능</span><small>PRD 요구사항 21 + 병합 기능 20</small></div>
+<div class="kpi"><b>34</b><span>구현 · 검증</span><small>코드 + 시험 · 측정 기록</small></div>
+<div class="kpi"><b>31 / 32</b><span>시연 모델 시나리오</span><small>gpt-5.6-luna, 1번</small></div>
+<div class="kpi"><b>10곳</b><span>흐름 문서 점검</span><small>많이 어긋남 5 · 조금 4 · 맞음 1</small></div>
+</div>
+<div class="stbar" role="img" aria-label="상태별 개수"><i class="st-ok" style="flex:34" title="구현 · 검증 34"></i><i class="st-pre" style="flex:2" title="구현 · 검증 전 2"></i><i class="st-part" style="flex:3" title="일부 3"></i><i class="st-no" style="flex:2" title="안 함 2"></i></div><div class="stleg"><span><i class="st-ok"></i>구현 · 검증 <b>34</b></span><span><i class="st-pre"></i>구현 · 검증 전 <b>2</b></span><span><i class="st-part"></i>일부 <b>3</b></span><span><i class="st-no"></i>안 함 <b>2</b></span></div>
+<div class="intro"><details class="fold"><summary>상태 뜻 · 측정 모델 이름</summary><div><p>상태는 넷으로 나눈다.</p><div class="tbl"><table><thead><tr><th>상태</th><th>뜻</th></tr></thead><tbody><tr><td><span class="st st-ok">구현 · 검증</span></td><td>코드가 있고, 자동 시험이나 측정 기록이 있다</td></tr><tr><td><span class="st st-pre">구현 · 검증 전</span></td><td>코드는 있는데 확인한 기록이 없다</td></tr><tr><td><span class="st st-part">일부</span></td><td>일부가 빠졌다(빠진 것을 적는다)</td></tr><tr><td><span class="st st-no">안 함</span></td><td>코드가 없다</td></tr></tbody></table></div><p>측정 모델 이름: <code>gpt-5.6-luna</code> 는 상용 API(시연 모델), <code>Qwen3-VL-8B AWQ</code> 는 팀 GPU 서버 모델이다. 측정 파일은 모두 <code>docs/tests/results/</code> 에 있다.</p></div></details></div>
+<section id="s1"><h2><span class="n">1</span>한눈에</h2><div class="tbl"><table><thead><tr><th>항목</th><th>값</th></tr></thead><tbody><tr><td>점검한 기능</td><td>41개(PRD 10절 요구사항 21개 + 그 뒤 병합한 기능 20개)</td></tr><tr><td><span class="st st-ok">구현 · 검증</span></td><td>34</td></tr><tr><td><span class="st st-pre">구현 · 검증 전</span></td><td>2(REQ-18 Windows 빌드 · REQ-20 맡은 직원 이름 표시)</td></tr><tr><td><span class="st st-part">일부</span></td><td>3(REQ-08 보드 읽기 · REQ-19 범위 문서 · 의도 분류 소형 모델)</td></tr><tr><td><span class="st st-no">안 함</span></td><td>2(REQ-15 문서 다듬기 · REQ-16 TTS)</td></tr><tr><td>시연 모델 측정(luna)</td><td>시나리오 31 / 32 · 질문 세트 26 / 26 · 회의록 틀린 항목 평균 3.33 / 19</td></tr><tr><td>서버 모델 측정(Qwen3-VL-8B)</td><td>시나리오 27 ~ 30 / 32 · 질문 세트 73 / 78 · 회의록 틀린 항목 평균 14.33 / 19</td></tr></tbody></table></div><p>2절 표에는 PRD 시나리오에서 온 줄 셋(할 일 한꺼번에 등록 · 회의록 PR · 하루 정리)이 더 있다. 이 셋은 41개 개수에 넣지 않았다. REQ-14 는 보고 · 통역 두 곳에 나눠 적었다.</p><p>10/30 main 에서 돌린 자동 시험:</p><div class="tbl"><table><thead><tr><th>묶음</th><th>결과</th></tr></thead><tbody><tr><td>host</td><td>806 통과 · 1 실패(<code>test_safety.py::test_상한값이_실측과_맞는다</code>, 전부터 실패하던 시험)</td></tr><tr><td>server</td><td>123 통과 · 1 건너뜀 · 1 실패(<code>test_dashboard_app.py::test_시스템_기록</code>, 전부터 실패하던 시험)</td></tr><tr><td>scripts</td><td>188 통과 · 7 실패(모두 <code>test_alt_minutes</code>. host 가상환경에 <code>bs4</code> 가 없어서 난다)</td></tr><tr><td>app</td><td><code>flutter analyze</code> 문제 없음 · <code>flutter test</code> 58 통과</td></tr></tbody></table></div></section><section id="s2"><h2><span class="n">2</span>직원별 기능 현황</h2><h3>2-1. 접수 담당 — 요청 → 이슈</h3><div class="tbl"><table><thead><tr><th>기능</th><th>상태</th><th>근거</th></tr></thead><tbody><tr><td>요청과 캡처로 이슈 초안, 승인하면 등록(REQ-09)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>host/agents/tracker/agent.py</code>(preview_create · create_task) · <code>test_tracker_agent.py</code> · luna 시나리오 request 6 / 7(S1-4 실패: 되물어야 하는데 카드를 띄움)</td></tr><tr><td>캡처를 붙이면 OCR 로 글자를 읽어 넣음(#78)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>host/agent_host/attachments.py</code> · <code>test_attachments.py</code> · 앱 채팅에 «읽은 글자» 줄</td></tr><tr><td>새 이슈 전에 비슷한 이슈를 찾아 보여 줌(REQ-10 · #86)</td><td><span class="st st-ok">구현 · 검증</span></td><td>코드가 찾아 지시문과 승인 카드에 넣는다(<code>orchestrator.py:346</code>). 닫힌 이슈 · PR 까지 찾는다 · <code>test_trackers.py</code></td></tr><tr><td>요청 정리 판 5 — 비슷한 이슈가 있어도 묻지 않고 카드까지, 같은 일 판단은 사람이(#154)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>host/prompts/nodes/request/</code> · 서버 주문 번호 버그 3 / 6 → 6 / 6. 임베딩(KURE-v1)은 <code>EMBED_BASE_URL</code> 을 넣을 때만 켜지고, 기본은 낱말 겹침이다</td></tr><tr><td>비개발자의 할 일은 개발자 도구에 이슈로, 말한 사람 도구에는 기록으로(#157)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>agent.py:149-171</code> · <code>test_tracker_agent.py</code> · PR 본문에 시연 저장소 #126 + Notion 기록 확인</td></tr><tr><td>비개발자에게는 «이슈» 대신 «등록한 문제»(#158)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>plainwords.py</code> · 서버 질문 세트에서 «개발 용어(비개발자)» 0</td></tr></tbody></table></div><h3>2-2. 회의 서기 — 녹음 → 회의록 → 할 일</h3><div class="tbl"><table><thead><tr><th>기능</th><th>상태</th><th>근거</th></tr></thead><tbody><tr><td>녹음 → 받아쓰기(Whisper turbo) → 결정 · 보류 · 할 일 회의록(REQ-11 · #103)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>transcribe.py</code> · <code>minutes.py</code> · <code>agent.py</code>(draft_minutes) · 06 시연 회의(6분, 클로바 더빙) 글자 오류율 2.5%</td></tr><tr><td>화자 구분 · 정해진 칸 회의록 · 자동 채점(#112)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>diarize.py</code>(sherpa-onnx) · <code>scripts/eval_meeting.py</code>. 06 은 화자 3명을 6명으로 나눴고, 1시간 녹음은 12명으로 나눴다</td></tr><tr><td>할 일을 이슈로 한꺼번에 등록</td><td><span class="st st-ok">구현 · 검증</span></td><td>회의록과 같은 승인 한 번으로 만든다(<code>agent.py:344-356</code>)</td></tr><tr><td>회의록을 PR(문서 파일)로 남기기</td><td><span class="st st-no">안 함</span></td><td>회의록은 <code>[회의록]</code> 이슈로만 남는다(<code>agent.py:226</code> <code>MINUTES_WHERE = {"issue": …}</code>). PRD 4 · 13절은 «PR 로»라고 적었다</td></tr></tbody></table></div><h3>2-3. 보고 담당 — 진행 질문 · 진행 보고</h3><div class="tbl"><table><thead><tr><th>기능</th><th>상태</th><th>근거</th></tr></thead><tbody><tr><td>진행을 묻는 사람의 직군에 맞게 답(REQ-12)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>host/prompts/nodes/status/</code> · luna status 8 / 8 · 서버 24 / 24</td></tr><tr><td>근거 링크, 없으면 없다고(REQ-13)</td><td><span class="st st-ok">구현 · 검증</span></td><td>조회를 먼저 하게 강제한다(<code>orchestrator.py:267</code>). «지어낸 번호» luna 0. 링크가 실제 내용과 맞는 비율은 따로 잰 기록이 없다</td></tr><tr><td>개발자 말을 쉬운 말로 바꿔 진행 보고 보내기(REQ-14 일부)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>host/prompts/nodes/report/</code> · <code>send_progress_report</code>(승인 필요) · 서버 report 6 / 6</td></tr><tr><td>GitHub 이슈 · PR · 보드 읽기(REQ-08)</td><td><span class="st st-part">일부</span></td><td>이슈 · PR 은 읽는다(list_tasks · list_pulls · search_tasks). 보드(Projects)는 호스트에서 읽지 않는다</td></tr><tr><td>하루 정리(18:00, 사람마다 맡긴 일 · 새 이슈 · 리뷰 대기)</td><td><span class="st st-no">안 함</span></td><td>맡은 노드 · 도구가 없다(노드 9개 중 없음). 진행 질문으로 대신 답할 수는 있다</td></tr></tbody></table></div><h3>2-4. 통역 담당 — 사정 전달 · 범위 안내</h3><div class="tbl"><table><thead><tr><th>기능</th><th>상태</th><th>근거</th></tr></thead><tbody><tr><td>기술 내용과 일반 요청을 서로의 말로(REQ-14)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>host/prompts/nodes/change/</code> · 서버 change 18 / 18</td></tr><tr><td>요청이 결정 · 범위와 부딪히면 근거와 선택지(REQ-21)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>change/</code> · <code>out_of_scope/</code> · luna change 4 / 4 · out_of_scope 2 / 2</td></tr></tbody></table></div><h3>2-5. 공통 — 대화 · 흐름 · 승인 · 직군</h3><div class="tbl"><table><thead><tr><th>기능</th><th>상태</th><th>근거</th></tr></thead><tbody><tr><td>답이 글자 단위로 흐름(REQ-01)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>orchestrator.py</code>(text_delta) · <code>app/test/sse_test.dart</code></td></tr><tr><td>대화 저장 · 다시 열면 카드까지 복원(REQ-02)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>store.py</code> · <code>test_store.py</code> · <code>app/test/timeline_test.dart</code></td></tr><tr><td>직원은 폴더 하나로 추가(REQ-03)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>registry.py</code> · <code>test_registry.py</code></td></tr><tr><td>밖에 쓰는 도구는 승인 전에 실행 안 함(REQ-04)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>approvals.py</code> · <code>test_approvals.py</code>. 카드는 «승인하고 실행» · «거절» 두 버튼이다</td></tr><tr><td>직군에 따라 말투 · 보여 줄 정보(REQ-05)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>host/prompts/presets/dev.yaml</code> · <code>non_dev.yaml</code> · luna 질문 세트 26 / 26 · 서버 73 / 78</td></tr><tr><td>직원 설정 화면 자동 생성(REQ-06)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>spec.py</code> · <code>test_spec.py</code></td></tr><tr><td>핵심 흐름: 의도 분류 → 노드 → 빠진 정보 되묻기(#90 · #95 · #96)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>flow.py</code> · <code>orchestrator.py:185-258</code> · <code>test_flow.py</code> · <code>test_flow_orchestrator.py</code> · luna 시나리오 31 / 32</td></tr><tr><td>서버 모델용 코드 규칙(#129 ~ #143)</td><td><span class="st st-ok">구현 · 검증</span></td><td>서버 질문 세트 23 → 73 / 78</td></tr><tr><td>지시문 · 규칙 값을 <code>host/prompts/</code> 한 곳에(#155)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>prompts.py</code> · <code>test_prompts_folder.py</code></td></tr><tr><td>처리 기록 보기 — 답마다 직원 · 단계 · LLM 호출 · 토큰 · 도구(#159)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>orchestrator.py</code>(_turn_log) · <code>test_turn_log.py</code> · <code>app/test/turn_log_view_test.dart</code>. 설정에서 켠다(기본 끔)</td></tr><tr><td>어느 직원이 맡았는지 대화에 보임(REQ-20)</td><td><span class="st st-pre">구현 · 검증 전</span></td><td>도구 카드 · 승인 카드에 직원 이름이 나온다(<code>tool_card.dart:54</code>). 이것을 보는 앱 시험은 없다</td></tr><tr><td>의도 분류 소형 모델 KoELECTRA(#104 · #106)</td><td><span class="st st-part">일부</span></td><td>실험만 있다(<code>ml/intent/</code>, ONNX int8 · 91.5%). 호스트 흐름에 연결하지 않았다</td></tr></tbody></table></div><h3>2-6. 팀 · 프로젝트</h3><div class="tbl"><table><thead><tr><th>기능</th><th>상태</th><th>근거</th></tr></thead><tbody><tr><td>팀 프로필(저장소 · 직군 · 지침 · 범위 문서)대로 일함(REQ-19)</td><td><span class="st st-part">일부</span></td><td><code>team.py</code>(<code>.agency/team.yaml</code>) · <code>project.py</code> · <code>test_team.py</code>. «범위 문서» 칸이 없고(지침 글 한 칸), «팀 프로필 화면»도 따로 없다(프로젝트 만들기 창 · 사이드바 구성원 목록)</td></tr><tr><td>슬랙 같은 채널 + 개발 · 비개발 프리셋(#68)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>store.py:43</code>(요청 · 회의 · 개발 · 진행) · <code>test_store.py</code></td></tr><tr><td>데모 로그인 · 프로젝트 → 채널 · 사람마다 작업 도구 GitHub / Jira / Notion / Slack · 홈(#75)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>trackers.py</code> · <code>test_trackers.py</code> · <code>home_page_test.dart</code>. Jira · Slack 실제 연결 기록은 확인하지 못했다</td></tr></tbody></table></div><h3>2-7. 모델 · 서버 운영</h3><div class="tbl"><table><thead><tr><th>기능</th><th>상태</th><th>근거</th></tr></thead><tbody><tr><td>모델을 GPU 서버와 상용 API 중 설정으로(REQ-07 · #161)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>llm.py</code> · <code>host/.env</code> · <code>docs/demo/README.md</code> · 같은 32개 시나리오를 두 모델로 잼(luna 31 · 서버 27). 응답 시간 비교 기록은 없다</td></tr><tr><td>호출 기록 게이트웨이(#89)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>server/gateway/app.py</code> · <code>test_gateway.py</code> · 운영 대시보드 «호출과 토큰»</td></tr><tr><td>상용 API 로 바로 부른 호출도 기록(#162)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>call_log.py</code> · <code>test_call_log.py</code> · 10/30 서버 배포 뒤 확인(같은 기록을 다시 보내도 1줄)</td></tr><tr><td>서버 호스트(팀 채팅 공유 · 로그인 토큰) · 운영 대시보드(#93)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>api.py:181-198</code> · <code>server/dashboard/</code> · <code>split_hosts_test.dart</code></td></tr><tr><td>서버 GPU 지금 보기 페이지(#131)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>server/gpu_now.py</code> · <code>test_gpu_now.py</code></td></tr><tr><td>호스트는 내 PC 안에서만 접속(REQ-17)</td><td><span class="st st-ok">구현 · 검증</span></td><td>기본 127.0.0.1, 바깥 바인딩이면 토큰 필수 · <code>test_session.py</code></td></tr><tr><td>Windows 에서 개발자 모드 없이 빌드 · 실행(REQ-18)</td><td><span class="st st-pre">구현 · 검증 전</span></td><td><code>run_app.bat</code> · <code>run_host.bat</code>. 자동 시험은 없다</td></tr></tbody></table></div><h3>2-8. 파일 · 그 밖</h3><div class="tbl"><table><thead><tr><th>기능</th><th>상태</th><th>근거</th></tr></thead><tbody><tr><td>내 PC 파일 내용 찾기(OCR · PDF · 오피스 · FTS5)(#70)</td><td><span class="st st-ok">구현 · 검증</span></td><td><code>host/fileflow/</code> · <code>test_content_index.py</code> · 앱 «파일» 화면</td></tr><tr><td>문서를 팀 규칙에 맞게 다듬기(REQ-15)</td><td><span class="st st-no">안 함</span></td><td>노드 · 도구 없음</td></tr><tr><td>진행 보고를 음성으로(REQ-16, TTS)</td><td><span class="st st-no">안 함</span></td><td>코드 없음</td></tr></tbody></table></div></section><section id="s3"><h2><span class="n">3</span>시연 흐름에서 만나는 빈 곳</h2><p>PRD 4절(하루 시나리오) · 13절(시연 시나리오)과 10/29 하루 시나리오 두 편을 따라가면 만나는 것이다.</p><div class="tbl"><table><thead><tr><th>#</th><th>빈 곳</th><th>근거</th><th>영향</th></tr></thead><tbody><tr><td>1</td><td>비개발자가 «언제 고쳐져요?»라고 물으면 자기 도구만 조회한다</td><td>#157 뒤로 지수의 이슈는 현우의 GitHub 에 생긴다. 진행 답의 <code>list_tasks</code> 는 말한 사람의 도구만 본다(<code>agent.py:91-93</code>). 시연 프로젝트에서 지수의 도구는 Notion 이다(<code>store.py:57</code>)</td><td>시연에서 지수가 진행을 물으면 GitHub 이슈 상태가 답에 안 나온다</td></tr><tr><td>2</td><td>승인 카드에서 «같은 일 고르기 → 링크만 남기기»가 없다</td><td>카드는 «승인하고 실행» · «거절» 두 버튼(<code>approval_card.dart:57-62</code>)</td><td>비개발자 하루 시나리오 5단계 갈림길(S1-3)이 코드와 다르다</td></tr><tr><td>3</td><td>«현우에게 넘기기»(담당 지정) 도구가 없다</td><td>tracker 도구 7개 중 없음</td><td>비개발자 하루 시나리오 8단계. 그 문서의 «고칠 것 1»에 이미 적혀 있다</td></tr><tr><td>4</td><td>회의록을 PR 로 남기지 못한다</td><td>위 2-2</td><td>PRD 4 · 13절 문구와 다르다</td></tr><tr><td>5</td><td>하루 정리 노드가 없다</td><td>위 2-3</td><td>PRD 4절 18:00 장면</td></tr></tbody></table></div><p>그 밖에 실제 팀 회의 녹음으로 검증한 기록이 없다. 측정은 6분짜리 더빙 녹음 하나다. 개발자 하루 시나리오 4단계(S4-pm-explain-03)는 문서에 «통역 담당»이라 적혔는데, 실행에서는 진행 답변으로 갔다. 이 말을 통역으로 보내는 코드 규칙은 없고 분류 모델이 고른다.</p></section><section id="s4"><h2><span class="n">4</span>흐름 문서 상태</h2><div class="tbl"><table><thead><tr><th>문서</th><th>기준 시점</th><th>지금 코드와</th><th>어긋난 곳</th></tr></thead><tbody><tr><td><code>docs/flow/README.md</code></td><td>10/29 <code>3b07b1b</code>(판 5 반영)</td><td><span class="st st-part">조금 어긋남</span></td><td>3</td></tr><tr><td><code>docs/flow/service-explained/</code></td><td>10/29 <code>3b07b1b</code></td><td><span class="st st-no">많이 어긋남</span></td><td>7</td></tr><tr><td><code>docs/flow/prompts/</code></td><td>녹화 10/28 <code>db84df7</code></td><td><span class="st st-part">조금 어긋남</span></td><td>4</td></tr><tr><td><code>docs/flow/portfolio/</code></td><td>10/28</td><td><span class="st st-no">많이 어긋남</span></td><td>5</td></tr><tr><td><code>docs/planning/2026-10-29-project-structure.md</code></td><td>main <code>2923da2</code>(#154 · #155 전)</td><td><span class="st st-no">많이 어긋남</span></td><td>6</td></tr><tr><td><code>docs/planning/2026-10-29-code-graph.md</code></td><td>main <code>8322633</code></td><td><span class="st st-part">조금 어긋남</span></td><td>2(줄 번호)</td></tr><tr><td><code>docs/planning/2026-10-29-day-scenario-dev.md</code></td><td>10/29 실행</td><td><span class="st st-ok">맞음</span></td><td>1</td></tr><tr><td><code>docs/planning/2026-10-29-day-scenario-non-dev.md</code></td><td>10/29 실행(#157 전)</td><td><span class="st st-part">조금 어긋남</span></td><td>3</td></tr><tr><td><code>docs/architecture.md</code></td><td>10/16 초안</td><td><span class="st st-no">많이 어긋남</span></td><td>8(큰 차이만)</td></tr><tr><td><code>docs/PRD.md</code> 4 · 5 · 10 · 12 · 13절</td><td>10/21 초안</td><td><span class="st st-no">많이 어긋남</span></td><td>10절 상태 칸 12줄 · 그 밖 8</td></tr></tbody></table></div><h3>4-1. 크게 어긋난 것</h3><ul><li><b>service-explained 생성기가 지금 코드에서 돌지 않는다.</b> 근거 목록(<code>build/source-manifest.json</code>)이 #155 로 옮겨진 <code>host/presets/dev.yaml</code> · <code>non_dev.yaml</code> 을 읽다가 멈춘다. 지금 파일은 <code>host/prompts/presets/</code> 에 있다. 페이지의 코드 근거 줄 범위 52개 중 50개가 다른 코드를 가리킨다.</li><li><b>service-explained · portfolio · project-structure 에 10/29 오후 변경이 없다.</b> #157(개발자 도구에 이슈 + 말한 사람 도구에 기록), #158(«등록한 문제»), #159(처리 기록), #162(상용 API 호출 기록), 시연 모델이 GPT 로 바뀐 것.</li><li><b>«GPT 는 시연 · 장애 때 예비»라는 문장이 다섯 곳에 남아 있다.</b> <code>docs/flow/README.md</code> 그림 · service-explained 모델 지도 · prompts <code>models.yaml</code> · portfolio <code>content.yaml:33</code> · project-structure 2절. 시연 결과는 상용 API 로 보이기로 했다(10/29 16시 피드백).</li><li><b>«임베딩은 흐름이 부르지 않는다»가 네 곳에 남아 있다.</b> 지금은 <code>EMBED_BASE_URL</code> 을 넣으면 부르고, 기본은 꺼짐이다. 비교 기록도 있다(켬 · 끔 모두 서버 73 / 78).</li><li><b>project-structure 의 지시문 위치 표 · LLM 호출 횟수가 옛 값이다.</b> 지시문은 <code>host/prompts/</code> 에 있고, 요청 한 번의 LLM 호출은 합 4번이다(문서는 5번). <code>docs/flow/README.md</code> 의 표가 맞다.</li><li><b>prompts 페이지 녹화가 요청 정리 판 4 동작을 보여 준다.</b> 노드가 <code>search_tasks</code> 를 부르는 장면이다. «지시문 원문» 탭은 지금 코드를 읽으므로 맞다.</li><li><b>architecture.md 는 지금 구조와 다르다.</b> Supabase · Celery · Nginx · pgvector 를 적었지만, 실제는 FastAPI 호스트 하나 + SQLite + 서버 compose(gateway · llm · stt · embed · dashboard · host)다.</li><li><b>PRD 10절 상태 칸이 REQ-05 · 07 · 08 · 09 · 10 · 11 · 12 · 13 · 14 · 19 · 20 · 21 에서 지금과 다르다.</b> 대부분 «예정»으로 남아 있다. 12절의 «자동 테스트 호스트 245개 · 앱 10개», «실제 모델로 끝까지 실행한 시나리오는 아직 없다»도 지금과 다르다.</li></ul><h3>4-2. 흐름이 한 곳에 정리돼 있나</h3><p>아직 한 곳이 아니다. 처음 읽는 사람이 «요청 → 분류 → 노드 → 도구 → 승인 → 작업 도구»와 «녹음 → 받아쓰기 → 회의록 → 승인 → 이슈»를 끝까지 따라가기에 가장 가까운 것은 service-explained 페이지다. 회의 흐름과 실패 분기(받아쓰기 실패 · 형식 오류 · 일부 실패)는 그 페이지에만 끝까지 있다. 다만 위에서 본 것처럼 근거 줄이 밀렸고 10/29 오후 변경이 없다.</p><p>순서 요약은 <code>docs/flow/README.md</code> · <code>host/prompts/README.md</code> · project-structure 3 · 4절 세 곳에 겹쳐 있다. 그중 지금 코드와 맞는 것은 README 두 곳이다.</p></section><section id="s5"><h2><span class="n">5</span>발표 전에 고칠 것 · 정할 것</h2><h3>5-1. 고칠 것(문서, 코드 동작은 그대로)</h3><div class="tbl"><table><thead><tr><th>#</th><th>할 일</th><th>대상</th></tr></thead><tbody><tr><td>1</td><td>생성기 근거 경로를 <code>host/prompts/presets/</code> 로 고치고, 코드 근거 줄을 다시 맞추고, #157 · #158 · #159 · #162 · 시연 모델을 넣는다</td><td>service-explained</td></tr><tr><td>2</td><td>시연 모델 · 임베딩 · 지시문 위치 · 요청 정리 판 5 문장을 고친다(5곳)</td><td>portfolio <code>content.yaml</code></td></tr><tr><td>3</td><td><code>models.yaml</code> 의 GPT · 임베딩 줄을 고친다. 녹화를 다시 할지는 따로 정한다(유료 API)</td><td>prompts</td></tr><tr><td>4</td><td>지시문 위치 표 · LLM 호출 횟수 · 폴더 그림 · 남은 약점을 고치거나, 그 절을 <code>docs/flow/README.md</code> 링크로 대신한다</td><td>project-structure</td></tr><tr><td>5</td><td>GPT · 임베딩 문장 · 기준 표시를 고친다</td><td><code>docs/flow/README.md</code></td></tr><tr><td>6</td><td>10절 상태 칸 · 12절 숫자를 지금에 맞춘다</td><td>PRD</td></tr><tr><td>7</td><td>머리에 «10/16 초안, 지금 구조는 project-structure 참고»를 적거나, 지금 구조로 바꾼다</td><td>architecture.md</td></tr><tr><td>8</td><td>줄 번호를 지금 코드에 맞춘다</td><td>code-graph</td></tr></tbody></table></div><h3>5-2. 정할 것</h3><div class="tbl"><table><thead><tr><th>#</th><th>정할 것</th><th>선택지</th></tr></thead><tbody><tr><td>1</td><td>비개발자 진행 질문(빈 곳 1)</td><td>진행 조회가 이슈가 생긴 개발자 도구도 보게 고친다 / 시연 계정 지수의 도구를 GitHub 로 둔다 / 그대로 두고 한계로 말한다</td></tr><tr><td>2</td><td>하루 시나리오의 «같은 일 고르기» · «넘기기»(빈 곳 2 · 3)</td><td>문서를 지금 코드에 맞춘다 / 기능을 더한다. 시나리오 문서는 민혁 님 작업이라 함께 정한다</td></tr><tr><td>3</td><td>회의록 PR · 하루 정리(빈 곳 4 · 5)</td><td>PRD 문구를 지금 코드에 맞추고 «다음 판»으로 둔다 / 기능을 더한다</td></tr><tr><td>4</td><td>S1-4 기대값(요청 정리 판 5 뒤 되물어야 하나) · <code>stt_fixes</code> 에 «CN → 시안»</td><td>10/29 부터 남은 결정</td></tr></tbody></table></div></section><section id="s6"><h2><span class="n">6</span>점검 방법</h2><ul><li>기능 상태: PRD 10절 요구사항과 병합 PR 제목으로 목록을 만들고, 기능마다 main 코드 · 시험 파일 · 측정 결과 파일을 열어 판정했다. 중요한 주장 다섯 가지(회의록 저장 위치 · 진행 조회 대상 · 노드 목록 · 승인 카드 버튼 · 시연 계정 도구)는 코드 줄을 다시 열어 확인했다.</li><li>흐름 문서: 문서의 문장을 해당 코드와 맞춰 봤다. prompts · portfolio 는 <code>scripts/tests/test_build_prompt_viewer.py</code> · <code>test_build_portfolio.py</code>(23개 통과)로 «올린 페이지 = 다시 만든 페이지»를 확인했다. 이 시험은 내용이 코드와 맞는지는 보지 않는다. service-explained 생성기는 저장소 파일을 덮어써서 돌리지 않았다. 대신 근거 목록의 파일 해시와 줄 범위를 따로 비교했다.</li><li>서버 · 유료 API 는 이 점검에서 부르지 않았다. 측정 숫자는 이미 있는 결과 파일에서 옮겼다.</li></ul></section>
+<p style="font-size:13px;color:var(--sub)">글 원본: <a href="2026-10-30-feature-status.md">2026-10-30-feature-status.md</a></p>
+</main>
+</div>
+<script>
+(function(){
+  var links=[].slice.call(document.querySelectorAll('nav.toc a'));
+  var secs=links.map(function(a){return document.getElementById(a.getAttribute('href').slice(1))});
+  function spy(){
+    var y=window.scrollY+80, cur=0;
+    secs.forEach(function(s,i){if(s&&s.offsetTop<=y)cur=i});
+    if(window.innerHeight+window.scrollY>=document.body.scrollHeight-2)cur=secs.length-1;
+    links.forEach(function(a,i){a.setAttribute('aria-current',i===cur?'true':'false')});
+  }
+  window.addEventListener('scroll',spy,{passive:true});
+  window.addEventListener('resize',spy);
+  spy();
+})();
+</script>
+</body>
+</html>
