@@ -1,7 +1,7 @@
 [
   {
     "path": "app/lib/state/chat_controller.dart",
-    "sha256": "bb233fdd7929a300d02c44e3dfd1568ce13dbc72c2c0b5f3a0b0cb6d6f6c0a86"
+    "sha256": "7ee8dcbf1a3c175a7db04704727d64c4322959a8ed2c790f4f3c38a01414189e"
   },
   {
     "path": "app/lib/ui/cards/approval_card.dart",
@@ -9,11 +9,11 @@
   },
   {
     "path": "host/agent_host/__main__.py",
-    "sha256": "bac9d5863f5b8aaecf7ca82fc66066f98b1b2fb8875f3275b03cf1a423ca2d3b"
+    "sha256": "672c5fc3694d9d8f12b0f72e67f979a56ae824bfb58e00a09361744d358e7527"
   },
   {
     "path": "host/agent_host/api.py",
-    "sha256": "037aab24b6bc399bf2727d8a0ac159ed475bc8efc528c88fdd8ca6bf023282af"
+    "sha256": "b2582b8a3a0c6c5837a45ae89dee8372a9cdb687ff8317ec7523bfb86dead247"
   },
   {
     "path": "host/agent_host/attachments.py",
@@ -25,11 +25,11 @@
   },
   {
     "path": "host/agent_host/flow.py",
-    "sha256": "729ddb575dd2ea82e7fd980f404237b1b988736d7e3daba1fc19fae68159d6a8"
+    "sha256": "20b3300b2ba817cc9bcffb6f0c31b504c72db47addc1a6019391e3e9cdeff1ca"
   },
   {
     "path": "host/agent_host/llm.py",
-    "sha256": "2a88b9b36a136a020c2f65756cc19b4c2ad1bc7e17f4bc6058e66e58db718e06"
+    "sha256": "afe116dd0b0829abd795f7a6bbe14e82f642155a61cabd2b363ddd721260bda4"
   },
   {
     "path": "host/agent_host/minutes.py",
@@ -37,11 +37,11 @@
   },
   {
     "path": "host/agent_host/orchestrator.py",
-    "sha256": "ea5d60d2cb66415bad0bfd88e33dd54b822b30d7f019b62ead5de9e4e92e1c85"
+    "sha256": "7c6366c237586c641734dbad1ca4deb9fcf97335d19049b302246c9b9c2f1eb1"
   },
   {
     "path": "host/agent_host/project.py",
-    "sha256": "4b9b3b048c7fc3b8e1f1c948f49ca623ece0c9649f2ee28dfd12ad8b0d48c8d2"
+    "sha256": "afe5378b159e66c807c5c588b75a3a9a37006052d78598e86b4d4c9aa5c39e20"
   },
   {
     "path": "host/agent_host/trackers.py",
@@ -49,7 +49,7 @@
   },
   {
     "path": "host/agent_host/transcribe.py",
-    "sha256": "9a79ae41ce936cb75e25810d69499aa7a12050650a2b81ebd109c67ef62a9cb7"
+    "sha256": "6f98c0a00b035b85b0b2cb736ac5b53f4b9d13bb5b9fac91b3ec568b00937f54"
   },
   {
     "path": "host/agents/fileflow/agent.py",
@@ -57,19 +57,19 @@
   },
   {
     "path": "host/agents/tracker/agent.py",
-    "sha256": "7cce030a967023d1c71e644986966302e4636ff4f477391dd8876f797af69962"
+    "sha256": "38faf86e0c6db83df8532737fcbffe1a1816e0e81a2b76def830d79879b602cf"
   },
   {
-    "path": "host/presets/dev.yaml",
+    "path": "host/prompts/presets/dev.yaml",
     "sha256": "4e3a4c66ae4cbe62f622c8d6e040ee6131d14ad298798fa87201eb0f122a0492"
   },
   {
-    "path": "host/presets/non_dev.yaml",
-    "sha256": "a23684996f2e19890a20129358f67b745f30aad9c71789c3417123bbbfc80da6"
+    "path": "host/prompts/presets/non_dev.yaml",
+    "sha256": "9bccf470883f39a4ea83e9cc7b6c517b790580968ed9d8553d6c8d7b15621a3a"
   },
   {
     "path": "host/agent_host/plainwords.py",
-    "sha256": "6b67ae127bfcd157f554234f67fbb889bbe52f305c64e45609211c050663050b"
+    "sha256": "45c83c16b7ae349d5c755663aca37421068dd120e61d20bbaa1d681ad27d6520"
   },
   {
     "path": "server/compose.yml",
@@ -77,7 +77,7 @@
   },
   {
     "path": "server/gateway/app.py",
-    "sha256": "7b09dc0cc985f30c11000abb239cf239c45d9a729a96fd035de31ce7417f1200"
+    "sha256": "07469c52970797e34fa6eadce5c62aac373a75c0ca72da48797f7d6aba326be0"
   },
   {
     "path": "host/fileflow/ocr.py",
@@ -90,5 +90,41 @@
   {
     "path": "host/agent_host/issue_format.py",
     "sha256": "e93de5585383d626eb637e5b38882ec2b0b106a497227dfcba9fabd519fdbf6c"
+  },
+  {
+    "path": "host/prompts/nodes/request/prompt.md",
+    "sha256": "28af6b1ad4d988a765684018739cedbc6d2f4d934de6c7e3100d29a689fcef94"
+  },
+  {
+    "path": "host/prompts/nodes/status/prompt.md",
+    "sha256": "ada9770c93b1015d057d6e86e596a3571943a34f2342af5931903ef0f44c568b"
+  },
+  {
+    "path": "host/prompts/nodes/change/prompt.md",
+    "sha256": "65ca54b0c3e056fb7a32825ffba56a2817e12d2a675951a409e63873398a8e50"
+  },
+  {
+    "path": "host/prompts/nodes/meeting/prompt.md",
+    "sha256": "eeeafbb1d289fcd7aea7662330d786a70fdfd47402c920420101bdbfc1c76d33"
+  },
+  {
+    "path": "host/prompts/nodes/out_of_scope/prompt.md",
+    "sha256": "59139f52ce6a93e6f4f2fd40797508c76c23bba8a0639d99d6ba5aefceb9ad9f"
+  },
+  {
+    "path": "host/prompts/missing/rules.yaml",
+    "sha256": "9f5fca9bd211cfc42a0c5cd19c359abe5c52e98bc736cb436c579c2861a13f1a"
+  },
+  {
+    "path": "host/prompts/nodes/chat/prompt.md",
+    "sha256": "f974d6e0777ffe54d6d88d8e2bc64488f1b759826231a1fde08a56f6a64630b5"
+  },
+  {
+    "path": "host/prompts/nodes/unclear/prompt.md",
+    "sha256": "f35125b6d2c74039242cbc0c919a60ee986e18e9357e9aa503c8c1420a0f61a9"
+  },
+  {
+    "path": "host/agent_host/call_log.py",
+    "sha256": "507073f1af7ad87989bc2c60e8530ac2bc22bd7412b67178e797c7d82178acbc"
   }
 ]
