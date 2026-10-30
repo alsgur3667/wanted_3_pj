@@ -75,7 +75,7 @@ localhost:82xx ◀──────ops.py tunnel(ssh -L)───────�
 |---|---|---|
 | `python server/ops.py status` | 우리 컨테이너, 정의된 서비스, GPU 사용량, 마지막 배포 | 없음 |
 | `python server/ops.py status --all` | 서버 전체 컨테이너(읽기만) | 없음 |
-| `python server/ops.py up <서비스>` | 서비스 켜기 | 있음 |
+| `python server/ops.py up <서비스>` | 서비스 켜기. 늘 `--build` 로 띄워 `push` 로 바뀐 코드가 이미지에 들어간다(바뀐 것이 없으면 캐시로 바로 끝난다) | 있음 |
 | `python server/ops.py down [<서비스>]` | 서비스 끄기(이름이 없으면 우리 것 전부) | 있음 |
 | `python server/ops.py restart <서비스>` | 다시 띄우기 | 있음 |
 | `python server/ops.py logs <서비스> -n 200` | 최근 로그 | 없음 |
