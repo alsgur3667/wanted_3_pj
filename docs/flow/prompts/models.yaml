@@ -1,12 +1,12 @@
 # 매니저가 쓰는 모델 — 역할별. 페이지(manager-prompts.html)의 «활용하는 모델» 탭이 이 파일을 그대로 보여 준다.
 # 팀이 모델을 바꾸면 여기를 고치고 python docs/flow/prompts/build/build_prompt_viewer.py --build-only 로 페이지를 다시 만든다.
-# 기본은 팀 서버 · 내 PC 에서 돌리는 우리 모델이다. LLM 자리만 시연 · 서버 장애 때 GPT(유료 API)로 바꿔 끼운다(호스트 .env 의 OPENAI_MODEL · OPENAI_BASE_URL).
+# 기본은 팀 서버 · 내 PC 에서 돌리는 우리 모델이다. 최종 시연은 LLM 자리에 GPT(유료 API, gpt-5.6-luna)를 넣는다(호스트 .env 의 OPENAI_MODEL · OPENAI_BASE_URL, docs/demo/README.md).
 - role: LLM — 의도 분류
   when: 글로 말할 때마다(녹음이면 건너뜀)
   io: 사람의 말 + 관련 항목 → 9가지 일 중 하나 · 확신도(JSON)
   where: 팀 서버
   ours: 팀 서버 LLM(Qwen3-VL-8B, 4비트 양자화 · vLLM)
-  spare: GPT(유료 API)
+  spare: GPT(유료 API) — 최종 시연 모델
 - role: LLM — 빠진 정보 확인
   when: 요청 정리일 때, 한 대화에 한 번
   io: 요청 글 → 들어 있는 칸 목록(JSON)
@@ -37,9 +37,9 @@
   where: 내 PC(캡처는 밖으로 안 나감)
   ours: PaddleOCR PP-OCRv5(한국어)
   spare: 없음 — 설치 안 됐으면 이미지를 건너뜀
-- role: 임베딩(자리만)
-  when: 지금은 부르지 않음
+- role: 임베딩(설정 시)
+  when: 요청 · 질문마다 비슷한 이슈를 찾을 때(EMBED_BASE_URL 을 설정한 경우만, 기본 꺼짐)
   io: 글 → 뜻 벡터(비슷한 글 찾기용)
   where: 팀 서버
-  ours: KURE-v1(vLLM 자리만 있음)
-  spare: — 지금 이슈 찾기는 낱말 맞추기
+  ours: KURE-v1(vLLM, 0.70 이상만)
+  spare: 낱말 맞추기 — 설정이 없거나 서버가 꺼지면 이것만 쓴다
