@@ -37,11 +37,11 @@
   },
   {
     "path": "host/agent_host/orchestrator.py",
-    "sha256": "7c6366c237586c641734dbad1ca4deb9fcf97335d19049b302246c9b9c2f1eb1"
+    "sha256": "3b09ddfb2607b14bdfdebaa8ec3634b7df186a2a762bd6545fd900b2e329391d"
   },
   {
     "path": "host/agent_host/project.py",
-    "sha256": "afe5378b159e66c807c5c588b75a3a9a37006052d78598e86b4d4c9aa5c39e20"
+    "sha256": "c9f4c43ae0dc823ff2d7fb0ecbdecccb189b0eef371829f07320ef4def2351cc"
   },
   {
     "path": "host/agent_host/trackers.py",
@@ -57,7 +57,7 @@
   },
   {
     "path": "host/agents/tracker/agent.py",
-    "sha256": "38faf86e0c6db83df8532737fcbffe1a1816e0e81a2b76def830d79879b602cf"
+    "sha256": "3bfec426aca70ffc68906dfb7ba7fd32c78b6bb8f4774b2efed7a20956b662c9"
   },
   {
     "path": "host/prompts/presets/dev.yaml",

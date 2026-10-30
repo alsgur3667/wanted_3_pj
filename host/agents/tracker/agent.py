@@ -35,6 +35,21 @@ def _tracker(ctx: ToolContext):
         raise ToolError(f"{e} (프로젝트 이름 옆의 «내 작업 도구»에서 고른다)") from e
 
 
+def _lookup(ctx: ToolContext):
+    """진행 조회 · 찾기를 할 도구와 그 설명. 비개발자의 이슈는 개발자 도구에 생기므로(#157) 조회도 그곳을 본다(10/30).
+    (도구, «현우의 GitHub 저장소 o/r» 처럼 누구 것인지 붙인 설명 — 말한 사람 도구면 설명만)"""
+    project = _project(ctx)
+    owner = ctx.services.issue_owner(project, ctx.author)
+    if owner is None:
+        tracker = _tracker(ctx)
+        return tracker, tracker.where()
+    try:
+        tracker = ctx.services.lookup_tracker(project, ctx.author)
+    except TrackerError as e:
+        raise ToolError(f"{e} (비개발자의 이슈는 개발자의 작업 도구에 있다)") from e
+    return tracker, f"{owner['name']}의 {tracker.where()}"
+
+
 def _author_name(ctx: ToolContext) -> str:
     account = ctx.services.store.get_account(ctx.author) if ctx.author else None
     return account["name"] if account else "팀원"
@@ -90,32 +105,32 @@ def _rows(ctx: ToolContext, items, note: bool = False) -> dict:
 @tool
 def list_tasks(ctx: ToolContext, limit: int = 10) -> dict:
     """말한 사람이 이 프로젝트에서 고른 작업 도구(GitHub 이슈 · Jira · Notion 데이터베이스 · Slack 채널)의 최근 항목을 본다."""
-    tracker = _tracker(ctx)
+    tracker, where = _lookup(ctx)
     try:
         items = tracker.list_items(max(1, min(limit, 30)))
     except TrackerError as e:
         raise ToolError(str(e)) from e
     if not items:
-        return {"summary": f"{tracker.where()}에 항목이 없다", "table": None}
-    return {"summary": f"{tracker.where()}의 최근 항목 {len(items)}개",
+        return {"summary": f"{where}에 항목이 없다", "table": None}
+    return {"summary": f"{where}의 최근 항목 {len(items)}개",
             "table": _rows(ctx, items)}
 
 
 @tool
 def list_pulls(ctx: ToolContext, limit: int = 10) -> dict:
     """말한 사람의 작업 도구(지금은 GitHub)에서 열린 PR을 본다. 리뷰 대기 · 작성 중을 가린다. «리뷰 대기 뭐 있어?»에 쓴다."""
-    tracker = _tracker(ctx)
+    tracker, where = _lookup(ctx)
     try:
         items = tracker.list_pulls(max(1, min(limit, 30)))
     except TrackerError as e:
         raise ToolError(str(e)) from e
     what = "검토 중인 코드 변경" if _non_dev(ctx) else "열린 PR"
     if not items:
-        return {"summary": f"{tracker.where()}에 {what}이 없다", "table": None}
+        return {"summary": f"{where}에 {what}이 없다", "table": None}
     table = _rows(ctx, items) if _non_dev(ctx) else {
         "columns": ["PR", "제목", "상태", "쉬운 말", "주소"],
         "rows": [[i.key, i.title, i.state, plain_state(i.state), i.url] for i in items]}
-    return {"summary": f"{tracker.where()}의 {what} {len(items)}개", "table": table}
+    return {"summary": f"{where}의 {what} {len(items)}개", "table": table}
 
 
 @tool
@@ -123,14 +138,14 @@ def search_tasks(ctx: ToolContext, query: str, limit: int = 10) -> dict:
     """말한 사람의 작업 도구에서 닫힌 이슈 · PR까지 낱말로 찾는다(지금은 GitHub만). 비슷한 일이 전에 있었는지,
     이미 고쳤는지 볼 때 쓴다. query는 핵심 낱말 1~2개(예: «쿠폰», «로그인 버튼»): 낱말이 모두 들어간 것만 찾으므로
     문장을 통째로 넣지 않는다. 결과가 없으면 낱말을 바꿔 한 번 더 찾는다."""
-    tracker = _tracker(ctx)
+    tracker, where = _lookup(ctx)
     try:
         items = tracker.search_items(query, max(1, min(limit, 30)))
     except TrackerError as e:
         raise ToolError(str(e)) from e
     if not items:
-        return {"summary": f"{tracker.where()}에서 «{query}»로 찾은 항목이 없다", "table": None}
-    return {"summary": f"{tracker.where()}에서 «{query}»로 찾은 항목 {len(items)}개(닫힌 것 포함)",
+        return {"summary": f"{where}에서 «{query}»로 찾은 항목이 없다", "table": None}
+    return {"summary": f"{where}에서 «{query}»로 찾은 항목 {len(items)}개(닫힌 것 포함)",
             "table": _rows(ctx, items, note=True)}
 
 
@@ -152,9 +167,7 @@ def _homes(ctx: ToolContext):
     지수가 GitHub 이슈를 직접 다루는 것이 어색했다). 그 밖에는 지금처럼 말한 사람의 도구 하나."""
     project = _project(ctx)
     mine = ctx.services.connection(project, ctx.author)
-    dev = next((m for m in project["members"] if _non_dev(ctx) and m.get("role") == "dev"
-                and m.get("tracker", "none") != "none"
-                and (m["tracker"], m["target"]) != (mine.get("tracker"), mine.get("target"))), None)
+    dev = ctx.services.issue_owner(project, ctx.author)   # 조회(_lookup)와 같은 규칙
     if dev is None:
         tracker = _tracker(ctx)
         return tracker, tracker.where(), None, ""

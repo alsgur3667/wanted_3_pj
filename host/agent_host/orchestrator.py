@@ -344,11 +344,11 @@ class Orchestrator:
         return [{**{k: v for k, v in m.items() if k in keys}, "content": content_for_llm(m)} for m in messages]
 
     async def _similar(self, project: dict | None, author: str | None, text: str) -> list:
-        """되묻기 전에 이 사람의 작업 도구에서 비슷한 항목을 찾는다(C5 10/26). 못 찾거나 도구가 없으면 빈 목록."""
+        """되묻기 전에 작업 도구에서 비슷한 항목을 찾는다(C5 10/26). 비개발자면 이슈가 있는 개발자 도구에서(10/30). 못 찾거나 도구가 없으면 빈 목록."""
         if not self.workspace or not project:
             return []
         try:
-            tracker = self.workspace.tracker(project, author)
+            tracker = self.workspace.lookup_tracker(project, author)   # 비개발자면 이슈가 있는 개발자 도구(10/30)
             return list(await asyncio.to_thread(tracker.similar_items, text))[:3]
         except Exception:  # noqa: BLE001 — 찾기 실패가 되묻기를 막지 않게
             return []

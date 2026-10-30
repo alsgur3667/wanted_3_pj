@@ -607,3 +607,48 @@ def test_같은_도구를_쓰면_기록을_따로_남기지_않는다(setup):
     ctx = people(setup, {"jisoo": ("github", "o/r", github), "hyunwoo": ("github", "o/r", github)})
     run("create_task", ctx, title="쿠폰 금액 오류", body="본문")
     assert len(github.made) == 1
+
+
+# ---------- 비개발자의 진행 조회: 이슈가 있는 개발자 도구를 본다(10/30, #157 짝) ----------
+
+class LookupTracker(NamedTracker):
+    def list_items(self, limit=10):
+        return [Item("#3", f"{self._where} 항목", "u3", "열림")]
+
+    def search_items(self, query, limit=10):
+        return [Item("#2", f"{self._where} 찾음", "u2", "닫힘")]
+
+    def list_pulls(self, limit=10):
+        return [Item("#10", f"{self._where} PR", "p10", "리뷰 대기")]
+
+
+def test_lookup_tracker_는_이슈가_있는_곳(setup):
+    github, notion = LookupTracker("GitHub 저장소 o/r"), LookupTracker("Notion 데이터베이스 db1")
+
+    def where(tools, author):
+        ctx = people(setup, tools, author)
+        owner = ctx.services.issue_owner(ctx.project, author)
+        return ctx.services.lookup_tracker(ctx.project, author), owner and owner["id"]
+
+    both = {"jisoo": ("notion", "db1", notion), "hyunwoo": ("github", "o/r", github)}
+    assert where(both, "jisoo") == (github, "hyunwoo")
+    assert where(both, "hyunwoo") == (github, None)
+    assert where({"jisoo": ("github", "o/r", github), "hyunwoo": ("github", "o/r", github)}, "jisoo") == (github, None)
+    assert where({"jisoo": ("notion", "db1", notion)}, "jisoo") == (notion, None)
+
+
+def test_비개발자의_진행_조회는_이슈가_있는_개발자_도구를_본다(setup):
+    github, notion = LookupTracker("GitHub 저장소 o/r"), LookupTracker("Notion 데이터베이스 db1")
+    ctx = people(setup, {"jisoo": ("notion", "db1", notion), "hyunwoo": ("github", "o/r", github)})
+    for name, kw in [("list_tasks", {}), ("search_tasks", {"query": "쿠폰"}), ("list_pulls", {})]:
+        out = run(name, ctx, **kw)
+        assert "현우의 GitHub 저장소 o/r" in out["summary"], name
+        assert "Notion" not in str(out), name
+
+
+def test_개발자와_같은_도구를_쓰면_진행_조회는_지금처럼(setup):
+    github = LookupTracker("GitHub 저장소 o/r")
+    for author in ("hyunwoo", "jisoo"):
+        ctx = people(setup, {"jisoo": ("github", "o/r", github), "hyunwoo": ("github", "o/r", github)}, author=author)
+        out = run("list_tasks", ctx)
+        assert out["summary"].startswith("GitHub 저장소 o/r") and "현우의" not in out["summary"], author

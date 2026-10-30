@@ -190,6 +190,8 @@ async def test_되물은_질문에_답하는_턴은_처음_요청_글로_비슷�
         def tracker(self, project, author):
             return Tracker()
 
+        lookup_tracker = tracker   # 이 시험은 말한 사람 도구 = 이슈가 있는 도구
+
     reg = Registry(agents={"tracker": TRACKER, "fileflow": FILEFLOW})
     llm = FakeLLM([route("request"), TurnEnd('{"kind":"bug","present":[]}', []),
                    route("chat"), TurnEnd("초안을 만들게요", [])])
@@ -326,6 +328,8 @@ async def test_되묻기_전에_작업_도구에서_비슷한_항목을_찾아_�
         def tracker(self, project, author):
             return Tracker()
 
+        lookup_tracker = tracker   # 이 시험은 말한 사람 도구 = 이슈가 있는 도구
+
     reg = Registry(agents={"tracker": TRACKER, "fileflow": FILEFLOW})
     llm = FakeLLM([route("request"), TurnEnd('{"kind":"feature","present":["screen"]}', [])])
     orch = Orchestrator(reg, PRESETS, store, llm, ApprovalBroker(), flow=True, workspace=Workspace())
@@ -356,6 +360,8 @@ async def test_관련_항목은_한_턴에_한_번만_찾아_분류와_되묻기
 
         def tracker(self, project, author):
             return Tracker()
+
+        lookup_tracker = tracker   # 이 시험은 말한 사람 도구 = 이슈가 있는 도구
 
     reg = Registry(agents={"tracker": TRACKER, "fileflow": FILEFLOW})
     llm = FakeLLM([route("request"), TurnEnd('{"kind":"feature","present":[]}', [])])
@@ -697,6 +703,8 @@ def member_workspace():
                 def similar_items(self, text, limit=3):
                     return []
             return T()
+
+        lookup_tracker = tracker
     return Workspace()
 
 
@@ -749,3 +757,39 @@ async def test_개발자에게는_이슈를_그대로(store):
     orch, _ = make(store, [route("chat"), TurnEnd("관련 이슈는 #8이에요", [])])
     events = await collect(orch.run_turn(conv, "관련 거 있어?", "dev"))
     assert "".join(e["text"] for e in events if e["type"] == "text_delta") == "관련 이슈는 #8이에요"
+
+
+async def test_접수의_비슷한_이슈_찾기는_이슈가_있는_도구에서(store, conv):
+    """10/30: 비개발자의 이슈는 개발자 도구에 생긴다(#157). 비슷한 이슈도 말한 사람 도구가 아니라 그곳에서 찾는다."""
+    from agent_host.trackers import Item
+
+    class Tracker:
+        def __init__(self, key):
+            self.key = key
+
+        def similar_items(self, text, limit=3):
+            return [Item(self.key, "쿠폰 금액 오류", "u", "열림")]
+
+    class Workspace:
+        def project_of(self, conv):
+            return {"id": "p1"}
+
+        def prompt(self, conv, author):
+            return ""
+
+        def for_llm(self, messages):
+            return [{k: v for k, v in m.items() if k in ("role", "content")} for m in messages]
+
+        def tracker(self, project, author):
+            return Tracker("p-1")          # 말한 사람(Notion)의 기록
+
+        def lookup_tracker(self, project, author):
+            return Tracker("#2")           # 이슈가 있는 개발자 도구
+
+    reg = Registry(agents={"tracker": TRACKER, "fileflow": FILEFLOW})
+    llm = FakeLLM([route("request"), TurnEnd('{"kind":"bug","present":["device","steps","expected","screen","when"]}', []),
+                   TurnEnd("초안을 만들게요", [])])
+    orch = Orchestrator(reg, PRESETS, store, llm, ApprovalBroker(), flow=True, workspace=Workspace())
+    await collect(orch.run_turn(conv, "아이폰에서 쿠폰 쓰면 매번 금액이 이상해요", "non_dev"))
+    node_prompt = llm.calls[2][0][0]["content"]
+    assert "#2 쿠폰 금액 오류" in node_prompt and "p-1" not in node_prompt

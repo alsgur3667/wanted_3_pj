@@ -144,6 +144,21 @@ class Workspace:
             who = member.get("name") or "나"
             raise TrackerError(f"{who}의 작업 도구: {e}") from e
 
+    def issue_owner(self, project: dict, account_id: str | None) -> dict | None:
+        """비개발자의 이슈가 생기는 개발자(구성원). 말한 사람이 비개발자이고, 도구를 고른 개발자 중 도구가 다른 첫 사람.
+        없으면 None — 이슈도 조회도 말한 사람의 도구에서 한다(10/29 #157, 10/30 조회도 같은 규칙)."""
+        account = self.store.get_account(account_id) if account_id else None
+        if not account or account.get("role") != "non_dev":
+            return None
+        mine = self.connection(project, account_id)
+        return next((m for m in project["members"] if m.get("role") == "dev" and m.get("tracker", "none") != "none"
+                     and (m["tracker"], m["target"]) != (mine.get("tracker"), mine.get("target"))), None)
+
+    def lookup_tracker(self, project: dict, account_id: str | None):
+        """진행 조회 · 찾기를 할 도구: 이슈가 있는 곳(issue_owner 의 도구), 없으면 말한 사람의 도구. 쓸 수 없으면 TrackerError."""
+        owner = self.issue_owner(project, account_id)
+        return self.tracker(project, owner["id"] if owner else account_id)
+
     def team_trackers(self, project: dict) -> list[tuple[dict, object]]:
         """구성원들이 고른 작업 도구(같은 도구 · 대상은 한 번만). (구성원, 도구 또는 TrackerError)."""
         seen, out = set(), []
