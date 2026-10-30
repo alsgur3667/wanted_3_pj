@@ -41,9 +41,12 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS calls (
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, client TEXT, account TEXT, role TEXT, task TEXT,
   conversation TEXT, path TEXT, model TEXT, prompt_tokens INTEGER, completion_tokens INTEGER, ttft_ms INTEGER,
-  total_ms INTEGER, status TEXT, error TEXT, prompt_head TEXT, reply_head TEXT);
+  total_ms INTEGER, status TEXT, error TEXT, prompt_head TEXT, reply_head TEXT, uid TEXT);
 CREATE INDEX IF NOT EXISTS calls_ts ON calls(ts);
 """
+# 호스트가 OpenAI 로 바로 부른 호출(POST /log)은 호스트가 만든 uid 로 한 번만 넣는다. 게이트웨이를 거친 줄은 uid 가 비어 있다
+UID_INDEX = "CREATE UNIQUE INDEX IF NOT EXISTS calls_uid ON calls(uid) WHERE uid IS NOT NULL"
+LOG_LIMIT = 500   # POST /log 한 번에 받는 기록 수
 # 기록에 남으면 안 되는 꼴: GitHub · Slack · OpenAI · AWS 키, Bearer, JSON 의 "password": "…", password= · api_key= 뒤의 값
 SECRET = re.compile(
     r"(ghp_|gho_|github_pat_)[A-Za-z0-9_]{10,}|xox[abprs]-[A-Za-z0-9-]{6,}|xapp-[A-Za-z0-9-]{6,}"
@@ -90,6 +93,9 @@ class Recorder:
         with self._lock, self._connect() as con:
             con.execute("PRAGMA journal_mode=WAL")
             con.executescript(SCHEMA)
+            if "uid" not in {r[1] for r in con.execute("PRAGMA table_info(calls)")}:   # 10/29 전에 만든 DB
+                con.execute("ALTER TABLE calls ADD COLUMN uid TEXT")
+            con.execute(UID_INDEX)
         try:   # 공용 서버: 프롬프트 앞부분이 들어 있으니 우리 계정만 읽게
             os.chmod(self.db_path, 0o600)
         except OSError:
@@ -100,20 +106,41 @@ class Recorder:
         con.execute("PRAGMA busy_timeout=5000")
         return con
 
-    def write(self, info: CallInfo, ts: str | None = None) -> None:
-        row = asdict(info)
+    def _clean(self, row: dict) -> dict:
         if self.store_body:
-            row["prompt_head"] = mask(row["prompt_head"], self.head_chars)
-            row["reply_head"] = mask(row["reply_head"], self.head_chars)
+            row["prompt_head"] = mask(row.get("prompt_head") or "", self.head_chars)
+            row["reply_head"] = mask(row.get("reply_head") or "", self.head_chars)
         else:
             row["prompt_head"] = row["reply_head"] = ""
-        row["error"] = mask(row["error"], 300)   # 오류 본문이 입력을 되울릴 수 있다
+        row["error"] = mask(row.get("error") or "", 300)   # 오류 본문이 입력을 되울릴 수 있다
+        return row
+
+    def write(self, info: CallInfo, ts: str | None = None) -> None:
+        row = self._clean(asdict(info))
         row["ts"] = ts or datetime.now(timezone.utc).isoformat()
         cols = ", ".join(row)
         with self._lock, self._connect() as con:
             con.execute(f"INSERT INTO calls ({cols}) VALUES ({', '.join('?' * len(row))})", list(row.values()))
-        self._writes += 1
-        if self._writes % 200 == 0:
+        self._count_write()
+
+    def write_many(self, rows: list[dict]) -> tuple[int, int]:
+        """호스트가 보낸 기록(uid · ts 필수). 같은 uid 는 건너뛴다. 돌려주는 값: (새로 넣음, 건너뜀)."""
+        names = [f for f in CallInfo.__dataclass_fields__] + ["ts", "uid"]
+        added = 0
+        with self._lock, self._connect() as con:
+            for raw in rows:
+                row = self._clean({k: raw.get(k) for k in names})
+                for k in WHO:
+                    row[k] = row[k] or UNKNOWN
+                cur = con.execute(f"INSERT OR IGNORE INTO calls ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+                                  list(row.values()))
+                added += cur.rowcount
+        self._count_write(len(rows))
+        return added, len(rows) - added
+
+    def _count_write(self, n: int = 1) -> None:
+        before, self._writes = self._writes, self._writes + n
+        if before // 200 != self._writes // 200:
             self.prune()
 
     def prune(self) -> None:
@@ -238,6 +265,20 @@ def create_app(db_path: Path | str, upstream: str, transport: httpx.AsyncBaseTra
     @app.get("/health")
     async def health():
         return {"ok": True}
+
+    @app.post("/log")
+    async def log_calls(request: Request):
+        """호스트가 OpenAI 로 바로 부른 호출 기록을 받는다. uids: 새로 넣었거나 이미 있던 uid(호스트가 대기 파일에서 지운다)."""
+        try:
+            rows = json.loads(await request.body() or b"[]")
+        except ValueError:
+            return JSONResponse({"error": "JSON 배열이 아니다"}, status_code=422)
+        if not isinstance(rows, list) or not all(isinstance(r, dict) and r.get("uid") and r.get("ts") for r in rows):
+            return JSONResponse({"error": "기록마다 uid · ts 가 있어야 한다"}, status_code=422)
+        if len(rows) > LOG_LIMIT:
+            return JSONResponse({"error": f"한 번에 {LOG_LIMIT}개까지"}, status_code=413)
+        added, skipped = await asyncio.to_thread(rec.write_many, rows)
+        return {"added": added, "skipped": skipped, "uids": [str(r["uid"]) for r in rows]}
 
     @app.get("/metrics")
     async def metrics():
