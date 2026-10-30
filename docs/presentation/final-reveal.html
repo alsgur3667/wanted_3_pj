@@ -273,6 +273,12 @@ html,body{background:var(--paper)}
 .reveal .cover:has(.shot.visible) .meta{font-size:24px;margin-top:12px}
 @media (prefers-reduced-motion:reduce){.reveal .cover *{transition:none !important}}
 
+/* 한계 → 버전 2: 왼쪽 회색 문제, 오른쪽 흰 할 일 */
+.fixrow{display:grid;row-gap:44px}
+.reveal .fixrow p{display:grid;grid-template-columns:1fr 80px 1fr;align-items:baseline;font-size:44px;font-weight:700;letter-spacing:-0.025em}
+.reveal .fixrow span{color:var(--night-2)}
+.reveal .fixrow p::after{content:"→";grid-column:2;grid-row:1;color:var(--night-2);font-weight:400}
+.reveal .fixrow b{grid-column:3;font-weight:760;color:var(--night-ink)}
 /* 그림 장: 장 전체가 그림 한 장(1600×900). 제목도 그림 안에 가운데로 둔다(애플 홈처럼) */
 .reveal .slides>section.full{padding:0 !important}
 .full svg.pic{width:1600px;height:900px;display:block;will-change:transform}   /* 덱을 줄여 보일 때 크롬이 그림 안 글자를 줄이지 않고 그리는 일이 있어 그림을 따로 그리게 한다 */
@@ -305,10 +311,9 @@ html,body{background:var(--paper)}
   <ol class="toc bottom stag">
     <li>왜 만들었나</li>
     <li>무엇을 하나</li>
-    <li>어떻게 만들었나 · 지시문과 코드</li>
-    <li>모델 호출과 토큰</li>
-    <li>하루 시나리오 시연</li>
-    <li>한계와 버전 2</li>
+    <li>어떻게 만들었나</li>
+    <li>어떻게 함께 만들었나</li>
+    <li>시연</li>
   </ol>
 </section>
 
@@ -548,57 +553,82 @@ html,body{background:var(--paper)}
   <aside class="notes">@매니저는 창구입니다. 말을 받아 일 종류를 나누고, 모자란 정보는 되묻고, 범위 밖이면 안내한 뒤 직원 넷에게 넘깁니다. 접수 담당은 요청과 캡처를 이슈 초안으로, 통역 담당은 정한 결정 · 개발 말을 쉬운 말로, 회의 서기는 녹음을 결정 · 미결 · 할 일 회의록으로, 보고 담당은 진행 상황을 직군에 맞는 말로 정리합니다. 새 에이전트를 더한 것이 아니라 노드 9개를 사용자에게 보이는 직원 넷으로 묶었습니다(10/28, PR #119 · #120 · #124). 단계마다 쓸 수 있는 도구는 코드로 정했고, 쓰는 일은 사람이 승인한 뒤에만 합니다. 처음에는 지시문 하나에 도구를 모두 주었더니 모델이 되묻기와 비슷한 이슈 찾기를 건너뛰었습니다. 그래서 의도를 9가지로 먼저 나누고(확신이 낮으면 되묻기), 빠진 정보는 꼭 필요한 칸만 두 가지까지 묻고, 단계마다 쓸 수 있는 도구를 코드로 정했습니다. 쓰는 일은 승인 뒤에만 합니다. 설계 문서 10/26, PR #90 · #95.</aside>
 </section>
 
-<!-- 13 -->
-<section>
-  <h2>앱은 각자의 PC에서,<br>AI 모델은 팀 서버에서 돌아갑니다</h2>
-  <div class="map bottom stag">
-    <div class="box pc"><p class="k">내 PC</p><p>앱 화면<br>AI 매니저<br>캡처 글자 읽기</p></div>
-    <p class="link l1"><span>AI 호출</span>→</p>
-    <div class="box sv"><p class="k">팀 서버</p><p>대화 AI 모델 · 회의 받아쓰기</p></div>
-    <p class="link l2"><span>승인 뒤 기록</span>→</p>
-    <div class="box tl"><p class="k">팀의 업무 도구</p><p>GitHub · Jira · Notion · Slack</p></div>
-  </div>
-  <aside class="notes">앱과 매니저(호스트)는 각자의 PC에서 돕니다. 캡처 글자는 PC 안의 OCR로 읽어 파일이 PC 밖으로 나가지 않습니다. 언어 모델(Qwen3-VL-8B AWQ)과 받아쓰기(Whisper turbo)는 부트캠프 서버 GPU에서 돌고, 호출은 게이트웨이를 거쳐 기록됩니다. 작업 도구는 사람마다 고릅니다. 실제로 연결해 시연한 것은 GitHub이고, Jira · Notion · Slack은 연결 코드와 가짜 HTTP 시험까지 했습니다.</aside>
+<!-- 핵심과 보조: 글로 바꾸는 보조 → 대화 모델 하나 → 코드 · 승인 -->
+<section class="full" data-background-color="#F5F5F7">
+ <svg class="pic" viewBox="0 0 1600 900" role="img" aria-label="말은 바로, 캡처는 내 PC의 글자 읽기로, 녹음은 서버의 받아쓰기로 글이 되어 대화 모델 하나에 들어간다. 대화 모델이 고른 일은 코드가 승인 카드로 만들고 사람이 승인하면 GitHub · Notion에 남는다">
+  <text class="t" x="800" y="140" text-anchor="middle" fill="#1D1D1F">답은 모델 하나가, 나머지는 거듭니다.</text>
+  <g font-size="30" font-weight="700" fill="#1D1D1F" text-anchor="middle">
+   <text x="150" y="330">말</text><text x="150" y="510">캡처</text><text x="150" y="690">녹음</text>
+  </g>
+  <g fill="#fff" filter="url(#sh)">
+   <rect x="300" y="450" width="300" height="100" rx="24"/>
+   <rect x="300" y="630" width="300" height="100" rx="24"/>
+  </g>
+  <g text-anchor="middle">
+   <text x="450" y="497" font-size="30" font-weight="700" fill="#1D1D1F">글자 읽기</text>
+   <text x="450" y="530" font-size="22" fill="#86868B">내 PC · PaddleOCR</text>
+   <text x="450" y="677" font-size="30" font-weight="700" fill="#1D1D1F">받아쓰기</text>
+   <text x="450" y="710" font-size="22" fill="#86868B">서버 · Whisper</text>
+  </g>
+  <g stroke="#C7C7CC" stroke-width="4" fill="none">
+   <path d="M200 320H700"/><path d="M200 500H290"/><path d="M200 680H290"/>
+   <path d="M610 500H660Q700 500 700 460V320"/><path d="M610 680H660Q700 680 700 640V500"/>
+  </g>
+  <path d="M700 420H745" stroke="#1D1D1F" stroke-width="5" marker-end="url(#ah)"/>
+  <g filter="url(#sh)"><rect x="760" y="250" width="380" height="340" rx="40" fill="#1D1D1F"/></g>
+  <text x="950" y="390" text-anchor="middle" font-size="44" font-weight="800" fill="#F5F5F7">대화 모델</text>
+  <text x="950" y="440" text-anchor="middle" font-size="24" fill="#AEAEB2">팀 서버 · Qwen3-VL-8B</text>
+  <text x="950" y="520" text-anchor="middle" font-size="26" font-weight="600" fill="#F5F5F7">분류 · 되묻기 · 초안 · 통역</text>
+  <path d="M1150 420H1205" stroke="#1D1D1F" stroke-width="5" marker-end="url(#ah)"/>
+  <g filter="url(#sh)"><rect x="1220" y="340" width="300" height="160" rx="24" fill="#fff"/></g>
+  <text x="1370" y="405" text-anchor="middle" font-size="30" font-weight="700" fill="#1D1D1F">승인 카드</text>
+  <rect x="1290" y="430" width="160" height="46" rx="12" fill="#0A7D4A"/>
+  <text x="1370" y="462" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">승인</text>
+  <path d="M1370 510V600" stroke="#1D1D1F" stroke-width="5" marker-end="url(#ah)"/>
+  <text x="1370" y="650" text-anchor="middle" font-size="30" font-weight="700" fill="#1D1D1F">GitHub · Notion</text>
+  <text x="950" y="640" text-anchor="middle" font-size="26" fill="#86868B">핵심</text>
+  <text x="450" y="800" text-anchor="middle" font-size="26" fill="#86868B">보조 · 글로 바꾸기</text>
+  <text x="1370" y="800" text-anchor="middle" font-size="26" fill="#86868B">보조 · 코드가 실행</text>
+ </svg>
+  <aside class="notes">서비스의 핵심 결과(이슈 초안 · 통역 · 진행 보고 · 회의록)는 팀 서버의 대화 모델 하나(Qwen3-VL-8B AWQ 4비트, vLLM)가 만듭니다. 창구와 직원 넷이 모두 같은 모델을 쓰고, 차이는 지시서와 쓸 수 있는 도구에서 나옵니다. 보조는 두 갈래입니다. 앞쪽은 말이 아닌 입력을 글로 바꿉니다. 캡처는 내 PC 안의 PaddleOCR이 읽어 파일이 PC 밖으로 나가지 않고, 녹음은 서버에서 화자 구분(sherpa-onnx) 뒤 Whisper large-v3-turbo가 받아씁니다. 뒤쪽은 코드입니다. 모델이 고른 도구를 코드가 실행하고, 기록을 바꾸는 일은 승인 카드를 거친 뒤 GitHub · Notion에 남깁니다. 앱은 각자의 PC에서, 모델은 부트캠프 서버 GPU에서 돌고, 호출은 게이트웨이를 거쳐 기록됩니다. 실제로 연결해 시연한 도구는 GitHub이고 Jira · Notion · Slack은 연결 코드와 가짜 HTTP 시험까지 했습니다. 근거 docs/flow/prompts/models.yaml.</aside>
 </section>
 
-<!-- 프롬프트 구성: 요청마다 붙는 업무 지시서 한 장(사람 · 말풍선 없이) -->
-<section class="memo-slide">
-  <h2>AI에게 매번<br>업무 지시서를 붙입니다</h2>
-  <div class="memo spring">
-    <p class="head">업무 지시서</p>
-    <dl>
-      <dt>말한 사람</dt><dd>기획자 — 쉬운 말로</dd>
-      <dt>우리 팀</dt><dd>쇼핑앱팀 · 개발은 현우</dd>
-      <dt class="on">네 역할</dt><dd class="on">접수 담당 — 이슈 초안 만들기</dd>
-      <dt>꼭 지킬 것</dt><dd>모르면 지어내지 말고 묻기</dd>
-    </dl>
-  </div>
-  <aside class="notes">신입 직원에게 일을 맡길 때 누가 부탁했는지, 우리 팀이 어떤지, 네 역할이 뭔지, 꼭 지킬 것을 알려 주듯이, AI 에게도 요청마다 업무 지시서를 붙여 보냅니다. 지시서는 네 칸입니다. ① 말한 사람 — 개발자인지 비개발자인지에 따라 말투가 바뀝니다 ② 우리 팀 — 구성원 · 채널 · 팀 지침 ③ 네 역할 — 이 일을 맡은 직원(접수 · 통역 · 회의 서기 · 보고)의 지시 ④ 꼭 지킬 것 — 모든 직원 공통(조회하지 않은 사실은 쓰지 않는다, 모르면 확인 필요라고 쓴다, 한 일만 했다고 말한다). 그래서 지수의 "결제 금액이 이상해요"에 접수 담당이 기기와 빈도만 되묻습니다. 지시서는 직원 · 단계마다 한 폴더(host/prompts/)에 파일로 있습니다. 모델에게 하는 말은 prompt.md 에, 모델에게 맡기지 않고 코드가 지키는 값(쓸 수 있는 도구, 되묻는 기준)은 같은 자리의 rules.yaml 에 둡니다. 말투와 내용은 지시서가, 반복해서 틀리는 판단은 코드가 맡는 구조이고, 다음 장이 그 예입니다.</aside>
-</section>
-
-<!-- 코드 규칙: 지시문으로 안 되던 것을 코드가 -->
-<section>
-  <h2>지시문으로 안 되면,<br>코드가 정합니다</h2>
-  <div class="fixes bottom stag">
-    <div>
-      <p class="tag">지어낸 담당 이름</p>
-      <p class="delta"><span class="from">7</span><span class="arrow">→</span><span class="to">0</span><span class="unit">건</span></p>
-      <p class="say">통역 · 진행 답변에는<br>구성원 목록을 넘기지 않는다</p>
-    </div>
-    <div>
-      <p class="tag">비개발자 답의 "이슈"</p>
-      <p class="delta"><span class="from">30</span><span class="arrow">→</span><span class="to">2</span><span class="unit">/ 42</span></p>
-      <p class="say">"등록한 문제"로<br>코드가 바꿔 보낸다</p>
-    </div>
-  </div>
-  <aside class="notes">작은 서버 모델은 지시문을 고쳐도 같은 실수를 반복했습니다. 그래서 반복해서 흔들리는 판단은 코드가 먼저 정하거나 막습니다. ① 통역 답에 조회 결과에 없는 담당 이름("현우가 작업해야")을 3번에 7건 붙였는데, 지시문만 고쳐서는 남았고 통역 · 진행 답변 단계에 구성원 목록 두 줄을 빼고 넘기자 0건이 됐습니다(PR #143). ② 비개발자에게 "이슈"라는 말이 어렵다는 의견에 말투 지시문을 고쳤을 때 비개발자 답 42개 중 30개에 남았고, 코드가 바꿔 보내자 2개(진행 보고 글)로 줄었습니다(PR #158). 기준: 말투 · 내용은 지시문(A), 반복해서 틀리는 판단은 코드 규칙(B), 작은 전용 모델(C)은 실험만. 규칙이 늘면 관리할 것도 늘어나는 것이 한계입니다.</aside>
-</section>
-
-<!-- 14 -->
-<section>
-  <h2>같은 질문 78개,<br>몇 개를 제대로 답했나</h2>
-  <div class="delta bottom"><span class="from">23</span><span class="arrow">→</span><span class="to" data-count="74">74</span><span class="unit">/ 78<small>팀 서버 모델</small></span></div>
-  <aside class="notes">개발자 · 비개발자에게 같은 일을 물은 질문 78개를 팀 서버 모델(Qwen3-VL-8B AWQ)로 채점했습니다. 처음 23개에서 직군별 지시문(34), 판단을 코드 규칙으로 옮기기(41 · 48 · 60), 통역 지시문(67), 구성원 이름 빼기 · 첫 호출 도구 필수(73), 비개발자의 진행 조회를 이슈가 있는 개발자 도구에서 하기(74, 10/30)로 올렸습니다. 지어낸 사람 이름은 7건에서 0건이 되었습니다. 기준선인 유료 GPT는 77개입니다. 시나리오 32개는 마지막 판에서 29 · 26 · 28개(3번)이고, 새로 실패한 장면은 이번 변경이 닿지 않는 곳에서 모델이 흔들린 것입니다. 같은 코드를 다시 돌려도 64 ~ 73 사이로 흔들립니다(10/29, PR #158). docs/tests/role-pairs/README.md, PR #123 · #129 · #130 · #132 · #135 · #143 · #174.</aside>
+<!-- AI 선택 이유: 셋 다 한 가지 이유로 -->
+<section class="full">
+ <svg class="pic" viewBox="0 0 1600 900" role="img" aria-label="대화 모델은 24GB GPU 한 장에서 10GB만 쓰고, 글자 읽기는 캡처가 내 PC 밖으로 나가지 않으며, 받아쓰기는 할 일 문장을 빠뜨리지 않았다">
+  <text class="t" x="800" y="150" text-anchor="middle" fill="#1D1D1F">왜 이 모델인가.</text>
+  <!-- 대화 모델: GPU 한 장 막대 -->
+  <text x="300" y="300" text-anchor="middle" font-size="34" font-weight="760" fill="#1D1D1F">대화 모델</text>
+  <rect x="245" y="350" width="110" height="330" rx="18" fill="none" stroke="#C7C7CC" stroke-width="4"/>
+  <rect x="253" y="537" width="94" height="135" rx="12" fill="#0071E3"/>
+  <text x="375" y="370" font-size="22" fill="#86868B">24GB</text>
+  <text x="375" y="612" font-size="26" font-weight="700" fill="#0071E3">10GB</text>
+  <text x="300" y="750" text-anchor="middle" font-size="30" font-weight="700" fill="#1D1D1F">GPU 한 장에 들어간다</text>
+  <text x="300" y="792" text-anchor="middle" font-size="22" fill="#86868B">Qwen3-VL-8B · 4비트</text>
+  <!-- 글자 읽기: 캡처 + 자물쇠 -->
+  <text x="800" y="300" text-anchor="middle" font-size="34" font-weight="760" fill="#1D1D1F">글자 읽기</text>
+  <rect x="640" y="360" width="320" height="300" rx="28" fill="none" stroke="#1D1D1F" stroke-width="5"/>
+  <rect x="680" y="400" width="160" height="22" rx="11" fill="#C7C7CC"/>
+  <rect x="680" y="440" width="230" height="22" rx="11" fill="#C7C7CC"/>
+  <rect x="680" y="480" width="190" height="22" rx="11" fill="#C7C7CC"/>
+  <g transform="translate(800 580)">
+   <path d="M-30 -10V-32a30 30 0 0 1 60 0V-10" fill="none" stroke="#0071E3" stroke-width="9"/>
+   <rect x="-46" y="-12" width="92" height="74" rx="14" fill="#0071E3"/>
+  </g>
+  <text x="800" y="750" text-anchor="middle" font-size="30" font-weight="700" fill="#1D1D1F">캡처가 PC 밖으로 안 나간다</text>
+  <text x="800" y="792" text-anchor="middle" font-size="22" fill="#86868B">PaddleOCR · 서버 모델과 정확도 같음</text>
+  <!-- 받아쓰기: 소리 파형 + 체크 -->
+  <text x="1300" y="300" text-anchor="middle" font-size="34" font-weight="760" fill="#1D1D1F">받아쓰기</text>
+  <g stroke="#1D1D1F" stroke-width="12" stroke-linecap="round">
+   <path d="M1150 480V540"/><path d="M1185 440V580"/><path d="M1220 400V620"/><path d="M1255 450V570"/>
+   <path d="M1290 420V600"/><path d="M1325 470V550"/><path d="M1360 430V590"/>
+  </g>
+  <circle cx="1420" cy="620" r="44" fill="#0071E3"/>
+  <path d="M1398 620l15 15 28-30" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="1300" y="750" text-anchor="middle" font-size="30" font-weight="700" fill="#1D1D1F">할 일 문장을 안 빠뜨린다</text>
+  <text x="1300" y="792" text-anchor="middle" font-size="22" fill="#86868B">Whisper turbo · 녹음 5개 비교</text>
+ </svg>
+  <aside class="notes">고른 이유를 하나씩만 말씀드립니다. ① 대화 모델(Qwen3-VL-8B AWQ 4비트): 다른 사용자와 나눠 쓰는 24GB GPU 한 장에 받아쓰기와 함께 들어가야 했습니다. 원본(약 19GB)은 혼자 GPU를 다 써서 빼고, 4비트로 9.8 ~ 10.2GB · 초당 126 ~ 140토큰을 쟀습니다. 라이선스 Apache-2.0이고, 상업 이용이 막힌 VARCO-VISION(CC-BY-NC)은 처음에 뺐습니다. 직원마다 다른 모델을 띄울 자리가 없어서 같은 모델에 지시서만 바꿉니다. ② 글자 읽기(PaddleOCR PP-OCRv5, 내 PC CPU): 한국어 이미지 3장에서 98.7%로 서버 모델(Qwen3-VL-8B 97.3%, PaddleOCR-VL 98.5%)과 같거나 높았고, 개인 화면이 담긴 캡처를 서버로 보내지 않으며 서버가 꺼져도 읽습니다. 대신 장당 약 6초를 기다립니다. ③ 받아쓰기(Whisper large-v3-turbo, vLLM): 사람 녹음 5개 글자 오류율 2.28%로 faster-whisper(2.36%)와 비슷했지만, faster-whisper는 할 일 문장 하나를 통째로 빠뜨렸습니다. 회의록에서는 할 일을 빠뜨리는 쪽이 더 해롭다고 봤습니다. 근거 docs/decisions/2026-10-28-model-choice.md.</aside>
 </section>
 
 <!-- LLM 호출 흐름: 한 턴에 2 ~ 3번 -->
@@ -616,7 +646,6 @@ html,body{background:var(--paper)}
   <p class="unit-note">숫자는 호출 한 번의 평균 입력 토큰 · 하루 시나리오 두 개 13턴 실측(10/30, 처리 기록 보기)</p>
   <aside class="notes">한 번 입력부터 답까지를 한 턴으로 보고, 앱 설정 "처리 기록 보기"(PR #159)를 켜고 하루 시나리오 두 개(비개발자 6턴 · 개발자 7턴)를 서버 모델로 돌려 모델 호출마다 토큰을 쟀습니다(10/30). 한 턴은 의도 분류 → 직원 지시문으로 첫 답 → (도구를 부르면) 도구 실행 → 도구 결과 읽고 답 순서입니다. 요청 정리에서 정보가 빠졌으면 첫 답 대신 빠진 정보 확인(599 토큰)을 부르고 되묻습니다. 평균 입력 토큰: 의도 분류 751(13번), 첫 답 2,076(12번), 도구 결과 읽고 답 2,605(8번). 도구 실행은 모델을 부르지 않고 코드가 하며, 쓰는 도구는 승인 카드를 거칩니다. 13턴 합계 입력 56,123 · 출력 2,753 토큰입니다.</aside>
 </section>
-
 <!-- 토큰은 어디서 많이 쓰이나 -->
 <section>
   <h2>토큰은 지난 대화를<br>다시 보내는 데 쓰입니다</h2>
@@ -638,6 +667,206 @@ html,body{background:var(--paper)}
   <p class="unit-note">막대: 현우의 하루 7턴, 첫 답 호출의 입력 토큰(10/30 실측)</p>
   <aside class="notes">현우(개발자)의 하루를 한 대화로 이어 갈수록 첫 답 호출의 입력 토큰이 1,017 → 3,388로 늘었습니다. 지난 대화 전체를 매번 다시 보내기 때문입니다. 마지막 "고마워, 오늘은 여기까지."는 답 65 토큰을 쓰려고 3,311 토큰을 보냈습니다. 13턴 전체에서 입력 56,123 · 출력 2,753으로 입력이 95%입니다. 불필요한 호출 후보: ① 인사 · 간단한 말에도 의도 분류와 지난 대화 전체를 보낸다 ② 도구 결과 표를 통째로 다시 읽는다(평균 2,605) ③ 관련 항목을 붙이면 의도 분류 입력이 563 → 1,000 안팎으로 는다. 다음 단계: 단계마다 필요한 지난 대화만 넘기기, 간단한 판단(분류 · 인사)은 작은 모델이나 코드 규칙으로.</aside>
 </section>
+<!-- 프롬프트 구성: 요청마다 붙는 업무 지시서 한 장(사람 · 말풍선 없이) -->
+<section class="memo-slide">
+  <h2>AI에게 매번<br>업무 지시서를 붙입니다</h2>
+  <div class="memo spring">
+    <p class="head">업무 지시서</p>
+    <dl>
+      <dt>말한 사람</dt><dd>기획자 — 쉬운 말로</dd>
+      <dt>우리 팀</dt><dd>쇼핑앱팀 · 개발은 현우</dd>
+      <dt class="on">네 역할</dt><dd class="on">접수 담당 — 이슈 초안 만들기</dd>
+      <dt>꼭 지킬 것</dt><dd>모르면 지어내지 말고 묻기</dd>
+    </dl>
+  </div>
+  <aside class="notes">신입 직원에게 일을 맡길 때 누가 부탁했는지, 우리 팀이 어떤지, 네 역할이 뭔지, 꼭 지킬 것을 알려 주듯이, AI 에게도 요청마다 업무 지시서를 붙여 보냅니다. 지시서는 네 칸입니다. ① 말한 사람 — 개발자인지 비개발자인지에 따라 말투가 바뀝니다 ② 우리 팀 — 구성원 · 채널 · 팀 지침 ③ 네 역할 — 이 일을 맡은 직원(접수 · 통역 · 회의 서기 · 보고)의 지시 ④ 꼭 지킬 것 — 모든 직원 공통(조회하지 않은 사실은 쓰지 않는다, 모르면 확인 필요라고 쓴다, 한 일만 했다고 말한다). 그래서 지수의 "결제 금액이 이상해요"에 접수 담당이 기기와 빈도만 되묻습니다. 지시서는 직원 · 단계마다 한 폴더(host/prompts/)에 파일로 있습니다. 모델에게 하는 말은 prompt.md 에, 모델에게 맡기지 않고 코드가 지키는 값(쓸 수 있는 도구, 되묻는 기준)은 같은 자리의 rules.yaml 에 둡니다. 말투와 내용은 지시서가, 반복해서 틀리는 판단은 코드가 맡는 구조이고, 다음 장이 그 예입니다.</aside>
+</section>
+<!-- 구현 중 해결한 문제: 지어낸 담당 이름 하나만 -->
+<section class="full">
+ <svg class="pic" viewBox="0 0 1600 900" role="img" aria-label="AI가 조회 결과에 없는 '현우가 작업해야 해요'를 붙였다. 지시서에 구성원 목록이 있어서 짐작한 것이었다. 통역 · 진행 답변에는 목록을 빼고 보내자 지어낸 이름이 7건에서 0건이 됐다">
+  <text class="t" x="800" y="140" text-anchor="middle" fill="#1D1D1F">없는 담당자를 지어냈습니다.</text>
+  <!-- 문제 -->
+  <text x="290" y="250" text-anchor="middle" font-size="26" fill="#86868B">AI의 답</text>
+  <g filter="url(#sh)"><rect x="90" y="280" width="400" height="200" rx="30" fill="#fff"/></g>
+  <text x="130" y="350" font-size="30" font-weight="600" fill="#1D1D1F">결제 오류는 확인 중이고,</text>
+  <rect x="124" y="380" width="128" height="54" rx="10" fill="#FFE5E5"/>
+  <text x="130" y="420" font-size="30" font-weight="800" fill="#D70015">현우가</text>
+  <text x="262" y="420" font-size="30" font-weight="600" fill="#1D1D1F">작업해야 해요</text>
+  <text x="290" y="540" text-anchor="middle" font-size="26" fill="#86868B">조회 결과에 없는 이름</text>
+  <path d="M510 380H580" stroke="#1D1D1F" stroke-width="5" marker-end="url(#ah)"/>
+  <!-- 원인: 지시서의 구성원 목록 -->
+  <text x="800" y="250" text-anchor="middle" font-size="26" fill="#86868B">원인 · 지시서</text>
+  <g filter="url(#sh)"><rect x="600" y="280" width="400" height="200" rx="24" fill="#fff"/></g>
+  <rect x="600" y="280" width="400" height="56" rx="24" fill="#F5F5F7"/>
+  <text x="630" y="318" font-size="24" font-weight="800" fill="#1D1D1F">우리 팀</text>
+  <rect x="624" y="352" width="352" height="56" rx="10" fill="#FFE5E5"/>
+  <text x="640" y="390" font-size="28" font-weight="700" fill="#D70015">구성원 · 현우(개발) …</text>
+  <text x="640" y="450" font-size="28" font-weight="600" fill="#86868B">채널 · 팀 지침</text>
+  <text x="800" y="540" text-anchor="middle" font-size="26" fill="#86868B">목록을 보고 짐작했다</text>
+  <path d="M1020 380H1090" stroke="#1D1D1F" stroke-width="5" marker-end="url(#ah)"/>
+  <!-- 해결: 목록을 뺀 지시서 -->
+  <text x="1310" y="250" text-anchor="middle" font-size="26" fill="#86868B">해결 · 코드가 빼고 보냄</text>
+  <g filter="url(#sh)"><rect x="1110" y="280" width="400" height="200" rx="24" fill="#fff"/></g>
+  <rect x="1110" y="280" width="400" height="56" rx="24" fill="#F5F5F7"/>
+  <text x="1140" y="318" font-size="24" font-weight="800" fill="#1D1D1F">우리 팀</text>
+  <rect x="1134" y="352" width="352" height="56" rx="10" fill="none" stroke="#C7C7CC" stroke-width="3" stroke-dasharray="10 8"/>
+  <text x="1310" y="390" text-anchor="middle" font-size="26" fill="#C7C7CC">통역 · 진행 답변엔 없음</text>
+  <text x="1150" y="450" font-size="28" font-weight="600" fill="#86868B">채널 · 팀 지침</text>
+  <!-- 결과 -->
+  <g text-anchor="middle" font-weight="800">
+   <text x="660" y="770" font-size="170" fill="#C7C7CC">7</text>
+   <text x="800" y="750" font-size="90" font-weight="300" fill="#C7C7CC">→</text>
+   <text x="940" y="770" font-size="200" fill="#1D1D1F">0</text>
+  </g>
+  <text x="800" y="830" text-anchor="middle" font-size="26" fill="#86868B">지어낸 담당 이름 · 같은 시험 3번</text>
+ </svg>
+  <aside class="notes">구현 중 가장 오래 붙잡은 문제 하나입니다. 지수가 "결제 오류 어떻게 돼요?"라고 물었을 때, 통역 답이 조회 결과에 없는 담당 이름("현우가 작업해야")을 붙였습니다. 같은 시험 3번에 7건이었습니다. 처음에는 지시문에 "담당을 짐작하지 말라"고 썼지만(통역 지시문 2판, PR #135) 그대로 남았습니다. 원인은 지시서의 "우리 팀" 칸에 구성원 목록이 들어 있어서, 작은 모델이 목록에서 그럴듯한 이름을 골라 붙인 것이었습니다. 통역 · 진행 답변 단계에는 구성원 목록 두 줄을 코드가 빼고 보내자 0건이 됐습니다(PR #143). 같은 방식으로 비개발자 답의 "이슈"라는 말도 지시문으로는 42개 중 30개에 남았고, 코드가 "등록한 문제"로 바꿔 보내자 2개로 줄었습니다(PR #158). 기준: 말투 · 내용은 지시서가, 반복해서 틀리는 판단은 코드가 맡습니다. 규칙이 늘면 관리할 것도 늘어나는 것이 한계입니다.</aside>
+</section>
+
+<!-- 14 -->
+<section>
+  <h2>같은 질문 78개,<br>몇 개를 제대로 답했나</h2>
+  <div class="delta bottom"><span class="from">23</span><span class="arrow">→</span><span class="to" data-count="74">74</span><span class="unit">/ 78<small>팀 서버 모델</small></span></div>
+  <aside class="notes">개발자 · 비개발자에게 같은 일을 물은 질문 78개를 팀 서버 모델(Qwen3-VL-8B AWQ)로 채점했습니다. 처음 23개에서 직군별 지시문(34), 판단을 코드 규칙으로 옮기기(41 · 48 · 60), 통역 지시문(67), 구성원 이름 빼기 · 첫 호출 도구 필수(73), 비개발자의 진행 조회를 이슈가 있는 개발자 도구에서 하기(74, 10/30)로 올렸습니다. 지어낸 사람 이름은 7건에서 0건이 되었습니다. 기준선인 유료 GPT는 77개입니다. 시나리오 32개는 마지막 판에서 29 · 26 · 28개(3번)이고, 새로 실패한 장면은 이번 변경이 닿지 않는 곳에서 모델이 흔들린 것입니다. 같은 코드를 다시 돌려도 64 ~ 73 사이로 흔들립니다(10/29, PR #158). docs/tests/role-pairs/README.md, PR #123 · #129 · #130 · #132 · #135 · #143 · #174.</aside>
+</section>
+<!-- 4 협업 구분 장 -->
+<section class="night" data-background-color="#000000">
+  <h2 class="bottom">어떻게 함께 만들었나</h2>
+  <p class="sub">두 사람 · AI 에이전트 · GitHub</p>
+</section>
+
+<!-- 역할 분담: 사람 둘, 각자 옆에 에이전트 -->
+<section class="full">
+ <svg class="pic" viewBox="0 0 1600 900" role="img" aria-label="고민혁은 기획 · 앱 · 처리 흐름을, 박준호는 서버 · 회의 서기 · 품질 측정을 맡았다. 두 사람 모두 Claude Code와 함께 코드를 짰고, 근거 조사는 Codex, 회의 요약은 Alt가 거들었다">
+  <text class="t" x="800" y="140" text-anchor="middle" fill="#1D1D1F">사람이 정하고, 에이전트가 짭니다.</text>
+  <!-- 민혁 -->
+  <use href="#p" x="250" y="250" width="150" height="195" fill="#1D1D1F"/>
+  <text x="325" y="500" text-anchor="middle" font-size="40" font-weight="760" fill="#1D1D1F">고민혁</text>
+  <g font-size="30" font-weight="600" fill="#86868B" text-anchor="middle">
+   <text x="325" y="560">기획 · 앱</text><text x="325" y="604">처리 흐름 · 발표</text>
+  </g>
+  <!-- 준호 -->
+  <use href="#p" x="1200" y="250" width="150" height="195" fill="#1D1D1F"/>
+  <text x="1275" y="500" text-anchor="middle" font-size="40" font-weight="760" fill="#1D1D1F">박준호</text>
+  <g font-size="30" font-weight="600" fill="#86868B" text-anchor="middle">
+   <text x="1275" y="560">서버 · 회의 서기</text><text x="1275" y="604">품질 측정</text>
+  </g>
+  <!-- 가운데: Claude Code -->
+  <g stroke="#C7C7CC" stroke-width="4" stroke-dasharray="10 10" fill="none"><path d="M420 340H630"/><path d="M970 340H1180"/></g>
+  <g filter="url(#sh)"><rect x="630" y="270" width="340" height="140" rx="70" fill="#0071E3"/></g>
+  <text x="800" y="333" text-anchor="middle" font-size="40" font-weight="800" fill="#fff">Claude Code</text>
+  <text x="800" y="375" text-anchor="middle" font-size="24" fill="#D6E8FF">코드 · 시험 · 문서</text>
+  <text x="800" y="470" text-anchor="middle" font-size="28" font-weight="700" fill="#1D1D1F">커밋 405개 중 298개를 함께</text>
+  <!-- 아래: 거든 도구 -->
+  <g filter="url(#sh)">
+   <rect x="440" y="690" width="320" height="110" rx="55" fill="#fff"/>
+   <rect x="840" y="690" width="320" height="110" rx="55" fill="#fff"/>
+  </g>
+  <text x="600" y="742" text-anchor="middle" font-size="34" font-weight="760" fill="#1D1D1F">Codex</text>
+  <text x="600" y="778" text-anchor="middle" font-size="22" fill="#86868B">근거 자료 조사</text>
+  <text x="1000" y="742" text-anchor="middle" font-size="34" font-weight="760" fill="#1D1D1F">Alt</text>
+  <text x="1000" y="778" text-anchor="middle" font-size="22" fill="#86868B">회의 녹음 요약</text>
+ </svg>
+  <aside class="notes">사람은 무엇을 만들지, 어디까지 할지, 결과가 맞는지를 정했고 에이전트는 코드 · 시험 · 문서를 짰습니다. 고민혁은 PRD와 기획, Flutter 앱과 호스트, 핵심 흐름(의도 분류 · 노드), 직원 넷 구조, 비개발자 흐름과 처리 기록, 발표 덱을 맡았습니다. 박준호는 서버(vLLM · 게이트웨이 · 대시보드), 회의 서기(받아쓰기 · 화자 구분), 직군별 답 품질 측정과 코드 규칙, 흐름 설명 자료를 맡았습니다. 둘 다 Claude Code로 구현했고, 10/15 이후 커밋 405개 중 298개에 Claude Code가 공동 작성자로 남아 있습니다. Codex는 중간 발표 근거 조사 116건을 모았고(PR #35), 회의 녹음은 Alt로 요약해 회의록 Skill로 옮겼습니다(PR #41). PR은 고민혁 48개 · 박준호 53개입니다.</aside>
+</section>
+
+<!-- 간트: 담당 색 · 선후 관계 선 · 실제 일정(막대 끝은 PR 병합일) -->
+<section class="full">
+ <svg class="pic" viewBox="0 0 1600 900" role="img" aria-label="10월 16일부터 11월 1일까지의 실제 일정. 고민혁은 기획 · 앱 · 직원 넷 · 비개발자 흐름, 박준호는 근거 조사 · 서버 · 회의 서기 · 품질 측정을 맡았고, 서버와 앱이 끝난 뒤 핵심 흐름을 함께 만들었다">
+  <defs><linearGradient id="both" x1="0" x2="1"><stop offset=".5" stop-color="#1D1D1F"/><stop offset=".5" stop-color="#0071E3"/></linearGradient>
+   <marker id="ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#86868B"/></marker></defs>
+  <text class="t" x="800" y="130" text-anchor="middle" fill="#1D1D1F" style="font-size:64px">17일, 이렇게 나눠 이었습니다.</text>
+  <rect x="952" y="232" width="128" height="570" fill="#F5F5F7"/>
+  <path d="M920 222V810" stroke="#C7C7CC" stroke-width="3" stroke-dasharray="6 8"/><text x="920" y="210" text-anchor="middle" font-size="24" font-weight="700" fill="#1D1D1F">중간 발표 10/23</text><path d="M1496 222V810" stroke="#C7C7CC" stroke-width="3" stroke-dasharray="6 8"/><text x="1496" y="210" text-anchor="end" font-size="24" font-weight="700" fill="#1D1D1F">최종 발표 11/1</text>
+  <text x="410" y="280" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">기획 · PRD</text><text x="410" y="336" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">근거 조사</text><text x="410" y="392" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">서버 · 모델 서빙</text><text x="410" y="448" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">앱 · 호스트</text><text x="410" y="504" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">핵심 흐름</text><text x="410" y="560" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">회의 서기</text><text x="410" y="616" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">직원 넷 구조</text><text x="410" y="672" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">품질 측정 · 코드 규칙</text><text x="410" y="728" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">비개발자 흐름 · 처리 기록</text><text x="410" y="784" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">발표 · 시연 준비</text>
+  <g fill="none" stroke="#86868B" stroke-width="3" marker-end="url(#ah2)"><path d="M1096 402V476"/><path d="M944 442H1096V476"/><path d="M1160 514V532"/><path d="M1200 498H1224V588"/><path d="M1224 626V644"/><path d="M1352 682V756"/></g>
+  <rect class="gb" style="--a:0" x="440" y="258" width="440" height="32" rx="8" fill="#1D1D1F"/><rect class="gb" style="--a:3" x="632" y="314" width="120" height="32" rx="8" fill="#0071E3"/><rect class="gb" style="--a:3" x="632" y="370" width="504" height="32" rx="8" fill="#0071E3"/><rect class="gb" style="--a:3" x="632" y="426" width="312" height="32" rx="8" fill="#1D1D1F"/><rect class="gb" style="--a:10" x="1080" y="482" width="120" height="32" rx="8" fill="url(#both)"/><rect class="gb" style="--a:11" x="1144" y="538" width="56" height="32" rx="8" fill="#0071E3"/><rect class="gb" style="--a:12" x="1208" y="594" width="56" height="32" rx="8" fill="#1D1D1F"/><rect class="gb" style="--a:12" x="1208" y="650" width="184" height="32" rx="8" fill="#0071E3"/><rect class="gb" style="--a:13" x="1272" y="706" width="56" height="32" rx="8" fill="#1D1D1F"/><rect class="gb" style="--a:14" x="1336" y="762" width="184" height="32" rx="8" fill="url(#both)"/>
+  <text x="468" y="850" text-anchor="middle" font-size="22" fill="#86868B">10/16</text><text x="660" y="850" text-anchor="middle" font-size="22" fill="#86868B">10/19</text><text x="1108" y="850" text-anchor="middle" font-size="22" fill="#86868B">10/26</text><text x="1364" y="850" text-anchor="middle" font-size="22" fill="#86868B">10/30</text>
+  <g font-size="24" fill="#1D1D1F">
+   <rect x="120" y="192" width="26" height="18" rx="4" fill="#1D1D1F"/><text x="156" y="209">고민혁</text>
+   <rect x="260" y="192" width="26" height="18" rx="4" fill="#0071E3"/><text x="296" y="209">박준호</text>
+   <rect x="400" y="192" width="26" height="18" rx="4" fill="url(#both)"/><text x="436" y="209">함께</text>
+  </g>
+ </svg>
+  <aside class="notes">10/16 첫 커밋부터의 실제 일정입니다. 막대 끝은 PR 병합일이고, 가는 선은 앞 일이 끝나야 다음 일을 시작한 관계입니다. 첫 주는 둘이 갈라졌습니다. 고민혁은 기획(PRD #17 · #40)과 앱 · 호스트(#2 · #68 · #75 · #78), 박준호는 서버(#13 · #36 · #44 · #89 · #93)와 근거 조사(#35). 10/23 중간 발표 뒤 서버와 앱이 이어지자 10/26 ~ 27에 핵심 흐름을 둘이 함께 만들었습니다(#90 · #95). 그 위에 회의 서기(#103 · #112, 박준호)와 직원 넷 구조(#119 · #120 · #124, 고민혁)를 얹었고, 박준호가 직군별 품질을 재며 코드 규칙을 더하는 동안(#123 ~ #143 · #174) 고민혁은 비개발자 흐름과 처리 기록(#155 ~ #159)을 만들었습니다. 10/30 ~ 11/1은 발표와 시연 준비입니다. 회색 띠는 주말(10/24 · 25)입니다.</aside>
+</section>
+
+<!-- 작업 공유: 같은 규칙 파일 → 이슈 → PR → 기록 -->
+<section class="full" data-background-color="#F5F5F7">
+ <svg class="pic" viewBox="0 0 1600 900" role="img" aria-label="두 사람의 에이전트가 같은 규칙 파일 AGENTS.md를 읽고, 일은 이슈로 정하고, PR로 바꾼 것을 잇고, 병합 뒤 하루 기록을 남긴다. 서버는 알림판 이슈에 켜고 끈 것을 남긴다">
+  <text class="t" x="800" y="140" text-anchor="middle" fill="#1D1D1F">모두 GitHub 한 곳에 남깁니다.</text>
+  <!-- 위: 같은 규칙 -->
+  <g filter="url(#sh)"><rect x="620" y="210" width="360" height="110" rx="24" fill="#1D1D1F"/></g>
+  <text x="800" y="262" text-anchor="middle" font-size="36" font-weight="800" fill="#F5F5F7">AGENTS.md</text>
+  <text x="800" y="298" text-anchor="middle" font-size="22" fill="#AEAEB2">두 사람의 에이전트가 같은 규칙 · Skill</text>
+  <path d="M800 330V395" stroke="#1D1D1F" stroke-width="5" marker-end="url(#ah)"/>
+  <!-- 가운데: 이슈 → PR → 병합 → 기록 -->
+  <g filter="url(#sh)" fill="#fff">
+   <rect x="110" y="420" width="280" height="200" rx="28"/>
+   <rect x="480" y="420" width="280" height="200" rx="28"/>
+   <rect x="850" y="420" width="280" height="200" rx="28"/>
+   <rect x="1220" y="420" width="280" height="200" rx="28"/>
+  </g>
+  <g text-anchor="middle">
+   <text x="250" y="510" font-size="40" font-weight="800" fill="#1D1D1F">이슈</text>
+   <text x="250" y="560" font-size="24" fill="#86868B">할 일 · 담당</text>
+   <text x="620" y="510" font-size="40" font-weight="800" fill="#1D1D1F">PR</text>
+   <text x="620" y="560" font-size="24" fill="#86868B">Closes #번호</text>
+   <text x="990" y="510" font-size="40" font-weight="800" fill="#1D1D1F">리뷰 · 병합</text>
+   <text x="990" y="560" font-size="24" fill="#86868B">상대가 확인</text>
+   <text x="1360" y="510" font-size="40" font-weight="800" fill="#1D1D1F">하루 기록</text>
+   <text x="1360" y="560" font-size="24" fill="#86868B">개발 기록 · 회고</text>
+  </g>
+  <g stroke="#1D1D1F" stroke-width="5" marker-end="url(#ah)">
+   <path d="M400 520H465"/><path d="M770 520H835"/><path d="M1140 520H1205"/>
+  </g>
+  <g text-anchor="middle" font-weight="800" fill="#0071E3" font-size="56">
+   <text x="250" y="700">79</text><text x="620" y="700">101</text><text x="1360" y="700">38</text>
+  </g>
+  <g text-anchor="middle" font-size="22" fill="#86868B">
+   <text x="250" y="735">이슈</text><text x="620" y="735">PR</text><text x="1360" y="735">기록 파일</text>
+  </g>
+  <!-- 서버 알림판 -->
+  <g filter="url(#sh)"><rect x="840" y="660" width="300" height="100" rx="50" fill="#fff"/></g>
+  <text x="990" y="705" text-anchor="middle" font-size="26" font-weight="760" fill="#1D1D1F">서버 알림판 #97</text>
+  <text x="990" y="740" text-anchor="middle" font-size="22" fill="#86868B">켜고 끌 때 댓글</text>
+ </svg>
+  <aside class="notes">요구사항 · 진행 · 변경을 모두 GitHub에 남겼습니다. 규칙은 AGENTS.md 한 파일에만 두고 Claude Code(CLAUDE.md가 불러옴)와 Codex가 같은 파일을 읽게 했습니다. 일일 기록 · 회의록 · 이슈 관리 같은 반복 일은 레포 안의 Skill로 만들어 둘이 같은 방식으로 씁니다(PR #1 · #32 · #41). 일은 이슈(79개)로 정하고 담당을 붙이고, 바꾼 것은 PR(101개)에 "Closes #번호"로 이슈와 잇고, main에는 직접 올리지 않고 상대가 확인한 뒤 병합합니다. 하루가 끝나면 daily-record Skill로 각자 개발 기록과 회고를 남겼습니다(38개). 같이 쓰는 서버 GPU는 알림판 이슈 #97에 켜고 끈 시각을 댓글로 남겨, 서로 모르고 모델을 끄는 일을 막았습니다(댓글 30개).</aside>
+</section>
+
+<!-- 협업 개선: 같은 파일을 따로 → 시작 전에 한 줄로 나누기 -->
+<section class="full">
+ <svg class="pic" viewBox="0 0 1600 900" role="img" aria-label="10월 26일 두 사람이 같은 계획을 따로 구현해 파일 9개가 충돌했다. 그 뒤로는 시작 전에 누가 어느 파일을 맡을지 한 줄로 정하고, 겹치는 파일은 먼저 말한다">
+  <text class="t" x="800" y="140" text-anchor="middle" fill="#1D1D1F">겹친 뒤로, 먼저 나눕니다.</text>
+  <!-- 전 -->
+  <text x="420" y="240" text-anchor="middle" font-size="28" font-weight="700" fill="#86868B">10/26 · 같은 계획을 따로</text>
+  <use href="#p" x="140" y="300" width="100" height="130" fill="#1D1D1F"/>
+  <use href="#p" x="140" y="520" width="100" height="130" fill="#0071E3"/>
+  <path d="M260 370Q380 380 470 450" stroke="#1D1D1F" stroke-width="5" fill="none" marker-end="url(#ah)"/>
+  <path d="M260 590Q380 580 470 520" stroke="#0071E3" stroke-width="5" fill="none" marker-end="url(#ah)"/>
+  <g filter="url(#sh)"><rect x="490" y="400" width="220" height="170" rx="20" fill="#fff"/></g>
+  <text x="600" y="470" text-anchor="middle" font-size="30" font-weight="700" fill="#1D1D1F">flow.py</text>
+  <text x="600" y="510" text-anchor="middle" font-size="24" fill="#86868B">외 8개</text>
+  <circle cx="700" cy="410" r="40" fill="#D70015"/>
+  <path d="M684 394l32 32M716 394l-32 32" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+  <text x="600" y="640" text-anchor="middle" font-size="30" font-weight="760" fill="#D70015">파일 9개 충돌</text>
+  <!-- 가운데 선 -->
+  <path d="M800 250V780" stroke="#E5E5EA" stroke-width="3"/>
+  <!-- 후 -->
+  <text x="1180" y="240" text-anchor="middle" font-size="28" font-weight="700" fill="#86868B">10/27부터 · 시작 전에 한 줄</text>
+  <g filter="url(#sh)"><rect x="960" y="280" width="440" height="80" rx="40" fill="#1D1D1F"/></g>
+  <text x="1180" y="332" text-anchor="middle" font-size="28" font-weight="700" fill="#F5F5F7">"이 파일은 내가, 저 파일은 네가"</text>
+  <use href="#p" x="960" y="420" width="100" height="130" fill="#1D1D1F"/>
+  <use href="#p" x="960" y="600" width="100" height="130" fill="#0071E3"/>
+  <path d="M1080 485H1200" stroke="#1D1D1F" stroke-width="5" marker-end="url(#ah)"/>
+  <path d="M1080 665H1200" stroke="#0071E3" stroke-width="5" marker-end="url(#ah)"/>
+  <g filter="url(#sh)" fill="#fff"><rect x="1215" y="440" width="230" height="90" rx="18"/><rect x="1215" y="620" width="230" height="90" rx="18"/></g>
+  <text x="1330" y="497" text-anchor="middle" font-size="28" font-weight="700" fill="#1D1D1F">직원 넷 구조</text>
+  <text x="1330" y="677" text-anchor="middle" font-size="28" font-weight="700" fill="#1D1D1F">품질 측정</text>
+  <text x="1180" y="790" text-anchor="middle" font-size="28" font-weight="760" fill="#0A7D4A">겹치는 파일은 먼저 말하기</text>
+ </svg>
+  <aside class="notes">협업에서 가장 크게 막힌 날은 10/26입니다. 중간 발표 피드백을 받고 둘이 같은 핵심 흐름 계획(의도 분류 · 노드 분기)을 같은 날 각자 에이전트에게 맡겨 구현했고, 같은 이름의 브랜치에서 파일 9개가 충돌해 합치는 데 시간을 썼습니다(PR #90 · #95, 10/26 회고 두 편). 에이전트가 빠르게 짜다 보니 사람끼리 나누지 않으면 같은 일을 두 번 하게 된다는 걸 알았습니다. 그래서 바꿨습니다. ① 큰 작업을 시작하기 전에 누가 어느 파일 · 브랜치를 맡는지 한 줄로 맞춘다. ② 상대가 고치는 파일은 그 PR이 들어갈 때까지 건드리지 않고, 고칠 것이 있으면 코드 대신 방향을 말로 전한다. ③ 겹치는 건 먼저 짚는다. 10/28에는 고민혁이 직원 넷 구조와 모델 선정 문서를, 박준호가 직군별 품질 측정과 코드 규칙을 나눠 맡았고, 겹친 흐름 자료는 한쪽(박준호 페이지)을 중심으로 모았습니다. 같은 날 PR 충돌(#128 ~ #131)은 여전히 있었지만 함께 풀었습니다.</aside>
+</section>
 
 <!-- 하루 시나리오 -->
 <section>
@@ -654,59 +883,21 @@ html,body{background:var(--paper)}
   </div>
   <aside class="notes">기능 목록 대신 처음부터 끝까지 이어지는 업무 흐름으로 보여 드리려고 기존 시나리오(S1 · S3 · S4 · 되묻기 · 조언 · 팀 채팅)를 기획자와 개발자의 하루 두 개로 이었습니다(docs/planning/2026-10-29-day-scenario-*.md). 지수의 버그는 현우의 GitHub 에 이슈로, 지수의 노션에는 링크를 담은 기록으로 남습니다(PR #157). 비개발자에게는 "이슈" 대신 "등록한 문제"(PR #158). 현우의 진행 보고는 쉬운 말로 바꿔 #진행 채널과 도구에 남고, 지수의 다음 질문의 근거가 됩니다.</aside>
 </section>
-
 <!-- 시연 -->
 <section class="night" data-background-color="#000000">
   <h2 class="bottom">시연</h2>
   <p class="sub">지수의 하루 · 처리 기록 보기를 켜고</p>
   <aside class="notes">앱에서 직접 보여 드립니다. 설정에서 "처리 기록 보기"를 켭니다. 1) 지수 계정으로 결제 화면 캡처와 "결제 페이지에서 쿠폰 쓰면 금액이 이상해요" → 기기 · 빈도만 되묻는다. 2) "아이폰이고 매번 그래요" → 승인 카드(현우 GitHub 이슈 + 지수 노션 기록) → 승인. 3) "쿠폰 버그 언제 고쳐져요?" → 쉬운 말 진행 답변. 답마다 아래 처리 기록 줄을 펼쳐 모델 호출 순서와 토큰을 보여 줍니다. 서버가 느리면 예비 영상으로 넘어갑니다.</aside>
 </section>
-
-<!-- 서버 모델의 한계 -->
-<section>
-  <h2>로컬 서버 모델,<br>어디까지 되나</h2>
-  <div class="limits bottom stag">
-    <div><p class="k">되는 것</p><p>분류 · 되묻기 · 승인 흐름<br>질문 78개 중 74개<br>GPT는 77개</p></div>
-    <div><p class="k">약한 것</p><p>긴 회의 요약(7분 · 3명)<br>하지 않은 일을 했다고 말함<br>없는 번호 · 날짜를 지어냄</p></div>
-  </div>
-  <aside class="notes">팀 서버 GPU 한 장(RTX 4090 24GB)에 Qwen3-VL-8B AWQ 4비트(약 10GB)로 운영했습니다. 질문 세트 78개 중 74개(같은 질문을 GPT 는 77개). 약한 것: ① 클로바 더빙으로 만든 7분 · 3인 회의에서 실제 대화에 없던 내용을 만들었다(10/29) ② 담당 넘기기 부탁에 도구를 부르지 않고 "전달했어요"라고 답했다(하루 시나리오, 10/29 · 10/30) ③ 진행 보고 메모에 없는 PR 번호를 지어냈다. 회의록 틀린 곳은 녹음 5개 기준 12 → 10곳, 지어낸 담당 3 → 0건까지 줄였습니다(10/27). 긴 맥락은 핵심을 먼저 뽑고 정리하거나 상용 API 를 쓰는 것이 대안입니다.</aside>
-</section>
-
-<!-- 버전 2 -->
+<!-- 한계와 버전 2: 약한 곳 → 할 일 -->
 <section class="night" data-background-color="#000000">
-  <h2>버전 2에서 할 일</h2>
-  <div class="next bottom stag">
-    <p><b>토큰</b>단계마다 필요한 대화만, 간단한 판단은 작은 모델로</p>
-    <p><b>거짓 완료</b>도구 결과에 없는 "했다" · 번호를 코드가 막기</p>
-    <p><b>권한</b>파일 · 도구마다 읽기 · 쓰기 권한, 샌드박스</p>
+  <h2>약한 곳은,<br>버전 2에서 막습니다</h2>
+  <div class="fixrow bottom stag">
+    <p><span>하지 않은 일을 "했다"</span><b>도구 결과에 없으면 코드가 막기</b></p>
+    <p><span>"고마워"에도 3,311 토큰</span><b>필요한 대화만 보내기</b></p>
+    <p><span>모두의 파일을 읽을 수 있음</span><b>도구마다 읽기 · 쓰기 권한</b></p>
   </div>
-  <aside class="notes">지금 결과물은 버전 1입니다. 우선순위는 콘텐츠 → 서비스 흐름 → 추가 AI 기능 순으로 두었습니다. ① 토큰: 처리 기록으로 본 것처럼 지난 대화를 통째로 다시 보내는 것이 입력의 대부분이라, 단계마다 필요한 대화만 넘기고 분류 · 인사 같은 간단한 판단은 작은 모델이나 코드 규칙으로. ② 거짓 완료 · 지어내기: 답과 진행 보고 메모에 도구 결과에 없는 번호 · "했다"가 있으면 코드가 돌려보낸다(쉬운 말 검사와 같은 방식). ③ 권한: 지금은 팀 매니저가 모든 사용자의 파일을 읽을 수 있는 구조라, 파일 · 도구별 읽기 · 쓰기 권한과 샌드박스가 필요합니다.</aside>
-</section>
-
-<!-- 일정 -->
-<section>
-  <h2>10월 16일부터 오늘까지</h2>
-  <div class="gantt bottom">
-    <div class="gx"><span style="--d:0">10/16</span><span class="ms" style="--d:7">중간 발표 10/23</span><span class="ms" style="--d:17">오늘 · 최종 발표 11/1</span></div>
-    <div class="gr"><p>기획</p><i style="--a:0;--b:6"></i></div>
-    <div class="gr"><p>앱 · AI 매니저</p><i style="--a:3;--b:7"></i></div>
-    <div class="gr"><p>서버 · AI 모델</p><i style="--a:3;--b:12"></i></div>
-    <div class="gr"><p>처리 순서 · 시험</p><i style="--a:10;--b:13"></i></div>
-    <div class="gr"><p>회의 녹음 정리</p><i style="--a:11;--b:11"></i></div>
-    <div class="gr"><p>발표 준비 · 시연 연습</p><i style="--a:14;--b:16"></i></div>
-  </div>
-  <aside class="notes">10/16 첫 커밋부터의 실제 일정입니다(막대 끝은 PR 병합일). 10/23 중간 발표 뒤 10/26부터 처리 순서와 시나리오 시험에 집중했고, 10/30 ~ 31에 발표와 시연을 준비했습니다.</aside>
-</section>
-
-<!-- 버전 1 -->
-<section>
-  <h2>버전 1에서 된 것</h2>
-  <div class="status bottom stag">
-    <div><p class="k">흐름</p><p>요청 → 이슈 · 노션 기록<br>사람 승인<br>회의 녹음 → 회의록</p></div>
-    <div><p class="k">통역</p><p>개발 말 ↔ 쉬운 말<br>쉬운 말 진행 보고<br>"등록한 문제"</p></div>
-    <div><p class="k">보이게</p><p>지시문 한 폴더<br>처리 기록 · 토큰<br>질문 세트 74 / 78</p></div>
-  </div>
-  <aside class="notes">됨: 요청 → 이슈(S1), 승인 카드, 비슷한 이슈 찾기, 회의 녹음 → 회의록 · 할 일(PR #103), 통역 · 진행 답변 · 진행 보고, PC 안 OCR, 서버 호스트 · 운영 대시보드, 홍보 페이지와 Windows 앱 v0.1.0. 고치는 중: 서버 모델의 지어내기 · 거짓 완료 보고, 결론 없는 회의의 회의록. 다음: 사람이 실제로 녹음한 회의로 시험, Jira · Notion · Slack 실제 연결.</aside>
+  <aside class="notes">팀 서버 GPU 한 장(RTX 4090 24GB)에 Qwen3-VL-8B AWQ 4비트(약 10GB)로 운영했습니다. 질문 세트 78개 중 74개(같은 질문을 GPT 는 77개)로 분류 · 되묻기 · 승인 흐름은 됩니다. 약한 것: ① 담당 넘기기 부탁에 도구를 부르지 않고 "전달했어요"라고 답했다(하루 시나리오, 10/29 · 10/30) ② 진행 보고 메모에 없는 PR 번호를 지어냈다 ③ 클로바 더빙으로 만든 7분 · 3인 회의에서 실제 대화에 없던 내용을 만들었다(10/29). 버전 2: ① 답과 진행 보고 메모에 도구 결과에 없는 번호 · "했다"가 있으면 코드가 돌려보낸다(쉬운 말 검사와 같은 방식). ② 지난 대화를 통째로 다시 보내는 것이 입력의 95%라, 단계마다 필요한 대화만 넘기고 분류 · 인사 같은 간단한 판단은 작은 모델이나 코드 규칙으로. ③ 지금은 팀 매니저가 모든 사용자의 파일을 읽을 수 있는 구조라, 파일 · 도구별 읽기 · 쓰기 권한과 샌드박스가 필요합니다. 긴 회의는 핵심을 먼저 뽑고 정리하거나 상용 API 를 쓰는 것이 대안입니다.</aside>
 </section>
 
 <!-- 18 -->
