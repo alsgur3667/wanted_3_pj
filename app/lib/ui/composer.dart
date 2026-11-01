@@ -14,6 +14,8 @@ class Composer extends StatefulWidget {
     this.onAttachAudio,
     this.attachments = const [],
     this.onRemoveAttachment,
+    this.draft,
+    this.draftVersion = 0,
   });
 
   final bool enabled;
@@ -28,6 +30,10 @@ class Composer extends StatefulWidget {
   final List<String> attachments;
   final void Function(String path)? onRemoveAttachment;
 
+  /// 시연 대본이 채운 대사. [draftVersion] 이 바뀔 때만 입력칸을 이 글로 바꾼다(사람이 고친 글을 덮지 않게)
+  final String? draft;
+  final int draftVersion;
+
   @override
   State<Composer> createState() => _ComposerState();
 }
@@ -35,6 +41,24 @@ class Composer extends StatefulWidget {
 class _ComposerState extends State<Composer> {
   final text = TextEditingController();
   late final focus = FocusNode(onKeyEvent: _onKey);
+
+  @override
+  void initState() {
+    super.initState();
+    // 계정 · 화면이 바뀌면 입력칸이 새로 만들어진다. 그때 남아 있는 시연 대사를 채운다(10/30: 현우 → 지수 #진행에서 빈칸)
+    final draft = widget.draft;
+    if (draft != null) text.value = TextEditingValue(text: draft, selection: TextSelection.collapsed(offset: draft.length));
+  }
+
+  @override
+  void didUpdateWidget(Composer old) {
+    super.didUpdateWidget(old);
+    final draft = widget.draft;
+    if (draft != null && widget.draftVersion != old.draftVersion) {
+      text.value = TextEditingValue(text: draft, selection: TextSelection.collapsed(offset: draft.length));
+      focus.requestFocus();
+    }
+  }
 
   @override
   void dispose() {

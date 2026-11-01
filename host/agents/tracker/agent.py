@@ -15,7 +15,7 @@ from difflib import SequenceMatcher
 from agent_host.issue_format import kind_of, render
 from agent_host.plainwords import EXAMPLES, plain_note, report_jargon
 from agent_host.spec import Agent, ToolContext, ToolError, tool
-from agent_host.trackers import TrackerError
+from agent_host.trackers import Item, TrackerError
 
 REPORT_CHANNEL = "진행"
 PREVIEW_CHARS = 300
@@ -290,10 +290,42 @@ def _minutes_title(title: str) -> str:
     return f"[회의록] {title}"
 
 
+def _minutes_homes(ctx: ToolContext) -> list[tuple[str, object]]:
+    """회의 정리를 남길 곳: 구성원이 고른 도구마다 하나(같은 도구 · 대상은 한 번). (누구의 어디, 도구 또는 TrackerError).
+    개발자는 GitHub 를, 비개발자는 Notion 을 보므로 둘 다 남긴다(11/01). 개발자 도구를 앞에 둬서 먼저 만들고,
+    나머지 도구의 회의록 · 할 일에는 그 링크를 넣는다. 아무도 고르지 않았으면 말한 사람의 도구(없으면 그 오류)."""
+    project = _project(ctx)
+    homes = sorted(ctx.services.team_trackers(project), key=lambda pair: pair[0].get("role") != "dev")
+    if not homes:
+        tracker = _tracker(ctx)
+        return [(tracker.where(), tracker)]
+    return [(f"{m['name']}의 {t.where()}" if not isinstance(t, TrackerError) else f"{m['name']}의 작업 도구", t)
+            for m, t in homes]
+
+
+def _home_rows(homes) -> list[list[str]]:
+    return [["남길 곳", where if not isinstance(t, TrackerError) else f"{where} — 남기지 않음: {t}"] for where, t in homes]
+
+
+def _homes_text(homes) -> str:
+    return " · ".join(where for where, t in homes if not isinstance(t, TrackerError)) or "남길 곳 없음"
+
+
+def _dev_links(first: Item | None, tasks: list[Item | None]) -> tuple[str, list[str]]:
+    """먼저 남긴 곳(개발자 도구)의 회의록 · 할 일 링크를 다음 곳 본문에 붙일 글로."""
+    if first is None:
+        return "", ["" for _ in tasks]
+    head = f"\n\n개발 쪽 회의록: {first.key} {first.url}".rstrip()
+    items = [f"\n개발 쪽 이슈: {t.key} {t.url}".rstrip() if t else "" for t in tasks]
+    if any(tasks):
+        head += "\n개발 쪽 할 일 이슈:\n" + "\n".join(f"- {t.key} {t.title} {t.url}".rstrip() for t in tasks if t)
+    return head, items
+
+
 def preview_minutes(ctx: ToolContext, title: str, body: str, where: str = "issue") -> dict:
-    tracker = _tracker(ctx)
-    return {"summary": f"{tracker.where()}에 회의록을 남긴다",
-            "table": {"columns": ["항목", "내용"], "rows": [["저장 위치", _minutes_where(where)],
+    homes = _minutes_homes(ctx)
+    return {"summary": f"{_homes_text(homes)}에 회의록을 남긴다",
+            "table": {"columns": ["항목", "내용"], "rows": [["저장 위치", _minutes_where(where)], *_home_rows(homes),
                                                           ["제목", _minutes_title(title)], ["내용", _short(dedupe_minutes(body))]]}}
 
 
@@ -301,15 +333,29 @@ def preview_minutes(ctx: ToolContext, title: str, body: str, where: str = "issue
 def save_minutes(ctx: ToolContext, title: str, body: str, where: str = "issue") -> dict:
     """회의록을 남긴다(회의 서기). title은 «10/28 쿠폰 회의»처럼 날짜 · 주제, body는 결정 · 보류 · 할 일 · 질문을
     항목마다 녹음 시각과 함께 적은 회의록. 확인 필요 구간은 그대로 옮긴다. where는 저장 위치로 지금은 issue 만 된다.
-    할 일은 이 도구가 아니라 create_task로 하나씩 만든다."""
+    구성원이 고른 작업 도구마다(개발자 GitHub · 비개발자 Notion 등) 남긴다. 할 일은 이 도구가 아니라 create_task로 하나씩 만든다."""
     _minutes_where(where)
-    tracker = _tracker(ctx)
-    try:
-        item = tracker.create_item(_minutes_title(title), dedupe_minutes(body), labels=(MINUTES_LABEL,))
-    except TrackerError as e:
-        raise ToolError(str(e)) from e
-    return {"summary": f"{tracker.where()}에 회의록을 남겼다: {item.key} {item.title}",
-            "table": {"columns": ["항목", "주소"], "rows": [[item.key, item.url]]}}
+    text = dedupe_minutes(body)
+    made, done, failed, first = [], [], [], None
+    for place, tracker in _minutes_homes(ctx):
+        if isinstance(tracker, TrackerError):
+            failed.append(place)
+            made.append([place, "남기지 못함", _minutes_title(title), str(tracker)])
+            continue
+        link, _ = _dev_links(first, [])
+        try:
+            item = tracker.create_item(_minutes_title(title), text + link, labels=(MINUTES_LABEL,))
+        except TrackerError as e:
+            failed.append(place)
+            made.append([place, "남기지 못함", _minutes_title(title), str(e)])
+            continue
+        first = first or item
+        done.append(f"{place}에 회의록을 남겼다: {item.key} {item.title}")
+        made.append([place, item.key, item.title, item.url])
+    if not done:
+        raise ToolError("회의록을 어디에도 남기지 못했다: " + " / ".join(r[3] for r in made))
+    summary = ". ".join(done) + (f". {', '.join(failed)}에는 남기지 못했다" if failed else "")
+    return {"summary": summary, "table": {"columns": ["어디", "항목", "제목", "주소"], "rows": made}}
 
 
 def _built(ctx: ToolContext, minutes: dict):
@@ -332,15 +378,18 @@ def _built(ctx: ToolContext, minutes: dict):
 
 def preview_draft(ctx: ToolContext, minutes: dict) -> dict:
     m = _built(ctx, minutes)
-    rows = [["회의록", _minutes_title(m.title)], ["내용", _short(m.text)]]
+    homes = _minutes_homes(ctx)
+    rows = [["회의록", _minutes_title(m.title)], *_home_rows(homes), ["내용", _short(m.text)]]
     rows += [[f"할 일 · {t['group']}", f"{t['title']} — {t['owner']}" + (f" · {t['due']}" if t["due"] else "")] for t in m.tasks]
     rows += [["코드가 고친 것", n] for n in m.notes[:5]]
-    return {"summary": f"회의록 하나와 할 일 {len(m.tasks)}개를 남긴다", "table": {"columns": ["항목", "내용"], "rows": rows}}
+    return {"summary": f"{_homes_text(homes)}에 회의록 하나와 할 일 {len(m.tasks)}개를 남긴다",
+            "table": {"columns": ["항목", "내용"], "rows": rows}}
 
 
 @tool(requires_approval=True, preview=preview_draft)
 def draft_minutes(ctx: ToolContext, minutes: dict) -> dict:
     """녹음 · 회의 메모를 정해진 칸(JSON)으로 정리해 회의록과 할 일을 한 번에 남긴다(승인 카드 한 장).
+    구성원이 고른 작업 도구마다(개발자 GitHub · 비개발자 Notion 등) 같은 회의록과 할 일을 남긴다.
     minutes = {"title": "날짜 · 주제", "background": ["왜 모였는지(문제 · 숫자) [분:초]"],
       "speakers": [{"speaker": 번호, "name": 이름 또는 null, "role": 구성원 직함 또는 null, "how": "name|role|unknown",
                     "evidence": 그렇게 본 단서}],
@@ -348,24 +397,44 @@ def draft_minutes(ctx: ToolContext, minutes: dict) -> dict:
                  "due": 기한(말한 경우만), "quote": 받아쓴 글에서 그대로 옮긴 짧은 근거, "time": "분:초"}]}.
     규칙(근거 확인 · 글에 없는 이름 지움 · 직무 추정 표시 · 담당 채움 · 결정과 보류 중복 · 업무별 묶기)은 이 도구가 지킨다."""
     m = _built(ctx, minutes)
-    tracker = _tracker(ctx)
-    try:
-        head = tracker.create_item(_minutes_title(m.title), m.text, labels=(MINUTES_LABEL,))
-    except TrackerError as e:
-        raise ToolError(str(e)) from e
-    made, failed = [[head.key, head.title, head.url]], []
-    for t in m.tasks:   # 회의록이 생긴 뒤에는 오류로 끝내지 않는다 — 다시 부르면 회의록이 또 생긴다(10/27 검토)
+    made, done, failed = [], [], []
+    first, first_tasks = None, []
+    for place, tracker in _minutes_homes(ctx):
+        if isinstance(tracker, TrackerError):
+            failed.append(f"{place}(회의록 · 할 일)")
+            made.append([place, "남기지 못함", _minutes_title(m.title), str(tracker)])
+            continue
+        head_link, task_links = _dev_links(first, first_tasks or [None] * len(m.tasks))
         try:
-            item = tracker.create_item(t["title"], f"{t['body']}\n확인: 회의록 {head.key}")
-            made.append([item.key, item.title, item.url])
+            head = tracker.create_item(_minutes_title(m.title), m.text + head_link, labels=(MINUTES_LABEL,))
         except TrackerError as e:
-            failed.append(t["title"])
-            made.append(["남기지 못함", t["title"], str(e)])
-    summary = f"{tracker.where()}에 회의록 {head.key}와 할 일 {len(m.tasks) - len(failed)}개를 남겼다"
+            failed.append(f"{place}(회의록 · 할 일)")
+            made.append([place, "남기지 못함", _minutes_title(m.title), str(e)])
+            continue
+        made.append([place, head.key, head.title, head.url])
+        mark = head.key if first is None else head.url or head.key
+        tasks, missed = [], []
+        for t, link in zip(m.tasks, task_links):   # 회의록이 생긴 뒤에는 오류로 끝내지 않는다 — 다시 부르면 회의록이 또 생긴다(10/27 검토)
+            try:
+                item = tracker.create_item(t["title"], f"{t['body']}\n확인: 회의록 {mark}{link}")
+                tasks.append(item)
+                made.append([place, item.key, item.title, item.url])
+            except TrackerError as e:
+                tasks.append(None)
+                missed.append(t["title"])
+                made.append([place, "남기지 못함", t["title"], str(e)])
+        if first is None:
+            first, first_tasks = head, tasks
+        done.append(f"{place}에 회의록 {head.key}와 할 일 {len(m.tasks) - len(missed)}개를 남겼다")
+        if missed:
+            failed.append(f"{place}의 할 일 {len(missed)}개")
+    if not done:
+        raise ToolError("회의록을 어디에도 남기지 못했다: " + " / ".join(r[3] for r in made))
+    summary = ". ".join(done)
     if failed:
-        summary += (f". 할 일 {len(failed)}개는 남기지 못했다 — draft_minutes 를 다시 부르지 말고 "
-                    f"tracker__create_task 로 그것만 만든다(본문에 «확인: 회의록 {head.key}»)")
-    return {"summary": summary, "table": {"columns": ["항목", "제목", "주소"], "rows": made}}
+        summary += (f". 남기지 못한 것: {', '.join(failed)} — draft_minutes 를 다시 부르지 말고 "
+                    f"tracker__create_task 로 빠진 할 일만 만든다(본문에 «확인: 회의록 {first.key}»)")
+    return {"summary": summary, "table": {"columns": ["어디", "항목", "제목", "주소"], "rows": made}}
 
 
 # 댓글 달 항목 모양: GitHub #12(또는 12) · Jira SHOP-3 · Slack 메시지 ts · Notion 페이지 ID.

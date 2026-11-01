@@ -26,6 +26,7 @@ const _toolUses = {
 
 /// «내 작업 도구» 고르기. 같은 프로젝트라도 사람마다 GitHub · Jira · Notion · Confluence · Slack 중 자기 도구를 고른다.
 /// 연결 대상(저장소 · 프로젝트 키 · 데이터베이스 ID · 스페이스 키 · 채널 ID)만 받는다. 토큰은 설정 > 내 PC의 토큰이나 host/.env 에 둔다.
+/// Notion 은 대상이 비어 있으면 토큰으로 볼 수 있는 데이터베이스를 찾아 어느 것을 쓸지 묻는다(주소를 붙여 넣어도 된다).
 class ToolDialog extends StatefulWidget {
   const ToolDialog({super.key, required this.ctrl, required this.project});
 
@@ -42,6 +43,31 @@ class _ToolDialogState extends State<ToolDialog> {
   late final target = TextEditingController(text: mine['target'] as String? ?? '');
   String? error;
   bool saving = false;
+  List<Map<String, dynamic>>? choices; // Notion 데이터베이스 후보. null 이면 아직 찾지 않았다
+  String findNote = '';
+  bool finding = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _findIfEmpty();
+  }
+
+  void _findIfEmpty() {
+    if (tool == 'notion' && target.text.trim().isEmpty && choices == null) _find();
+  }
+
+  Future<void> _find() async {
+    setState(() => finding = true);
+    final (items, note) = await widget.ctrl.trackerTargets('notion');
+    if (!mounted) return;
+    setState(() {
+      finding = false;
+      choices = items;
+      findNote = note;
+      if (items.length == 1 && target.text.trim().isEmpty) target.text = items.single['id'] as String;
+    });
+  }
 
   @override
   void dispose() {
@@ -65,6 +91,40 @@ class _ToolDialogState extends State<ToolDialog> {
     }
   }
 
+  /// 데이터베이스 후보 목록. 누르면 그 ID 가 연결 대상 칸에 들어간다
+  Widget _notionChoices(BuildContext context) {
+    final c = context.colors;
+    final found = choices;
+    final picked = target.text.trim();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (finding)
+          Text('노션에서 데이터베이스를 찾는 중…', style: TextStyle(fontSize: 13, color: c.muted))
+        else if (found == null)
+          TextButton(onPressed: _find, child: const Text('목록에서 고르기'))
+        else ...[
+          if (found.isNotEmpty) Text('어느 데이터베이스에 남길까요?', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.text)),
+          RadioGroup<String>(
+            groupValue: picked,
+            onChanged: (id) => setState(() => target.text = id ?? ''),
+            child: Column(children: [
+              for (final db in found)
+                RadioListTile<String>(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  value: db['id'] as String,
+                  title: Text(db['title'] as String, overflow: TextOverflow.ellipsis),
+                ),
+            ]),
+          ),
+          if (findNote.isNotEmpty) Text(findNote, style: TextStyle(fontSize: 12.5, color: c.danger)),
+          TextButton(onPressed: _find, child: const Text('다시 찾기')),
+        ],
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
@@ -83,7 +143,10 @@ class _ToolDialogState extends State<ToolDialog> {
                 id: id,
                 selected: tool == id,
                 ready: widget.ctrl.trackers.where((t) => t['id'] == id).firstOrNull?['ready'] == true,
-                onTap: () => setState(() => tool = id),
+                onTap: () {
+                  setState(() => tool = id);
+                  _findIfEmpty();
+                },
               ),
           ]),
           if (tool != 'none') ...[
@@ -97,6 +160,7 @@ class _ToolDialogState extends State<ToolDialog> {
                 isDense: true,
               ),
             ),
+            if (tool == 'notion') _notionChoices(context),
             if (info?['ready'] != true)
               Padding(
                 padding: const EdgeInsets.only(top: 6),

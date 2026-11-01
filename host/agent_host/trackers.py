@@ -27,7 +27,7 @@ KINDS = {"none": "연결 안 함", "github": "GitHub", "jira": "Jira", "notion":
 TARGET_HINTS = {
     "github": "저장소 owner/name",
     "jira": "프로젝트 키(예: SHOP)",
-    "notion": "데이터베이스 ID(데이터베이스 주소의 32자리)",
+    "notion": "데이터베이스 주소(링크 복사)나 ID. 비워 두면 목록에서 골라요",
     "confluence": "스페이스 키(예: SHOP)",
     "slack": "채널 ID(예: C0123ABCD, 채널 정보 맨 아래)",
 }
@@ -177,7 +177,7 @@ class NotionTracker(_Base):
     API = "https://api.notion.com/v1"
 
     def __init__(self, database_id: str, token: str, http: Http = urllib_http):
-        super().__init__(database_id.replace("-", ""), http)
+        super().__init__(notion_id(database_id), http)
         self.token = token
         self._title_key: str | None = None
 
@@ -218,6 +218,26 @@ class NotionTracker(_Base):
             "rich_text": [{"text": {"content": part}} for part in _chunks(body)],
         })
         return f"https://www.notion.so/{ref.strip().replace('-', '')}"
+
+
+def notion_id(text: str) -> str:
+    """노션 주소 · 하이픈 섞인 ID · 32자리 ID 에서 데이터베이스 ID 32자리를 뽑는다. ?v= 뒤의 보기 ID 는 버린다.
+    32자리가 없으면 하이픈만 떼고 그대로 쓴다(틀렸으면 연결 확인에서 Notion 이 알려 준다)."""
+    path = (text or "").strip().split("?")[0].split("#")[0]
+    runs = re.findall(r"[0-9a-fA-F]{32,}", path.replace("-", "") if _UUID.search(path) else path)
+    return runs[-1][-32:].lower() if runs else path.replace("-", "")
+
+
+_UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
+
+def notion_databases(token: str, http: Http = urllib_http, limit: int = 50) -> list[dict]:
+    """토큰(통합)이 볼 수 있는 데이터베이스 목록. 노션에서 «연결»로 통합을 추가한 데이터베이스만 보인다."""
+    finder = NotionTracker("", token, http)
+    data = finder._call("POST", f"{NotionTracker.API}/search",
+                        {"filter": {"property": "object", "value": "database"}, "page_size": limit})
+    return [{"id": d["id"].replace("-", ""), "title": _notion_title({"title": d.get("title")}) or "(제목 없음)",
+             "url": d.get("url", "")} for d in data["results"]]
 
 
 class JiraTracker(_Base):

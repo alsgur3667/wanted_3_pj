@@ -1,9 +1,14 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../state/chat_controller.dart';
+import '../state/demo_script.dart';
 import 'account_page.dart';
+import 'archive_dialog.dart';
 import 'chat_view.dart';
 import 'composer.dart';
+import 'demo_panel.dart';
 import 'files_view.dart';
 import 'home_view.dart';
 import 'project_dialog.dart';
@@ -25,10 +30,26 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  /// 시연용 빌드(`run_demo.bat`, --dart-define=DEMO_MODE=true)에서만 시연 패널을 켠다. 평소 앱에는 보이지 않는다
+  static const demoMode = bool.fromEnvironment('DEMO_MODE');
+
+  // 시연 대본(docs/demo/play). 실행 파일 위치 → 현재 폴더 순서로 저장소를 찾는다. 없으면 시연 패널을 숨긴다
+  String? demoRoot;
+  List<DemoScript> demoScripts = const [];
+
   @override
   void initState() {
     super.initState();
     widget.controller.checkHost();
+    if (!demoMode) return;
+    try {
+      demoRoot =
+          findDemoRoot(File(Platform.resolvedExecutable).parent.path) ??
+          findDemoRoot(Directory.current.path);
+      if (demoRoot != null) demoScripts = loadDemoScripts(demoRoot!);
+    } on Object {
+      demoScripts = const []; // 시연 대본은 부가 기능이다. 못 읽어도 앱은 그대로
+    }
   }
 
   Future<void> _settings() async {
@@ -58,78 +79,106 @@ class _HomePageState extends State<HomePage> {
           );
         }
         return Scaffold(
-          body: Row(
+          body: Stack(
             children: [
-              _Sidebar(ctrl: ctrl, onSettings: _settings),
-              VerticalDivider(width: 1, color: c.border),
-              Expanded(
-                child: switch (ctrl.view) {
-                  Screen.home => HomeView(ctrl: ctrl),
-                  Screen.files => FilesView(ctrl: ctrl),
-                  Screen.agents => PanelPage(
-                    title: '에이전트',
-                    child: AgentListCard(ctrl: ctrl, onSettings: _settings),
-                  ),
-                  Screen.models => PanelPage(
-                    title: '모델 관리',
-                    child: ModelStatusCard(ctrl: ctrl, detailed: true),
-                  ),
-                  Screen.chat => Column(
-                    children: [
-                      _TopBar(ctrl: ctrl),
-                      if (!ctrl.connected) _ConnectionBanner(ctrl: ctrl),
-                      Expanded(
-                        child: ChatView(
-                          controller: ctrl,
-                          onOpenSettings: _settings,
-                        ),
-                      ),
-                      Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            maxWidth: maxContentWidth,
+              Positioned.fill(
+                child: Row(
+                  children: [
+                    _Sidebar(ctrl: ctrl, onSettings: _settings),
+                    VerticalDivider(width: 1, color: c.border),
+                    Expanded(
+                      child: switch (ctrl.view) {
+                        Screen.home => HomeView(ctrl: ctrl),
+                        Screen.files => FilesView(ctrl: ctrl),
+                        Screen.agents => PanelPage(
+                          title: '에이전트',
+                          child: AgentListCard(
+                            ctrl: ctrl,
+                            onSettings: _settings,
                           ),
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
-                            child: Composer(
-                              enabled: ctrl.canSend,
-                              hint: !ctrl.connected
-                                  ? '호스트에 연결되지 않았어요'
-                                  : ctrl.timeline.waitingApproval
-                                  ? '위의 승인 요청에 먼저 답해 주세요'
-                                  : ctrl.conversationId == null
-                                  ? '프로젝트를 만들거나 골라 주세요'
-                                  : ctrl.composerHint ??
-                                        (ctrl.inTeamChat
-                                            ? '팀원에게 메시지 보내기 · @매니저로 매니저 부르기'
-                                            : '매니저에게 부탁하기'),
-                              onSend: ctrl.send,
-                              onAttach: () async {
-                                final error = await ctrl.attachImages();
-                                if (error != null && context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text(error)),
-                                  );
-                                }
-                              },
-                              onAttachAudio: () async {
-                                final error = await ctrl.attachAudio();
-                                if (error != null && context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text(error)),
-                                  );
-                                }
-                              },
-                              attachments: ctrl.pendingAttachments,
-                              onRemoveAttachment: ctrl.removePending,
+                        ),
+                        Screen.models => PanelPage(
+                          title: '모델 관리',
+                          child: ModelStatusCard(ctrl: ctrl, detailed: true),
+                        ),
+                        Screen.chat => Column(
+                          children: [
+                            _TopBar(ctrl: ctrl),
+                            if (!ctrl.connected) _ConnectionBanner(ctrl: ctrl),
+                            Expanded(
+                              child: ChatView(
+                                controller: ctrl,
+                                onOpenSettings: _settings,
+                              ),
                             ),
-                          ),
+                            Center(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: maxContentWidth,
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    24,
+                                    4,
+                                    24,
+                                    20,
+                                  ),
+                                  child: Composer(
+                                    enabled: ctrl.canSend,
+                                    hint: !ctrl.connected
+                                        ? '호스트에 연결되지 않았어요'
+                                        : ctrl.timeline.waitingApproval
+                                        ? '위의 승인 요청에 먼저 답해 주세요'
+                                        : ctrl.conversationId == null
+                                        ? '프로젝트를 만들거나 골라 주세요'
+                                        : ctrl.composerHint ??
+                                              (ctrl.inTeamChat
+                                                  ? '팀원에게 메시지 보내기 · @매니저로 매니저 부르기'
+                                                  : '매니저에게 부탁하기'),
+                                    onSend: ctrl.send,
+                                    onAttach: () async {
+                                      final error = await ctrl.attachImages();
+                                      if (error != null && context.mounted) {
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                              SnackBar(content: Text(error)),
+                                            );
+                                      }
+                                    },
+                                    onAttachAudio: () async {
+                                      final error = await ctrl.attachAudio();
+                                      if (error != null && context.mounted) {
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                              SnackBar(content: Text(error)),
+                                            );
+                                      }
+                                    },
+                                    attachments: ctrl.pendingAttachments,
+                                    onRemoveAttachment: ctrl.removePending,
+                                    draft: ctrl.draft,
+                                    draftVersion: ctrl.draftVersion,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ],
-                  ),
-                },
+                      },
+                    ),
+                  ],
+                ),
               ),
+              if (demoScripts.isNotEmpty && demoRoot != null)
+                Positioned(
+                  right: 20,
+                  bottom: 120,
+                  child: DemoPanel(
+                    ctrl: ctrl,
+                    scripts: demoScripts,
+                    root: demoRoot!,
+                  ),
+                ),
             ],
           ),
         );
@@ -294,6 +343,15 @@ class _SidebarState extends State<_Sidebar> {
                     ),
                     const Spacer(),
                     IconButton(
+                      tooltip: '보관함',
+                      visualDensity: VisualDensity.compact,
+                      iconSize: 18,
+                      onPressed: usable
+                          ? () => showDialog<void>(context: context, builder: (_) => ArchiveDialog(ctrl: ctrl))
+                          : null,
+                      icon: Icon(Icons.inventory_2_outlined, color: c.muted),
+                    ),
+                    IconButton(
                       tooltip: '새 대화(프로젝트 밖)',
                       visualDensity: VisualDensity.compact,
                       iconSize: 18,
@@ -311,6 +369,13 @@ class _SidebarState extends State<_Sidebar> {
                         ctrl.view == Screen.chat &&
                         conv['id'] == ctrl.conversationId,
                     onTap: () => ctrl.open(conv['id'] as String),
+                    trailing: PopupMenuButton<String>(
+                      tooltip: '대화 메뉴',
+                      iconSize: 18,
+                      icon: Icon(Icons.more_horiz, color: c.muted),
+                      onSelected: (_) => ctrl.archivePersonal(conv['id'] as String),
+                      itemBuilder: (_) => const [PopupMenuItem(value: 'archive', child: Text('보관'))],
+                    ),
                   ),
                 const SizedBox(height: 8),
                 Row(
@@ -569,12 +634,16 @@ class _SidebarTile extends StatelessWidget {
     required this.onTap,
     this.muted = false,
     this.icon,
+    this.trailing,
   });
 
   final String title;
   final bool selected;
   final bool muted;
   final VoidCallback? onTap;
+
+  /// 줄 끝 단추(내 대화의 ⋯ 메뉴)
+  final Widget? trailing;
 
   /// 글자 앞 아이콘(팀 채팅). 이모지는 글꼴에 따라 네모로 보여서 아이콘을 쓴다
   final IconData? icon;
@@ -589,11 +658,14 @@ class _SidebarTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(28, 7, 10, 7),
+          padding: EdgeInsets.fromLTRB(28, trailing == null ? 7 : 0, trailing == null ? 10 : 0, trailing == null ? 7 : 0),
           child: Row(
             children: [
-              if (icon != null) ...[Icon(icon, size: 16, color: c.muted), const SizedBox(width: 6)],
-              Flexible(
+              if (icon != null) ...[
+                Icon(icon, size: 16, color: c.muted),
+                const SizedBox(width: 6),
+              ],
+              Expanded(
                 child: Text(
                   title,
                   maxLines: 1,
@@ -605,6 +677,7 @@ class _SidebarTile extends StatelessWidget {
                   ),
                 ),
               ),
+              ?trailing,
             ],
           ),
         ),

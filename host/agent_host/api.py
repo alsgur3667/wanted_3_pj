@@ -45,7 +45,8 @@ from agent_host.summary import build_summary, validate_summary
 from agent_host.team import TeamService, default_source
 from agent_host.trace import TraceLog
 from agent_host.credentials import CredentialError, Credentials, default_keyring
-from agent_host.trackers import CREDENTIAL_FIELDS, ENV_KEYS, KINDS, TARGET_HINTS, TrackerError, configured, urllib_http
+from agent_host.trackers import (CREDENTIAL_FIELDS, ENV_KEYS, KINDS, TARGET_HINTS, TrackerError, configured,
+                                 notion_databases, notion_id, urllib_http)
 
 HEADER = "X-Agent-Host"
 ACCOUNT = "X-Agency-Account"  # 지금 앱을 쓰는 사람(데모 계정 id). 비밀번호 없이 고르기만 한다
@@ -63,6 +64,10 @@ class SettingsBody(BaseModel):
 
 class NewConversation(BaseModel):
     preset_id: str = DEFAULT_PRESET
+
+
+class ArchiveBody(BaseModel):
+    archived: bool = True
 
 
 class NewMessage(BaseModel):
@@ -314,9 +319,33 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         return [{"id": p.id, "name": p.name, "agents": p.agents} for p in presets.values()]
 
     @app.get("/conversations")
-    async def list_conversations(request: Request):
-        """계정을 고른 앱에는 그 사람의 «내 대화»(프로젝트 밖)만 준다."""
-        return store.list_conversations(owner=account_of(request))
+    async def list_conversations(request: Request, archived: bool = False):
+        """계정을 고른 앱에는 그 사람의 «내 대화»(프로젝트 밖)만 준다. archived=true 면 보관함."""
+        return store.list_conversations(owner=account_of(request), archived=archived)
+
+    def my_personal_or_error(conversation_id: str, request: Request) -> dict:
+        """보관 · 삭제는 내 «내 대화»만. 프로젝트 채널 · 팀 채팅은 여러 사람이 본다."""
+        conv = conversation_or_404(conversation_id)
+        if conv.get("project_id"):
+            raise HTTPException(422, "프로젝트 채널 · 팀 채팅은 보관하거나 지우지 않는다")
+        if conv.get("owner") != account_of(request):
+            raise HTTPException(403, "내 대화만 보관하거나 지울 수 있다")
+        return conv
+
+    @app.put("/conversations/{conversation_id}/archive")
+    async def archive_conversation(conversation_id: str, body: ArchiveBody, request: Request):
+        """내 대화를 보관함에 넣거나(archived=true) 되돌린다."""
+        my_personal_or_error(conversation_id, request)
+        store.set_archived(conversation_id, body.archived)
+        return store.get_conversation(conversation_id)
+
+    @app.delete("/conversations/{conversation_id}", status_code=204)
+    async def delete_conversation(conversation_id: str, request: Request):
+        """보관함에 있는 내 대화를 완전히 지운다. 보관하지 않은 대화는 지우지 않는다(실수로 지우지 않게)."""
+        conv = my_personal_or_error(conversation_id, request)
+        if not conv.get("archived"):
+            raise HTTPException(409, "보관함에 넣은 대화만 완전히 지운다")
+        store.delete_conversation(conversation_id)
 
     @app.post("/conversations")
     async def create_conversation(body: NewConversation, request: Request):
@@ -363,6 +392,14 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         if audio and conv["kind"] == "team" and not mentions_manager(body.text):
             raise HTTPException(422, "녹음은 @매니저 와 함께 보낸다(예: @매니저 회의 정리해 줘)")
         return images, audio
+
+    @app.delete("/conversations/{conversation_id}/messages")
+    async def clear_messages(conversation_id: str):
+        """대화 비우기(시연 앱 «대화 비우기»). 서버 호스트는 여러 PC 가 같은 대화를 보므로 거절한다."""
+        if require_token:
+            raise HTTPException(403, "서버 호스트에서는 대화를 비우지 않는다(여러 사람이 같은 대화를 본다)")
+        conversation_or_404(conversation_id)
+        return {"removed": store.clear_messages(conversation_id)}
 
     @app.post("/conversations/{conversation_id}/messages")
     async def send_message(conversation_id: str, body: NewMessage, request: Request):
@@ -556,6 +593,20 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         return [{"id": k, "name": v, "hint": TARGET_HINTS.get(k, ""), "ready": ready.get(k, True)}
                 for k, v in KINDS.items()]
 
+    @app.get("/trackers/{kind}/targets")
+    async def tracker_targets(kind: str):
+        """토큰으로 볼 수 있는 연결 대상 목록(지금은 Notion 데이터베이스만). 처음 연결할 때 고르게 한다. {items, message}"""
+        if kind != "notion":
+            raise HTTPException(404, "목록에서 고르기는 아직 Notion 만 된다")
+        if not env.get("NOTION_TOKEN"):
+            return {"items": [], "message": "Notion 토큰이 없다: 설정 > 내 PC의 토큰이나 host/.env 에 NOTION_TOKEN 을 넣는다"}
+        try:
+            items = await asyncio.to_thread(notion_databases, env["NOTION_TOKEN"], tracker_http)
+        except TrackerError as e:
+            return {"items": [], "message": str(e)}
+        message = "" if items else "보이는 데이터베이스가 없다: 노션에서 데이터베이스 ··· > 연결 > 토큰을 만든 통합을 추가한다"
+        return {"items": items, "message": message}
+
     def credentials_view() -> dict:
         """도구별 입력칸과 저장 여부. 비밀값은 내보내지 않고, 주소 · 이메일만 값을 보여 준다."""
         kinds = {}
@@ -634,6 +685,8 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         if body.tracker not in KINDS:
             raise HTTPException(422, f"모르는 작업 도구: {body.tracker}")
         target = "" if body.tracker == "none" else body.target.strip()
+        if body.tracker == "notion" and target:
+            target = notion_id(target)   # 주소를 통째로 붙여 넣어도 ID 만 남긴다
         if body.tracker == "github" and target and not REPO_PATTERN.match(target):
             raise HTTPException(422, "GitHub 저장소는 owner/name 형식이어야 한다")
         if not store.set_connection(project_id, account_or_401(request), body.tracker, target):

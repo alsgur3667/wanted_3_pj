@@ -73,7 +73,17 @@ class HostClient {
 
   Future<List<dynamic>> presets() async => await _json(_http.get(_u('/presets'), headers: _headers)) as List;
 
-  Future<List<dynamic>> conversations() async => await _json(_http.get(_u('/conversations'), headers: _headers)) as List;
+  /// 내 대화(프로젝트 밖). archived 면 보관함의 대화
+  Future<List<dynamic>> conversations({bool archived = false}) async =>
+      await _json(_http.get(_u('/conversations', archived ? {'archived': 'true'} : null), headers: _headers)) as List;
+
+  /// 내 대화를 보관함에 넣거나(true) 되돌린다(false)
+  Future<void> archiveConversation(String id, bool archived) async => await _json(
+      _http.put(_u('/conversations/$id/archive'), headers: _headers, body: jsonEncode({'archived': archived})));
+
+  /// 보관함의 대화를 완전히 지운다(되돌릴 수 없다)
+  Future<void> deleteConversation(String id) async =>
+      await _json(_http.delete(_u('/conversations/$id'), headers: _headers));
 
   Future<Map<String, dynamic>> conversation(String id) async =>
       await _json(_http.get(_u('/conversations/$id'), headers: _headers)) as Map<String, dynamic>;
@@ -114,6 +124,10 @@ class HostClient {
   Future<Map<String, dynamic>> checkConnection(String projectId) async =>
       await _json(_http.post(_u('/projects/$projectId/connection/check'), headers: _headers)) as Map<String, dynamic>;
 
+  /// 토큰으로 볼 수 있는 연결 대상 목록(지금은 Notion 데이터베이스만). {items: [{id, title, url}], message}
+  Future<Map<String, dynamic>> trackerTargets(String kind) async =>
+      await _json(_http.get(_u('/trackers/$kind/targets'), headers: _headers)) as Map<String, dynamic>;
+
   /// 도구별 토큰 입력칸과 저장 여부(비밀값은 오지 않는다). {writable, kinds: {kind: [필드]}}
   Future<Map<String, dynamic>> credentials() async =>
       await _json(_http.get(_u('/credentials'), headers: _headers)) as Map<String, dynamic>;
@@ -150,6 +164,12 @@ class HostClient {
     final r = await _http.get(_u('/uploads/$id'), headers: _headers); // 녹음은 헤더가 있어야 내준다
     if (r.statusCode >= 400) throw HostException('첨부를 읽지 못했다 (HTTP ${r.statusCode})', r.statusCode);
     return r.bodyBytes;
+  }
+
+  /// 대화의 메시지를 모두 지운다(시연 앱 «대화 비우기», 내 PC 호스트에서만 된다) → 지운 수
+  Future<int> clearMessages(String conversationId) async {
+    final r = await _json(_http.delete(_u('/conversations/$conversationId/messages'), headers: _headers));
+    return (r as Map)['removed'] as int? ?? 0;
   }
 
   /// 저장된 첨부를 지운다(팀 서버에 올린 뒤 내 PC 의 녹음 복사본)
