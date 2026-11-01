@@ -9,9 +9,11 @@ description: Use when a team member asks to write the day's work log or retrospe
 
 | 요청 | 만드는 파일 | 템플릿 |
 |---|---|---|
-| «일일 작업 정리» · «개발 기록 정리» | `docs/devlog/YYYY-MM-DD-<GitHub 아이디>.md` | [devlog-template.md](devlog-template.md) |
-| «회고 정리» | `docs/retro/YYYY-MM-DD-<GitHub 아이디>.md` | [retro-template.md](retro-template.md) |
-| «오늘 마무리» | 위 두 파일 모두 | 두 템플릿 |
+| «일일 작업 정리» · «daily-record» · «오늘 마무리» | 아래 두 파일 모두 | 두 템플릿 |
+| «개발 기록 정리»(개발 기록만이라고 밝힌 경우) | `docs/devlog/YYYY-MM-DD-<GitHub 아이디>.md` | [devlog-template.md](devlog-template.md) |
+| «회고 정리»(회고만이라고 밝힌 경우) | `docs/retro/YYYY-MM-DD-<GitHub 아이디>.md` | [retro-template.md](retro-template.md) |
+
+한쪽만 쓰는 것은 사용자가 «개발 기록만» · «회고만»이라고 밝혔을 때뿐이다. 그 밖에는 개발 기록과 회고를 함께 쓴다.
 
 파일 이름에 GitHub 아이디를 붙인다. 같은 날 두 사람이 각자 기록해도 파일이 겹치지 않는다. 날짜는 따로 말하지 않으면 오늘이다.
 
@@ -25,7 +27,8 @@ description: Use when a team member asks to write the day's work log or retrospe
    - 대화: 이 세션에서 사용자가 한 말과 결정
 3. 같은 이름의 파일이 이미 있으면 덮어쓰지 않는다. 내용을 보여 주고 이어 쓸지 묻는다.
 4. 템플릿의 절 순서와 제목을 그대로 쓰고, 해당 내용이 없는 절은 «없음»으로 남긴다. 템플릿의 안내 문장(`<!-- -->`)은 지운다.
-5. 다 쓰면 파일 경로와 요약을 보여 준다. **커밋 · push는 사용자가 요청할 때만** 한다(AGENTS.md 협업 규칙).
+5. 같은 사람의 지난 기록에 빠진 날이 없는지 본다. 커밋이 있는 날인데 `docs/devlog` · `docs/retro` 에 파일이 없으면 그 날짜를 알린다.
+6. 다 쓰면 파일 경로와 요약을 보여 준다. **커밋 · push는 사용자가 요청할 때만** 한다(AGENTS.md 협업 규칙).
 
 ## 개발 기록 작성 규칙
 
@@ -37,7 +40,8 @@ description: Use when a team member asks to write the day's work log or retrospe
 ## 회고 작성 규칙
 
 - 기준은 **사용자가 그날 한 말과 결정**이다. 에이전트가 한 일을 칭찬하는 글이 아니다.
-- 이 세션에 그날의 대화가 없으면(새 세션 등) 추측하지 않는다. 사용자에게 세 가지를 묻고 답을 바탕으로 쓴다: 오늘 잘된 것, 막혔던 것, 내일 바꿀 것.
+- 이 세션에 그날의 대화가 없으면(새 세션 등) 추측하지 않는다. 먼저 남아 있는 그날 대화 기록(에이전트 도구가 저장한 세션 기록 등)을 찾아 사용자가 보낸 말을 근거로 쓴다. 그런 기록도 없을 때만 사용자에게 세 가지를 묻고 답을 바탕으로 쓴다: 오늘 잘된 것, 막혔던 것, 내일 바꿀 것.
+- 다른 날에 쓴 기록은 머리에 «MM/DD 에 썼다»와 근거(대화 기록 · PR 등)를 밝힌다.
 - Keep · Problem · Try는 각각 근거가 되는 장면(무슨 말 · 결정 · 결과)을 함께 적는다.
 - Try는 다음에 실제로 할 수 있는 행동으로 쓴다(체크박스).
 
