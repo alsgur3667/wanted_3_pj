@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:io' show File;
 
 import 'package:flutter/material.dart' show ThemeMode, ValueNotifier;
 import 'package:flutter/foundation.dart';
 
 import '../api/host_client.dart';
+import 'demo_script.dart';
 import 'timeline.dart';
 
 /// 가운데에 무엇을 보이는지: 홈 · 대화 · 에이전트 목록 · 모델 관리
@@ -59,6 +61,10 @@ class ChatController extends ChangeNotifier {
   /// 보내기 전에 붙여 둔 이미지 경로(같은 PC). 보낼 때 호스트가 복사하고 OCR로 글자를 읽는다
   List<String> pendingImages = [];
   String? pendingAudio; // 회의 녹음 경로(내 PC), 한 번에 하나
+
+  /// 시연 대본이 입력칸에 채울 대사. 입력칸은 [draftVersion] 이 바뀔 때마다 이 글로 바꾼다(같은 대사여도 다시 채움)
+  String? draft;
+  int draftVersion = 0;
   static const maxImages = 4;
 
   bool connected = false;
@@ -172,6 +178,7 @@ class ChatController extends ChangeNotifier {
     client.account = id;
     local.account = id; // 내 PC 호스트는 토큰을 요구하지 않는다(같은 사람으로 부를 뿐)
     currentPresetId = me!['role'] as String;
+    draft = null; // 다른 사람의 입력칸에 앞 사람의 시연 대사가 남지 않게(시연 장면은 계정을 고른 뒤에 채운다)
     projectId = null;
     conversationId = null;
     timeline = Timeline();
@@ -273,6 +280,36 @@ class ChatController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 내 대화를 보관함에 넣는다. 열려 있던 대화면 홈으로 간다
+  Future<void> archivePersonal(String id) async {
+    await local.archiveConversation(id, true);
+    personal = personal.where((c) => c['id'] != id).toList();
+    if (conversationId == id) {
+      conversationId = null;
+      timeline = Timeline();
+      _seen = 0;
+      await showHome();
+    }
+    notifyListeners();
+  }
+
+  /// 보관함의 대화(최신순)
+  Future<List<Map<String, dynamic>>> archivedPersonal() async =>
+      (await local.conversations(archived: true)).cast<Map<String, dynamic>>();
+
+  /// 보관함에서 내 대화로 되돌린다
+  Future<void> restorePersonal(String id) async {
+    await local.archiveConversation(id, false);
+    await _loadPersonal();
+    notifyListeners();
+  }
+
+  /// 보관함의 대화를 완전히 지운다(되돌릴 수 없다)
+  Future<void> deleteArchived(String id) async {
+    await local.deleteConversation(id);
+    notifyListeners();
+  }
+
   /// 프로젝트의 이름으로 채널을 찾아 연다(홈 카드: 진행 보고 → #개발, 할 일 → #요청)
   Future<bool> openChannelNamed(String name) async {
     final p = project ?? projects.firstOrNull;
@@ -280,6 +317,72 @@ class ChatController extends ChangeNotifier {
     if (p == null || channel == null) return false;
     await open(channel['id'] as String, inProject: p['id'] as String);
     return true;
+  }
+
+  /// 시연 대본 한 줄을 적용한다: 계정을 바꾸고 → 채널(또는 팀 채팅)을 열고 → 첨부를 붙이고 → 입력칸에 대사를 채운다.
+  /// 보내기 · 승인은 하지 않는다(발표자가 누른다). 붙이지 못한 것이 있으면 알릴 글을 돌려준다
+  Future<String?> applyDemoStep(DemoStep step, {required String root}) async {
+    final warnings = <String>[];
+    if (me?['id'] != step.account) await chooseAccount(step.account);
+    if (step.channel == '팀 채팅') {
+      final teamChat = (project ?? projects.firstOrNull)?['team_chat_id'] as String?;
+      if (teamChat == null) {
+        warnings.add('팀 채팅이 없다');
+      } else {
+        await open(teamChat, inProject: (project ?? projects.first)['id'] as String);
+      }
+    } else if (!await openChannelNamed(step.channel)) {
+      warnings.add('채널이 없다: ${step.channel}');
+    }
+    String? resolve(String path) {
+      final file = File(path).isAbsolute ? File(path) : File('$root/$path');
+      if (file.existsSync()) return file.absolute.path;
+      warnings.add('파일이 없다: $path');
+      return null;
+    }
+
+    pendingImages = step.images.map(resolve).whereType<String>().take(maxImages).toList();
+    pendingAudio = step.audio == null ? null : resolve(step.audio!);
+    draft = step.text;
+    draftVersion++;
+    notifyListeners();
+    return warnings.isEmpty ? null : warnings.join(' · ');
+  }
+
+  /// 시연 앱 «대화 비우기»: 지금 프로젝트의 채널 전부와 팀 채팅의 메시지를 지우고, 내 대화(보관함 포함)는 통째로 지운다 → 지운 메시지 수.
+  /// 시연 저장소(GitHub)의 이슈 · 연결 설정은 그대로다
+  Future<int> clearProjectChats() async {
+    var removed = 0;
+    final mine = [...personal, ...await archivedPersonal()];
+    for (final c in mine) {
+      final id = c['id'] as String;
+      removed += await local.clearMessages(id);
+      if (c['archived'] != true && c['archived'] != 1) await local.archiveConversation(id, true);
+      await local.deleteConversation(id);
+    }
+    personal = [];
+    if (conversationId != null && mine.any((c) => c['id'] == conversationId)) {
+      conversationId = null;
+      timeline = Timeline();
+      _seen = 0;
+      view = Screen.home;
+    }
+    final p = project ?? projects.firstOrNull;
+    final ids = [
+      if (p != null) ...[
+        for (final c in (p['channels'] as List).cast<Map<String, dynamic>>()) c['id'] as String,
+        if (p['team_chat_id'] != null) p['team_chat_id'] as String,
+      ],
+    ];
+    for (final id in ids) {
+      removed += await client.clearMessages(id);
+    }
+    if (conversationId != null && ids.contains(conversationId)) {
+      timeline = Timeline();
+      _seen = 0;
+    }
+    notifyListeners();
+    return removed;
   }
 
   void signOut() {
@@ -445,6 +548,16 @@ class ChatController extends ChangeNotifier {
     }
   }
 
+  /// 연결 대상 후보(Notion 데이터베이스). (후보 목록, 못 찾은 이유 — 찾았으면 빈 문장)
+  Future<(List<Map<String, dynamic>>, String)> trackerTargets(String kind) async {
+    try {
+      final r = await client.trackerTargets(kind);
+      return ((r['items'] as List).cast<Map<String, dynamic>>(), r['message'] as String? ?? '');
+    } on HostException catch (e) {
+      return (const <Map<String, dynamic>>[], e.message);
+    }
+  }
+
   /// 고르기 창으로 이미지를 붙인다(최대 4장). 실패하면 메시지를 돌려준다.
   Future<String?> attachImages() async {
     try {
@@ -484,6 +597,7 @@ class ChatController extends ChangeNotifier {
   }
 
   Future<void> send(String text) async {
+    draft = null; // 보낸 시연 대사는 화면을 오가도 다시 채우지 않는다
     final images = pendingImages;
     final audio = pendingAudio;
     final trimmed = text.trim().isNotEmpty

@@ -62,6 +62,8 @@ class FakeHost {
   final Map<String, String> secrets = {};
   bool credentialsWritable = true;
   Map<String, dynamic> checkResult = {'ok': true, 'message': '연결됨 · GitHub 저장소 o/r'};
+  // 토큰으로 볼 수 있는 Notion 데이터베이스(GET /trackers/notion/targets)
+  Map<String, dynamic> notionTargets = {'items': [], 'message': ''};
 
   Map<String, dynamic> credentialsView() {
     Map<String, dynamic> field(String key, String label, bool secret) => {
@@ -133,9 +135,26 @@ class FakeHost {
             {'id': 'c1', 'title': '요청', 'place': '쇼핑앱 · # 요청', 'project_id': 'p1', 'last': '버튼이 안 눌려요', 'at': '2026-10-23T00:00:00+00:00'},
           ]);
         }
-        if (path == '/conversations' && req.method == 'GET') return json(personal.where((c) => c['owner'] == who).toList());
+        if (path == '/conversations' && req.method == 'GET') {
+          final archived = req.url.queryParameters['archived'] == 'true';
+          return json(personal.where((c) => c['owner'] == who && (c['archived'] == true) == archived).toList());
+        }
+        if (path.startsWith('/conversations/') && path.endsWith('/archive') && req.method == 'PUT') {
+          final conv = personal.firstWhere((c) => c['id'] == path.split('/')[2]);
+          conv['archived'] = (jsonDecode(req.body) as Map)['archived'] == true;
+          return json(conv);
+        }
+        if (req.method == 'DELETE' && path.startsWith('/conversations/') && path.split('/').length == 3) {
+          final id = path.split('/')[2];
+          final conv = personal.where((c) => c['id'] == id).firstOrNull;
+          if (conv == null) return json({'detail': '대화가 없다'}, 404);
+          if (conv['archived'] != true) return json({'detail': '보관함에 넣은 대화만 완전히 지운다'}, 409);
+          personal.remove(conv);
+          messages.remove(id);
+          return http.Response('', 204);
+        }
         if (path == '/conversations' && req.method == 'POST') {
-          final made = {'id': 'm${personal.length + 1}', 'title': '', 'owner': who, 'project_id': null};
+          final made = <String, dynamic>{'id': 'm${personal.length + 1}', 'title': '', 'owner': who, 'project_id': null};
           personal.insert(0, made);
           return json(made);
         }
@@ -145,6 +164,7 @@ class FakeHost {
           if (found == null || body['password'] != 'demo1234') return json({'detail': '아이디나 비밀번호가 틀렸다'}, 401);
           return json({...found, 'token': 'tok-${found['id']}'});
         }
+        if (path == '/trackers/notion/targets') return json(notionTargets);
         if (path == '/trackers') {
           return json([
             {'id': 'none', 'name': '연결 안 함', 'hint': '', 'ready': true},
@@ -201,6 +221,11 @@ class FakeHost {
           return json({'conversation': {'id': id}, 'messages': messages[id] ?? []});
         }
         if (req.method == 'DELETE' && path.startsWith('/uploads/')) return http.Response('', 204);
+        if (req.method == 'DELETE' && path.startsWith('/conversations/') && path.endsWith('/messages')) {
+          final id = path.split('/')[2];
+          final removed = messages.remove(id)?.length ?? 0;
+          return json({'removed': removed});
+        }
         if (path.endsWith('/messages') && req.method == 'POST') {
           final id = path.split('/')[2];
           final body = jsonDecode(req.body) as Map;

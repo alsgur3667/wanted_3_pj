@@ -1,0 +1,18 @@
+{
+  "title": "① 지수(기획)",
+  "steps": [
+    {"account": "jisoo", "channel": "팀 채팅", "text": "결제 화면 좀 이상한데…",
+     "note": "팀 채팅 잡담(@매니저 없음) → 매니저는 답하지 않는다. 시작 전에 설정에서 '처리 기록 보기'를 켠다"},
+    {"account": "jisoo", "channel": "요청", "text": "이거 좀 봐 주세요",
+     "note": "막연한 부탁 → 원하는 일을 한 문장으로 되묻는다"},
+    {"account": "jisoo", "channel": "요청", "text": "쿠폰 쓰면 결제 금액이 이상한데, 개발 쪽에 어떻게 전달하면 좋을까요?",
+     "note": "조언 질문 → 전달 방법만 알려 주고 이슈는 만들지 않는다"},
+    {"account": "jisoo", "channel": "요청", "text": "결제 페이지에서 쿠폰 쓰면 금액이 이상해요",
+     "images": ["docs/demo/captures/01-checkout-coupon.png"],
+     "note": "캡처를 붙여 신고 → 캡처 글자를 읽고, 비슷한 이슈를 보이고, 기기 · 빈도만 되묻는다"},
+    {"account": "jisoo", "channel": "요청", "text": "아이폰이고 매번 그래요",
+     "note": "승인 카드(현우 GitHub 이슈 + 지수 Notion 기록) → 승인 → 번호와 링크만 알린다"},
+    {"account": "jisoo", "channel": "요청", "text": "쿠폰 버그 언제 고쳐져요?",
+     "note": "진행 질문 → 현우의 GitHub 에서 찾아 쉬운 말로 답한다('등록한 문제')"}
+  ]
+}

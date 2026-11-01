@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../api/events.dart';
 import '../../state/timeline.dart';
 import '../theme.dart';
 import 'result_table.dart';
@@ -49,7 +50,8 @@ class _ApprovalCardViewState extends State<ApprovalCardView> {
             icon: Icon(showTable ? Icons.expand_less : Icons.expand_more, size: 18),
             label: Text(showTable ? '미리보기 접기' : '미리보기 표 보기 (${card.table!.rows.length}줄)'),
           ),
-          if (showTable) ResultTable(card.table!),
+          if (showTable)
+            card.table!.columns.length == 2 ? _PreviewList(card.table!) : ResultTable(card.table!),
         ],
         const SizedBox(height: 10),
         Row(mainAxisAlignment: MainAxisAlignment.end, children: [
@@ -65,6 +67,76 @@ class _ApprovalCardViewState extends State<ApprovalCardView> {
             Text(card.decided! ? '✓ 승인함' : '✕ 거절함', style: TextStyle(color: c.muted, fontSize: 13)),
         ]),
       ]),
+    );
+  }
+}
+
+/// 승인 미리보기(칸 이름 | 내용). 가로 스크롤 없이 카드 폭에 맞춰 줄바꿈한다.
+/// 내용이 길면(이슈 본문) 12줄 남짓에서 멈추고 그 안에서 세로로 스크롤한다(10/30 결정 B)
+class _PreviewList extends StatelessWidget {
+  const _PreviewList(this.table);
+
+  final TableData table;
+  static const maxValueHeight = 240.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Container(
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: c.border))),
+      child: Column(children: [
+        for (final row in table.rows)
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.border))),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(
+                width: 96,
+                child: Text(row.isEmpty ? '' : row.first,
+                    style: TextStyle(color: c.muted, fontSize: 12.5, fontWeight: FontWeight.w600)),
+              ),
+              Expanded(child: _PreviewValue(label: row.isEmpty ? '' : row.first, text: row.length > 1 ? row[1] : '')),
+            ]),
+          ),
+      ]),
+    );
+  }
+}
+
+class _PreviewValue extends StatefulWidget {
+  const _PreviewValue({required this.label, required this.text});
+
+  final String label;
+  final String text;
+
+  @override
+  State<_PreviewValue> createState() => _PreviewValueState();
+}
+
+class _PreviewValueState extends State<_PreviewValue> {
+  final scroll = ScrollController();
+
+  @override
+  void dispose() {
+    scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return ConstrainedBox(
+      key: ValueKey('preview-value-${widget.label}'),
+      constraints: const BoxConstraints(maxHeight: _PreviewList.maxValueHeight),
+      child: Scrollbar(
+        controller: scroll,
+        thumbVisibility: true,
+        child: SingleChildScrollView(
+          controller: scroll,
+          padding: const EdgeInsets.only(right: 12), // 스크롤 막대가 글자를 가리지 않게
+          child: SelectableText(widget.text, style: TextStyle(color: c.text, fontSize: 12.5, height: 1.45)),
+        ),
+      ),
     );
   }
 }

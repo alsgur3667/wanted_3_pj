@@ -73,7 +73,7 @@ class Store:
             columns = {r["name"] for r in db.execute("PRAGMA table_info(conversations)")}
             for name, kind in [("channel", "TEXT"), ("builtin", "INTEGER NOT NULL DEFAULT 0"),
                                ("project_id", "TEXT"), ("kind", "TEXT NOT NULL DEFAULT 'manager'"),
-                               ("owner", "TEXT")]:
+                               ("owner", "TEXT"), ("archived", "INTEGER NOT NULL DEFAULT 0")]:
                 if name not in columns:
                     db.execute(f"ALTER TABLE conversations ADD COLUMN {name} {kind}")
             # 로그인(10/23). 예전 DB의 계정 표에도 비밀번호 칸을 붙인다
@@ -262,15 +262,25 @@ class Store:
             db.execute("INSERT INTO app_config VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                        (key, value))
 
-    def list_conversations(self, owner: str | None = None) -> list[dict]:
-        """owner를 주면 그 사람의 «내 대화»(프로젝트 밖 대화)만, 최신순."""
+    def list_conversations(self, owner: str | None = None, archived: bool = False) -> list[dict]:
+        """owner를 주면 그 사람의 «내 대화»(프로젝트 밖 대화)만, 최신순. archived 면 보관함의 대화만."""
         with self._connect() as db:
             if owner is None:
                 rows = db.execute("SELECT * FROM conversations ORDER BY rowid DESC").fetchall()
             else:
-                rows = db.execute("SELECT * FROM conversations WHERE project_id IS NULL AND owner = ?"
-                                  " ORDER BY rowid DESC", (owner,)).fetchall()
+                rows = db.execute("SELECT * FROM conversations WHERE project_id IS NULL AND owner = ? AND archived = ?"
+                                  " ORDER BY rowid DESC", (owner, int(archived))).fetchall()
         return [dict(r) for r in rows]
+
+    def set_archived(self, conversation_id: str, archived: bool) -> None:
+        with self._connect() as db:
+            db.execute("UPDATE conversations SET archived = ? WHERE id = ?", (int(archived), conversation_id))
+
+    def delete_conversation(self, conversation_id: str) -> None:
+        """대화와 그 메시지를 지운다(보관함의 «완전히 삭제»). 되돌릴 수 없다."""
+        with self._connect() as db:
+            db.execute("DELETE FROM messages WHERE conversation_id = ?", (conversation_id,))
+            db.execute("DELETE FROM conversations WHERE id = ?", (conversation_id,))
 
     def recent(self, account_id: str, limit: int = 8) -> list[dict]:
         """홈의 «최근 대화»: 내 대화와 내가 속한 프로젝트의 채널 · 팀 채팅 중 글이 있는 것, 마지막 글 순."""
@@ -280,7 +290,7 @@ class Store:
                 " FROM conversations c"
                 " JOIN messages m ON m.id = (SELECT MAX(id) FROM messages WHERE conversation_id = c.id)"
                 " LEFT JOIN projects p ON p.id = c.project_id"
-                " WHERE (c.project_id IS NULL AND c.owner = ?)"
+                " WHERE (c.project_id IS NULL AND c.owner = ? AND c.archived = 0)"
                 "    OR c.project_id IN (SELECT project_id FROM project_members WHERE account_id = ?)"
                 " ORDER BY m.id DESC LIMIT ?", (account_id, account_id, limit)).fetchall()
         out = []
@@ -316,6 +326,11 @@ class Store:
                 "INSERT INTO messages (conversation_id, body_json, created_at) VALUES (?, ?, ?)",
                 (conversation_id, json.dumps(body, ensure_ascii=False), _now()),
             )
+
+    def clear_messages(self, conversation_id: str) -> int:
+        """대화의 메시지를 모두 지운다(시연 · 연습 전에 깨끗한 화면). 지운 수를 돌려준다."""
+        with self._connect() as db:
+            return db.execute("DELETE FROM messages WHERE conversation_id = ?", (conversation_id,)).rowcount
 
     def messages(self, conversation_id: str) -> list[dict]:
         with self._connect() as db:
