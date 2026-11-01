@@ -1,0 +1,48 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>중간 발표 대본</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+:root{--bg:#f6f7f9;--card:#ffffff;--ink:#16181d;--muted:#5d6472;--line:#e3e6eb;--accent:#2457d6;--accent-soft:#e8eefc;--cue:#f1f3f6}
+@media (prefers-color-scheme:dark){:root{--bg:#121418;--card:#1b1e24;--ink:#eceef2;--muted:#9aa1ad;--line:#2a2f37;--accent:#7aa2ff;--accent-soft:#1f2a44;--cue:#22262d}}
+*{box-sizing:border-box}
+html{scroll-padding-top:112px}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;font-size:19px;line-height:1.75;word-break:keep-all;-webkit-text-size-adjust:100%}
+header.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.top-in{max-width:760px;margin:0 auto;padding:10px 16px 8px}
+.top h1{margin:0;font-size:15px;font-weight:700;color:var(--muted);letter-spacing:-.01em}
+nav.jump{display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}
+nav.jump::-webkit-scrollbar{display:none}
+nav.jump a{flex:0 0 auto;min-width:38px;height:34px;display:grid;place-items:center;border-radius:9px;background:var(--card);border:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:15px;font-weight:600}
+nav.jump a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{max-width:760px;margin:0 auto;padding:16px 16px 80px}
+.meta{color:var(--muted);font-size:15px;margin:4px 0 18px}
+section.slide{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 18px 16px;margin:0 0 16px}
+.sh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.no{font-size:28px;font-weight:800;color:var(--accent);line-height:1;font-variant-numeric:tabular-nums}
+.sh h2{margin:0;font-size:22px;line-height:1.35;letter-spacing:-.01em}
+.time{margin-left:auto;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.time b{color:var(--ink);font-weight:700}
+.cue{background:var(--cue);color:var(--muted);font-size:15px;line-height:1.55;border-radius:9px;padding:8px 11px;margin:0 0 12px}
+.cue::before{content:"화면  ";font-weight:700;color:var(--muted)}
+.say p{margin:0 0 12px}
+.say p span{display:block}
+.say strong{background:var(--accent-soft);color:inherit;border-radius:4px;padding:0 3px;font-weight:700}
+.next{color:var(--muted);font-size:15px;border-top:1px dashed var(--line);padding-top:8px;margin-top:4px}
+.next::before{content:"다음 장으로 → ";font-weight:600}
+footer{color:var(--muted);font-size:14px;text-align:center;margin-top:24px}
+@media (min-width:700px){body{font-size:20px}}
+@media print{
+ @page{size:A5 portrait;margin:11mm 10mm 12mm}
+ :root{--bg:#fff;--card:#fff;--ink:#111;--muted:#555;--line:#ccc;--accent:#1f4fc4;--accent-soft:#e6ecfb;--cue:#f2f3f5}
+ body{font-size:12.5pt;line-height:1.65;background:#fff}
+ header.top{position:static;border:0;background:#fff}
+ nav.jump{display:none}
+ main{padding:0;max-width:none}
+ section.slide{border:0;border-top:1.5pt solid var(--accent);border-radius:0;padding:8pt 0 4pt;margin:0 0 10pt;break-inside:avoid-page}
+ .no{font-size:20pt}.sh h2{font-size:15pt}.cue{font-size:10pt}.next,.time{font-size:9.5pt}
+}
+</style></head><body>
+<header class="top"><div class="top-in"><h1>최종 발표 대본 — 박준호 맡은 부분(19 ~ 28장)</h1><nav class="jump" aria-label="장 이동"><a href="#s19" aria-label="19장 어떻게 함께 만들었나">19</a><a href="#s20" aria-label="20장 사람이 정하고, 에이전트가 짭니다">20</a><a href="#s21" aria-label="21장 17일, 이렇게 나눠 이었습니다">21</a><a href="#s22" aria-label="22장 모두 GitHub 한 곳에 남깁니다">22</a><a href="#s23" aria-label="23장 겹친 뒤로, 먼저 나눕니다">23</a><a href="#s24" aria-label="24장 지수의 하루">24</a><a href="#s25" aria-label="25장 현우의 하루">25</a><a href="#s26" aria-label="26장 시연">26</a><a href="#s27" aria-label="27장 부족한 부분은 추후 개선합니다">27</a><a href="#s28" aria-label="28장 마무리">28</a></nav></div></header>
+<main><p class="meta">10장 · 말하는 시간 약 2:47(글자 수 ÷ 1초 5.5자, 화면 가리키는 시간 제외) · 굵은 글씨는 먼저 말하거나 짚을 말</p>
+<section class="slide" id="s19"><div class="sh"><span class="no">19</span><h2>어떻게 함께 만들었나</h2><span class="time"><b>0:05</b> · 누적 0:05</span></div><div class="cue">구분 장</div><div class="say"><p><span>다음은 저희가 그동안 작업한 방식을 간략히 말해보려 합니다.</span></p></div></section><section class="slide" id="s20"><div class="sh"><span class="no">20</span><h2>사람이 정하고, 에이전트가 짭니다</h2><span class="time"><b>0:35</b> · 누적 0:40</span></div><div class="cue">두 사람과 가운데 Claude Code, 아래 Codex · Alt</div><div class="say"><p><span>일은 두 사람이서 크게 역할을 분리했습니다.</span><span>민혁님은 기획, 사용자가 사용할 앱 및 발표 준비를</span><span>저는 서버 작업과 회의 관련 정리, 품질 측정을 진행했습니다.</span><span>공통으로 진행한 부분은 전체적인 시스템의 흐름 부분이었습니다.</span><span>코드는 Claude Code를 위주로 사용했고, 근거 자료 조사는 Codex, 회의 녹음은 Alt를 활용했습니다.</span><span>이 작업들에서 무엇을 만들고, 어디까지 구현하고, 그 결과가 맞는지 여부는 사람이 확인하고 결정했습니다.</span></p></div><div class="next">이 일을 17일 동안 이렇게 이었습니다.</div></section><section class="slide" id="s21"><div class="sh"><span class="no">21</span><h2>17일, 이렇게 나눠 이었습니다</h2><span class="time"><b>0:04</b> · 누적 0:44</span></div><div class="cue">간트. 검정은 고민혁, 파랑은 박준호, 반반은 함께</div><div class="say"><p><span>약 17일간 보시는 표 처럼 작업을 진행했습니다.</span></p></div><div class="next">둘이 각자 에이전트와 일하면서도 어긋나지 않게 이렇게 맞췄습니다.</div></section><section class="slide" id="s22"><div class="sh"><span class="no">22</span><h2>모두 GitHub 한 곳에 남깁니다</h2><span class="time"><b>0:32</b> · 누적 1:16</span></div><div class="cue">AGENTS.md → 이슈 → PR → 리뷰 · 병합 → 하루 기록</div><div class="say"><p><span>저희는 일단 작업할 때 공통 스킬은 Agent.md에 각 스킬을 참조할 위치를 명시해뒀고,</span><span>실제 작업에 대해서 github의 issue에 기능 및 버그 등으로 등록 후 작업을 진행했습니다.</span><span>각 작업에 대해서 처리를 했을 경우에 PR을 올리고, 다른 팀원이 작업에 대해 리뷰 및 병합을 진행했습니다.</span><span>추가로 매일 기록을 남기기 위해서 skill에 별도로 등록해서 일과를 마칠 때 명령어를 넣어서 쉽게 기록하도록 했습니다.</span></p></div><div class="next">그래도 한 번 크게 부딪혔습니다.</div></section><section class="slide" id="s23"><div class="sh"><span class="no">23</span><h2>겹친 뒤로, 먼저 나눕니다</h2><span class="time"><b>0:18</b> · 누적 1:34</span></div><div class="cue">왼쪽 10/26 충돌, 오른쪽 10/27부터</div><div class="say"><p><span>물론 이렇게 나눠서 진행했음에도 작업이 겹치는 부분이 발생을 했는데,</span><span>다른 방식도 있을 수 있었겠지만, 저희는 크게 이 부분에 시간을 들일 이유가 없다고 판단해서 일단 각 이슈에서 누가 맡는지 내용을 좀 더 상세히 적는 식으로 진행했습니다.</span></p></div><div class="next">이제 실제 하루로 보여 드리겠습니다.</div></section><section class="slide" id="s24"><div class="sh"><span class="no">24</span><h2>지수의 하루</h2><span class="time"><b>0:14</b> · 누적 1:48</span></div><div class="cue">채팅 화면처럼 그린 지수의 대화</div><div class="say"><p><span>이제부터는 실제로 저희 앱의 사용을 시나리오를 통해서 보여드리려 합니다.</span></p><p><span>먼저 지수라는 사용자는 기획자이고, 문제를 발견해서 그걸 개발자에게 전달 및 기록을 남기려 하는 상황입니다.</span></p></div></section><section class="slide" id="s25"><div class="sh"><span class="no">25</span><h2>현우의 하루</h2><span class="time"><b>0:16</b> · 누적 2:04</span></div><div class="cue">현우의 대화</div><div class="say"><p><span>다음은 현우라는 사용자의 시나리오이고, 현우는 개발자여서 업무 시작 전 새로 올라온 이슈를 확인하면서 그 내용을 확인 후 작업 예상 기간을 이슈 등록자 혹은 다른 사람에게 전달하기 위해서 AI에게 안내합니다.</span></p></div><div class="next">지수의 하루를 앱에서 직접 보여 드리겠습니다.</div></section><section class="slide" id="s26"><div class="sh"><span class="no">26</span><h2>시연</h2><span class="time"><b>0:04</b> · 누적 2:08</span></div><div class="cue">앱으로 넘어간다. 설정에서 처리 기록 보기를 켜 둔다</div><div class="say"><p><span>이제 이전 시나리오를 직접 앱에서 시연해보겠습니다.</span></p></div><div class="next">시연에서 보신 것처럼 되는 것도 있지만, 아직 약한 곳도 있습니다.</div></section><section class="slide" id="s27"><div class="sh"><span class="no">27</span><h2>부족한 부분은 추후 개선합니다</h2><span class="time"><b>0:26</b> · 누적 2:34</span></div><div class="cue">왼쪽 부족한 부분, 오른쪽 추가로 개선 할 일</div><div class="say"><p><span>먼저 계획에 있던 임베딩과 Vision 모델은 아직 서비스에 쓰지 않았습니다. 성능을 측정해 본 뒤 새 기능에 넣어 보려 합니다.</span><span>이 부분은 저희가 테스트 하면서 발견한 것들인데, 지금은 개선을 테스트만 해보았고 실질적으로 개선이 아직 이뤄지지 않은 부분입니다.</span><span>이 내용은 이번 최종 발표가 끝난 후에 추가로 개선해보려고 생각하고 있습니다.</span></p></div><div class="next">마지막으로 한 문장으로 정리하겠습니다.</div></section><section class="slide" id="s28"><div class="sh"><span class="no">28</span><h2>마무리</h2><span class="time"><b>0:13</b> · 누적 2:47</span></div><div class="cue">정리는 AI 매니저가, 결정은 사람이</div><div class="say"><p><span>AI Agency는 기획자와 개발자 사이에서 말을 옮기고 기록을 남깁니다. 정리는 AI 매니저가 하고, 결정은 사람이 합니다.</span><span>들어 주셔서 감사합니다. 질문 받겠습니다.</span></p></div></section>
+<footer>원본: final-speech-19-28.md · %% 로 감싼 주석은 뺐다</footer></main></body></html>
