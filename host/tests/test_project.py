@@ -211,3 +211,11 @@ def test_기본_형식이면_팀_맥락에_이슈_칸_줄이_없다(tmp_path):
     store, project = setup(tmp_path)
     conv = store.get_conversation(store.find_channel(project["id"], "개발")["id"])
     assert "이슈 칸" not in Workspace(store).prompt(conv, "hyunwoo")
+
+
+def test_연결_대상을_비워_둔_팀원은_남길_곳에서_뺀다(tmp_path):
+    """서연이 Slack 을 고르기만 하고 채널 ID 를 비워 두면, 남길 때마다 «남기지 못함»이 떴다(11/02 시연 세 번).
+    아직 연결하지 않은 것이므로 실패로 세지 않고 건너뛴다. 토큰이 없는 것처럼 설정이 틀린 것은 그대로 알린다."""
+    store, project = setup(tmp_path)          # 지수: slack, 대상 비어 있음
+    tools = Workspace(store, env={"GITHUB_TOKEN": "t"}).team_trackers(project)
+    assert [m["id"] for m, _ in tools] == ["hyunwoo"] and isinstance(tools[0][1], GitHubTracker)

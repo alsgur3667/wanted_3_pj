@@ -160,11 +160,13 @@ class Workspace:
         return self.tracker(project, owner["id"] if owner else account_id)
 
     def team_trackers(self, project: dict) -> list[tuple[dict, object]]:
-        """구성원들이 고른 작업 도구(같은 도구 · 대상은 한 번만). (구성원, 도구 또는 TrackerError)."""
+        """구성원들이 고른 작업 도구(같은 도구 · 대상은 한 번만). (구성원, 도구 또는 TrackerError).
+        도구만 고르고 연결 대상을 비워 둔 사람은 아직 연결하지 않은 것으로 보고 뺀다 — 남길 때마다 «남기지 못함»이
+        떠서 시연이 끊겼다(11/02, 서연의 Slack). 토큰이 없는 것처럼 설정이 틀린 것은 그대로 TrackerError 로 알린다."""
         seen, out = set(), []
         for m in project["members"]:
             key = (m.get("tracker"), m.get("target"))
-            if m.get("tracker", "none") == "none" or key in seen:
+            if m.get("tracker", "none") == "none" or not (m.get("target") or "").strip() or key in seen:
                 continue
             seen.add(key)
             try:

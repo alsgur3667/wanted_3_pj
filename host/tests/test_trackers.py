@@ -330,3 +330,38 @@ def test_GitHub_찾기_결과에_본문_앞부분을_한_줄로_붙인다():
     assert "\n" not in first.note and len(first.note) <= 161 and first.note.endswith("…")
     assert second.note == ""
     assert gh.similar_items("쿠폰 여러 장")[0].note == first.note
+
+
+def test_GitHub_찾기는_찾은_이슈를_가리키는_진행_보고도_붙인다():
+    """«쿠폰 결제»로 찾으면 #27 만 맞는다. #27 을 가리키는 진행 보고(본문에 «결제»가 없음)도 함께 보여야
+    «언제 고쳐져요?»에 보고를 근거로 답한다(11/02 시연 10번)."""
+    http = FakeHttp({("GET", f"{GH}/issues"): (200, [
+        {"number": 43, "title": "진행 보고 — 현우 11/02", "html_url": "u43", "state": "open",
+         "body": "쿠폰 금액 버그를 고친 코드 변경을 올렸습니다. 개발 메모: 관련 이슈 #27"},
+        {"number": 42, "title": "진행 보고 — 현우 11/02", "html_url": "u42", "state": "open",
+         "body": "오늘 원인을 찾았습니다. 내일 수정할 예정입니다. 개발 메모: 관련 이슈 #27"},
+        {"number": 41, "title": "진행 보고 — 현우 11/01", "html_url": "u41", "state": "open", "body": "로그인 화면을 고쳤습니다 #270"},
+        {"number": 30, "title": "현우가 배포 공지를 올린다", "html_url": "u30", "state": "open", "body": "확인: 회의록 #27"},
+        {"number": 27, "title": "결제 페이지에서 쿠폰 적용 후 금액이 이상함", "html_url": "u27", "state": "open", "body": "쿠폰 결제"},
+    ])})
+    gh = GitHubTracker("o/r", "tok", http)
+    assert [i.key for i in gh.search_items("쿠폰 결제")] == ["#27", "#43", "#42"]   # 진행 보고만 붙인다(#30 · #41 아님)
+
+
+def test_GitHub_찾기는_낱말이_든_진행_보고도_붙인다():
+    http = FakeHttp({("GET", f"{GH}/issues"): (200, [
+        {"number": 42, "title": "진행 보고 — 현우 11/02", "html_url": "u42", "state": "open", "body": "쿠폰 버그 원인을 찾았다"},
+        {"number": 27, "title": "결제 금액이 이상함", "html_url": "u27", "state": "open", "body": "쿠폰 결제"},
+    ])})
+    assert [i.key for i in GitHubTracker("o/r", "tok", http).search_items("쿠폰 결제")] == ["#27", "#42"]
+
+
+def test_GitHub_에_쓸_때는_등록한_문제를_이슈로_되돌린다():
+    """비개발자 대화에서 모델이 «등록한 문제»를 제목에 그대로 썼다(11/02 #40). 개발자 GitHub 에는 «이슈»로 남긴다."""
+    http = FakeHttp({("POST", f"{GH}/issues"): (201, {"number": 5, "title": "x", "html_url": "u5"})})
+    gh = GitHubTracker("o/r", "tok", http)
+    gh.create_item("503 버그 등록한 문제에 캡처를 붙인다", "관련 등록한 문제: #27")
+    gh.comment("#5", "등록한 문제 #27 확인")
+    sent = [c[3] for c in http.calls]
+    assert sent[0] == {"title": "503 버그 이슈에 캡처를 붙인다", "body": "관련 이슈: #27"}
+    assert sent[1] == {"body": "이슈 #27 확인"}

@@ -21,6 +21,10 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from agent_host.embed import EmbedUnavailable, cosine
+from agent_host.plainwords import dev_issue
+
+# 진행 보고(send_progress_report)가 작업 도구에 남기는 항목의 제목 앞부분. 찾기가 진행 보고를 알아보는 데 쓴다
+REPORT_TITLE = "진행 보고"
 
 KINDS = {"none": "연결 안 함", "github": "GitHub", "jira": "Jira", "notion": "Notion", "confluence": "Confluence",
          "slack": "Slack"}
@@ -125,12 +129,18 @@ class GitHubTracker(_Base):
                 for p in data]
 
     def search_items(self, query: str, limit: int = 10) -> list[Item]:
-        """닫힌 이슈 · PR까지 낱말로 찾는다. 낱말이 모두 제목이나 본문에 들어 있는 것만."""
+        """닫힌 이슈 · PR까지 낱말로 찾는다. 낱말이 모두 제목이나 본문에 들어 있는 것만.
+        뒤에 진행 보고를 붙인다: 찾은 이슈 번호를 가리키거나 낱말이 하나라도 든 것(최근 것부터 3개). 진행 보고는 «쿠폰 결제» 같은
+        낱말이 다 들어 있지 않아 빠지기 쉽다 — «언제 고쳐져요?»에 보고를 근거로 답하려면 함께 보여야 한다(11/02 시연)."""
         words = query.split()
         if not words:
             raise TrackerError("GitHub: 찾을 낱말이 비어 있다")
-        hits = [i for i in self._recent() if all(w in _github_text(i) for w in words)]
-        return [_github_item(i) for i in hits[:limit]]
+        recent = self._recent()
+        hits = [i for i in recent if all(w in _github_text(i) for w in words)][:limit]
+        refs = [re.compile(rf"#{i['number']}(?!\d)") for i in hits]
+        reports = [i for i in recent if i not in hits and str(i.get("title", "")).startswith(REPORT_TITLE)
+                   and (any(r.search(i.get("body") or "") for r in refs) or any(w in _github_text(i) for w in words))]
+        return [_github_item(i) for i in hits + reports[:3]]
 
     def similar_items(self, text: str, limit: int = 3) -> list[Item]:
         """지금 말 · 새로 만들 항목과 비슷한 것. 승인 카드 · 되묻기 · 분류(보류된 결정 알아보기)에 보인다.
@@ -154,6 +164,8 @@ class GitHubTracker(_Base):
 
     def create_item(self, title: str, body: str, labels: tuple[str, ...] = ()) -> Item:
         url = f"{self.API}/repos/{self.target}/issues"
+        # 개발자가 보는 곳이라 비개발자용 말(«등록한 문제»)을 «이슈»로 되돌린다(11/02 시연: 회의 할 일 제목에 남았다)
+        title, body = dev_issue(title), dev_issue(body)
         if labels:
             try:
                 i = self._call("POST", url, {"title": title, "body": body, "labels": list(labels)})
@@ -169,7 +181,8 @@ class GitHubTracker(_Base):
         number = ref.strip().lstrip("#")
         if not number.isdigit():
             raise TrackerError(f"GitHub 이슈 번호가 아니다: {ref}")
-        return self._call("POST", f"{self.API}/repos/{self.target}/issues/{number}/comments", {"body": body})["html_url"]
+        return self._call("POST", f"{self.API}/repos/{self.target}/issues/{number}/comments",
+                          {"body": dev_issue(body)})["html_url"]
 
 
 class NotionTracker(_Base):

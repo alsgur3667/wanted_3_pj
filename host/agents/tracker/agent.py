@@ -15,7 +15,7 @@ from difflib import SequenceMatcher
 from agent_host.issue_format import kind_of, render
 from agent_host.plainwords import EXAMPLES, plain_note, report_jargon
 from agent_host.spec import Agent, ToolContext, ToolError, tool
-from agent_host.trackers import Item, TrackerError
+from agent_host.trackers import REPORT_TITLE, Item, TrackerError
 
 REPORT_CHANNEL = "진행"
 PREVIEW_CHARS = 300
@@ -137,7 +137,8 @@ def list_pulls(ctx: ToolContext, limit: int = 10) -> dict:
 def search_tasks(ctx: ToolContext, query: str, limit: int = 10) -> dict:
     """말한 사람의 작업 도구에서 닫힌 이슈 · PR까지 낱말로 찾는다(지금은 GitHub만). 비슷한 일이 전에 있었는지,
     이미 고쳤는지 볼 때 쓴다. query는 핵심 낱말 1~2개(예: «쿠폰», «로그인 버튼»): 낱말이 모두 들어간 것만 찾으므로
-    문장을 통째로 넣지 않는다. 결과가 없으면 낱말을 바꿔 한 번 더 찾는다."""
+    문장을 통째로 넣지 않는다. 결과가 없으면 낱말을 바꿔 한 번 더 찾는다. 찾은 일을 가리키는 진행 보고도 뒤에 붙는다 —
+    «언제 되나요?»에는 그 보고의 내용(예정 · 원인)을 근거로 답한다."""
     tracker, where = _lookup(ctx)
     try:
         items = tracker.search_items(query, max(1, min(limit, 30)))
@@ -507,7 +508,7 @@ def send_progress_report(ctx: ToolContext, plain: str, detail: str = "", ref: st
             if how.endswith("댓글"):
                 rows.append([where, tracker.comment(ref, body) or "댓글 남김"])
             else:
-                item = tracker.create_item(f"진행 보고 — {name} {date.today():%m/%d}", body)
+                item = tracker.create_item(f"{REPORT_TITLE} — {name} {date.today():%m/%d}", body)
                 rows.append([where, f"{item.key} {item.url}".strip()])
         except TrackerError as e:
             rows.append([where, f"남기지 못함 — {e}"])
