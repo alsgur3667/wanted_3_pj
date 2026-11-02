@@ -32,6 +32,17 @@ void main() {
     expect(s.steps[2].audio, 'local/stt/06-release-check.mp3');
   });
 
+  test('저장소의 실제 대본은 모두 읽히고, 통합본이 맨 위에서 세 대본의 장면을 모두 담는다', () {
+    final root = findDemoRoot(Directory.current.path)!;
+    final scripts = loadDemoScripts(root);
+    expect(scripts, hasLength(Directory('$root/$demoFolder').listSync().where((f) => f.path.endsWith('.json')).length));
+    final full = scripts.first;
+    expect(full.title, contains('통합'));
+    final rest = scripts.skip(1).expand((s) => s.steps).map((s) => '${s.account}|${s.channel}|${s.text}').toList()..sort();
+    final mine = full.steps.map((s) => '${s.account}|${s.channel}|${s.text}').toList()..sort();
+    expect(mine, rest);
+  });
+
   test('대본 폴더는 실행 파일 위치에서 위로 올라가며 찾는다', () {
     final root = Directory.systemTemp.createTempSync('demo');
     final play = Directory('${root.path}/docs/demo/play')..createSync(recursive: true);

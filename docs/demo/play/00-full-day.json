@@ -1,0 +1,21 @@
+{
+  "title": "⓪ 쇼핑앱팀의 하루(통합)",
+  "steps": [
+    {"account": "jisoo", "channel": "팀 채팅", "text": "결제 화면 좀 이상한데…", "note": "팀 채팅 잡담(@매니저 없음) → 매니저는 답하지 않는다. 시작 전에 설정에서 '처리 기록 보기'를 켠다"},
+    {"account": "jisoo", "channel": "요청", "text": "이거 좀 봐 주세요", "note": "막연한 부탁 → 원하는 일을 한 문장으로 되묻는다"},
+    {"account": "jisoo", "channel": "요청", "text": "쿠폰 쓰면 결제 금액이 이상한데, 개발 쪽에 어떻게 전달하면 좋을까요?", "note": "조언 질문 → 전달 방법만 알려 주고 이슈는 만들지 않는다"},
+    {"account": "jisoo", "channel": "요청", "text": "결제 페이지에서 쿠폰 쓰면 금액이 이상해요", "images": ["docs/demo/captures/01-checkout-coupon.png"], "note": "캡처를 붙여 신고 → 캡처 글자를 읽고, 비슷한 이슈를 보이고, 기기 · 빈도만 되묻는다"},
+    {"account": "jisoo", "channel": "요청", "text": "아이폰이고 매번 그래요", "note": "승인 카드(현우 GitHub 이슈 + 지수 Notion 기록) → 승인 → 번호와 링크만 알린다"},
+    {"account": "hyunwoo", "channel": "개발", "text": "지금 열려 있는 이슈 보여줘", "note": "아침 확인 → 열린 이슈를 번호 · 제목 · 상태 · 링크로. 지수가 올린 쿠폰 버그가 보인다"},
+    {"account": "hyunwoo", "channel": "개발", "text": "이번 주 리뷰 대기 뭐 있어?", "note": "리뷰 확인 → 열린 PR 을 번호와 함께"},
+    {"account": "jisoo", "channel": "회의", "text": "@매니저 회의 정리해 줘", "audio": "local/stt/06-release-check.mp3", "note": "녹음(클로바 더빙 약 6분 · 세 사람) → 받아쓰기 · 화자 구분 → 결정 · 보류 · 할 일 회의록 승인 카드 → 승인하면 회의록 이슈 + 할 일 이슈. 서버 STT 를 켜 두어야 한다(#97)"},
+    {"account": "hyunwoo", "channel": "개발", "text": "오늘 쿠폰 금액 버그 원인을 찾았고 내일 고칠 예정이야. 진행 보고 보내 줘.", "note": "쉬운 말 보고 + 개발 메모 승인 카드 → 승인하면 #진행과 작업 도구에 남는다"},
+    {"account": "jisoo", "channel": "요청", "text": "쿠폰 버그 언제 고쳐져요?", "note": "진행 질문 → 현우의 GitHub 에서 찾아 쉬운 말로 답한다('등록한 문제')"},
+    {"account": "jisoo", "channel": "진행", "text": "왜 하루 더 걸려요?", "note": "지수 쪽 · 보고를 읽고 묻는다 → 조회한 이슈 · 보고만으로 쉬운 말로 이유를 답한다"},
+    {"account": "hyunwoo", "channel": "개발", "text": "외부 API 호출 제한(rate limit) 때문에 쿠폰 사용 알림을 실시간으로 보내기 어렵다는 걸 지수 님이 이해하기 쉽게 정리해 줘.", "note": "기술 제약을 비개발자 말로 풀어 준다"},
+    {"account": "hyunwoo", "channel": "개발", "text": "쿠폰 버그 고친 PR 올렸어. 진행 보고 보내 줘", "note": "수정 보고 승인 카드('고쳤고 검토를 기다린다') → 승인"},
+    {"account": "jisoo", "channel": "팀 채팅", "text": "고쳐졌어요?", "note": "팀 채팅(@매니저 없음) → 매니저는 답하지 않는다"},
+    {"account": "hyunwoo", "channel": "팀 채팅", "text": "네, 확인해 보세요", "note": "현우의 답(@매니저 없음)"},
+    {"account": "hyunwoo", "channel": "개발", "text": "고마워, 오늘은 여기까지.", "note": "마무리 → 짧게 인사하고 도구를 부르지 않는다"}
+  ]
+}
