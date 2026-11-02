@@ -43,10 +43,19 @@ CREATE TABLE IF NOT EXISTS calls (
   conversation TEXT, path TEXT, model TEXT, prompt_tokens INTEGER, completion_tokens INTEGER, ttft_ms INTEGER,
   total_ms INTEGER, status TEXT, error TEXT, prompt_head TEXT, reply_head TEXT, uid TEXT, audio_sec REAL);
 CREATE INDEX IF NOT EXISTS calls_ts ON calls(ts);
+CREATE TABLE IF NOT EXISTS turns (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE, ts TEXT NOT NULL, client TEXT, conversation TEXT,
+  account TEXT, role TEXT, title TEXT, text TEXT, flow TEXT, intent TEXT, confidence REAL, missing TEXT, node TEXT,
+  prompt_version TEXT, tools TEXT, llm_calls INTEGER, result TEXT, error TEXT, ms INTEGER);
+CREATE INDEX IF NOT EXISTS turns_ts ON turns(ts);
+CREATE INDEX IF NOT EXISTS turns_conversation ON turns(conversation);
 """
+# 경로 기록(#188): 호스트(로컬 · 서버)가 턴마다 한 줄을 POST /turns 로 보낸다. missing · tools 는 JSON 글로 둔다
+TURN_COLUMNS = ("uid", "ts", "client", "conversation", "account", "role", "title", "text", "flow", "intent",
+                "confidence", "missing", "node", "prompt_version", "tools", "llm_calls", "result", "error", "ms")
 # 호스트가 OpenAI 로 바로 부른 호출(POST /log)은 호스트가 만든 uid 로 한 번만 넣는다. 게이트웨이를 거친 줄은 uid 가 비어 있다
 UID_INDEX = "CREATE UNIQUE INDEX IF NOT EXISTS calls_uid ON calls(uid) WHERE uid IS NOT NULL"
-LOG_LIMIT = 500   # POST /log 한 번에 받는 기록 수
+LOG_LIMIT = 500   # POST /log · /turns 한 번에 받는 기록 수
 # 기록에 남으면 안 되는 꼴: GitHub · Slack · OpenAI · AWS 키, Bearer, JSON 의 "password": "…", password= · api_key= 뒤의 값
 SECRET = re.compile(
     r"(ghp_|gho_|github_pat_)[A-Za-z0-9_]{10,}|xox[abprs]-[A-Za-z0-9-]{6,}|xapp-[A-Za-z0-9-]{6,}"
@@ -146,10 +155,31 @@ class Recorder:
         if before // 200 != self._writes // 200:
             self.prune()
 
+    def write_turns(self, rows: list[dict]) -> tuple[int, int]:
+        """호스트가 보낸 경로 기록(uid · ts 필수). 같은 uid 는 건너뛴다. 사람 말 · 도구 값과 결과는 키 모양을 가린다."""
+        added = 0
+        with self._lock, self._connect() as con:
+            for raw in rows:
+                row = {k: raw.get(k) for k in TURN_COLUMNS}
+                # 값마다 먼저 가린다(JSON 글로 바꾼 뒤에는 따옴표가 \" 로 바뀌어 가림 규칙에 걸리지 않는다)
+                tools = [{k: mask(v, self.head_chars) if isinstance(v, str) else v for k, v in t.items()}
+                         for t in row["tools"] or [] if isinstance(t, dict)]
+                row["tools"] = json.dumps(tools, ensure_ascii=False)
+                row["missing"] = json.dumps([str(x) for x in row["missing"] or []], ensure_ascii=False)
+                row["text"] = mask(str(row["text"] or ""), self.head_chars)
+                row["error"] = mask(str(row["error"] or ""), 300)
+                row["account"] = row["account"] or UNKNOWN
+                cur = con.execute(f"INSERT OR IGNORE INTO turns ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+                                  list(row.values()))
+                added += cur.rowcount
+        self._count_write(len(rows))
+        return added, len(rows) - added
+
     def prune(self) -> None:
         cut = (datetime.now(timezone.utc) - timedelta(days=self.keep_days)).isoformat()
         with self._lock, self._connect() as con:
             con.execute("DELETE FROM calls WHERE ts < ?", (cut,))
+            con.execute("DELETE FROM turns WHERE ts < ?", (cut,))
 
 
 async def record(rec: Recorder, info: CallInfo) -> None:
@@ -164,16 +194,32 @@ def _ms(started: float) -> int:
     return int((time.perf_counter() - started) * 1000)
 
 
+def _content(m: dict) -> str:
+    c = m.get("content")
+    if isinstance(c, list):
+        return " ".join(p.get("text", "[이미지]") if isinstance(p, dict) else str(p) for p in c)
+    return str(c or "")
+
+
 def _prompt_text(body: dict) -> str:
-    """기록용 프롬프트: 마지막 사용자 메시지(없으면 prompt). 이미지 등은 [이미지]로."""
-    msgs = body.get("messages") or []
-    for m in reversed(msgs):
-        if isinstance(m, dict) and m.get("role") == "user":
-            c = m.get("content")
-            if isinstance(c, list):
-                return " ".join(p.get("text", "[이미지]") if isinstance(p, dict) else str(p) for p in c)
-            return str(c or "")
-    return str(body.get("prompt") or "")
+    """기록용 프롬프트: 보낸 메시지의 마지막 것(없으면 prompt). 도구 결과면 «[도구 결과 이름]»을 앞에 붙인다(#188).
+    이미지 등은 [이미지]로. 호스트 call_log.prompt_text 와 같은 규칙이다."""
+    msgs = [m for m in body.get("messages") or [] if isinstance(m, dict)]
+    if not msgs:
+        return str(body.get("prompt") or "")
+    last = msgs[-1]
+    if last.get("role") != "tool":
+        return _content(last)
+    name = next(((c.get("function") or {}).get("name") for m in msgs for c in m.get("tool_calls") or []
+                 if isinstance(c, dict) and c.get("id") == last.get("tool_call_id")), None)
+    return f"[도구 결과 {name}] {_content(last)}" if name else f"[도구 결과] {_content(last)}"
+
+
+def _reply_text(text: str, calls: list[tuple[str, str]]) -> str:
+    """기록용 답: 답 글. 글 없이 도구만 불렀으면 «[도구 호출] 이름(넘긴 값)»(#188, 호스트 call_log.reply_text 와 같다)."""
+    if text or not calls:
+        return text
+    return " · ".join(f"[도구 호출] {name}({args})" for name, args in calls)
 
 
 class StreamCall:
@@ -184,6 +230,7 @@ class StreamCall:
     def __init__(self, rec: Recorder, info: CallInfo, resp, started: float):
         self.rec, self.info, self.resp, self.started = rec, info, resp, started
         self.reply: list[str] = []
+        self.calls: dict[int, list[str]] = {}   # 도구 호출 조각(index → [이름, 넘긴 값])
         self.completed = False
         self.done = False
 
@@ -206,6 +253,13 @@ class StreamCall:
                     info.ttft_ms = _ms(self.started) if self.started else 0   # 글이든 도구 호출이든 첫 응답
                 if piece:
                     self.reply.append(piece)
+                for tc in delta.get("tool_calls") or []:
+                    if not isinstance(tc, dict):
+                        continue
+                    slot = self.calls.setdefault(tc.get("index", 0), ["", ""])
+                    fn = tc.get("function") or {}
+                    slot[0] += fn.get("name") or ""
+                    slot[1] += fn.get("arguments") or ""
             usage = obj.get("usage")
             if usage:
                 info.prompt_tokens = usage.get("prompt_tokens")
@@ -232,7 +286,7 @@ class StreamCall:
         if not self.completed and info.status == "ok":
             info.status = "끊김"
         info.total_ms = _ms(self.started) if self.started else 0
-        info.reply_head = "".join(self.reply)
+        info.reply_head = _reply_text("".join(self.reply), [tuple(self.calls[i]) for i in sorted(self.calls)])
         with anyio.CancelScope(shield=True):   # 끊김으로 취소된 중이라도 기록 · 닫기는 끝낸다
             await record(self.rec, info)
             if self.resp is not None:
@@ -283,6 +337,20 @@ def create_app(db_path: Path | str, upstream: str, transport: httpx.AsyncBaseTra
         added, skipped = await asyncio.to_thread(rec.write_many, rows)
         return {"added": added, "skipped": skipped, "uids": [str(r["uid"]) for r in rows]}
 
+    @app.post("/turns")
+    async def log_turns(request: Request):
+        """호스트(로컬 · 서버)가 보낸 경로 기록(#188). 받는 규칙은 /log 와 같다(uid 로 한 번만, 500개까지)."""
+        try:
+            rows = json.loads(await request.body() or b"[]")
+        except ValueError:
+            return JSONResponse({"error": "JSON 배열이 아니다"}, status_code=422)
+        if not isinstance(rows, list) or not all(isinstance(r, dict) and r.get("uid") and r.get("ts") for r in rows):
+            return JSONResponse({"error": "기록마다 uid · ts 가 있어야 한다"}, status_code=422)
+        if len(rows) > LOG_LIMIT:
+            return JSONResponse({"error": f"한 번에 {LOG_LIMIT}개까지"}, status_code=413)
+        added, skipped = await asyncio.to_thread(rec.write_turns, rows)
+        return {"added": added, "skipped": skipped, "uids": [str(r["uid"]) for r in rows]}
+
     @app.get("/metrics")
     async def metrics():
         try:
@@ -331,7 +399,10 @@ def create_app(db_path: Path | str, upstream: str, transport: httpx.AsyncBaseTra
                 usage = out.get("usage") or {}
                 info.prompt_tokens, info.completion_tokens = usage.get("prompt_tokens"), usage.get("completion_tokens")
                 choices = out.get("choices") or [{}]
-                info.reply_head = str(((choices[0] or {}).get("message") or {}).get("content") or "")
+                msg = (choices[0] or {}).get("message") or {}
+                info.reply_head = _reply_text(str(msg.get("content") or ""),
+                                              [((c.get("function") or {}).get("name") or "", (c.get("function") or {}).get("arguments") or "")
+                                               for c in msg.get("tool_calls") or [] if isinstance(c, dict)])
                 if r.status_code >= 400:
                     info.status, info.error = f"http_{r.status_code}", r.text[:300]
                 await record(rec, info)

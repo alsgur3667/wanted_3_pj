@@ -42,7 +42,8 @@ async def test_한_턴에_한_줄_누가_어떤_경로였는지(store, tmp_path)
     [t] = lines(path)
     assert (t["conversation"], t["account"], t["role"], t["title"]) == (conv, "jisoo", "non_dev", "기획")
     assert t["node"] == "manager/general" and t["flow"] == "legacy"
-    assert t["tools"] == [{"name": "demo.echo", "approval": None, "ok": True}]
+    assert t["tools"] == [{"name": "demo.echo", "approval": None, "ok": True, "args_head": '{"x": "a"}',
+                           "result_head": "echo a"}]
     assert t["result"] == "ok" and t["llm_calls"] == 2 and t["ms"] >= 0 and t["text"] == "해줘"
 
 
@@ -53,7 +54,8 @@ async def test_승인을_거절하면_denied(store, tmp_path):
                            broker=orch.approvals, decide=lambda e: False)
     assert "approval_request" in [e["type"] for e in events]
     [t] = lines(path)
-    assert t["tools"] == [{"name": "demo.danger", "approval": False, "ok": False}] and t["result"] == "denied"
+    assert [{k: x[k] for k in ("name", "approval", "ok")} for x in t["tools"]] ==         [{"name": "demo.danger", "approval": False, "ok": False}] and t["result"] == "denied"
+    assert t["tools"][0]["result_head"] == "사용자가 거절함"
 
 
 async def test_도구가_실패하면_failed(store, tmp_path):

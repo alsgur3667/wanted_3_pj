@@ -17,7 +17,7 @@ import uvicorn
 from dotenv import load_dotenv
 
 from agent_host.api import create_app
-from agent_host.call_log import ServiceLog, call_log_from_env, start_background
+from agent_host.call_log import ServiceLog, call_log_from_env, start_background, turn_log_from_env
 from agent_host.llm import OpenAILLM
 
 HOST_DIR = Path(__file__).resolve().parent.parent
@@ -41,11 +41,14 @@ def main() -> None:
     # LLM 은 OpenAI 로 바로 갈 때만 감싸고(게이트웨이를 거치면 게이트웨이가 남긴다), STT · 임베딩은 늘 호스트가 남긴다
     llm, sender = call_log_from_env(os.environ, llm, s["db"])
     call_log = ServiceLog(sender.submit, os.getenv("AGENT_HOST_CLIENT") or "local-host") if sender else None
+    # 경로 기록(턴마다 한 줄)도 같은 게이트웨이 POST /turns 로 올린다(#188). 로컬 trace.jsonl 사본은 그대로 남긴다
+    turns = turn_log_from_env(os.environ, s["db"])
     # 핵심 흐름(의도 분류 → 노드)을 기본으로 켠다. AGENT_HOST_FLOW=0이면 예전처럼 모델이 도구를 고른다
     flow = os.getenv("AGENT_HOST_FLOW", "1") != "0"
-    app = create_app(HOST_DIR, llm, s["db"], flow=flow, call_log=call_log)
-    if sender:
-        start_background(app, sender)
+    app = create_app(HOST_DIR, llm, s["db"], flow=flow, call_log=call_log, turn_sink=turns.submit if turns else None)
+    for out in (sender, turns):
+        if out:
+            start_background(app, out)
     uvicorn.run(app, host=s["bind"], port=s["port"])
 
 

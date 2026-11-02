@@ -53,7 +53,7 @@ def test_tool_only_reply_records_ttft():
     wrapped, rows = _wrap(FakeLLM([TurnEnd("", [ToolCall("c1", "tracker__search_tasks", "{}")], None)]))
     asyncio.run(_drain(wrapped))
     assert isinstance(rows[0]["ttft_ms"], int)
-    assert rows[0]["reply_head"] == ""
+    assert rows[0]["reply_head"] == "[도구 호출] tracker__search_tasks({})"   # #188: 도구만 부른 호출도 무엇을 불렀는지
 
 
 class _Failing:
