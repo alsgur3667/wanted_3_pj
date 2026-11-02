@@ -136,6 +136,8 @@ class _HomePageState extends State<HomePage> {
                                                   ? '팀원에게 메시지 보내기 · @매니저로 매니저 부르기'
                                                   : '매니저에게 부탁하기'),
                                     onSend: ctrl.send,
+                                    busy: ctrl.busy,
+                                    onStop: ctrl.stopSending,
                                     onAttach: () async {
                                       final error = await ctrl.attachImages();
                                       if (error != null && context.mounted) {
