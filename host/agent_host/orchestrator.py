@@ -20,6 +20,7 @@ from pydantic import ValidationError
 from agent_host import prompts
 from agent_host.approvals import ApprovalBroker
 from agent_host.attachments import content_for_llm
+from agent_host.call_log import call_meta, set_call_meta
 from agent_host.flow import (DATE_NOTE, NODES, Node, Route, allowed, already_asked, answering_question, ask_missing,
                              asks_list, check_missing, classify, missing_input, needs_date_note, only_pointing,
                              similar_block)
@@ -94,6 +95,10 @@ class Orchestrator:
         logging = self.store.get_config("turn_log") == "on"
         used = {"calls": 0, "prompt": 0, "completion": 0, "known": False, "steps": []}
         token = _USAGE.set(used)
+        # STT · 임베딩 호출 기록(#187)이 «누가 · 직무 · 대화»를 여기서 꺼낸다
+        account = self.store.get_account(author) if author else None
+        who = set_call_meta({"account": author, "role": account["role"] if account else None,
+                             "conversation": conversation_id})
         started, route, tools = time.monotonic(), None, []
         turn = self._run_turn(conversation_id, text, preset_id, author, images, audio)
         try:
@@ -111,10 +116,11 @@ class Orchestrator:
                 yield event
         finally:
             await turn.aclose()
-            try:
-                _USAGE.reset(token)
-            except ValueError:   # 앱이 연결을 끊어 다른 맥락에서 닫힐 때
-                pass
+            for var, tok in ((_USAGE, token), (call_meta, who)):
+                try:
+                    var.reset(tok)
+                except ValueError:   # 앱이 연결을 끊어 다른 맥락에서 닫힐 때
+                    pass
 
     async def _run_turn(self, conversation_id: str, text: str, preset_id: str,
                         author: str | None = None, images: list[dict] | None = None,

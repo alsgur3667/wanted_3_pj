@@ -7,13 +7,13 @@
 
 from __future__ import annotations
 
-import json
 import logging
-import threading
 import time
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+
+from agent_host.jsonl_keep import JsonlFile
 
 log = logging.getLogger("agent_host.trace")
 
@@ -73,17 +73,14 @@ class TurnTrace:
 
 
 class TraceLog:
-    """JSONL 파일 하나에 한 줄씩 덧붙인다(잠금 하나)."""
+    """JSONL 파일 하나에 한 줄씩 덧붙인다(잠금 하나). 30일이 지난 줄은 지운다(#187, jsonl_keep)."""
 
     def __init__(self, path: Path | str):
         self.path = Path(path)
-        self._lock = threading.Lock()
+        self._file = JsonlFile(self.path)
 
     def write(self, record: dict) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        line = json.dumps(record, ensure_ascii=False)
-        with self._lock, self.path.open("a", encoding="utf-8") as f:
-            f.write(line + "\n")
+        self._file.append(record)
 
     def safe_write(self, record: dict) -> None:
         try:

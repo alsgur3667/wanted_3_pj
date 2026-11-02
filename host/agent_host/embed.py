@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import math
+import time
 
 import httpx
 
@@ -29,6 +30,7 @@ class Embedder:
         self._http = http or httpx.Client(timeout=10)
         self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self._cache: dict[str, list[float]] = {}
+        self.log = None   # 호출 기록(call_log.ServiceLog, #187). 서버에 보낸 때만 한 줄(캐시에서 꺼낸 때는 호출이 없다)
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         """글마다 벡터. 한 번 바꾼 글은 다시 보내지 않는다(턴마다 최근 이슈 제목을 다시 쓰므로)."""
@@ -36,13 +38,21 @@ class Embedder:
         if todo:
             if len(self._cache) + len(todo) > CACHE_MAX:
                 self._cache.clear()
+            started, tokens = time.perf_counter(), None
             try:
                 r = self._http.post(f"{self.base_url}/embeddings", headers=self._headers,
                                     json={"model": self.model, "input": todo})
                 r.raise_for_status()
-                rows = sorted(r.json()["data"], key=lambda d: d["index"])
+                body = r.json()
+                rows = sorted(body["data"], key=lambda d: d["index"])
+                tokens = (body.get("usage") or {}).get("prompt_tokens")
             except (httpx.HTTPError, KeyError, ValueError) as e:
+                if self.log:
+                    self.log.record("embeddings", self.model, "embed", started, error=str(e) or type(e).__name__,
+                                    prompt_head=todo[0])
                 raise EmbedUnavailable(f"임베딩 서버({self.base_url}): {e}") from e
+            if self.log:
+                self.log.record("embeddings", self.model, "embed", started, prompt_tokens=tokens, prompt_head=todo[0])
             self._cache.update(zip(todo, (row["embedding"] for row in rows)))
         return [self._cache[t] for t in texts]
 

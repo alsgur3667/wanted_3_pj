@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
@@ -19,10 +20,12 @@ def logs(tmp_path):
                 " status) VALUES ('2026-10-26T05:00:00+00:00','jisoo','non_dev','node/intake','m',100,20,50,400,'ok')")
     con.commit()
     con.close()
-    rec = {"ts": "2026-10-26T14:00:01+09:00", "gpus": [{"i": 1, "used": 12000, "free": 12000, "total": 24000,
+    # 감시 기록은 «최근 N시간»으로 읽으므로 지금 시각으로 쓴다(고정 날짜면 이틀 뒤부터 시험이 깨진다)
+    now = datetime.now(timezone(timedelta(hours=9)))
+    rec = {"ts": now.isoformat(timespec="seconds"), "gpus": [{"i": 1, "used": 12000, "free": 12000, "total": 24000,
            "util": 30, "power_w": 120.5, "temp_c": 55}], "procs": [], "ram": {"total_mib": 64000, "avail_mib": 50000},
            "oct3": {"oct3-llm": "running"}}
-    (tmp_path / "gpu-2026-10.jsonl").write_text(json.dumps(rec) + "\n", encoding="utf-8")
+    (tmp_path / f"gpu-{now:%Y-%m}.jsonl").write_text(json.dumps(rec) + "\n", encoding="utf-8")
     return tmp_path
 
 

@@ -86,3 +86,25 @@ def test_row_without_uid_is_422(tmp_path):
     r = c.post("/log", json=[bad])
     assert r.status_code == 422
     assert _rows(db) == []
+
+
+def test_stt_row_keeps_audio_seconds(tmp_path):   # #187: STT 호출은 토큰 대신 오디오 길이
+    c, db = _client(tmp_path)
+    c.post("/log", json=[_row("s1", path="audio/transcriptions", model="whisper", task="stt", prompt_tokens=None,
+                              completion_tokens=None, prompt_head="", audio_sec=29.5)])
+    [row] = _rows(db)
+    assert row["path"] == "audio/transcriptions" and row["audio_sec"] == 29.5
+
+
+def test_old_db_gets_audio_sec_column(tmp_path):
+    db = tmp_path / "gateway.db"
+    con = sqlite3.connect(db)
+    con.executescript("""CREATE TABLE calls (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, client TEXT, account TEXT, role TEXT, task TEXT,
+      conversation TEXT, path TEXT, model TEXT, prompt_tokens INTEGER, completion_tokens INTEGER, ttft_ms INTEGER,
+      total_ms INTEGER, status TEXT, error TEXT, prompt_head TEXT, reply_head TEXT, uid TEXT);""")
+    con.commit()
+    con.close()
+    app = gw.create_app(db, "http://upstream", transport=httpx.MockTransport(lambda r: httpx.Response(200)), keep_days=9999)
+    TestClient(app).post("/log", json=[_row("a1", audio_sec=3.0)])
+    assert _rows(db)[0]["audio_sec"] == 3.0

@@ -31,6 +31,7 @@ from agent_host.picker import pick
 from agent_host import attachments as att_mod
 from agent_host.diarize import diarizer_from_env
 from agent_host.embed import embedder_from_env
+from agent_host.jsonl_keep import JsonlFile
 from agent_host.issue_format import DEFAULT_FORMATS
 from agent_host.transcribe import AUDIO_EXT, stt_from_env
 from agent_host.llm import LLM
@@ -140,7 +141,8 @@ _AUTO = object()   # credential_ring 기본값: 로컬 호스트면 윈도우 �
 
 def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracker_env=None,
                tracker_http=urllib_http, model_probe=None, gpu_probe=None, ocr=None, picker=pick,
-               flow: bool = False, require_token: bool | None = None, stt=None, credential_ring=_AUTO) -> FastAPI:
+               flow: bool = False, require_token: bool | None = None, stt=None, credential_ring=_AUTO,
+               call_log=None) -> FastAPI:
     host_dir = Path(host_dir)
     if str(host_dir) not in sys.path:
         sys.path.insert(0, str(host_dir))  # 에이전트가 fileflow·agent_host를 import한다
@@ -162,14 +164,21 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     env = Credentials(os.environ if tracker_env is None else tracker_env, credential_ring, managed)
     teams = TeamService(team_source or default_source())
     # 비슷한 이슈 찾기 임베딩(#151): 작업 도구 토큰과 달리 시험 · 시나리오도 셸의 EMBED_BASE_URL 을 따른다
-    workspace = Workspace(store, teams, env=env, http=tracker_http, embedder=embedder_from_env(os.environ))
+    embedder = embedder_from_env(os.environ)
+    if embedder is not None:
+        embedder.log = call_log   # 호출 기록(#187, call_log.ServiceLog). 없으면 남기지 않는다
+    workspace = Workspace(store, teams, env=env, http=tracker_http, embedder=embedder)
     restore_team_project(store, teams, DEFAULT_PRESET)
     # 경로 기록(턴마다 한 줄): DB 옆 trace.jsonl. 시나리오 채점 · 대시보드가 읽는다(설계 2026-10-26 5절)
     tracer = TraceLog(os.environ.get("AGENT_HOST_TRACE") or Path(db_path).parent / "trace.jsonl")
+    if stt is None:
+        stt = stt_from_env(os.environ)
+    if stt is not None and call_log is not None:
+        stt.log = call_log
     orchestrator = Orchestrator(registry, presets, store, llm, approvals, workspace=workspace, flow=flow,
                                 tracer=tracer, client=os.environ.get("AGENT_HOST_CLIENT") or "local-host",
-                                stt=stt if stt is not None else stt_from_env(os.environ), attachments=attachments,
-                                diarizer=diarizer_from_env(os.environ) if stt_from_env(os.environ) or stt else None,
+                                stt=stt, attachments=attachments,
+                                diarizer=diarizer_from_env(os.environ) if stt else None,
                                 stt_prompt=os.environ.get("STT_PROMPT") == "1")
 
     # 서버 호스트(바인딩이 127.0.0.1 밖)는 로그인 토큰으로 사람을 정한다. 로컬 호스트는 지금처럼 계정 헤더만 본다(위에서 정함)
@@ -199,6 +208,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     # 요청 기록(작업 11): 서버 호스트는 기본으로, 로컬 호스트는 AGENT_HOST_REQUEST_LOG 를 줄 때만 남긴다.
     # 한 줄 = 시각 · 누가 · 메서드 · 경로 · 상태 · 걸린 ms(스트리밍은 첫 응답까지). 토큰 · 본문은 남기지 않는다
     request_log = os.environ.get("AGENT_HOST_REQUEST_LOG") or (Path(db_path).parent / "requests.jsonl" if require_token else None)
+    request_file = JsonlFile(request_log) if request_log else None   # 30일이 지난 줄은 지운다(#187)
 
     @app.middleware("http")
     async def log_request(request: Request, call_next):
@@ -211,9 +221,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
                "method": request.method, "path": request.url.path, "status": response.status_code,
                "ms": round((time.perf_counter() - started) * 1000, 1)}
         try:
-            Path(request_log).parent.mkdir(parents=True, exist_ok=True)
-            with open(request_log, "a", encoding="utf-8") as f:
-                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+            request_file.append(row)
         except OSError as e:   # 기록을 못 남겨도 요청은 그대로 처리한다
             print(f"요청 기록 실패: {e}", file=sys.stderr)
         return response
@@ -535,6 +543,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     # --- 로컬 정리 요약(작업 14): 로컬 호스트가 숫자만 만들고, 앱이 로그인 토큰으로 서버 호스트에 올린다 ---
 
     summary_log = os.environ.get("AGENT_HOST_SUMMARY_LOG") or Path(db_path).parent / "local-summaries.jsonl"
+    summary_file = JsonlFile(summary_log, time_key="received")   # 30일이 지난 줄은 지운다(#187)
 
     def summary_enabled() -> bool:
         return store.get_config("local_summary") != "off"     # 기본은 켬. 설정에서 끈다
@@ -582,9 +591,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         except (ValueError, json.JSONDecodeError) as e:
             raise HTTPException(422, str(e)) from e
         row = {"received": datetime.now(timezone.utc).isoformat(timespec="seconds"), "account": me, "summary": summary}
-        Path(summary_log).parent.mkdir(parents=True, exist_ok=True)
-        with open(summary_log, "a", encoding="utf-8") as f:
-            f.write(json.dumps(row, ensure_ascii=False) + chr(10))
+        summary_file.append(row)
         return {"ok": True}
 
     @app.get("/trackers")

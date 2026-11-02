@@ -446,6 +446,20 @@ async def test_audio_deleted_after_failure(store, conv, tmp_path):
     assert att.get(rec["id"]) is None and llm.calls == []
 
 
+async def test_audio_stt_records_carry_turn_account(store, conv, tmp_path):
+    """받아쓰기 호출 기록(#187)에 그 턴의 «누가 · 직무 · 대화»가 붙는다. 받아쓰기는 다른 스레드에서 돈다."""
+    from agent_host.call_log import ServiceLog
+
+    store.ensure_demo()
+    orch, _, _, rec = _audio_setup(store, tmp_path, [TurnEnd("정리", [])], [{"text": "가"}, {"text": "나"}])
+    rows = []
+    orch.stt.log = ServiceLog(rows.append, client="jh-pc")
+    await collect(orch.run_turn(conv, "@매니저 회의 정리해 줘", "non_dev", author="jisoo", audio=[rec]))
+    assert len(rows) == 2
+    assert {(r["account"], r["role"], r["conversation"], r["task"]) for r in rows} == {("jisoo", "non_dev", conv, "stt")}
+    assert sum(r["audio_sec"] for r in rows) == pytest.approx(40, abs=1)
+
+
 async def test_audio_without_stt_configured(store, conv, tmp_path):
     orch, llm, att, rec = _audio_setup(store, tmp_path, [], [{"text": "가"}], stt=False)
     events = await collect(orch.run_turn(conv, "@매니저 회의 정리해 줘", "non_dev", audio=[rec]))
