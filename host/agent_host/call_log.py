@@ -309,13 +309,21 @@ def call_log_from_env(env, llm, db_path: Path):
     """(모델 연결, 보내는 쪽). CALL_LOG_URL 이 있으면 보내는 쪽을 만든다(STT · 임베딩 기록도 이리로 보낸다, #187).
     모델 연결은 게이트웨이를 거치지 않을 때 감싼다 — base_url 이 없거나(OpenAI 기본), 게이트웨이가 아닌 주소일 때
     (서버 호스트는 https://api.openai.com/v1 을 적는다). 게이트웨이를 거치는 호출은 게이트웨이가 기록한다(두 번 남지 않게)."""
+    sender = call_sender_from_env(env, db_path)
+    return (wrap_for_log(llm, sender, env), sender) if sender else (llm, None)
+
+
+def call_sender_from_env(env, db_path: Path) -> CallLogSender | None:
+    """호출 기록을 게이트웨이 POST /log 로 보내는 쪽. CALL_LOG_URL 이 없으면 None."""
     url = _log_url(env)
-    if not url:
-        return llm, None
-    sender = CallLogSender(url, Path(db_path).parent / "call-outbox.jsonl")
-    if _same_place(getattr(llm, "base_url", None) or "", url):
-        return llm, sender
-    return RecordingLLM(llm, sender.submit, client=env.get("AGENT_HOST_CLIENT") or "local-host"), sender
+    return CallLogSender(url, Path(db_path).parent / "call-outbox.jsonl") if url else None
+
+
+def wrap_for_log(llm, sender: CallLogSender, env):
+    """게이트웨이를 거치지 않는 모델 연결만 감싼다(모델 전환에서 두 벌을 따로 감싼다)."""
+    if _same_place(getattr(llm, "base_url", None) or "", sender.url):
+        return llm
+    return RecordingLLM(llm, sender.submit, client=env.get("AGENT_HOST_CLIENT") or "local-host")
 
 
 def start_background(app, sender: CallLogSender, every: float = 300) -> None:

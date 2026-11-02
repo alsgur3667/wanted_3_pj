@@ -166,6 +166,30 @@ void main() {
     expect(find.text('서버 감시 도구 연결 전'), findsOneWidget);
   });
 
+  testWidgets('모델 상태 카드의 드롭다운으로 서버 · GPT · 자동을 바꾼다', (tester) async {
+    final host = FakeHost();
+    final ctrl = await pump(tester, host);
+    await ctrl.chooseAccount('hyunwoo');
+    await tester.pumpAndSettle();
+    expect(find.text('서버 모델'), findsOneWidget);          // 지금 고른 것
+    await tester.tap(find.text('서버 모델'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('GPT').last);
+    await tester.pumpAndSettle();
+    expect(host.modelChoice['choice'], 'gpt');
+    expect(find.text('gpt-5.6-luna'), findsWidgets);        // 카드 · 왼쪽 상태 줄의 모델 이름도 바로 바뀐다
+    expect(find.text('qwen'), findsNothing);
+  });
+
+  testWidgets('모델을 바꿀 수 없는 호스트면 드롭다운이 없다', (tester) async {
+    final host = FakeHost()..modelChoice = {'choice': null, 'options': [], 'used': null};
+    final ctrl = await pump(tester, host);
+    await ctrl.chooseAccount('hyunwoo');
+    await tester.pumpAndSettle();
+    expect(find.text('서버 모델'), findsNothing);
+    expect(find.text('모델 상태'), findsOneWidget);
+  });
+
   testWidgets('화면 배율이 큰 창(1280×720)에서도 모델 상태 · GPU · 에이전트가 보인다', (tester) async {
     tester.view.physicalSize = const Size(2560, 1440);
     tester.view.devicePixelRatio = 2;

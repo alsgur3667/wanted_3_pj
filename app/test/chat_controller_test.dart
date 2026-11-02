@@ -58,6 +58,16 @@ class FakeHost {
     'gpu': {'available': false, 'message': '서버 감시 도구 연결 전'},
   };
   final List<Map<String, dynamic>> saved = [];
+  // 모델 전환(GET · PUT /model/choice). options 를 비우면 바꿀 수 없는 호스트
+  Map<String, dynamic> modelChoice = {
+    'choice': 'server',
+    'used': null,
+    'options': [
+      {'id': 'server', 'label': '서버 모델', 'model': 'qwen', 'where': '127.0.0.1:8210'},
+      {'id': 'gpt', 'label': 'GPT', 'model': 'gpt-5.6-luna', 'where': 'api.openai.com'},
+      {'id': 'auto', 'label': '자동(서버 → 안 되면 GPT)', 'model': null, 'where': null},
+    ],
+  };
   // 앱에서 넣은 토큰(키 → 값). 응답에는 값 대신 저장 여부만, 비밀이 아닌 칸만 값을 준다
   final Map<String, String> secrets = {};
   bool credentialsWritable = true;
@@ -125,6 +135,19 @@ class FakeHost {
         if (path == '/agents') return json({'agents': [], 'failures': {}});
         if (path == '/accounts') return json(accounts);
         if (path == '/status') return json(status);
+        if (path == '/model/choice') {
+          if (req.method == 'PUT') {
+            final choice = (jsonDecode(req.body) as Map)['choice'];
+            modelChoice = {...modelChoice, 'choice': choice};
+            final opt = (modelChoice['options'] as List).cast<Map>().firstWhere((o) => o['id'] == choice);
+            status = {
+              ...status,
+              'model': {'name': opt['model'] ?? 'qwen', 'where': opt['where'] ?? '127.0.0.1:8210', 'ok': true,
+                'message': '응답함', 'choice': choice},
+            };
+          }
+          return json(modelChoice);
+        }
         if (path == '/pick') {
           final kind = (jsonDecode(req.body) as Map)['kind'];
           pickCount++;
@@ -405,6 +428,29 @@ void main() {
     await ctrl.refreshStatus();
     expect((ctrl.status!['model'] as Map)['ok'], isTrue);
     expect((ctrl.status!['gpu'] as Map)['available'], isFalse);
+  });
+
+  test('모델 상태를 읽을 때 고를 수 있는 모델도 함께 읽는다', () async {
+    final ctrl = await signedIn(FakeHost(), 'hyunwoo');
+    await ctrl.refreshStatus();
+    expect(ctrl.modelChoice!['choice'], 'server');
+    expect((ctrl.modelChoice!['options'] as List).map((o) => o['id']), ['server', 'gpt', 'auto']);
+  });
+
+  test('드롭다운에서 모델을 바꾸면 호스트에 저장하고 상태를 다시 읽는다', () async {
+    final host = FakeHost();
+    final ctrl = await signedIn(host, 'hyunwoo');
+    await ctrl.setModelChoice('gpt');
+    expect(host.modelChoice['choice'], 'gpt');
+    expect(ctrl.modelChoice!['choice'], 'gpt');
+    expect((ctrl.status!['model'] as Map)['name'], 'gpt-5.6-luna');   // 예전 값이 남지 않는다
+  });
+
+  test('모델을 바꿀 수 없는 호스트면 고를 것이 없다', () async {
+    final host = FakeHost()..modelChoice = {'choice': null, 'options': [], 'used': null};
+    final ctrl = await signedIn(host, 'hyunwoo');
+    await ctrl.refreshStatus();
+    expect(ctrl.canSwitchModel, isFalse);
   });
 
   test('홈의 파일 정리 카드는 프로젝트 밖 내 대화를 연다', () async {

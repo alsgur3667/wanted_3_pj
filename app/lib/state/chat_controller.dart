@@ -48,6 +48,12 @@ class ChatController extends ChangeNotifier {
   Map<String, dynamic>? status;
   bool checkingStatus = false;
 
+  /// 모델 관리 드롭다운: {choice, options, used}. options 가 비면(바꿀 수 없는 호스트) 드롭다운을 숨긴다
+  Map<String, dynamic>? modelChoice;
+  bool switchingModel = false;
+  bool get canSwitchModel => ((modelChoice?['options'] as List?) ?? const []).isNotEmpty;
+  Timer? _statusPoll;
+
   /// 홈의 최근 대화와 왼쪽 «내 대화»(프로젝트 밖 대화)
   List<Map<String, dynamic>> recent = [];
   List<Map<String, dynamic>> personal = [];
@@ -267,8 +273,29 @@ class ChatController extends ChangeNotifier {
         'gpu': {'available': false, 'message': ''},
       };
     }
+    try {
+      modelChoice = await client.modelChoice();
+    } on Exception {
+      modelChoice = null; // 예전 호스트(이 API 가 없음)면 드롭다운을 숨긴다
+    }
     checkingStatus = false;
     notifyListeners();
+  }
+
+  /// 드롭다운에서 모델을 고른다. 호스트에 저장한 뒤 상태를 다시 읽는다(예전 이름이 남지 않게)
+  Future<void> setModelChoice(String choice) async {
+    switchingModel = true;
+    notifyListeners();
+    try {
+      modelChoice = await client.setModelChoice(choice);
+    } on Exception catch (e) {
+      status = {
+        ...?status,
+        'model': {...?(status?['model'] as Map?)?.cast<String, dynamic>(), 'ok': false, 'message': '모델을 바꾸지 못했다: $e'},
+      };
+    }
+    switchingModel = false;
+    await refreshStatus();
   }
 
   /// 프로젝트 밖의 «내 대화»를 새로 열어 바로 쓴다. hint는 입력칸 안내(예: 파일 정리 예시).
@@ -387,6 +414,7 @@ class ChatController extends ChangeNotifier {
 
   void signOut() {
     _poll?.cancel();
+    _statusPoll?.cancel();
     me = null;
     client.account = null;
     client.token = null;
@@ -402,12 +430,16 @@ class ChatController extends ChangeNotifier {
     _poll?.cancel();
     final every = pollEvery;
     if (every != null) _poll = Timer.periodic(every, (_) => refreshOpen());
+    // 모델 상태도 30초마다 다시 읽는다. 호스트를 끄거나 모델을 바꿔도 예전 값이 남아 있었다(11/02)
+    _statusPoll?.cancel();
+    if (every != null) _statusPoll = Timer.periodic(const Duration(seconds: 30), (_) => refreshStatus());
   }
 
   @override
   void dispose() {
     theme.dispose();
     _poll?.cancel();
+    _statusPoll?.cancel();
     super.dispose();
   }
 

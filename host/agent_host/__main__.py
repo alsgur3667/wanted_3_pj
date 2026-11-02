@@ -17,8 +17,9 @@ import uvicorn
 from dotenv import load_dotenv
 
 from agent_host.api import create_app
-from agent_host.call_log import ServiceLog, call_log_from_env, start_background, turn_log_from_env
-from agent_host.llm import OpenAILLM
+from agent_host.call_log import (ServiceLog, call_log_from_env, call_sender_from_env, start_background,
+                                 turn_log_from_env, wrap_for_log)
+from agent_host.llm import OpenAILLM, SwitchLLM, models_from_env
 
 HOST_DIR = Path(__file__).resolve().parent.parent
 
@@ -32,14 +33,27 @@ def settings(env: Mapping[str, str], home: Path | None = None) -> dict:
             "db": Path(env.get("AGENT_HOST_DB") or Path(home) / "AgentHost" / "host.db")}
 
 
+def llm_from_env(env: Mapping[str, str], db_path: Path):
+    """(모델 연결, 호출 기록 보내는 쪽). LLM_SERVER_* · LLM_GPT_* 가 있으면 둘을 바꿔 쓰는 SwitchLLM(앱 드롭다운 ·
+    demo-host.bat, 켤 때 LLM_DEFAULT), 없으면 예전처럼 OPENAI_* 한 벌.
+    호출 기록(CALL_LOG_URL): 게이트웨이를 거치는 모델은 게이트웨이가 남기고, 그 밖(GPT)은 호스트가 보낸다(두 번 남지 않게)."""
+    picked = models_from_env(env)
+    if picked is None:
+        llm = OpenAILLM(env.get("OPENAI_API_KEY"), env.get("OPENAI_MODEL"), env.get("OPENAI_BASE_URL") or None,
+                        env.get("OPENAI_REASONING_EFFORT") or None)
+        return call_log_from_env(env, llm, db_path)
+    models, choice = picked
+    sender = call_sender_from_env(env, db_path)
+    if sender:
+        models = {k: wrap_for_log(m, sender, env) for k, m in models.items()}
+    return SwitchLLM(models, choice), sender
+
+
 def main() -> None:
     load_dotenv(HOST_DIR / ".env")
     s = settings(os.environ)
-    llm = OpenAILLM(os.getenv("OPENAI_API_KEY"), os.getenv("OPENAI_MODEL"), os.getenv("OPENAI_BASE_URL") or None,
-                    os.getenv("OPENAI_REASONING_EFFORT") or None)
-    # 호출 기록을 팀 서버 게이트웨이로 보낸다(CALL_LOG_URL, 못 보내면 모아 두었다가 다시).
-    # LLM 은 OpenAI 로 바로 갈 때만 감싸고(게이트웨이를 거치면 게이트웨이가 남긴다), STT · 임베딩은 늘 호스트가 남긴다
-    llm, sender = call_log_from_env(os.environ, llm, s["db"])
+    # 호출 기록을 팀 서버 게이트웨이로 보낸다(CALL_LOG_URL, 못 보내면 모아 두었다가 다시). STT · 임베딩은 늘 호스트가 남긴다
+    llm, sender = llm_from_env(os.environ, s["db"])
     call_log = ServiceLog(sender.submit, os.getenv("AGENT_HOST_CLIENT") or "local-host") if sender else None
     # 경로 기록(턴마다 한 줄)도 같은 게이트웨이 POST /turns 로 올린다(#188). 로컬 trace.jsonl 사본은 그대로 남긴다
     turns = turn_log_from_env(os.environ, s["db"])
