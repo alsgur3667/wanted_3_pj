@@ -112,8 +112,9 @@ def list_tasks(ctx: ToolContext, limit: int = 10) -> dict:
         raise ToolError(str(e)) from e
     if not items:
         return {"summary": f"{where}에 항목이 없다", "table": None}
+    # 진행 보고가 있으면 내용 칸을 붙인다(«언제 고쳐져요?»에 보고의 예정 · 원인으로 답하게, 11/02)
     return {"summary": f"{where}의 최근 항목 {len(items)}개",
-            "table": _rows(ctx, items)}
+            "table": _rows(ctx, items, note=any(i.note for i in items))}
 
 
 @tool

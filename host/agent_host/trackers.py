@@ -119,8 +119,12 @@ class GitHubTracker(_Base):
         return f"GitHub 저장소 {self.target}"
 
     def list_items(self, limit: int = 10) -> list[Item]:
-        data = self._call("GET", f"{self.API}/repos/{self.target}/issues?state=open&per_page={limit}")
-        return [Item(f"#{i['number']}", i["title"], i["html_url"], "열림") for i in data if "pull_request" not in i]
+        """열린 이슈(PR 빼고) limit 개. GitHub 는 PR 도 이슈로 세어 주므로 넉넉히 받아 거른 뒤 자른다(11/02: 5개를 달라면
+        PR 이 섞여 4개가 됐다). 진행 보고에는 본문 앞부분을 붙인다 — 목록만 보고도 «내일 고칠 예정»을 알게."""
+        data = self._call("GET", f"{self.API}/repos/{self.target}/issues?state=open&per_page=100")
+        return [Item(f"#{i['number']}", i["title"], i["html_url"], "열림",
+                     _note(i.get("body")) if str(i.get("title", "")).startswith(REPORT_TITLE) else "")
+                for i in data if "pull_request" not in i][:limit]
 
     def list_pulls(self, limit: int = 10) -> list[Item]:
         """열린 PR. 초안(draft)은 «작성 중», 나머지는 «리뷰 대기»."""
