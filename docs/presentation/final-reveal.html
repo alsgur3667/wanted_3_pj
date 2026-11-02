@@ -546,6 +546,69 @@ html,body{background:var(--paper)}
   <p class="sub">처리 순서 · 구조 · 시험 결과</p>
 </section>
 
+<!-- 구조: 중간 발표 7장 배치를 최종 덱 스타일로, 구성은 지금으로(서버에 게이트웨이 · 운영 대시보드, 캡처 읽기는 PC OCR, 작업 도구 GitHub · Notion) -->
+<section class="full">
+  <svg class="pic" viewBox="0 0 1600 900" role="img" aria-label="AI Agency 시스템 구조. 사용자 PC에는 Flutter 앱과 에이전트 호스트(팀 전담 매니저, 직원 넷, 코드 규칙 · 승인, 글자 읽기)가 있다. 부트캠프 GPU 서버에는 게이트웨이, 대시보드, LLM, STT가 있고 임베딩은 아직 쓰지 않는다. 작업 도구에는 승인 후에만 기록한다">
+  <text class="t" x="800" y="118" text-anchor="middle" fill="#1D1D1F" style="font-size:64px">AI Agency 시스템 구조.</text>
+
+  <rect x="88" y="200" width="420" height="620" rx="36" fill="#F5F5F7"/>
+  <rect x="580" y="200" width="560" height="620" rx="36" fill="#F5F5F7"/>
+  <rect x="1212" y="200" width="300" height="196" rx="36" fill="#F5F5F7"/>
+  <rect x="1212" y="436" width="300" height="384" rx="36" fill="#F5F5F7"/>
+  <g font-size="26" font-weight="700" fill="#86868B"><text x="120" y="250">사용자 PC</text><text x="612" y="250">부트캠프 GPU 서버</text><text x="1244" y="250">External AI</text><text x="1244" y="486">작업 도구</text></g>
+
+  <!-- 사용자 PC -->
+  <g filter="url(#sh)"><rect x="120" y="272" width="356" height="178" rx="24" fill="#fff"/></g>
+  <text x="148" y="318" font-size="28" font-weight="800" fill="#1D1D1F">Flutter 앱</text>
+  <rect x="148" y="336" width="144" height="46" rx="12" fill="#1D1D1F"/><text x="220" y="367" text-anchor="middle" font-size="20" font-weight="700" fill="#F5F5F7">채팅 · 승인</text>
+  <rect x="304" y="336" width="144" height="46" rx="12" fill="#F5F5F7"/><text x="376" y="367" text-anchor="middle" font-size="20" font-weight="700" fill="#1D1D1F">처리 기록</text>
+  <text x="148" y="418" font-size="18" fill="#86868B">요청 · 질문 · 캡처 · 녹음</text>
+  <path d="M298 456V486" stroke="#1D1D1F" stroke-width="3" marker-end="url(#ah)"/>
+  <g filter="url(#sh)"><rect x="120" y="498" width="356" height="306" rx="28" fill="#1D1D1F"/></g>
+  <text x="148" y="544" font-size="28" font-weight="800" fill="#F5F5F7">에이전트 호스트</text>
+  <rect x="148" y="560" width="300" height="46" rx="12" fill="#3A3A3C"/><text x="298" y="591" text-anchor="middle" font-size="21" font-weight="700" fill="#F5F5F7">팀 전담 매니저</text>
+  <g font-size="20" font-weight="700" fill="#1D1D1F" text-anchor="middle">
+    <rect x="148" y="616" width="144" height="42" rx="10" fill="#F5F5F7"/><text x="220" y="644">접수</text>
+    <rect x="304" y="616" width="144" height="42" rx="10" fill="#F5F5F7"/><text x="376" y="644">회의 서기</text>
+    <rect x="148" y="668" width="144" height="42" rx="10" fill="#F5F5F7"/><text x="220" y="696">보고</text>
+    <rect x="304" y="668" width="144" height="42" rx="10" fill="#F5F5F7"/><text x="376" y="696">통역</text>
+  </g>
+  <rect x="148" y="724" width="144" height="44" rx="10" fill="#0071E3"/><text x="220" y="753" text-anchor="middle" font-size="18" font-weight="700" fill="#fff">코드 규칙 · 승인</text>
+  <rect x="304" y="724" width="144" height="44" rx="10" fill="#3A3A3C"/><text x="376" y="753" text-anchor="middle" font-size="18" font-weight="700" fill="#F5F5F7">글자 읽기 OCR</text>
+
+  <!-- GPU 서버 -->
+  <g filter="url(#sh)" fill="#fff"><rect x="612" y="274" width="496" height="84" rx="20"/><rect x="612" y="370" width="496" height="84" rx="20"/><rect x="612" y="562" width="496" height="84" rx="20"/></g>
+  <g filter="url(#sh)"><rect x="612" y="466" width="496" height="84" rx="20" fill="#1D1D1F"/></g>
+  <rect x="612" y="658" width="496" height="84" rx="20" fill="none" stroke="#C7C7CC" stroke-width="2" stroke-dasharray="8 8"/>
+  <g font-size="28" font-weight="800">
+    <text x="644" y="326" fill="#1D1D1F">게이트웨이</text><text x="644" y="422" fill="#1D1D1F">대시보드</text><text x="644" y="518" fill="#F5F5F7">LLM</text><text x="644" y="614" fill="#1D1D1F">STT</text><text x="644" y="710" fill="#AEAEB2">임베딩</text>
+  </g>
+  <g font-size="21">
+    <text x="830" y="324" fill="#86868B">모델 호출 기록</text><text x="830" y="420" fill="#86868B">호출 · GPU · 사용량</text><text x="830" y="516" fill="#F5F5F7">분류 · 초안 · 통역 · 보고</text><text x="830" y="612" fill="#86868B">회의 녹음 → 글</text><text x="830" y="708" fill="#AEAEB2">아직 쓰지 않음</text>
+  </g>
+  <text x="860" y="790" text-anchor="middle" font-size="21" fill="#86868B">vLLM · GPU 한 장</text>
+
+  <!-- External AI · 작업 도구 -->
+  <g filter="url(#sh)" fill="#fff"><rect x="1244" y="278" width="236" height="86" rx="20"/><rect x="1244" y="512" width="236" height="70" rx="20"/><rect x="1244" y="596" width="236" height="70" rx="20"/></g>
+  <rect x="1244" y="680" width="236" height="70" rx="20" fill="none" stroke="#C7C7CC" stroke-width="2" stroke-dasharray="8 8"/>
+  <g text-anchor="middle" font-weight="800">
+    <text x="1362" y="318" font-size="24" fill="#1D1D1F">OpenAI API</text>
+    <text x="1362" y="556" font-size="24" fill="#1D1D1F">GitHub</text><text x="1362" y="640" font-size="24" fill="#1D1D1F">Notion</text><text x="1362" y="724" font-size="24" fill="#AEAEB2">Jira · Slack</text>
+  </g>
+  <text x="1362" y="348" text-anchor="middle" font-size="18" fill="#86868B">설정으로 바꿀 때</text>
+  <text x="1362" y="790" text-anchor="middle" font-size="21" fill="#86868B">승인 후에만 기록</text>
+
+  <!-- 연결 -->
+  <path d="M482 640H566" stroke="#1D1D1F" stroke-width="3" marker-end="url(#ah)"/>
+  <path d="M476 300H530V178H1300V188" stroke="#86868B" stroke-width="3" stroke-dasharray="8 7" fill="none" marker-end="url(#ah)"/>
+  <path d="M298 810V856H1362V832" stroke="#0071E3" stroke-width="3" stroke-dasharray="8 7" fill="none" marker-end="url(#ah)"/>
+  <g text-anchor="middle" font-size="20" font-weight="700">
+    <text x="525" y="624" fill="#1D1D1F">서버 모델</text><text x="880" y="166" fill="#86868B">대체 연결</text><text x="830" y="884" fill="#0071E3">읽기 · 승인 후 쓰기</text>
+  </g>
+  </svg>
+  <aside class="notes">중간 발표 7장 구조 그림을 지금 구성으로 고쳤습니다. 사용자 PC: Flutter 앱(채팅 · 승인 카드 · 처리 기록 보기)과 에이전트 호스트(FastAPI). 호스트 안의 팀 전담 매니저가 의도를 9가지로 나누고 되묻고 직원 넷에게 넘깁니다. 흔들리는 판단은 코드 규칙이 먼저 정하고, 기록을 바꾸는 일은 승인 카드를 거칩니다. 캡처는 서버 Vision 대신 PC 안의 PaddleOCR이 읽어 이미지가 PC 밖으로 나가지 않습니다. 부트캠프 GPU 서버: 게이트웨이가 모델 호출을 기록하고, 운영 대시보드(앱과 별도 웹, ssh 터널로 봄)가 호출 · GPU · 사용량을 보여 줍니다. vLLM으로 LLM(Qwen3-VL-8B AWQ 4비트)과 STT(Whisper turbo)가 돕니다. 임베딩(KURE-v1)은 아직 서비스 흐름에 쓰지 않습니다. 작업 도구는 GitHub · Notion을 실제로 연결했고 Jira · Slack은 연결 코드와 가짜 HTTP 시험까지 했습니다. 근거 docs/planning/2026-10-29-project-structure.md.</aside>
+</section>
+
 <!-- 12 -->
 <section class="full night" data-background-color="#000000">
  <svg class="pic" viewBox="0 0 1600 900" role="img" aria-label="창구 하나가 말을 받아 접수 담당, 통역 담당, 회의 서기, 보고 담당 넷에게 나눠 준다">
@@ -691,48 +754,6 @@ html,body{background:var(--paper)}
   </div>
   <aside class="notes">신입 직원에게 일을 맡길 때 누가 부탁했는지, 우리 팀이 어떤지, 네 역할이 뭔지, 꼭 지킬 것을 알려 주듯이, AI 에게도 요청마다 프롬프트를 붙여 보냅니다. 프롬프트는 네 칸입니다. ① 말한 사람 — 개발자인지 비개발자인지에 따라 말투가 바뀝니다 ② 우리 팀 — 구성원 · 채널 · 팀 지침 ③ 네 역할 — 이 일을 맡은 직원(접수 · 통역 · 회의 서기 · 보고)의 지시 ④ 꼭 지킬 것 — 모든 직원 공통(조회하지 않은 사실은 쓰지 않는다, 모르면 확인 필요라고 쓴다, 한 일만 했다고 말한다). 그래서 지수의 "결제 금액이 이상해요"에 접수 담당이 기기와 빈도만 되묻습니다. 프롬프트는 직원 · 단계마다 한 폴더(host/prompts/)에 파일로 있습니다. 모델에게 하는 말은 prompt.md 에, 모델에게 맡기지 않고 코드가 지키는 값(쓸 수 있는 도구, 되묻는 기준)은 같은 자리의 rules.yaml 에 둡니다. 말투와 내용은 프롬프트가, 반복해서 틀리는 판단은 코드가 맡는 구조이고, 다음 장이 그 예입니다.</aside>
 </section>
-<!-- 구현 중 해결한 문제: 지어낸 담당 이름 하나만 -->
-<section class="full">
- <svg class="pic" viewBox="0 0 1600 900" role="img" aria-label="AI가 조회 결과에 없는 '현우가 작업해야 해요'를 붙였다. 프롬프트에 구성원 목록이 있어서 짐작한 것이었다. 통역 · 진행 답변에는 목록을 빼고 보내자 지어낸 이름이 7건에서 0건이 됐다">
-  <text class="t" x="800" y="140" text-anchor="middle" fill="#1D1D1F">없는 담당자를 지어냈습니다.</text>
-  <!-- 문제 -->
-  <text x="290" y="250" text-anchor="middle" font-size="26" fill="#86868B">AI의 답</text>
-  <g filter="url(#sh)"><rect x="90" y="280" width="400" height="200" rx="30" fill="#fff"/></g>
-  <text x="130" y="350" font-size="30" font-weight="600" fill="#1D1D1F">결제 오류는 확인 중이고,</text>
-  <rect x="124" y="380" width="128" height="54" rx="10" fill="#FFE5E5"/>
-  <text x="130" y="420" font-size="30" font-weight="800" fill="#D70015">현우가</text>
-  <text x="262" y="420" font-size="30" font-weight="600" fill="#1D1D1F">작업해야 해요</text>
-  <text x="290" y="540" text-anchor="middle" font-size="26" fill="#86868B">조회 결과에 없는 이름</text>
-  <path d="M510 380H580" stroke="#1D1D1F" stroke-width="5" marker-end="url(#ah)"/>
-  <!-- 원인: 프롬프트의 구성원 목록 -->
-  <text x="800" y="250" text-anchor="middle" font-size="26" fill="#86868B">원인 · 프롬프트</text>
-  <g filter="url(#sh)"><rect x="600" y="280" width="400" height="200" rx="24" fill="#fff"/></g>
-  <rect x="600" y="280" width="400" height="56" rx="24" fill="#F5F5F7"/>
-  <text x="630" y="318" font-size="24" font-weight="800" fill="#1D1D1F">우리 팀</text>
-  <rect x="624" y="352" width="352" height="56" rx="10" fill="#FFE5E5"/>
-  <text x="640" y="390" font-size="28" font-weight="700" fill="#D70015">구성원 · 현우(개발) …</text>
-  <text x="640" y="450" font-size="28" font-weight="600" fill="#86868B">채널 · 팀 지침</text>
-  <text x="800" y="540" text-anchor="middle" font-size="26" fill="#86868B">목록을 보고 짐작했다</text>
-  <path d="M1020 380H1090" stroke="#1D1D1F" stroke-width="5" marker-end="url(#ah)"/>
-  <!-- 해결: 목록을 뺀 프롬프트 -->
-  <text x="1310" y="250" text-anchor="middle" font-size="26" fill="#86868B">해결 · 코드가 빼고 보냄</text>
-  <g filter="url(#sh)"><rect x="1110" y="280" width="400" height="200" rx="24" fill="#fff"/></g>
-  <rect x="1110" y="280" width="400" height="56" rx="24" fill="#F5F5F7"/>
-  <text x="1140" y="318" font-size="24" font-weight="800" fill="#1D1D1F">우리 팀</text>
-  <rect x="1134" y="352" width="352" height="56" rx="10" fill="none" stroke="#C7C7CC" stroke-width="3" stroke-dasharray="10 8"/>
-  <text x="1310" y="390" text-anchor="middle" font-size="26" fill="#C7C7CC">통역 · 진행 답변엔 없음</text>
-  <text x="1150" y="450" font-size="28" font-weight="600" fill="#86868B">채널 · 팀 지침</text>
-  <!-- 결과 -->
-  <g text-anchor="middle" font-weight="800">
-   <text x="660" y="770" font-size="170" fill="#C7C7CC">7</text>
-   <text x="800" y="750" font-size="90" font-weight="300" fill="#C7C7CC">→</text>
-   <text x="940" y="770" font-size="200" fill="#1D1D1F">0</text>
-  </g>
-  <text x="800" y="830" text-anchor="middle" font-size="26" fill="#86868B">지어낸 담당 이름 · 같은 시험 3번</text>
- </svg>
-  <aside class="notes">구현 중 가장 오래 붙잡은 문제 하나입니다. 지수가 "결제 오류 어떻게 돼요?"라고 물었을 때, 통역 답이 조회 결과에 없는 담당 이름("현우가 작업해야")을 붙였습니다. 같은 시험 3번에 7건이었습니다. 처음에는 지시문에 "담당을 짐작하지 말라"고 썼지만(통역 지시문 2판, PR #135) 그대로 남았습니다. 원인은 프롬프트의 "우리 팀" 칸에 구성원 목록이 들어 있어서, 작은 모델이 목록에서 그럴듯한 이름을 골라 붙인 것이었습니다. 통역 · 진행 답변 단계에는 구성원 목록 두 줄을 코드가 빼고 보내자 0건이 됐습니다(PR #143). 같은 방식으로 비개발자 답의 "이슈"라는 말도 지시문으로는 42개 중 30개에 남았고, 코드가 "등록한 문제"로 바꿔 보내자 2개로 줄었습니다(PR #158). 기준: 말투 · 내용은 프롬프트가, 반복해서 틀리는 판단은 코드가 맡습니다. 규칙이 늘면 관리할 것도 늘어나는 것이 한계입니다.</aside>
-</section>
-
 <!-- 14 -->
 <section>
   <h2>같은 질문 78개,<br>몇 개를 제대로 답했나</h2>
@@ -778,27 +799,6 @@ html,body{background:var(--paper)}
   <text x="1000" y="778" text-anchor="middle" font-size="22" fill="#86868B">회의 녹음 요약</text>
  </svg>
   <aside class="notes">사람은 무엇을 만들지, 어디까지 할지, 결과가 맞는지를 정했고 에이전트는 코드 · 시험 · 문서를 짰습니다. 고민혁은 PRD와 기획, Flutter 앱과 호스트, 핵심 흐름(의도 분류 · 노드), 직원 넷 구조, 비개발자 흐름과 처리 기록, 발표 덱을 맡았습니다. 박준호는 서버(vLLM · 게이트웨이 · 대시보드), 회의 서기(받아쓰기 · 화자 구분), 직군별 답 품질 측정과 코드 규칙, 흐름 설명 자료를 맡았습니다. 둘 다 Claude Code로 구현했고, 10/15 이후 커밋 405개 중 298개에 Claude Code가 공동 작성자로 남아 있습니다. Codex는 중간 발표 근거 조사 116건을 모았고(PR #35), 회의 녹음은 Alt로 요약해 회의록 Skill로 옮겼습니다(PR #41). PR은 고민혁 48개 · 박준호 53개입니다.</aside>
-</section>
-
-<!-- 간트: 담당 색 · 선후 관계 선 · 실제 일정(막대 끝은 PR 병합일) -->
-<section class="full">
- <svg class="pic" viewBox="0 0 1600 900" role="img" aria-label="10월 16일부터 11월 1일까지의 실제 일정. 고민혁은 기획 · 앱 · 직원 넷 · 비개발자 흐름, 박준호는 근거 조사 · 서버 · 회의 서기 · 품질 측정을 맡았고, 서버와 앱이 끝난 뒤 핵심 흐름을 함께 만들었다">
-  <defs><linearGradient id="both" x1="0" x2="1"><stop offset=".5" stop-color="#1D1D1F"/><stop offset=".5" stop-color="#0071E3"/></linearGradient>
-   <marker id="ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#86868B"/></marker></defs>
-  <text class="t" x="800" y="130" text-anchor="middle" fill="#1D1D1F" style="font-size:64px">17일, 이렇게 나눠 이었습니다.</text>
-  <rect x="952" y="232" width="128" height="570" fill="#F5F5F7"/>
-  <path d="M920 222V810" stroke="#C7C7CC" stroke-width="3" stroke-dasharray="6 8"/><text x="920" y="210" text-anchor="middle" font-size="24" font-weight="700" fill="#1D1D1F">중간 발표 10/23</text><path d="M1496 222V810" stroke="#C7C7CC" stroke-width="3" stroke-dasharray="6 8"/><text x="1496" y="210" text-anchor="end" font-size="24" font-weight="700" fill="#1D1D1F">최종 발표 11/1</text>
-  <text x="410" y="280" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">기획 · PRD</text><text x="410" y="336" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">근거 조사</text><text x="410" y="392" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">서버 · 모델 서빙</text><text x="410" y="448" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">앱 · 호스트</text><text x="410" y="504" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">핵심 흐름</text><text x="410" y="560" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">회의 서기</text><text x="410" y="616" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">직원 넷 구조</text><text x="410" y="672" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">품질 측정 · 코드 규칙</text><text x="410" y="728" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">비개발자 흐름 · 처리 기록</text><text x="410" y="784" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">발표 · 시연 준비</text>
-  <rect class="gb" style="--a:0" x="440" y="258" width="440" height="32" rx="8" fill="#1D1D1F"/><rect class="gb" style="--a:3" x="632" y="314" width="120" height="32" rx="8" fill="#0071E3"/><rect class="gb" style="--a:3" x="632" y="370" width="504" height="32" rx="8" fill="#0071E3"/><rect class="gb" style="--a:3" x="632" y="426" width="312" height="32" rx="8" fill="#1D1D1F"/><rect class="gb" style="--a:10" x="1080" y="482" width="120" height="32" rx="8" fill="url(#both)"/><rect class="gb" style="--a:11" x="1144" y="538" width="56" height="32" rx="8" fill="#0071E3"/><rect class="gb" style="--a:12" x="1208" y="594" width="56" height="32" rx="8" fill="#1D1D1F"/><rect class="gb" style="--a:12" x="1208" y="650" width="184" height="32" rx="8" fill="#0071E3"/><rect class="gb" style="--a:13" x="1272" y="706" width="56" height="32" rx="8" fill="#1D1D1F"/><rect class="gb" style="--a:14" x="1336" y="762" width="184" height="32" rx="8" fill="url(#both)"/>
-  <g fill="none" stroke="#86868B" stroke-width="3" marker-end="url(#ah2)"><path d="M1096 402V476"/><path d="M944 442H1096V476"/><path d="M1160 514V532"/><path d="M1200 498H1224V588"/><path d="M1224 626V644"/><path d="M1352 682V756"/></g>
-  <text x="468" y="850" text-anchor="middle" font-size="22" fill="#86868B">10/16</text><text x="660" y="850" text-anchor="middle" font-size="22" fill="#86868B">10/19</text><text x="1108" y="850" text-anchor="middle" font-size="22" fill="#86868B">10/26</text><text x="1364" y="850" text-anchor="middle" font-size="22" fill="#86868B">10/30</text>
-  <g font-size="24" fill="#1D1D1F">
-   <rect x="120" y="192" width="26" height="18" rx="4" fill="#1D1D1F"/><text x="156" y="209">고민혁</text>
-   <rect x="260" y="192" width="26" height="18" rx="4" fill="#0071E3"/><text x="296" y="209">박준호</text>
-   <rect x="400" y="192" width="26" height="18" rx="4" fill="url(#both)"/><text x="436" y="209">함께</text>
-  </g>
- </svg>
-  <aside class="notes">10/16 첫 커밋부터의 실제 일정입니다. 막대 끝은 PR 병합일이고, 가는 선은 앞 일이 끝나야 다음 일을 시작한 관계입니다. 첫 주는 둘이 갈라졌습니다. 고민혁은 기획(PRD #17 · #40)과 앱 · 호스트(#2 · #68 · #75 · #78), 박준호는 서버(#13 · #36 · #44 · #89 · #93)와 근거 조사(#35). 10/23 중간 발표 뒤 서버와 앱이 이어지자 10/26 ~ 27에 핵심 흐름을 둘이 함께 만들었습니다(#90 · #95). 그 위에 회의 서기(#103 · #112, 박준호)와 직원 넷 구조(#119 · #120 · #124, 고민혁)를 얹었고, 박준호가 직군별 품질을 재며 코드 규칙을 더하는 동안(#123 ~ #143 · #174) 고민혁은 비개발자 흐름과 처리 기록(#155 ~ #159)을 만들었습니다. 10/30 ~ 11/1은 발표와 시연 준비입니다. 회색 띠는 주말(10/24 · 25)입니다.</aside>
 </section>
 
 <!-- 작업 공유: 같은 규칙 파일 → 이슈 → PR → 기록 -->
@@ -876,6 +876,27 @@ html,body{background:var(--paper)}
   <text x="1180" y="790" text-anchor="middle" font-size="28" font-weight="760" fill="#0A7D4A">겹치는 파일은 먼저 말하기</text>
  </svg>
   <aside class="notes">협업에서 가장 크게 막힌 날은 10/26입니다. 중간 발표 피드백을 받고 둘이 같은 핵심 흐름 계획(의도 분류 · 노드 분기)을 같은 날 각자 에이전트에게 맡겨 구현했고, 같은 이름의 브랜치에서 파일 9개가 충돌해 합치는 데 시간을 썼습니다(PR #90 · #95, 10/26 회고 두 편). 에이전트가 빠르게 짜다 보니 사람끼리 나누지 않으면 같은 일을 두 번 하게 된다는 걸 알았습니다. 그래서 바꿨습니다. ① 큰 작업을 시작하기 전에 누가 어느 파일 · 브랜치를 맡는지 한 줄로 맞춘다. ② 상대가 고치는 파일은 그 PR이 들어갈 때까지 건드리지 않고, 고칠 것이 있으면 코드 대신 방향을 말로 전한다. ③ 겹치는 건 먼저 짚는다. 10/28에는 고민혁이 직원 넷 구조와 모델 선정 문서를, 박준호가 직군별 품질 측정과 코드 규칙을 나눠 맡았고, 겹친 흐름 자료는 한쪽(박준호 페이지)을 중심으로 모았습니다. 같은 날 PR 충돌(#128 ~ #131)은 여전히 있었지만 함께 풀었습니다.</aside>
+</section>
+
+<!-- 간트: 담당 색 · 선후 관계 선 · 실제 일정(막대 끝은 PR 병합일) -->
+<section class="full">
+ <svg class="pic" viewBox="0 0 1600 900" role="img" aria-label="10월 16일부터 11월 2일까지의 실제 일정. 고민혁은 기획 · 앱 · 직원 넷 · 비개발자 흐름, 박준호는 근거 조사 · 서버 · 회의 서기 · 품질 측정을 맡았고, 서버와 앱이 끝난 뒤 핵심 흐름을 함께 만들었다">
+  <defs><linearGradient id="both" x1="0" x2="1"><stop offset=".5" stop-color="#1D1D1F"/><stop offset=".5" stop-color="#0071E3"/></linearGradient>
+   <marker id="ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#86868B"/></marker></defs>
+  <text class="t" x="800" y="130" text-anchor="middle" fill="#1D1D1F" style="font-size:64px">18일, 이렇게 나눠 이었습니다.</text>
+  <rect x="920" y="232" width="120" height="570" fill="#F5F5F7"/>
+  <path d="M890 222V810" stroke="#C7C7CC" stroke-width="3" stroke-dasharray="6 8"/><text x="890" y="210" text-anchor="middle" font-size="24" font-weight="700" fill="#1D1D1F">중간 발표 10/23</text><path d="M1490 222V810" stroke="#C7C7CC" stroke-width="3" stroke-dasharray="6 8"/><text x="1490" y="210" text-anchor="end" font-size="24" font-weight="700" fill="#1D1D1F">최종 발표 11/2</text>
+  <text x="410" y="280" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">기획 · PRD</text><text x="410" y="336" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">근거 조사</text><text x="410" y="392" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">서버 · 모델 서빙</text><text x="410" y="448" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">앱 · 호스트</text><text x="410" y="504" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">핵심 흐름</text><text x="410" y="560" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">회의 서기</text><text x="410" y="616" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">직원 넷 구조</text><text x="410" y="672" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">품질 측정 · 코드 규칙</text><text x="410" y="728" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">비개발자 흐름 · 처리 기록</text><text x="410" y="784" text-anchor="end" font-size="26" font-weight="600" fill="#1D1D1F">발표 · 시연 준비</text>
+  <rect class="gb" style="--a:0" x="440" y="258" width="412.5" height="32" rx="8" fill="#1D1D1F"/><rect class="gb" style="--a:3" x="620" y="314" width="112.5" height="32" rx="8" fill="#0071E3"/><rect class="gb" style="--a:3" x="620" y="370" width="472.5" height="32" rx="8" fill="#0071E3"/><rect class="gb" style="--a:3" x="620" y="426" width="292.5" height="32" rx="8" fill="#1D1D1F"/><rect class="gb" style="--a:10" x="1040" y="482" width="112.5" height="32" rx="8" fill="url(#both)"/><rect class="gb" style="--a:11" x="1100" y="538" width="52.5" height="32" rx="8" fill="#0071E3"/><rect class="gb" style="--a:12" x="1160" y="594" width="52.5" height="32" rx="8" fill="#1D1D1F"/><rect class="gb" style="--a:12" x="1160" y="650" width="172.5" height="32" rx="8" fill="#0071E3"/><rect class="gb" style="--a:13" x="1220" y="706" width="52.5" height="32" rx="8" fill="#1D1D1F"/><rect class="gb" style="--a:14" x="1280" y="762" width="232" height="32" rx="8" fill="url(#both)"/>
+  <g fill="none" stroke="#86868B" stroke-width="3" marker-end="url(#ah2)"><path d="M1055 402V476"/><path d="M912.5 442H1055V476"/><path d="M1115 514V532"/><path d="M1152.5 498H1175V588"/><path d="M1175 626V644"/><path d="M1295 682V756"/></g>
+  <text x="466.25" y="850" text-anchor="middle" font-size="22" fill="#86868B">10/16</text><text x="646.25" y="850" text-anchor="middle" font-size="22" fill="#86868B">10/19</text><text x="1066.25" y="850" text-anchor="middle" font-size="22" fill="#86868B">10/26</text><text x="1306.25" y="850" text-anchor="middle" font-size="22" fill="#86868B">10/30</text>
+  <g font-size="24" fill="#1D1D1F">
+   <rect x="120" y="192" width="26" height="18" rx="4" fill="#1D1D1F"/><text x="156" y="209">고민혁</text>
+   <rect x="260" y="192" width="26" height="18" rx="4" fill="#0071E3"/><text x="296" y="209">박준호</text>
+   <rect x="400" y="192" width="26" height="18" rx="4" fill="url(#both)"/><text x="436" y="209">함께</text>
+  </g>
+ </svg>
+  <aside class="notes">10/16 첫 커밋부터의 실제 일정입니다. 막대 끝은 PR 병합일이고, 가는 선은 앞 일이 끝나야 다음 일을 시작한 관계입니다. 첫 주는 둘이 갈라졌습니다. 고민혁은 기획(PRD #17 · #40)과 앱 · 호스트(#2 · #68 · #75 · #78), 박준호는 서버(#13 · #36 · #44 · #89 · #93)와 근거 조사(#35). 10/23 중간 발표 뒤 서버와 앱이 이어지자 10/26 ~ 27에 핵심 흐름을 둘이 함께 만들었습니다(#90 · #95). 그 위에 회의 서기(#103 · #112, 박준호)와 직원 넷 구조(#119 · #120 · #124, 고민혁)를 얹었고, 박준호가 직군별 품질을 재며 코드 규칙을 더하는 동안(#123 ~ #143 · #174) 고민혁은 비개발자 흐름과 처리 기록(#155 ~ #159)을 만들었습니다. 10/30 ~ 11/2는 발표와 시연 준비입니다. 회색 띠는 주말(10/24 · 25)입니다.</aside>
 </section>
 
 <!-- 지수의 하루 -->
