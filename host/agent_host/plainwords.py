@@ -47,6 +47,11 @@ def plain_issue(text: str) -> str:
     return text.replace(ISSUE, REGISTERED) if text else text
 
 
+def dev_issue(text: str) -> str:
+    """개발자 작업 도구(GitHub)에 쓸 때 거꾸로 «등록한 문제» → «이슈». 우리가 만든 말이라 다른 글을 바꾸지 않는다."""
+    return text.replace(REGISTERED, ISSUE) if text else text
+
+
 class PlainIssueStream:
     """흘려 보내는 답 조각에서 «이슈»를 바꾼다. 조각이 «이»로 끝나면 다음 조각과 이어 볼 때까지 남겨 둔다."""
 
