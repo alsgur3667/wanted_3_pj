@@ -94,11 +94,11 @@ class Orchestrator:
         어느 직원 · 단계가 맡았는지, 모델을 몇 번 부르고 토큰을 얼마나 썼는지, 어떤 도구를 불렀는지(10/29 시연용)."""
         logging = self.store.get_config("turn_log") == "on"
         used = {"calls": 0, "prompt": 0, "completion": 0, "known": False, "steps": []}
-        token = _USAGE.set(used)
-        # STT · 임베딩 호출 기록(#187)이 «누가 · 직무 · 대화»를 여기서 꺼낸다
+        # STT · 임베딩 호출 기록(#187)이 «누가 · 직무 · 대화»를 여기서 꺼낸다. 계정 조회가 실패해도 아무것도 정해 두지 않게 먼저 한다
         account = self.store.get_account(author) if author else None
         who = set_call_meta({"account": author, "role": account["role"] if account else None,
                              "conversation": conversation_id})
+        token = _USAGE.set(used)
         started, route, tools = time.monotonic(), None, []
         turn = self._run_turn(conversation_id, text, preset_id, author, images, audio)
         try:
