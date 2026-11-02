@@ -61,19 +61,30 @@
 
 토큰은 `docs/tests/results/2026-10-29-*-tokens-*.json` 에 문항별로 있다. 측정 스크립트를 고치지 않고 모델 연결만 감싸 센 값이다(정식 도구는 «테스트별 토큰» 작업에서 만든다). GPT 로 바로 가면 팀 서버 게이트웨이를 거치지 않는다. 이 측정 때는 게이트웨이 기록 · 대시보드에 호출이 남지 않았다. 지금은 `CALL_LOG_URL` 을 넣으면 남는다(아래 «호출 기록을 서버에 남기기»). 앱의 «처리 기록 보기»(#159)는 답마다 호출 수 · 토큰을 보여 준다. 비용은 모델 단가를 확인한 뒤 적는다.
 
-### 바꾸는 법
+### 바꾸는 법 — 앱 드롭다운 · demo-host.bat (11/02)
 
-1. `host/.env` 를 연다. 이 파일은 git 이 무시한다(`host/.gitignore`).
-2. 세 값을 바꾸고 한 값을 더한다.
+기획대로 기본은 팀 서버 모델이고, 서버가 안 되면 GPT 를 쓴다. 호스트를 다시 켜지 않고 앱에서 바꾼다.
+
+1. `host/.env` 에 두 벌을 적는다(한 번만). 이 파일은 git 이 무시한다(`host/.gitignore`).
    ```
-   OPENAI_API_KEY=<OpenAI 키>
-   OPENAI_MODEL=gpt-5.6-luna
-   OPENAI_BASE_URL=
-   OPENAI_REASONING_EFFORT=none
+   LLM_SERVER_BASE_URL=http://127.0.0.1:8210/v1
+   LLM_GPT_API_KEY=<OpenAI 키>
+   LLM_DEFAULT=server
    ```
-   `OPENAI_BASE_URL` 을 비우면 OpenAI 로 간다.
-3. `run_host.bat` 으로 호스트를 다시 켠다.
-4. 앱 홈 오른쪽 모델 상태가 «gpt-5.6-luna · api.openai.com · 응답함»이면 바뀐 것이다(10/29 내 PC 에서 확인).
+   모델 이름은 비우면 서버 `cyankiwi/Qwen3-VL-8B-Instruct-AWQ-4bit` · GPT `gpt-5.6-luna`(추론 강도 none)다. 다른 값은 `LLM_SERVER_MODEL` · `LLM_GPT_MODEL` 로 바꾼다. 이 값이 있으면 `OPENAI_*` 는 쓰지 않는다.
+2. 시연 때는 저장소 맨 위에서 `demo-host.bat` 을 실행한다. 닫혀 있는 터널(gateway 8210 · stt 8230 · dashboard 8240)을 새 창으로 열고 호스트를 띄운다. 인자로 처음 모델을 고른다: `demo-host.bat`(서버) · `demo-host.bat gpt` · `demo-host.bat auto`.
+3. 시연 중에는 앱 «모델 관리»(또는 홈의 모델 상태 카드)의 **쓸 모델** 드롭다운으로 바꾼다.
+
+| 고르는 값 | 동작 |
+|---|---|
+| 서버 모델 | 팀 서버 Qwen 만 쓴다. 게이트웨이가 호출을 기록한다 |
+| GPT | GPT 만 쓴다. 호스트가 호출 기록을 게이트웨이로 보낸다(`CALL_LOG_URL`) |
+| 자동(서버 → 안 되면 GPT) | 서버에 먼저 묻고, 첫 글자가 오기 전에 연결이 안 되거나 서버 오류(5xx)면 GPT 로 다시 묻는다. 답이 나오기 시작한 뒤에는 바꾸지 않는다. 카드에 «마지막 답: 서버 · GPT»가 보인다 |
+
+- 앱에서 고른 값은 호스트를 켜 둔 동안만 유지된다. 다시 켜면 `LLM_DEFAULT`(또는 `demo-host.bat` 인자)로 돌아간다.
+- 모델 상태는 30초마다, 그리고 드롭다운을 바꿀 때 다시 읽는다. 전에는 로그인할 때 한 번만 읽어 호스트를 꺼도 «응답함»이 남아 있었다.
+- `host/.env` 에 두 벌이 없으면 드롭다운이 숨겨지고 예전처럼 `OPENAI_*` 한 벌을 쓴다(서버 호스트도 그렇다).
+- `OPENAI_BASE_URL=`(빈 값)은 이제 OpenAI 로 간다. 전에는 라이브러리가 빈 주소로 보내 «Connection error»가 났다(11/02).
 
 회의 녹음 받아쓰기(STT)와 비슷한 이슈 찾기(임베딩)는 그대로 팀 서버를 쓴다. 회의 녹음을 시연하려면 서버 STT 를 켜고(`python server/ops.py up stt`, #97 에 시작 · 종료 기록) `STT_BASE_URL` 터널을 연다.
 
@@ -93,7 +104,7 @@ CALL_LOG_URL=http://127.0.0.1:8210
 
 ### 서버 모델로 되돌리는 법
 
-`OPENAI_API_KEY=EMPTY` · `OPENAI_MODEL=cyankiwi/Qwen3-VL-8B-Instruct-AWQ-4bit` · `OPENAI_BASE_URL=http://127.0.0.1:8210/v1`(게이트웨이 터널)로 되돌리고 `OPENAI_REASONING_EFFORT` 줄을 지운 뒤 호스트를 다시 켠다.
+드롭다운에서 «서버 모델»을 고른다. 두 벌을 적지 않은 PC 는 `OPENAI_API_KEY=EMPTY` · `OPENAI_MODEL=cyankiwi/Qwen3-VL-8B-Instruct-AWQ-4bit` · `OPENAI_BASE_URL=http://127.0.0.1:8210/v1`(게이트웨이 터널)로 되돌리고 `OPENAI_REASONING_EFFORT` 줄을 지운 뒤 호스트를 다시 켠다.
 
 ### 키 다루기
 

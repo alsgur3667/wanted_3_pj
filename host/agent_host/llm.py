@@ -66,12 +66,15 @@ class FakeLLM:
         yield turn
 
 
+OPENAI_URL = "https://api.openai.com/v1"
+
+
 class OpenAILLM:
     def __init__(self, api_key: str | None, model: str | None, base_url: str | None = None,
                  reasoning_effort: str | None = None):
         self.api_key = api_key
         self.model = model
-        self.base_url = base_url
+        self.base_url = base_url or None   # 빈 글(«OPENAI_BASE_URL=»)도 «주소 없음» = OpenAI
         # 추론 모델의 추론 강도(none · low …). gpt-5.6-luna 는 도구를 쓰려면 none 이어야 한다. 없으면 보내지 않는다(vLLM)
         self.reasoning_effort = reasoning_effort
         self._client = None
@@ -92,7 +95,9 @@ class OpenAILLM:
         import openai
 
         if self._client is None:
-            self._client = openai.AsyncOpenAI(api_key=self.api_key, base_url=self.base_url)
+            # 주소를 늘 넘긴다. None 이면 라이브러리가 환경 변수 OPENAI_BASE_URL 을 읽는데, 빈 값이면 빈 주소로 보내
+            # «Connection error»가 났다(11/02)
+            self._client = openai.AsyncOpenAI(api_key=self.api_key, base_url=self.base_url or OPENAI_URL)
         # 마지막 조각에 토큰 사용량을 함께 받는다(처리 기록 · 10/29). vLLM · OpenAI 모두 받는다
         kwargs = {"model": self.model, "messages": messages, "stream": True, "stream_options": {"include_usage": True}}
         if tools:
@@ -143,3 +148,80 @@ class OpenAILLM:
             [ToolCall(c["id"], c["name"], c["arguments"]) for _, c in sorted(calls.items())],
             usage,
         )
+
+
+# ---------- 모델 전환(PRD REQ-07, 11/02) ----------
+# 기본은 팀 서버 모델, 서버가 안 되면 GPT(기획). 앱 «모델 관리»의 드롭다운과 demo-host.bat 이 고른다.
+# 선택은 켜 둔 동안만 유지하고, 켤 때는 LLM_DEFAULT 를 따른다(demo-host.bat 인자가 앞서 고른 값에 묻히지 않게).
+
+SERVER_MODEL = "cyankiwi/Qwen3-VL-8B-Instruct-AWQ-4bit"
+GPT_MODEL = "gpt-5.6-luna"
+CHOICES = {"server": "서버 모델", "gpt": "GPT", "auto": "자동(서버 → 안 되면 GPT)"}
+
+
+def models_from_env(env) -> tuple[dict[str, OpenAILLM], str] | None:
+    """LLM_SERVER_* · LLM_GPT_* 로 두 벌을 만든다. 둘 다 없으면 None(예전처럼 OPENAI_* 한 벌)."""
+    server_url = (env.get("LLM_SERVER_BASE_URL") or "").strip()
+    gpt_key = (env.get("LLM_GPT_API_KEY") or "").strip()
+    if not server_url and not gpt_key:
+        return None
+    models: dict[str, OpenAILLM] = {}
+    if server_url:
+        models["server"] = OpenAILLM(env.get("LLM_SERVER_API_KEY") or "EMPTY", env.get("LLM_SERVER_MODEL") or SERVER_MODEL,
+                                     server_url)
+    if gpt_key:
+        models["gpt"] = OpenAILLM(gpt_key, env.get("LLM_GPT_MODEL") or GPT_MODEL, env.get("LLM_GPT_BASE_URL") or None,
+                                  env.get("LLM_GPT_REASONING_EFFORT") or "none")
+    return models, (env.get("LLM_DEFAULT") or "server").strip()
+
+
+class SwitchLLM:
+    """모델 두 벌(server · gpt)을 들고 고른 것을 부른다. auto 는 서버 먼저, 첫 조각 전에 연결 실패(다시 해 볼 만한 오류)면 GPT.
+    답이 일부라도 나간 뒤에는 바꾸지 않는다(두 답이 섞인다). 설정 오류도 바꾸지 않는다(고칠 일을 숨기지 않게).
+    model · base_url · api_key 같은 속성은 지금 고른 모델(auto 면 서버)의 것을 돌려준다 — 상태 확인이 그대로 쓴다."""
+
+    def __init__(self, models: dict, choice: str):
+        self.models = dict(models)
+        self.used: str | None = None    # 마지막으로 답한 모델(server · gpt)
+        self.choice = choice if self._ok(choice) else next(iter(self.models))
+
+    def _ok(self, choice: str) -> bool:
+        return choice in self.models or (choice == "auto" and {"server", "gpt"} <= set(self.models))
+
+    def set_choice(self, choice: str) -> None:
+        if not self._ok(choice):
+            raise ValueError(f"고를 수 없는 모델: {choice}")
+        self.choice = choice
+
+    def options(self) -> list[dict]:
+        from urllib.parse import urlsplit
+
+        out = [{"id": k, "label": CHOICES[k], "model": m.model,
+                "where": urlsplit(getattr(m, "base_url", None) or OPENAI_URL).netloc}
+               for k, m in self.models.items() if k in CHOICES]
+        if self._ok("auto"):
+            out.append({"id": "auto", "label": CHOICES["auto"], "model": None, "where": None})
+        return out
+
+    def _order(self) -> list[str]:
+        return ["server", "gpt"] if self.choice == "auto" else [self.choice]
+
+    def __getattr__(self, name):
+        if name in ("models", "choice", "used"):
+            raise AttributeError(name)
+        return getattr(self.models[self._order()[0]], name)
+
+    async def stream(self, messages, tools, meta=None):
+        order = self._order()
+        for i, name in enumerate(order):
+            started = False
+            try:
+                async for part in self.models[name].stream(messages, tools, meta=meta):
+                    started = True
+                    yield part
+            except LLMError as e:
+                if started or not e.retryable or i == len(order) - 1:
+                    raise
+                continue
+            self.used = name
+            return

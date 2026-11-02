@@ -104,6 +104,15 @@ class HostClient {
   Future<Map<String, dynamic>> status() async =>
       await _json(_http.get(_u('/status'), headers: _headers)) as Map<String, dynamic>;
 
+  /// 모델 전환(서버 · GPT · 자동): {choice, options: [{id, label, model, where}], used}. 바꿀 수 없는 호스트면 options 가 빈다
+  Future<Map<String, dynamic>> modelChoice() async =>
+      await _json(_http.get(_u('/model/choice'), headers: _headers)) as Map<String, dynamic>;
+
+  /// 모델을 고른다. 호스트를 다시 켜면 host/.env 의 LLM_DEFAULT 로 돌아간다
+  Future<Map<String, dynamic>> setModelChoice(String choice) async => await _json(
+          _http.put(_u('/model/choice'), headers: _headers, body: jsonEncode({'choice': choice})))
+      as Map<String, dynamic>;
+
   Future<List<dynamic>> accounts() async => await _json(_http.get(_u('/accounts'), headers: _headers)) as List;
 
   Future<List<dynamic>> trackers() async => await _json(_http.get(_u('/trackers'), headers: _headers)) as List;

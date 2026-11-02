@@ -59,6 +59,10 @@ class SummarySetting(BaseModel):
     enabled: bool
 
 
+class ModelChoice(BaseModel):
+    choice: str   # server · gpt · auto
+
+
 class SettingsBody(BaseModel):
     values: dict
 
@@ -370,7 +374,26 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         """홈 오른쪽 · 모델 관리 화면: 모델이 답하는지, 서버 GPU 숫자(연결 전이면 이유만)."""
         model = await asyncio.to_thread(model_probe or (lambda: probe_model(llm)))
         gpu = await asyncio.to_thread(gpu_probe or (lambda: gpu_status(env)))
+        if hasattr(llm, "options"):   # 모델 전환(SwitchLLM): 지금 고른 것 · 마지막으로 답한 것
+            model = {**model, "choice": llm.choice, "used": llm.used}
         return {"model": model, "gpu": gpu}
+
+    @app.get("/model/choice")
+    async def model_choice():
+        """앱 «모델 관리» 드롭다운. 전환할 수 없는 호스트(OPENAI_* 한 벌)면 options 가 빈다."""
+        if not hasattr(llm, "options"):
+            return {"choice": None, "options": [], "used": None}
+        return {"choice": llm.choice, "options": llm.options(), "used": llm.used}
+
+    @app.put("/model/choice")
+    async def set_model_choice(body: ModelChoice):
+        if not hasattr(llm, "options"):
+            raise HTTPException(409, "이 호스트는 모델을 바꿀 수 없다(host/.env 에 LLM_SERVER_* · LLM_GPT_* 가 없다)")
+        try:
+            llm.set_choice(body.choice)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        return {"choice": llm.choice, "options": llm.options(), "used": llm.used}
 
     @app.get("/conversations/{conversation_id}")
     async def get_conversation(conversation_id: str):
