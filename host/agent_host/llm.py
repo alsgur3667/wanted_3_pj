@@ -67,14 +67,16 @@ class FakeLLM:
 
 
 OPENAI_URL = "https://api.openai.com/v1"
-REPEAT_BLOCK, REPEAT_TIMES = 80, 3
+REPEAT_BLOCK, REPEAT_TIMES = 200, 3
 STOPPED_REPEAT = "\n\n(같은 말이 반복돼 답을 멈췄어요)"
 
 
 def repeating(text: str, block: int = REPEAT_BLOCK, times: int = REPEAT_TIMES) -> bool:
     """답 끝의 덩어리(block 글자)가 앞에서 times 번 이상 나왔나 — 모델이 같은 말을 되풀이하는 상태(11/02 시연:
-    서버 Qwen 이 «결론 · 선택지»를 14,333토큰 · 122초 반복). 짧은 답은 보지 않는다."""
-    if len(text) < block * times:
+    서버 Qwen 이 «결론 · 선택지»를 14,333토큰 · 122초 반복). 짧은 답은 보지 않는다.
+    덩어리는 200자: 80자일 때 할 일 링크 목록의 같은 앞부분(«장소: 현우의 GitHub 저장소 (https://…/issues/»)을
+    되풀이로 잘못 보고 회의 정리 답을 끊었다(11/02 시연 8번). 200자면 줄마다 다른 번호 · 내용이 들어간다."""
+    if len(text) < block * 2:
         return False
     tail, found, start = text[-block:], 0, 0
     while (at := text.find(tail, start)) != -1:   # 겹쳐서도 센다(되풀이 한 바퀴가 block 보다 짧을 수 있다)

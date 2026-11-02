@@ -62,3 +62,13 @@ def test_file_names_do_not_overwrite(tmp_path):
     first = r.write(rep, tmp_path)
     second = r.write(rep, tmp_path)
     assert first[0] != second[0] and all(p.exists() for p in first + second)
+
+
+def test_totals_do_not_count_the_next_run():
+    """끝 시각 뒤에 바로 다른 실행이 이어져도, 합계는 이 실행의 장면에 묶인 호출만 센다(11/02: 서버 모델 합계에 GPT 호출이 섞였다)."""
+    later = {"ts": "2026-11-02T04:45:30+00:00", "conversation": "c9", "path": "/v1/chat/completions", "model": "gpt",
+             "prompt_tokens": 9999, "completion_tokens": 9999, "total_ms": 99999, "status": "error", "reply_head": "x"}
+    rep = r.build(STEPS, TURNS, CALLS + [later], SINCE, UNTIL, label="qwen", commit="abc1234")
+    t = rep["totals"]
+    assert t["llm_calls"] == 4 and t["errors"] == 0 and t["max_completion"] == 1200 and t["max_call_ms"] == 9000
+    assert t["prompt_tokens"] == 500 + 600 + 4800 + 7000 and rep["meta"]["models"] == ["qwen"]

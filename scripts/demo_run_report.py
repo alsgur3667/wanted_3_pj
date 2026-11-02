@@ -48,10 +48,13 @@ def _is_embed(c: dict) -> bool:
 
 
 def _turn_calls(turn: dict, calls: list[dict]) -> list[dict]:
+    """그 턴의 호출. 받아쓰기(STT)는 경로 기록이 시작되기 전에 끝나므로(녹음을 먼저 받아쓴다) 턴 시작 전 15분 안의 것도 묶는다."""
     start = _when(turn["ts"])
     end = start + timedelta(milliseconds=turn.get("ms") or 0) + SLACK
-    return sorted((c for c in calls if c.get("conversation") == turn.get("conversation") and start <= _when(c["ts"]) <= end),
-                  key=lambda c: c["ts"])
+    def mine(c):
+        lo = start - timedelta(minutes=15) if _is_stt(c) else start
+        return c.get("conversation") == turn.get("conversation") and lo <= _when(c["ts"]) <= end
+    return sorted((c for c in calls if mine(c)), key=lambda c: c["ts"])
 
 
 def build(steps: list[dict], turns: list[dict], calls: list[dict], since: str, until: str, label: str,
@@ -60,6 +63,7 @@ def build(steps: list[dict], turns: list[dict], calls: list[dict], since: str, u
     turns = sorted((t for t in turns if lo <= _when(t["ts"]) <= hi), key=lambda t: t["ts"])
     calls = [c for c in calls if lo - timedelta(minutes=2) <= _when(c["ts"]) <= hi + timedelta(minutes=5)]
     used: set[int] = set()
+    assigned: list[dict] = []   # 장면(턴)에 묶인 호출 — 합계는 이것만 센다(바로 이어진 다른 실행을 섞지 않게)
     scenes = []
     for n, step in enumerate(steps, 1):
         silent = step["channel"] == "팀 채팅" and "@매니저" not in step["text"]
@@ -75,6 +79,7 @@ def build(steps: list[dict], turns: list[dict], calls: list[dict], since: str, u
             scenes.append(row)
             continue
         mine = _turn_calls(turn, calls)
+        assigned += mine
         llm = [c for c in mine if not _is_stt(c) and not _is_embed(c)]
         answer = next((c.get("reply_head") or "" for c in reversed(llm) if not (c.get("reply_head") or "").startswith("[도구 호출]")
                        and not (c.get("reply_head") or "").lstrip().startswith("{")), "")
@@ -89,8 +94,8 @@ def build(steps: list[dict], turns: list[dict], calls: list[dict], since: str, u
             "answer": answer, "error": turn.get("error") or "",
         })
         scenes.append(row)
-    llm_calls = [c for c in calls if not _is_stt(c) and not _is_embed(c) and lo <= _when(c["ts"]) <= hi + timedelta(minutes=5)]
-    stt = [c for c in calls if _is_stt(c) and lo <= _when(c["ts"]) <= hi]
+    llm_calls = [c for c in assigned if not _is_stt(c) and not _is_embed(c)]
+    stt = [c for c in assigned if _is_stt(c)]
     return {
         "meta": {"label": label, "since": since, "until": until, "commit": commit,
                  "models": sorted({c.get("model") or "" for c in llm_calls}),

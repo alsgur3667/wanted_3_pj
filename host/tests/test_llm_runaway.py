@@ -59,8 +59,9 @@ def _drain(llm):
 
 
 def test_repeating_detects_third_copy():
-    assert not repeating(BLOCK * 2)
-    assert repeating(BLOCK * 3)
+    # 덩어리 200자가 세 번 나와야 한다: 97자짜리 묶음이면 다섯 바퀴쯤에서 알아본다
+    assert not repeating(BLOCK * 3)
+    assert repeating(BLOCK * 5)
     assert not repeating("가나다라마바사아자차카타파하" * 3)   # 짧은 글은 보지 않는다
     assert not repeating("서로 다른 문장이 이어진다. " + "".join(f"{i}번째 줄은 다른 말이다.\n" for i in range(80)))
 
@@ -71,7 +72,7 @@ def test_stream_stops_on_repetition_and_closes_upstream(monkeypatch):
     parts = _drain(OpenAILLM("EMPTY", "qwen", "http://127.0.0.1:8210/v1"))
     end = parts[-1]
     assert isinstance(end, TurnEnd) and stream.closed                 # 서버 생성도 멈추게 연결을 닫는다
-    assert end.text.count("📌 결론") <= 4                  # 세 바퀴째를 알아본 직후(조각 8개마다 본다)
+    assert end.text.count("📌 결론") <= 6                  # 다섯 바퀴쯤에서 알아본 직후(조각 8개마다 본다)
     assert "같은 말이 반복돼 답을 멈췄어요" in "".join(p for p in parts if isinstance(p, str))
     assert stream.sent < len(pieces) // 10
 
@@ -110,3 +111,11 @@ def test_closing_mid_answer_closes_upstream(monkeypatch):
 
     asyncio.run(go())
     assert stream.closed
+
+
+def test_link_list_is_not_repetition():
+    """회의 정리 답의 할 일 링크 목록(줄마다 같은 앞부분, 번호만 다름)을 되풀이로 잘못 끊었다(11/02 서버 모델 시연 8번)."""
+    links = "".join(f"{n}. **할 일 {n}번: 담당과 기한은 회의록대로**\n   - **장소**: 현우의 GitHub 저장소 "
+                    f"(https://github.com/pjh6954/shopping-app-demo/issues/{70 + n})\n" for n in range(1, 14))
+    # 흘려 받는 동안 줄 중간(번호가 나오기 전)에도 보므로 모든 앞부분을 본다
+    assert not any(repeating(links[:i]) for i in range(1, len(links) + 1))
