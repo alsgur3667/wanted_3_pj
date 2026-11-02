@@ -196,3 +196,18 @@ def test_seconds_never_raises():
     from agent_host.transcribe import _seconds
 
     assert _seconds("not bytes") is None
+
+
+def test_openai_base_url_still_wrapped_when_not_gateway(tmp_path):
+    """서버 호스트는 OPENAI_BASE_URL=https://api.openai.com/v1 로 GPT 를 부른다. 게이트웨이가 아니므로 호스트가 남긴다."""
+    from agent_host.call_log import RecordingLLM
+
+    inner = type("M", (), {"model": "gpt-5.6-luna", "base_url": "https://api.openai.com/v1"})()
+    llm, sender = call_log_from_env({"CALL_LOG_URL": "http://gateway:8000"}, inner, tmp_path / "host.db")
+    assert isinstance(llm, RecordingLLM) and sender is not None
+
+
+def test_gateway_base_url_is_not_wrapped_even_with_v1(tmp_path):
+    inner = type("M", (), {"model": "qwen", "base_url": "http://gateway:8000/v1"})()
+    llm, _ = call_log_from_env({"CALL_LOG_URL": "http://gateway:8000"}, inner, tmp_path / "host.db")
+    assert llm is inner

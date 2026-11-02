@@ -297,14 +297,23 @@ def turn_log_from_env(env, db_path: Path) -> CallLogSender | None:
     return CallLogSender(url, Path(db_path).parent / "turn-outbox.jsonl", endpoint="/turns") if url else None
 
 
+def _same_place(base_url: str, log_url: str) -> bool:
+    """모델 주소가 기록을 받는 게이트웨이와 같은 곳인가(/v1 · 끝의 / · localhost 표기 차이는 무시)."""
+    def norm(u: str) -> str:
+        u = u.strip().rstrip("/")
+        return (u[:-3] if u.endswith("/v1") else u).replace("://localhost", "://127.0.0.1")
+    return bool(base_url) and norm(base_url) == norm(log_url)
+
+
 def call_log_from_env(env, llm, db_path: Path):
     """(모델 연결, 보내는 쪽). CALL_LOG_URL 이 있으면 보내는 쪽을 만든다(STT · 임베딩 기록도 이리로 보낸다, #187).
-    모델 연결은 OpenAI 로 바로 갈 때(base_url 없음)만 감싼다. 게이트웨이를 거치는 호출은 게이트웨이가 기록한다(두 번 남지 않게)."""
+    모델 연결은 게이트웨이를 거치지 않을 때 감싼다 — base_url 이 없거나(OpenAI 기본), 게이트웨이가 아닌 주소일 때
+    (서버 호스트는 https://api.openai.com/v1 을 적는다). 게이트웨이를 거치는 호출은 게이트웨이가 기록한다(두 번 남지 않게)."""
     url = _log_url(env)
     if not url:
         return llm, None
     sender = CallLogSender(url, Path(db_path).parent / "call-outbox.jsonl")
-    if getattr(llm, "base_url", None):
+    if _same_place(getattr(llm, "base_url", None) or "", url):
         return llm, sender
     return RecordingLLM(llm, sender.submit, client=env.get("AGENT_HOST_CLIENT") or "local-host"), sender
 
