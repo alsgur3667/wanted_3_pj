@@ -31,6 +31,7 @@ from agent_host.picker import pick
 from agent_host import attachments as att_mod
 from agent_host.diarize import diarizer_from_env
 from agent_host.embed import embedder_from_env
+from agent_host import demo_reset
 from agent_host.jsonl_keep import JsonlFile
 from agent_host.issue_format import DEFAULT_FORMATS
 from agent_host.transcribe import AUDIO_EXT, stt_from_env
@@ -61,6 +62,11 @@ class SummarySetting(BaseModel):
 
 class ModelChoice(BaseModel):
     choice: str   # server · gpt · auto
+
+
+class DemoReset(BaseModel):
+    numbers: list[int] = []     # 지울 GitHub 이슈 번호(GET /demo/reset 목록 안의 것만 지운다)
+    page_ids: list[str] = []    # 휴지통으로 보낼 Notion 페이지 id
 
 
 class SettingsBody(BaseModel):
@@ -384,6 +390,27 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         if not hasattr(llm, "options"):
             return {"choice": None, "options": [], "used": None}
         return {"choice": llm.choice, "options": llm.options(), "used": llm.used}
+
+    # --- 시연 기록 정리(11/02, demo_reset.py): 시연 패널 버튼 · scripts/reset_demo.py. 내 PC 호스트에서만 ---
+
+    def demo_project() -> dict:
+        if require_token:
+            raise HTTPException(403, "시연 기록 정리는 내 PC 호스트에서만 한다")
+        project = demo_reset.find_demo_project(store)
+        if project is None:
+            raise HTTPException(404, f"시연 프로젝트 «{demo_reset.DEMO_PROJECT}»가 없다")
+        return project
+
+    @app.get("/demo/reset")
+    async def demo_reset_plan():
+        """지울 목록(연습으로 생긴 GitHub 이슈 · Notion 페이지). 지우지 않는다."""
+        return await asyncio.to_thread(demo_reset.plan_reset, demo_project(), env, tracker_http)
+
+    @app.post("/demo/reset")
+    async def demo_reset_run(body: DemoReset):
+        """목록을 다시 만들어 그 안에 있는 것만 지운다(GitHub 이슈 삭제 · Notion 휴지통)."""
+        return await asyncio.to_thread(demo_reset.run_reset, demo_project(), env, tracker_http, body.numbers,
+                                       body.page_ids)
 
     @app.put("/model/choice")
     async def set_model_choice(body: ModelChoice):

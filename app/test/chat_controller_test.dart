@@ -58,6 +58,13 @@ class FakeHost {
     'gpu': {'available': false, 'message': '서버 감시 도구 연결 전'},
   };
   final List<Map<String, dynamic>> saved = [];
+  // 시연 기록 정리(GET · POST /demo/reset). 받은 POST 본문을 남긴다
+  Map<String, dynamic> demoPlan = {
+    'github': {'repo': 'o/demo', 'issues': [{'number': 44, 'title': '쿠폰 적용 후 결제 금액 이상'}]},
+    'notion': {'target': '40978aa9bb94', 'pages': [{'id': 'p1', 'title': '진행 보고 — 현우 11/02'}]},
+    'problems': [],
+  };
+  final List<Map<String, dynamic>> demoResets = [];
   // 모델 전환(GET · PUT /model/choice). options 를 비우면 바꿀 수 없는 호스트
   Map<String, dynamic> modelChoice = {
     'choice': 'server',
@@ -135,6 +142,14 @@ class FakeHost {
         if (path == '/agents') return json({'agents': [], 'failures': {}});
         if (path == '/accounts') return json(accounts);
         if (path == '/status') return json(status);
+        if (path == '/demo/reset') {
+          if (req.method == 'POST') {
+            final body = jsonDecode(req.body) as Map<String, dynamic>;
+            demoResets.add(body);
+            return json({'deleted': body['numbers'], 'archived': body['page_ids'], 'failed': [], 'problems': []});
+          }
+          return json(demoPlan);
+        }
         if (path == '/model/choice') {
           if (req.method == 'PUT') {
             final choice = (jsonDecode(req.body) as Map)['choice'];

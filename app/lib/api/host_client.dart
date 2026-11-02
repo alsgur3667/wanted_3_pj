@@ -104,6 +104,15 @@ class HostClient {
   Future<Map<String, dynamic>> status() async =>
       await _json(_http.get(_u('/status'), headers: _headers)) as Map<String, dynamic>;
 
+  /// 시연 기록 정리: 지울 목록 {github: {repo, issues}, notion: {target, pages}, problems}. 지우지 않는다
+  Future<Map<String, dynamic>> demoResetPlan() async =>
+      await _json(_http.get(_u('/demo/reset'), headers: _headers)) as Map<String, dynamic>;
+
+  /// 목록 안의 것만 지운다(GitHub 이슈 삭제 · Notion 휴지통). {deleted, archived, failed, problems}
+  Future<Map<String, dynamic>> demoReset(List<int> numbers, List<String> pageIds) async => await _json(_http.post(
+          _u('/demo/reset'), headers: _headers, body: jsonEncode({'numbers': numbers, 'page_ids': pageIds})))
+      as Map<String, dynamic>;
+
   /// 모델 전환(서버 · GPT · 자동): {choice, options: [{id, label, model, where}], used}. 바꿀 수 없는 호스트면 options 가 빈다
   Future<Map<String, dynamic>> modelChoice() async =>
       await _json(_http.get(_u('/model/choice'), headers: _headers)) as Map<String, dynamic>;

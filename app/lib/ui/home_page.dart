@@ -170,15 +170,7 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               if (demoScripts.isNotEmpty && demoRoot != null)
-                Positioned(
-                  right: 20,
-                  bottom: 120,
-                  child: DemoPanel(
-                    ctrl: ctrl,
-                    scripts: demoScripts,
-                    root: demoRoot!,
-                  ),
-                ),
+                MovableDemoPanel(ctrl: ctrl, scripts: demoScripts, root: demoRoot!),
             ],
           ),
         );

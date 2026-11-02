@@ -378,6 +378,16 @@ class ChatController extends ChangeNotifier {
 
   /// 시연 앱 «대화 비우기»: 지금 프로젝트의 채널 전부와 팀 채팅의 메시지를 지우고, 내 대화(보관함 포함)는 통째로 지운다 → 지운 메시지 수.
   /// 시연 저장소(GitHub)의 이슈 · 연결 설정은 그대로다
+  /// 시연 기록 정리(GitHub 이슈 · Notion 기록). 토큰이 있는 내 PC 호스트에 묻는다
+  Future<Map<String, dynamic>> demoResetPlan() => local.demoResetPlan();
+
+  Future<Map<String, dynamic>> runDemoReset(Map<String, dynamic> plan) {
+    final issues = ((plan['github'] as Map?)?['issues'] as List?) ?? const [];
+    final pages = ((plan['notion'] as Map?)?['pages'] as List?) ?? const [];
+    return local.demoReset([for (final i in issues) (i as Map)['number'] as int],
+        [for (final p in pages) (p as Map)['id'] as String]);
+  }
+
   Future<int> clearProjectChats() async {
     var removed = 0;
     final mine = [...personal, ...await archivedPersonal()];
