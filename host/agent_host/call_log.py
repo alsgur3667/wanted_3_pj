@@ -36,15 +36,32 @@ def set_call_meta(meta: dict) -> Token:
     return call_meta.set({k: meta.get(k) for k in ("account", "role", "conversation")})
 
 
+def _content(m: dict) -> str:
+    c = m.get("content")
+    if isinstance(c, list):
+        return " ".join(p.get("text", "[이미지]") if isinstance(p, dict) else str(p) for p in c)
+    return str(c or "")
+
+
 def prompt_text(messages: list[dict]) -> str:
-    """기록용 프롬프트: 마지막 사용자 메시지. 이미지 등은 [이미지](게이트웨이 _prompt_text 와 같은 규칙)."""
-    for m in reversed(messages or []):
-        if isinstance(m, dict) and m.get("role") == "user":
-            c = m.get("content")
-            if isinstance(c, list):
-                return " ".join(p.get("text", "[이미지]") if isinstance(p, dict) else str(p) for p in c)
-            return str(c or "")
-    return ""
+    """기록용 프롬프트: 보낸 메시지의 마지막 것(#188). 도구 결과면 «[도구 결과 이름]»을 앞에 붙인다.
+    도구를 부른 뒤 다시 묻는 호출도 무엇을 보냈는지 보이게 한다. 이미지 등은 [이미지](게이트웨이 _prompt_text 와 같은 규칙)."""
+    msgs = [m for m in messages or [] if isinstance(m, dict)]
+    if not msgs:
+        return ""
+    last = msgs[-1]
+    if last.get("role") != "tool":
+        return _content(last)
+    name = next((c.get("function", {}).get("name") for m in msgs for c in m.get("tool_calls") or []
+                 if isinstance(c, dict) and c.get("id") == last.get("tool_call_id")), None)
+    return f"[도구 결과 {name}] {_content(last)}" if name else f"[도구 결과] {_content(last)}"
+
+
+def reply_text(text: str, tool_calls) -> str:
+    """기록용 답: 답 글. 글 없이 도구만 불렀으면 «[도구 호출] 이름(넘긴 값)»(#188)."""
+    if text or not tool_calls:
+        return text
+    return " · ".join(f"[도구 호출] {c.name}({c.arguments})" for c in tool_calls)
 
 
 class RecordingLLM:
@@ -63,7 +80,7 @@ class RecordingLLM:
                "path": "chat/completions", "model": str(getattr(self._llm, "model", "") or ""),
                "prompt_tokens": None, "completion_tokens": None, "ttft_ms": None, "total_ms": None,
                "status": "ok", "error": "", "prompt_head": prompt_text(messages)[:HEAD], "reply_head": ""}
-        started, reply = time.perf_counter(), []
+        started, reply, called = time.perf_counter(), [], []
         try:
             async for part in self._llm.stream(messages, tools, meta=meta):
                 if row["ttft_ms"] is None and (isinstance(part, str) and part or isinstance(part, TurnEnd)):
@@ -73,12 +90,13 @@ class RecordingLLM:
                 elif isinstance(part, TurnEnd):
                     usage = part.usage or {}
                     row["prompt_tokens"], row["completion_tokens"] = usage.get("prompt_tokens"), usage.get("completion_tokens")
+                    called = list(part.tool_calls or [])
                 yield part
         except Exception as e:
             row["status"], row["error"] = "error", str(e)[:300]
             raise
         finally:
-            row["total_ms"], row["reply_head"] = _ms(started), "".join(reply)[:HEAD]
+            row["total_ms"], row["reply_head"] = _ms(started), reply_text("".join(reply), called)[:HEAD]
             try:
                 self._sink(row)
             except Exception as e:   # noqa: BLE001 — 기록은 부가 기능이다
@@ -126,8 +144,9 @@ class CallLogSender:
     REJECTED = (413, 422)   # 게이트웨이 POST /log 가 «형식이 틀렸다»로 돌려주는 응답만
 
     def __init__(self, url: str, outbox: Path, http: httpx.AsyncClient | None = None, keep_days: int = 30,
-                 timeout: float = 5.0):
+                 timeout: float = 5.0, endpoint: str = "/log"):
         self.url, self.outbox, self.keep_days, self.timeout = url.rstrip("/"), Path(outbox), keep_days, timeout
+        self.endpoint = endpoint   # /log: 호출 기록 · /turns: 경로 기록(#188). 받는 쪽 규칙(uid 로 한 번만)은 같다
         self._http = http
         self._file_lock = threading.Lock()
         self._flush_lock: asyncio.Lock | None = None
@@ -178,7 +197,7 @@ class CallLogSender:
             for i in range(0, len(rows), self.BATCH):
                 batch = rows[i:i + self.BATCH]
                 try:
-                    r = await self._client().post(f"{self.url}/log", json=batch, timeout=self.timeout)
+                    r = await self._client().post(f"{self.url}{self.endpoint}", json=batch, timeout=self.timeout)
                 except httpx.HTTPError as e:
                     log.info("호출 기록을 보내지 못했다(다음에 다시): %s", e)
                     break
@@ -265,12 +284,23 @@ class CallLogSender:
             os.replace(tmp, self.outbox)
 
 
-def call_log_from_env(env, llm, db_path: Path):
-    """(모델 연결, 보내는 쪽). CALL_LOG_URL 이 있으면 보내는 쪽을 만든다(STT · 임베딩 기록도 이리로 보낸다, #187).
-    모델 연결은 OpenAI 로 바로 갈 때(base_url 없음)만 감싼다. 게이트웨이를 거치는 호출은 게이트웨이가 기록한다(두 번 남지 않게)."""
+def _log_url(env) -> str:
     url = (env.get("CALL_LOG_URL") or "").strip().rstrip("/")
     if url.endswith("/v1"):   # OPENAI_BASE_URL 처럼 /v1 을 붙여도 /log 로 간다(/v1/log 는 게이트웨이의 모델 중계로 빠진다)
         url = url[:-3]
+    return url
+
+
+def turn_log_from_env(env, db_path: Path) -> CallLogSender | None:
+    """경로 기록(턴마다 한 줄)을 게이트웨이 POST /turns 로 보내는 쪽(#188). CALL_LOG_URL 이 없으면 None(로컬 파일만)."""
+    url = _log_url(env)
+    return CallLogSender(url, Path(db_path).parent / "turn-outbox.jsonl", endpoint="/turns") if url else None
+
+
+def call_log_from_env(env, llm, db_path: Path):
+    """(모델 연결, 보내는 쪽). CALL_LOG_URL 이 있으면 보내는 쪽을 만든다(STT · 임베딩 기록도 이리로 보낸다, #187).
+    모델 연결은 OpenAI 로 바로 갈 때(base_url 없음)만 감싼다. 게이트웨이를 거치는 호출은 게이트웨이가 기록한다(두 번 남지 않게)."""
+    url = _log_url(env)
     if not url:
         return llm, None
     sender = CallLogSender(url, Path(db_path).parent / "call-outbox.jsonl")

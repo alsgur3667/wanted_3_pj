@@ -3,19 +3,30 @@
 설계: docs/superpowers/specs/2026-10-26-core-flow-design.md 5절. 시나리오 실행 도구(scripts/run_scenarios.py)가
 «경로가 기대와 같은가»를 채점할 때, 대시보드가 경로를 보일 때 이 기록을 읽는다.
 기록은 부가 기능이다. 쓰다가 실패해도 대화는 그대로 간다.
+#188: 도구마다 넘긴 값 · 결과 앞 500자(키 모양은 가림)를 남기고, sink 가 있으면 한 줄씩 서버(게이트웨이 POST /turns)로도 보낸다.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import time
+import uuid
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
 from agent_host.jsonl_keep import JsonlFile
+from agent_host.masking import mask
 
 log = logging.getLogger("agent_host.trace")
+HEAD = 500   # 넘긴 값 · 결과 · 사람 말 앞 500자(게이트웨이 GATEWAY_HEAD_CHARS 기본값과 같다)
+
+
+def _head(value) -> str:
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+    return mask(text, HEAD)
 
 
 @dataclass
@@ -43,7 +54,7 @@ class TurnTrace:
         kind = event.get("type")
         if kind == "tool_call":
             self.tools.append({"name": f"{event.get('agent')}.{event.get('tool')}", "approval": None, "ok": None,
-                               "_id": event.get("call_id")})
+                               "args_head": _head(event.get("args")), "result_head": "", "_id": event.get("call_id")})
         elif kind == "approval_request":
             for t in self.tools:
                 if t["_id"] == event.get("call_id"):
@@ -52,6 +63,7 @@ class TurnTrace:
             for t in self.tools:
                 if t["_id"] == event.get("call_id"):
                     t["ok"] = bool(event.get("ok"))
+                    t["result_head"] = _head(event.get("summary") or event.get("error") or "")
                     if event.get("denied"):
                         t["approval"] = False
         elif kind == "error":
@@ -73,14 +85,23 @@ class TurnTrace:
 
 
 class TraceLog:
-    """JSONL 파일 하나에 한 줄씩 덧붙인다(잠금 하나). 30일이 지난 줄은 지운다(#187, jsonl_keep)."""
+    """JSONL 파일 하나에 한 줄씩 덧붙인다(잠금 하나). 30일이 지난 줄은 지운다(#187, jsonl_keep).
+    sink(#188): 같은 줄에 uid · 보낸 쪽을 붙이고 사람 말을 앞 500자 · 가림으로 줄여 넘긴다(CallLogSender.submit → POST /turns)."""
 
-    def __init__(self, path: Path | str):
+    def __init__(self, path: Path | str, sink: Callable[[dict], None] | None = None, client: str = "local-host"):
         self.path = Path(path)
+        self.sink, self.client = sink, client
         self._file = JsonlFile(self.path)
 
     def write(self, record: dict) -> None:
         self._file.append(record)
+        if self.sink is None:
+            return
+        try:
+            self.sink({**record, "uid": uuid.uuid4().hex, "client": self.client,
+                       "text": mask(str(record.get("text") or ""), HEAD)})
+        except Exception as e:  # noqa: BLE001 — 서버로 못 보내도 로컬 기록 · 대화는 그대로
+            log.warning("경로 기록 보내기 실패: %s", e)
 
     def safe_write(self, record: dict) -> None:
         try:

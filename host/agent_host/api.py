@@ -142,7 +142,7 @@ _AUTO = object()   # credential_ring 기본값: 로컬 호스트면 윈도우 �
 def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracker_env=None,
                tracker_http=urllib_http, model_probe=None, gpu_probe=None, ocr=None, picker=pick,
                flow: bool = False, require_token: bool | None = None, stt=None, credential_ring=_AUTO,
-               call_log=None) -> FastAPI:
+               call_log=None, turn_sink=None) -> FastAPI:
     host_dir = Path(host_dir)
     if str(host_dir) not in sys.path:
         sys.path.insert(0, str(host_dir))  # 에이전트가 fileflow·agent_host를 import한다
@@ -170,7 +170,9 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     workspace = Workspace(store, teams, env=env, http=tracker_http, embedder=embedder)
     restore_team_project(store, teams, DEFAULT_PRESET)
     # 경로 기록(턴마다 한 줄): DB 옆 trace.jsonl. 시나리오 채점 · 대시보드가 읽는다(설계 2026-10-26 5절)
-    tracer = TraceLog(os.environ.get("AGENT_HOST_TRACE") or Path(db_path).parent / "trace.jsonl")
+    # turn_sink(#188): 같은 줄을 게이트웨이 turns 표로도 보낸다(로컬 · 서버 호스트 모두, CALL_LOG_URL 이 있을 때)
+    tracer = TraceLog(os.environ.get("AGENT_HOST_TRACE") or Path(db_path).parent / "trace.jsonl", sink=turn_sink,
+                      client=os.environ.get("AGENT_HOST_CLIENT") or "local-host")
     if stt is None:
         stt = stt_from_env(os.environ)
     if stt is not None and call_log is not None:
