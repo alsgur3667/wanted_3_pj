@@ -65,8 +65,9 @@ def create_app(logs: Path | str, gateway: str, transport: httpx.AsyncBaseTranspo
         # 모델 서버는 부르지 않는다(꺼져 있으면 시간 초과까지 화면 전체가 늦어진다). 모델은 /api/models 로 따로
         today = _today_utc_start()
         recs = src.read_monitor(logs, limit=1)
-        all_tokens = src.token_usage(db, "all")
-        today_tokens = src.token_usage(db, "all", since=today)
+        # 개요 수치는 LLM 만(STT · 임베딩은 «호출과 토큰»에서 종류별로)
+        all_tokens = src.token_usage(db, "all", kind="llm")
+        today_tokens = src.token_usage(db, "all", since=today, kind="llm")
         return {"tokens": all_tokens[0] if all_tokens else {"calls": 0, "prompt": 0, "completion": 0, "total": 0},
                 "tokens_today": today_tokens[0] if today_tokens else {"calls": 0, "prompt": 0, "completion": 0, "total": 0},
                 "latency": src.latency(db), "latency_today": src.latency(db, since=today),
@@ -74,9 +75,9 @@ def create_app(logs: Path | str, gateway: str, transport: httpx.AsyncBaseTranspo
                 "oct3": recs[-1]["oct3"] if recs else {}, "runs": src.list_runs(runs)[:5]}
 
     @app.get("/api/tokens")
-    async def tokens(group: str = "all", since: str | None = None):
+    async def tokens(group: str = "all", since: str | None = None, kind: str | None = None):
         try:
-            return src.token_usage(db, group, since)
+            return src.token_usage(db, group, since, kind or None)
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
 
@@ -86,8 +87,29 @@ def create_app(logs: Path | str, gateway: str, transport: httpx.AsyncBaseTranspo
 
     @app.get("/api/calls")
     async def call_list(limit: int = 50, offset: int = 0, account: str | None = None, role: str | None = None,
-                        task: str | None = None, status: str | None = None):
-        return src.calls(db, limit, offset, account, role, task, status)
+                        task: str | None = None, status: str | None = None, kind: str | None = None,
+                        conversation: str | None = None):
+        try:
+            return src.calls(db, limit, offset, account, role, task, status, kind or None, conversation)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+
+    @app.get("/api/turns")
+    async def turn_list(limit: int = 50, offset: int = 0, account: str | None = None, result: str | None = None,
+                        client: str | None = None):
+        return src.turns(db, limit, offset, account, result, client)
+
+    @app.get("/api/conversations/{conversation_id}")
+    async def conversation_detail(conversation_id: str):
+        return src.conversation(db, conversation_id)
+
+    @app.get("/api/stt-usage")
+    async def stt_usage():
+        return src.stt_usage(db)
+
+    @app.get("/api/requests")
+    async def request_list(limit: int = 200, errors: bool = False):
+        return src.read_requests(logs, max(1, min(limit, 1000)), errors)
 
     @app.get("/api/system")
     async def system(hours: int = 48):

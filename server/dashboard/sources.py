@@ -1,6 +1,8 @@
 """대시보드 데이터 읽기 — 화면이 쓰는 JSON 을 만든다. 쓰기는 시나리오 결과 올리기(save_result)뿐이다.
 
-읽는 것: 감시 기록(logs/gpu-*.jsonl) · 게이트웨이 호출 기록(logs/gateway.db) · vLLM 지표(/metrics 글) · 시나리오 결과(logs/scenarios/*.json).
+읽는 것: 감시 기록(logs/gpu-*.jsonl) · 게이트웨이 호출 기록(logs/gateway.db 의 calls · turns 표) · vLLM 지표(/metrics 글) ·
+시나리오 결과(logs/scenarios/*.json) · 서버 호스트 요청 기록(logs/host-requests.jsonl).
+호출 종류(#189): 경로로 나눈다 — audio/transcriptions 는 STT, embeddings 는 임베딩, 그 밖은 LLM.
 시각은 기록이 UTC(게이트웨이) · KST(감시)로 섞여 있어, 날짜 묶음은 한국 시각으로 맞춘다.
 """
 from __future__ import annotations
@@ -13,7 +15,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 KST = timezone(timedelta(hours=9))
-GROUPS = {"all", "day", "account", "role", "task", "model", "client"}
+GROUPS = {"all", "day", "account", "role", "task", "model", "client", "kind"}
+KIND_PATH = {"audio/transcriptions": "stt", "embeddings": "embed"}
+_KIND_SQL = {"stt": "path = 'audio/transcriptions'", "embed": "path = 'embeddings'",
+             "llm": "COALESCE(path, '') NOT IN ('audio/transcriptions', 'embeddings')"}
+TURN_SLACK = timedelta(seconds=2)   # 턴이 끝난 뒤 조금 늦게 찍힌 호출도 그 턴에 넣는다
 _NAME = re.compile(r"^[0-9A-Za-z가-힣._-]+\.json$")
 _LABEL = re.compile(r"^[0-9A-Za-z가-힣._-]{1,60}$")
 _AT = re.compile(r"^[0-9-]{1,20}$")
@@ -40,15 +46,33 @@ def _kst_day(ts: str) -> str:
         return ts[:10]
 
 
-def token_usage(db: Path, group: str, since: str | None = None) -> list[dict]:
-    """토큰 사용량 묶음. group: all · day · account · role · task · model · client."""
+def kind_of(path: str | None) -> str:
+    return KIND_PATH.get(path or "", "llm")
+
+
+def _where(since: str | None = None, kind: str | None = None) -> tuple[str, tuple]:
+    if kind and kind not in _KIND_SQL:
+        raise ValueError(f"종류는 {sorted(_KIND_SQL)} 중 하나")
+    parts, args = [], []
+    if since:
+        parts.append("ts >= ?")
+        args.append(since)
+    if kind:
+        parts.append(_KIND_SQL[kind])
+    return (" WHERE " + " AND ".join(parts) if parts else ""), tuple(args)
+
+
+def token_usage(db: Path, group: str, since: str | None = None, kind: str | None = None) -> list[dict]:
+    """토큰 사용량 묶음. group: all · day · account · role · task · model · client · kind(LLM · STT · 임베딩)."""
     if group not in GROUPS:
         raise ValueError(f"묶음은 {sorted(GROUPS)} 중 하나")
-    rows = _rows(db, "SELECT ts, account, role, task, model, client, prompt_tokens p, completion_tokens c FROM calls"
-                     + (" WHERE ts >= ?" if since else ""), (since,) if since else ())
+    where, args = _where(since, kind)
+    rows = _rows(db, "SELECT ts, account, role, task, model, client, path, prompt_tokens p, completion_tokens c FROM calls"
+                     + where, args)
     out: dict[str, dict] = {}
     for r in rows:
-        key = "전체" if group == "all" else _kst_day(r["ts"]) if group == "day" else (r[group] or "모름")
+        key = ("전체" if group == "all" else _kst_day(r["ts"]) if group == "day" else kind_of(r["path"]) if group == "kind"
+               else (r[group] or "모름"))
         b = out.setdefault(key, {"key": key, "calls": 0, "prompt": 0, "completion": 0, "total": 0})
         p, c = r["p"] or 0, r["c"] or 0
         b["calls"] += 1
@@ -62,18 +86,23 @@ def token_usage(db: Path, group: str, since: str | None = None) -> list[dict]:
 def top_calls(db: Path, n: int = 10) -> list[dict]:
     return _rows(db, "SELECT id, ts, account, role, task, model, prompt_tokens, completion_tokens,"
                      " COALESCE(prompt_tokens,0)+COALESCE(completion_tokens,0) AS total_tokens, total_ms, status"
-                     " FROM calls ORDER BY total_tokens DESC LIMIT ?", (n,))
+                     " FROM calls WHERE COALESCE(path, '') != 'audio/transcriptions'"   # STT 는 토큰이 없다
+                     " ORDER BY total_tokens DESC LIMIT ?", (n,))
 
 
 def calls(db: Path, limit: int = 50, offset: int = 0, account: str | None = None, role: str | None = None,
-          task: str | None = None, status: str | None = None) -> list[dict]:
+          task: str | None = None, status: str | None = None, kind: str | None = None,
+          conversation: str | None = None) -> list[dict]:
     where, args = [], []
-    for col, val in (("account", account), ("role", role), ("task", task), ("status", status)):
+    for col, val in (("account", account), ("role", role), ("task", task), ("status", status), ("conversation", conversation)):
         if val:
             where.append(f"{col} = ?")
             args.append(val)
+    if kind:
+        _where(kind=kind)   # 모르는 종류면 ValueError
+        where.append(_KIND_SQL[kind])
     sql = "SELECT * FROM calls" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY ts DESC, id DESC LIMIT ? OFFSET ?"
-    return _rows(db, sql, (*args, max(1, min(limit, 500)), max(0, offset)))
+    return [{**r, "kind": kind_of(r.get("path"))} for r in _rows(db, sql, (*args, max(1, min(limit, 500)), max(0, offset)))]
 
 
 def _pct(values: list[int], q: float) -> int | None:
@@ -83,9 +112,10 @@ def _pct(values: list[int], q: float) -> int | None:
     return v[max(0, math.ceil(q * len(v)) - 1)]       # 가장 가까운 순위
 
 
-def latency(db: Path, since: str | None = None) -> dict:
-    rows = _rows(db, "SELECT ttft_ms, total_ms, status, completion_tokens FROM calls" + (" WHERE ts >= ?" if since else ""),
-                 (since,) if since else ())
+def latency(db: Path, since: str | None = None, kind: str = "llm") -> dict:
+    """응답 시간 · 오류율. 기본은 LLM 만(STT 조각은 초 단위라 섞으면 LLM 수치가 흐려진다, 리뷰 #190)."""
+    where, args = _where(since, kind)
+    rows = _rows(db, "SELECT ttft_ms, total_ms, status, completion_tokens FROM calls" + where, args)
     ok = [r for r in rows if r["status"] == "ok"]
     speeds = [r["completion_tokens"] / (r["total_ms"] / 1000) for r in ok
               if r["completion_tokens"] and r["total_ms"] and r["total_ms"] > 0]
@@ -93,6 +123,95 @@ def latency(db: Path, since: str | None = None) -> dict:
             "p50_ttft_ms": _pct([r["ttft_ms"] for r in rows], 0.5), "p95_ttft_ms": _pct([r["ttft_ms"] for r in rows], 0.95),
             "p50_total_ms": _pct([r["total_ms"] for r in rows], 0.5), "p95_total_ms": _pct([r["total_ms"] for r in rows], 0.95),
             "tokens_per_s": round(sum(speeds) / len(speeds), 1) if speeds else None}
+
+
+def _when(ts: str | None) -> datetime | None:
+    try:
+        d = datetime.fromisoformat(ts or "")
+    except ValueError:
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
+def _turn(row: dict) -> dict:
+    out = dict(row)
+    for k in ("tools", "missing"):
+        try:
+            out[k] = json.loads(row.get(k) or "[]")
+        except ValueError:
+            out[k] = []
+    return out
+
+
+def turns(db: Path, limit: int = 50, offset: int = 0, account: str | None = None, result: str | None = None,
+          client: str | None = None) -> list[dict]:
+    """경로 기록(#188, 게이트웨이 turns 표) — 새 턴이 위. 로컬 · 서버 호스트 모두."""
+    where, args = [], []
+    for col, val in (("account", account), ("result", result), ("client", client)):
+        if val:
+            where.append(f"{col} = ?")
+            args.append(val)
+    sql = "SELECT * FROM turns" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY ts DESC, id DESC LIMIT ? OFFSET ?"
+    return [_turn(r) for r in _rows(db, sql, (*args, max(1, min(limit, 500)), max(0, offset)))]
+
+
+def conversation(db: Path, conversation_id: str) -> dict:
+    """대화 하나: 턴(시각 순)마다 그 턴 동안의 모델 호출을 붙인다. 어느 턴에도 들지 않은 호출은 other_calls."""
+    ts = [_turn(r) for r in _rows(db, "SELECT * FROM turns WHERE conversation = ? ORDER BY ts, id", (conversation_id,))]
+    oldest = datetime.min.replace(tzinfo=timezone.utc)
+    cs = sorted(({**r, "kind": kind_of(r.get("path"))} for r in
+                 _rows(db, "SELECT * FROM calls WHERE conversation = ?", (conversation_id,))),
+                key=lambda r: _when(r["ts"]) or oldest)
+    other = []
+    for t in ts:
+        t["calls"] = []
+    for c in cs:
+        at = _when(c["ts"])
+        home = None
+        for t in ts:
+            start = _when(t["ts"])
+            if at and start and start <= at <= start + timedelta(milliseconds=t.get("ms") or 0) + TURN_SLACK:
+                home = t
+        (home["calls"] if home else other).append(c)
+    return {"conversation": conversation_id, "turns": ts, "other_calls": other}
+
+
+def stt_usage(db: Path) -> list[dict]:
+    """받아쓰기 사용량(#189) — 한국 날짜별 조각 수 · 오디오 길이(초) · 실패 수 · 조각 평균 처리 시간."""
+    rows = _rows(db, "SELECT ts, audio_sec, status, total_ms FROM calls WHERE " + _KIND_SQL["stt"])
+    out: dict[str, dict] = {}
+    for r in rows:
+        day = _kst_day(r["ts"])
+        b = out.setdefault(day, {"day": day, "chunks": 0, "audio_sec": 0.0, "failed": 0, "_ms": []})
+        b["chunks"] += 1
+        b["audio_sec"] = round(b["audio_sec"] + (r["audio_sec"] or 0), 2)
+        b["failed"] += r["status"] != "ok"
+        if r["total_ms"] is not None:
+            b["_ms"].append(r["total_ms"])
+    items = sorted(out.values(), key=lambda b: b["day"])
+    for b in items:
+        spent = b.pop("_ms")
+        b["avg_ms"] = round(sum(spent) / len(spent)) if spent else None
+    return items
+
+
+def read_requests(folder: Path, limit: int = 200, errors: bool = False) -> list[dict]:
+    """서버 호스트 요청 기록(logs/host-requests.jsonl) — 새 요청이 위. errors 면 4xx · 5xx 만. 깨진 줄은 건너뛴다."""
+    f = Path(folder) / "host-requests.jsonl"
+    if not f.exists():
+        return []
+    out = []
+    for line in reversed(f.read_text(encoding="utf-8", errors="replace").splitlines()):
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(r, dict) or (errors and not (isinstance(r.get("status"), int) and r["status"] >= 400)):
+            continue
+        out.append({k: r.get(k) for k in ("ts", "account", "method", "path", "status", "ms")})
+        if len(out) >= limit:
+            break
+    return out
 
 
 def read_monitor(folder: Path, since: str | None = None, limit: int = 2000) -> list[dict]:
