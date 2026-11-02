@@ -250,7 +250,7 @@ def test_wraps_only_when_direct_and_url_set(tmp_path):
 def test_gateway_route_is_not_wrapped(tmp_path):
     inner = _Model("http://127.0.0.1:8210/v1")
     llm, sender = call_log_from_env({"CALL_LOG_URL": "http://127.0.0.1:8210"}, inner, tmp_path / "host.db")
-    assert llm is inner and sender is None
+    assert llm is inner and sender is not None   # STT · 임베딩 기록은 보낸다(#187)
 
 
 def test_no_url_is_not_wrapped(tmp_path):

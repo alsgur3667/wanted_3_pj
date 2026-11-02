@@ -41,7 +41,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS calls (
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, client TEXT, account TEXT, role TEXT, task TEXT,
   conversation TEXT, path TEXT, model TEXT, prompt_tokens INTEGER, completion_tokens INTEGER, ttft_ms INTEGER,
-  total_ms INTEGER, status TEXT, error TEXT, prompt_head TEXT, reply_head TEXT, uid TEXT);
+  total_ms INTEGER, status TEXT, error TEXT, prompt_head TEXT, reply_head TEXT, uid TEXT, audio_sec REAL);
 CREATE INDEX IF NOT EXISTS calls_ts ON calls(ts);
 """
 # 호스트가 OpenAI 로 바로 부른 호출(POST /log)은 호스트가 만든 uid 로 한 번만 넣는다. 게이트웨이를 거친 줄은 uid 가 비어 있다
@@ -76,6 +76,7 @@ class CallInfo:
     error: str = ""
     prompt_head: str = ""
     reply_head: str = ""
+    audio_sec: float | None = None   # STT 호출만(#187): 받아쓴 조각의 길이(초). 토큰이 없는 모델이라 이것으로 사용량을 본다
 
     @classmethod
     def empty(cls, **kw) -> "CallInfo":
@@ -93,8 +94,10 @@ class Recorder:
         with self._lock, self._connect() as con:
             con.execute("PRAGMA journal_mode=WAL")
             con.executescript(SCHEMA)
-            if "uid" not in {r[1] for r in con.execute("PRAGMA table_info(calls)")}:   # 10/29 전에 만든 DB
-                con.execute("ALTER TABLE calls ADD COLUMN uid TEXT")
+            have = {r[1] for r in con.execute("PRAGMA table_info(calls)")}
+            for col, kind in (("uid", "TEXT"), ("audio_sec", "REAL")):   # 10/29 · 11/02 전에 만든 DB
+                if col not in have:
+                    con.execute(f"ALTER TABLE calls ADD COLUMN {col} {kind}")
             con.execute(UID_INDEX)
         try:   # 공용 서버: 프롬프트 앞부분이 들어 있으니 우리 계정만 읽게
             os.chmod(self.db_path, 0o600)
@@ -268,7 +271,7 @@ def create_app(db_path: Path | str, upstream: str, transport: httpx.AsyncBaseTra
 
     @app.post("/log")
     async def log_calls(request: Request):
-        """호스트가 OpenAI 로 바로 부른 호출 기록을 받는다. uids: 새로 넣었거나 이미 있던 uid(호스트가 대기 파일에서 지운다)."""
+        """호스트가 남긴 호출 기록을 받는다(OpenAI 로 바로 부른 LLM · STT · 임베딩). uids: 새로 넣었거나 이미 있던 uid(호스트가 대기 파일에서 지운다)."""
         try:
             rows = json.loads(await request.body() or b"[]")
         except ValueError:

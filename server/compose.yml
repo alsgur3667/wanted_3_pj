@@ -146,6 +146,7 @@ services:
       AGENT_HOST_TRACE: /logs/host-trace.jsonl
       AGENT_HOST_REQUEST_LOG: /logs/host-requests.jsonl
       AGENT_HOST_SUMMARY_LOG: /logs/local-summaries.jsonl
+      CALL_LOG_URL: http://gateway:8000   # STT · 임베딩 호출 기록을 게이트웨이 calls 표로 보낸다(#187). LLM 은 게이트웨이가 남긴다
       OPENAI_BASE_URL: ${HOST_OPENAI_BASE_URL:-http://gateway:8000/v1}
       OPENAI_API_KEY: ${HOST_OPENAI_API_KEY:-EMPTY}
       OPENAI_MODEL: ${HOST_OPENAI_MODEL:-${LLM_MODEL:-Qwen/Qwen3-8B}}

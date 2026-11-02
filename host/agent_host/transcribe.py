@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import io
 import logging
 import re
 import subprocess
@@ -221,8 +222,22 @@ class SttClient:
         self._http = http or httpx.Client(timeout=60)
         self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self.prompt_ok = True  # 엔진이 prompt 칸을 거절하면(4xx) 그 뒤로는 넣지 않는다
+        self.log = None        # 호출 기록(call_log.ServiceLog, #187). 조각 하나에 한 줄, 녹음 · 받아쓴 글은 남기지 않는다
 
     def transcribe_chunk(self, wav: bytes, prompt: str = "") -> str:
+        if self.log is None:
+            return self._transcribe_chunk(wav, prompt)
+        started = time.perf_counter()
+        try:
+            text = self._transcribe_chunk(wav, prompt)
+        except Exception as e:
+            self.log.record("audio/transcriptions", self.model, "stt", started, error=str(e) or type(e).__name__,
+                            audio_sec=_seconds(wav))
+            raise
+        self.log.record("audio/transcriptions", self.model, "stt", started, audio_sec=_seconds(wav))
+        return text
+
+    def _transcribe_chunk(self, wav: bytes, prompt: str = "") -> str:
         data = {"model": self.model, "language": LANGUAGE, "response_format": "json"}
         if prompt and self.prompt_ok:
             data["prompt"] = prompt[:PROMPT_CHARS]
@@ -233,11 +248,20 @@ class SttClient:
             raise SttUnavailable(UNAVAILABLE) from e
         if "prompt" in data and r.status_code in (400, 422):
             self.prompt_ok = False
-            return self.transcribe_chunk(wav)
+            return self._transcribe_chunk(wav)
         if r.status_code == 503:   # vLLM 이 모델을 올리는 중(약 1분)
             raise SttUnavailable(UNAVAILABLE)
         r.raise_for_status()
         return str(r.json().get("text", ""))
+
+
+def _seconds(wav: bytes) -> float | None:
+    """WAV 조각의 길이(초). 읽지 못하면 None."""
+    try:
+        with wave.open(io.BytesIO(wav), "rb") as w:
+            return round(w.getnframes() / w.getframerate(), 2)
+    except Exception:   # noqa: BLE001 — 길이를 못 재도 받아쓴 조각은 그대로 쓴다(리뷰 #190)
+        return None
 
 
 def transcribe(path: Path, client: SttClient, on_progress: Callable[[int, int], None] | None = None,

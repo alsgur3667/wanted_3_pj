@@ -2,6 +2,7 @@
 
 설계: docs/superpowers/specs/2026-10-29-direct-call-log-design.md
 - RecordingLLM: 모델 연결을 감싸 호출마다 게이트웨이와 같은 칸의 기록 한 줄을 만든다(uid 는 여기서 만든다)
+- ServiceLog: STT · 임베딩 호출 기록(#187). 두 서버는 게이트웨이를 거치지 않으므로 호스트가 남긴다
 기록이 어떤 이유로 실패해도 모델 호출과 답은 그대로 간다.
 """
 from __future__ import annotations
@@ -14,6 +15,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
+from contextvars import ContextVar, Token
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -25,6 +27,13 @@ log = logging.getLogger("agent_host.call_log")
 UNKNOWN = "모름"
 HEAD = 500   # prompt_head · reply_head 앞 500자(게이트웨이 GATEWAY_HEAD_CHARS 기본값과 같다)
 WHO = ("account", "role", "task", "conversation")
+# 지금 턴의 «누가 · 직무 · 대화». 오케스트레이터가 턴을 시작할 때 정한다.
+# STT · 임베딩은 이 값을 인자로 받지 않으므로 여기서 꺼낸다(asyncio.to_thread 도 이 값을 그대로 넘긴다)
+call_meta: ContextVar[dict] = ContextVar("agency_call_meta", default={})
+
+
+def set_call_meta(meta: dict) -> Token:
+    return call_meta.set({k: meta.get(k) for k in ("account", "role", "conversation")})
 
 
 def prompt_text(messages: list[dict]) -> str:
@@ -76,6 +85,29 @@ class RecordingLLM:
                 log.warning("호출 기록 실패: %s", e)
 
 
+class ServiceLog:
+    """STT · 임베딩 호출 한 번에 기록 한 줄(게이트웨이 calls 표와 같은 칸 + audio_sec). sink 는 CallLogSender.submit."""
+
+    def __init__(self, sink: Callable[[dict], None], client: str):
+        self._sink, self._client = sink, client
+
+    def record(self, path: str, model: str, task: str, started: float, error: str = "", **fields) -> None:
+        """started 는 time.perf_counter() 로 잰 시작 시각. fields: prompt_tokens · prompt_head · audio_sec."""
+        total = _ms(started)
+        meta = call_meta.get()
+        row = {"uid": uuid.uuid4().hex,
+               "ts": (datetime.now(timezone.utc) - timedelta(milliseconds=total)).isoformat(),
+               "client": self._client, **{k: meta.get(k) or UNKNOWN for k in ("account", "role", "conversation")},
+               "task": task, "path": path, "model": model, "prompt_tokens": None, "completion_tokens": None,
+               "ttft_ms": None, "total_ms": total, "status": "error" if error else "ok", "error": error[:300],
+               "prompt_head": "", "reply_head": "", "audio_sec": None, **fields}
+        row["prompt_head"] = (row["prompt_head"] or "")[:HEAD]
+        try:
+            self._sink(row)
+        except Exception as e:   # noqa: BLE001 — 기록은 부가 기능이다
+            log.warning("호출 기록 실패: %s", e)
+
+
 def _ms(started: float) -> int:
     return int((time.perf_counter() - started) * 1000)
 
@@ -100,6 +132,7 @@ class CallLogSender:
         self._file_lock = threading.Lock()
         self._flush_lock: asyncio.Lock | None = None
         self._tasks: set[asyncio.Task] = set()
+        self._loop: asyncio.AbstractEventLoop | None = None   # 작업 스레드(받아쓰기 · 임베딩)에서 온 기록을 넘길 루프
 
     def submit(self, row: dict) -> None:
         """대기 파일에 붙이고, 돌고 있는 이벤트 루프가 있으면 뒤에서 보낸다. 부르는 쪽을 기다리게 하지 않는다."""
@@ -116,8 +149,19 @@ class CallLogSender:
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:
+            # 작업 스레드: 앱의 루프를 알면 그리로 넘겨 바로 보낸다. 모르면 대기 파일에 두고 다음 주기에 보낸다
+            loop = self._loop
+            if loop is not None and not loop.is_closed():
+                try:
+                    loop.call_soon_threadsafe(self._spawn)
+                except RuntimeError:   # 루프가 닫히는 중
+                    pass
             return
-        task = loop.create_task(self.flush())
+        self._loop = loop
+        self._spawn()
+
+    def _spawn(self) -> None:
+        task = asyncio.get_running_loop().create_task(self.flush())
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
@@ -156,7 +200,8 @@ class CallLogSender:
             return accepted
 
     async def run_forever(self, every: float = 300) -> None:
-        """켤 때 한 번, 그 뒤 every 초마다 다시 보낸다."""
+        """켤 때 한 번, 그 뒤 every 초마다 다시 보낸다. 이 루프를 기억해 작업 스레드의 기록도 바로 보낸다."""
+        self._loop = asyncio.get_running_loop()
         while True:
             try:
                 await self.flush()
@@ -221,14 +266,16 @@ class CallLogSender:
 
 
 def call_log_from_env(env, llm, db_path: Path):
-    """(모델 연결, 보내는 쪽). OpenAI 로 바로 갈 때(base_url 없음)와 CALL_LOG_URL 이 있을 때만 감싼다.
-    게이트웨이를 거치는 호출은 게이트웨이가 기록하므로 감싸지 않는다(두 번 남지 않게)."""
+    """(모델 연결, 보내는 쪽). CALL_LOG_URL 이 있으면 보내는 쪽을 만든다(STT · 임베딩 기록도 이리로 보낸다, #187).
+    모델 연결은 OpenAI 로 바로 갈 때(base_url 없음)만 감싼다. 게이트웨이를 거치는 호출은 게이트웨이가 기록한다(두 번 남지 않게)."""
     url = (env.get("CALL_LOG_URL") or "").strip().rstrip("/")
     if url.endswith("/v1"):   # OPENAI_BASE_URL 처럼 /v1 을 붙여도 /log 로 간다(/v1/log 는 게이트웨이의 모델 중계로 빠진다)
         url = url[:-3]
-    if not url or getattr(llm, "base_url", None):
+    if not url:
         return llm, None
     sender = CallLogSender(url, Path(db_path).parent / "call-outbox.jsonl")
+    if getattr(llm, "base_url", None):
+        return llm, sender
     return RecordingLLM(llm, sender.submit, client=env.get("AGENT_HOST_CLIENT") or "local-host"), sender
 
 
