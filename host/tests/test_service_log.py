@@ -160,3 +160,39 @@ def test_create_app_hands_call_log_to_stt_and_embedder(tmp_path, monkeypatch):
     api.create_app(Path(__file__).resolve().parent.parent, FakeLLM([]), tmp_path / "a.db", tracker_env={},
                    require_token=False, call_log=log)
     assert seen["ws"].embedder.log is log and seen["orch"].stt.log is log
+
+
+def test_submit_from_worker_thread_is_sent_without_waiting_5_minutes(tmp_path):
+    """받아쓰기 · 임베딩은 작업 스레드에서 기록한다. 이벤트 루프로 넘겨 바로 보낸다(리뷰 #190)."""
+    import json as _json
+
+    from agent_host.call_log import CallLogSender
+
+    sent = []
+
+    def handler(request):
+        rows = _json.loads(request.content)
+        sent.extend(rows)
+        return httpx.Response(200, json={"uids": [r["uid"] for r in rows]})
+
+    sender = CallLogSender("http://gw", tmp_path / "call-outbox.jsonl",
+                           http=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+
+    async def main():
+        loop_task = asyncio.create_task(sender.run_forever(every=3600))
+        await asyncio.sleep(0.05)
+        await asyncio.to_thread(sender.submit, {"uid": "w1", "ts": "2099-01-01T00:00:00+00:00"})
+        for _ in range(100):
+            if sent:
+                break
+            await asyncio.sleep(0.02)
+        loop_task.cancel()
+
+    asyncio.run(main())
+    assert [r["uid"] for r in sent] == ["w1"]
+
+
+def test_seconds_never_raises():
+    from agent_host.transcribe import _seconds
+
+    assert _seconds("not bytes") is None

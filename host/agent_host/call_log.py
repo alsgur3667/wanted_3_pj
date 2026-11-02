@@ -132,6 +132,7 @@ class CallLogSender:
         self._file_lock = threading.Lock()
         self._flush_lock: asyncio.Lock | None = None
         self._tasks: set[asyncio.Task] = set()
+        self._loop: asyncio.AbstractEventLoop | None = None   # 작업 스레드(받아쓰기 · 임베딩)에서 온 기록을 넘길 루프
 
     def submit(self, row: dict) -> None:
         """대기 파일에 붙이고, 돌고 있는 이벤트 루프가 있으면 뒤에서 보낸다. 부르는 쪽을 기다리게 하지 않는다."""
@@ -148,8 +149,19 @@ class CallLogSender:
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:
+            # 작업 스레드: 앱의 루프를 알면 그리로 넘겨 바로 보낸다. 모르면 대기 파일에 두고 다음 주기에 보낸다
+            loop = self._loop
+            if loop is not None and not loop.is_closed():
+                try:
+                    loop.call_soon_threadsafe(self._spawn)
+                except RuntimeError:   # 루프가 닫히는 중
+                    pass
             return
-        task = loop.create_task(self.flush())
+        self._loop = loop
+        self._spawn()
+
+    def _spawn(self) -> None:
+        task = asyncio.get_running_loop().create_task(self.flush())
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
@@ -188,7 +200,8 @@ class CallLogSender:
             return accepted
 
     async def run_forever(self, every: float = 300) -> None:
-        """켤 때 한 번, 그 뒤 every 초마다 다시 보낸다."""
+        """켤 때 한 번, 그 뒤 every 초마다 다시 보낸다. 이 루프를 기억해 작업 스레드의 기록도 바로 보낸다."""
+        self._loop = asyncio.get_running_loop()
         while True:
             try:
                 await self.flush()

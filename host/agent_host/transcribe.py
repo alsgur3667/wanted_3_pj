@@ -260,7 +260,7 @@ def _seconds(wav: bytes) -> float | None:
     try:
         with wave.open(io.BytesIO(wav), "rb") as w:
             return round(w.getnframes() / w.getframerate(), 2)
-    except (wave.Error, EOFError, ZeroDivisionError):
+    except Exception:   # noqa: BLE001 — 길이를 못 재도 받아쓴 조각은 그대로 쓴다(리뷰 #190)
         return None
 
 

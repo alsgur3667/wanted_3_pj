@@ -16,12 +16,20 @@ from pathlib import Path
 log = logging.getLogger("agent_host.jsonl_keep")
 KEEP_DAYS = 30
 EVERY = 200
+_LOCKS: dict[str, threading.Lock] = {}   # 같은 파일을 여러 곳에서 열어도 잠금은 하나(정리 중에 붙인 줄을 잃지 않게)
+_LOCKS_GUARD = threading.Lock()
+
+
+def _lock_for(path: Path) -> threading.Lock:
+    key = os.path.normcase(os.path.abspath(path))
+    with _LOCKS_GUARD:
+        return _LOCKS.setdefault(key, threading.Lock())
 
 
 class JsonlFile:
     def __init__(self, path: Path | str, keep_days: int = KEEP_DAYS, every: int = EVERY, time_key: str = "ts"):
         self.path, self.keep_days, self.every, self.time_key = Path(path), keep_days, every, time_key
-        self._lock = threading.Lock()
+        self._lock = _lock_for(self.path)
         self._writes = 0
         self.safe_prune()
 

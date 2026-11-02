@@ -83,3 +83,8 @@ def test_server_host_request_log_prunes_old_lines(tmp_path, monkeypatch):
     c = client(tmp_path, monkeypatch, require_token=True)
     c.get("/health")
     assert "/old" not in log_file.read_text(encoding="utf-8")
+
+
+def test_same_path_shares_one_lock(tmp_path):
+    """같은 파일을 두 곳에서 열어도 정리 중에 붙인 줄을 잃지 않게 잠금을 함께 쓴다(리뷰 #190)."""
+    assert JsonlFile(tmp_path / "a.jsonl")._lock is JsonlFile(tmp_path / "a.jsonl")._lock
