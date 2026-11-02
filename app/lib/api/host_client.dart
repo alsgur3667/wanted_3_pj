@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -222,27 +223,53 @@ class HostClient {
     await _json(_http.post(_u('/reports/local-summary'), headers: _headers, body: jsonEncode(summary)));
   }
 
+  /// 메시지를 보내고 답을 이벤트로 받는다. 구독을 끊으면 바로 연결을 닫는다(답 멈추기 — 호스트 · 모델 생성도 멈춘다)
   Stream<HostEvent> send(String conversationId, String text, String presetId,
-      {List<String> images = const [], List<String> imageIds = const [], List<String> audioIds = const []}) async* {
+      {List<String> images = const [], List<String> imageIds = const [], List<String> audioIds = const []}) {
     final request = http.Request('POST', _u('/conversations/$conversationId/messages'))
       ..headers.addAll(_headers)
       ..body = jsonEncode({'text': text, 'preset_id': presetId, 'images': images, 'image_ids': imageIds, 'audio_ids': audioIds});
-    final response = await _http.send(request);
-    if (response.statusCode >= 400) {
-      // 호스트의 안내(예: 녹음은 @매니저 와 함께 보낸다)를 그대로 보인다
-      final raw = utf8.decode(await response.stream.toBytes(), allowMalformed: true);
-      Object? detail;
-      try {
-        final body = jsonDecode(raw);
-        detail = body is Map ? body['detail'] : null;
-      } on FormatException {
-        detail = null;
-      }
-      throw HostException(detail?.toString() ?? '메시지를 보내지 못했다 (HTTP ${response.statusCode})', response.statusCode);
-    }
-    await for (final (type, data) in parseSse(response.stream)) {
-      yield HostEvent.fromSse(type, jsonDecode(data) as Map<String, dynamic>);
-    }
+    StreamSubscription<String>? lines;
+    var cancelled = false;
+    late final StreamController<HostEvent> out;
+    out = StreamController<HostEvent>(
+      onListen: () async {
+        try {
+          final response = await _http.send(request);
+          if (response.statusCode >= 400) {
+            // 호스트의 안내(예: 녹음은 @매니저 와 함께 보낸다)를 그대로 보인다
+            final raw = utf8.decode(await response.stream.toBytes(), allowMalformed: true);
+            Object? detail;
+            try {
+              final body = jsonDecode(raw);
+              detail = body is Map ? body['detail'] : null;
+            } on FormatException {
+              detail = null;
+            }
+            throw HostException(detail?.toString() ?? '메시지를 보내지 못했다 (HTTP ${response.statusCode})', response.statusCode);
+          }
+          if (cancelled) {
+            await response.stream.listen(null).cancel();
+            return;
+          }
+          final parser = SseParser();
+          lines = response.stream.transform(utf8.decoder).transform(const LineSplitter()).listen((line) {
+            final got = parser.feed(line);
+            if (got != null) out.add(HostEvent.fromSse(got.$1, jsonDecode(got.$2) as Map<String, dynamic>));
+          }, onError: out.addError, onDone: out.close);
+        } catch (e, st) {
+          if (!out.isClosed) {
+            out.addError(e, st);
+            await out.close();
+          }
+        }
+      },
+      onCancel: () {
+        cancelled = true;
+        return lines?.cancel();
+      },
+    );
+    return out.stream;
   }
 
   Future<void> approve(String approvalId, bool approve) async {

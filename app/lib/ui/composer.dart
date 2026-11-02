@@ -10,6 +10,8 @@ class Composer extends StatefulWidget {
     required this.enabled,
     required this.hint,
     required this.onSend,
+    this.busy = false,
+    this.onStop,
     this.onAttach,
     this.onAttachAudio,
     this.attachments = const [],
@@ -21,6 +23,10 @@ class Composer extends StatefulWidget {
   final bool enabled;
   final String hint;
   final void Function(String text) onSend;
+
+  /// 답을 받는 중이면 보내기 단추 자리에 멈추기 단추를 둔다
+  final bool busy;
+  final VoidCallback? onStop;
 
   /// null이면 첨부 버튼을 끈다
   final VoidCallback? onAttach;
@@ -179,6 +185,18 @@ class _ComposerState extends State<Composer> {
               ListenableBuilder(
                 listenable: text,
                 builder: (context, _) {
+                  if (widget.busy && widget.onStop != null) {
+                    return IconButton.filled(
+                      tooltip: '답 멈추기',
+                      style: IconButton.styleFrom(
+                        backgroundColor: c.text,
+                        foregroundColor: c.background,
+                        minimumSize: const Size(34, 34),
+                      ),
+                      onPressed: widget.onStop,
+                      icon: const Icon(Icons.stop, size: 18),
+                    );
+                  }
                   final ready =
                       widget.enabled &&
                       (text.text.trim().isNotEmpty ||

@@ -67,12 +67,30 @@ class FakeLLM:
 
 
 OPENAI_URL = "https://api.openai.com/v1"
+REPEAT_BLOCK, REPEAT_TIMES = 80, 3
+STOPPED_REPEAT = "\n\n(같은 말이 반복돼 답을 멈췄어요)"
+
+
+def repeating(text: str, block: int = REPEAT_BLOCK, times: int = REPEAT_TIMES) -> bool:
+    """답 끝의 덩어리(block 글자)가 앞에서 times 번 이상 나왔나 — 모델이 같은 말을 되풀이하는 상태(11/02 시연:
+    서버 Qwen 이 «결론 · 선택지»를 14,333토큰 · 122초 반복). 짧은 답은 보지 않는다."""
+    if len(text) < block * times:
+        return False
+    tail, found, start = text[-block:], 0, 0
+    while (at := text.find(tail, start)) != -1:   # 겹쳐서도 센다(되풀이 한 바퀴가 block 보다 짧을 수 있다)
+        found += 1
+        if found >= times:
+            return True
+        start = at + 1
+    return False
 
 
 class OpenAILLM:
     def __init__(self, api_key: str | None, model: str | None, base_url: str | None = None,
-                 reasoning_effort: str | None = None):
+                 reasoning_effort: str | None = None, max_tokens: int | None = None):
         self.api_key = api_key
+        # 한 번 답의 길이 상한(토큰). 서버 모델은 없으면 문맥 끝(16,384)까지 이어 써서 둔다. 없으면 보내지 않는다
+        self.max_tokens = max_tokens
         self.model = model
         self.base_url = base_url or None   # 빈 글(«OPENAI_BASE_URL=»)도 «주소 없음» = OpenAI
         # 추론 모델의 추론 강도(none · low …). gpt-5.6-luna 는 도구를 쓰려면 none 이어야 한다. 없으면 보내지 않는다(vLLM)
@@ -107,12 +125,15 @@ class OpenAILLM:
                 kwargs["tool_choice"] = meta["tool_choice"]
         if self.reasoning_effort:
             kwargs["reasoning_effort"] = self.reasoning_effort
+        if self.max_tokens:
+            kwargs["max_tokens"] = self.max_tokens
         if headers := agency_headers(meta):
             kwargs["extra_headers"] = headers
 
         text: list[str] = []
         calls: dict[int, dict] = {}
         usage = None
+        stream = None
         try:
             stream = await self._client.chat.completions.create(**kwargs)
             async for chunk in stream:
@@ -124,6 +145,12 @@ class OpenAILLM:
                 if delta.content:
                     text.append(delta.content)
                     yield delta.content
+                    # 같은 말을 되풀이하면 끊는다. 연결을 닫아 서버(vLLM)도 생성을 멈춘다
+                    if len(text) % 8 == 0 and repeating("".join(text)):
+                        await stream.close()
+                        text.append(STOPPED_REPEAT)
+                        yield STOPPED_REPEAT
+                        break
                 for part in delta.tool_calls or []:
                     # 도구 호출은 index별로 조각나 온다: 처음에 id·이름, 이어서 arguments 조각
                     call = calls.setdefault(part.index, {"id": "", "name": "", "arguments": ""})
@@ -142,6 +169,13 @@ class OpenAILLM:
             raise LLMError(f"{self.label}에 연결할 수 없다{hint}: {e}", retryable=True) from e
         except openai.APIStatusError as e:
             raise LLMError(f"{self.label} 오류 ({e.status_code})", retryable=e.status_code >= 500) from e
+        finally:
+            # 앱이 «답 멈추기»로 끊어 이 생성기가 닫혀도 서버 연결을 바로 닫는다(게이트웨이 · vLLM 생성도 멈춘다)
+            if stream is not None:
+                try:
+                    await stream.close()
+                except Exception:  # noqa: BLE001 — 닫다가 난 오류가 원래 오류를 덮지 않게
+                    pass
 
         yield TurnEnd(
             "".join(text),
@@ -155,6 +189,8 @@ class OpenAILLM:
 # 선택은 켜 둔 동안만 유지하고, 켤 때는 LLM_DEFAULT 를 따른다(demo-host.bat 인자가 앞서 고른 값에 묻히지 않게).
 
 SERVER_MODEL = "cyankiwi/Qwen3-VL-8B-Instruct-AWQ-4bit"
+# 서버 모델 한 번 답의 상한. 7분 회의 정리(도구 인자)가 약 1,300토큰이라 넉넉히 둔다. 넘치면 답이 잘린다
+SERVER_MAX_TOKENS = 3072
 GPT_MODEL = "gpt-5.6-luna"
 CHOICES = {"server": "서버 모델", "gpt": "GPT", "auto": "자동(서버 → 안 되면 GPT)"}
 
@@ -168,7 +204,7 @@ def models_from_env(env) -> tuple[dict[str, OpenAILLM], str] | None:
     models: dict[str, OpenAILLM] = {}
     if server_url:
         models["server"] = OpenAILLM(env.get("LLM_SERVER_API_KEY") or "EMPTY", env.get("LLM_SERVER_MODEL") or SERVER_MODEL,
-                                     server_url)
+                                     server_url, max_tokens=int(env.get("LLM_SERVER_MAX_TOKENS") or SERVER_MAX_TOKENS))
     if gpt_key:
         models["gpt"] = OpenAILLM(gpt_key, env.get("LLM_GPT_MODEL") or GPT_MODEL, env.get("LLM_GPT_BASE_URL") or None,
                                   env.get("LLM_GPT_REASONING_EFFORT") or "none")

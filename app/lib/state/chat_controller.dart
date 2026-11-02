@@ -4,6 +4,7 @@ import 'dart:io' show File;
 import 'package:flutter/material.dart' show ThemeMode, ValueNotifier;
 import 'package:flutter/foundation.dart';
 
+import '../api/events.dart' show HostEvent;
 import '../api/host_client.dart';
 import 'demo_script.dart';
 import 'timeline.dart';
@@ -638,6 +639,22 @@ class ChatController extends ChangeNotifier {
     notifyListeners();
   }
 
+  StreamSubscription<HostEvent>? _sending;
+  void Function()? _finishSending;
+
+  /// 받고 있는 답을 멈춘다(11/02: 서버 모델이 같은 말을 122초 되풀이해도 멈출 방법이 없었다).
+  /// 연결을 끊으면 호스트가 모델 호출을 닫고, 게이트웨이 · vLLM 도 생성을 멈춘다
+  Future<void> stopSending() async {
+    final sub = _sending;
+    if (sub == null) return;
+    _sending = null;
+    _stoppedByUser = true;
+    await sub.cancel();
+    _finishSending?.call(); // send 가 끝나며 화면을 다시 그린 뒤 «답을 멈췄어요»를 남긴다
+  }
+
+  bool _stoppedByUser = false;
+
   Future<void> send(String text) async {
     draft = null; // 보낸 시연 대사는 화면을 오가도 다시 채우지 않는다
     final images = pendingImages;
@@ -673,21 +690,39 @@ class ChatController extends ChangeNotifier {
           : split && identical(host, client)
           ? await _uploadToTeam([audio])
           : [(await local.prepareImage(audio))['id'] as String];
-      await for (final event in host.send(id, trimmed, currentPresetId,
-          images: upload ? const [] : images, imageIds: ids, audioIds: audioIds)) {
+      // 구독으로 받는다: 멈추기(stopSending)가 구독을 끊으면 연결이 닫혀 호스트 → 게이트웨이 → 모델 생성도 멈춘다
+      final done = Completer<void>();
+      _finishSending = () {
+        if (!done.isCompleted) done.complete();
+      };
+      _sending = host
+          .send(id, trimmed, currentPresetId, images: upload ? const [] : images, imageIds: ids, audioIds: audioIds)
+          .listen((event) {
         timeline.apply(event);
         notifyListeners();
-      }
+      }, onError: (Object e, StackTrace st) {
+        if (!done.isCompleted) done.completeError(e, st);
+      }, onDone: () {
+        if (!done.isCompleted) done.complete();
+      }, cancelOnError: true);
+      await done.future;
     } on Exception catch (e) {
       // 호스트가 요청을 거절한 것(4xx)은 같은 것을 다시 보내도 같다: 안내만 보이고 다시 보내기는 띄우지 않는다
       refused = e is HostException && e.status != null && e.status! < 500;
       timeline.items.add(refused ? ErrorItem(e.message, false) : ErrorItem('호스트와 통신하지 못했다: $e', true));
       connected = await host.health();
     } finally {
+      _sending = null;
+      _finishSending = null;
       busy = false;
       notifyListeners();
     }
     if (!refused) await _syncSeen(id); // 거절된 말은 저장되지 않아 다시 그리면 안내까지 사라진다
+    if (_stoppedByUser) {
+      _stoppedByUser = false;
+      timeline.items.add(ErrorItem('답을 멈췄어요', false));
+      notifyListeners();
+    }
     if (personal.any((c) => c['id'] == id)) {
       try {
         await _loadPersonal(); // 첫 말이 대화 제목이 된다
