@@ -93,3 +93,18 @@ def test_앱은_DB_옆_trace_jsonl에_턴마다_남긴다(tmp_path):
         list(r.iter_lines())
     [t] = lines(tmp_path / "trace.jsonl")
     assert t["conversation"] == conv["id"] and t["node"] == "manager/non_dev" and t["result"] == "ok"
+
+
+def test_다시_불러_성공한_도구는_실패로_세지_않는다():
+    """진행 보고가 용어 검사에 한 번 걸리고 다시 불러 성공했는데 턴이 «도구 실패»로 남았다(11/02 시연 13번)."""
+    from agent_host.trace import TurnTrace
+
+    t = TurnTrace("c-1", "hyunwoo", "dev", "개발", "진행 보고 보내 줘")
+    for i, ok in enumerate((False, True)):
+        t.see({"type": "tool_call", "call_id": f"c{i}", "agent": "tracker", "tool": "send_progress_report", "args": {}})
+        t.see({"type": "tool_result", "call_id": f"c{i}", "ok": ok, "summary": "x"})
+    assert t.finish()["result"] == "ok"
+    t2 = TurnTrace("c-1", "hyunwoo", "dev", "개발", "진행 보고 보내 줘")
+    t2.see({"type": "tool_call", "call_id": "x", "agent": "tracker", "tool": "send_progress_report", "args": {}})
+    t2.see({"type": "tool_result", "call_id": "x", "ok": False, "summary": "x"})
+    assert t2.finish()["result"] == "failed"                 # 끝내 성공하지 못하면 그대로 실패

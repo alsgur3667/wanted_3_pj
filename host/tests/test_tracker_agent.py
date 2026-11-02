@@ -652,3 +652,17 @@ def test_개발자와_같은_도구를_쓰면_진행_조회는_지금처럼(setu
         ctx = people(setup, {"jisoo": ("github", "o/r", github), "hyunwoo": ("github", "o/r", github)}, author=author)
         out = run("list_tasks", ctx)
         assert out["summary"].startswith("GitHub 저장소 o/r") and "현우의" not in out["summary"], author
+
+
+def test_목록에_진행_보고가_있으면_내용_칸을_붙인다(setup):
+    """Qwen 이 «언제 고쳐져요?»에 목록 보기를 불러, 진행 보고의 «내일 고칠 예정»을 못 봤다(11/02 시연 10번)."""
+    _, _, ctx = setup
+
+    class WithReport(FakeTracker):
+        def list_items(self, limit=10):
+            return [Item("#74", "진행 보고 — 현우 11/02", "u74", "열림", "원인을 찾았습니다. 내일 고칠 예정입니다."),
+                    Item("#69", "쿠폰 금액 이상", "u69", "열림")]
+
+    out = run("list_tasks", ctx(WithReport()))
+    assert "내용" in out["table"]["columns"]
+    assert any("내일 고칠 예정" in str(cell) for cell in out["table"]["rows"][0])

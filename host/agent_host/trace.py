@@ -69,11 +69,15 @@ class TurnTrace:
         elif kind == "error":
             self.result, self.error = "error", str(event.get("message", ""))[:300]
 
+    def _retried_ok(self, i: int, tool: dict) -> bool:
+        """실패한 도구를 뒤에서 다시 불러 성공했나(11/02: 진행 보고가 용어 검사에 걸린 뒤 다시 불러 성공했는데 «도구 실패»로 남았다)."""
+        return any(t["name"] == tool["name"] and t["ok"] is True for t in self.tools[i + 1:])
+
     def finish(self) -> dict:
         if self.result == "ok":
             if any(t["approval"] is False for t in self.tools):
                 self.result = "denied"
-            elif any(t["ok"] is False for t in self.tools):
+            elif any(t["ok"] is False and not self._retried_ok(i, t) for i, t in enumerate(self.tools)):
                 self.result = "failed"
             elif any(t["ok"] is None for t in self.tools):
                 self.result = "cut"            # 도구 결과 전에 끊김

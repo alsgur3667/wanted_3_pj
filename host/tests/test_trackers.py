@@ -365,3 +365,23 @@ def test_GitHub_에_쓸_때는_등록한_문제를_이슈로_되돌린다():
     sent = [c[3] for c in http.calls]
     assert sent[0] == {"title": "503 버그 이슈에 캡처를 붙인다", "body": "관련 이슈: #27"}
     assert sent[1] == {"body": "이슈 #27 확인"}
+
+
+def test_GitHub_목록은_PR을_빼고도_달라는_개수만큼():
+    """«5개»를 달라면 GitHub 가 PR 까지 섞어 5개를 주고 PR 을 빼서 4개가 됐다(11/02 시연: 열린 이슈 #3 · #4 빠짐)."""
+    rows = [{"number": n, "title": f"이슈 {n}", "html_url": f"u{n}"} for n in (20, 8, 6, 5, 4, 3)]
+    rows.insert(1, {"number": 10, "title": "PR", "html_url": "u10", "pull_request": {}})
+    http = FakeHttp({("GET", f"{GH}/issues"): (200, rows)})
+    items = GitHubTracker("o/r", "tok", http).list_items(5)
+    assert [i.key for i in items] == ["#20", "#8", "#6", "#5", "#4"]
+    assert "per_page=100" in http.calls[0][1]
+
+
+def test_GitHub_목록의_진행_보고에는_내용이_붙는다():
+    """목록 보기로 «언제 고쳐져요?»에 답할 때도 진행 보고의 내용(«내일 고칠 예정»)을 보게(11/02 시연 10번, Qwen)."""
+    http = FakeHttp({("GET", f"{GH}/issues"): (200, [
+        {"number": 74, "title": "진행 보고 — 현우 11/02", "html_url": "u74", "body": "원인을 찾았습니다. 내일 고칠 예정입니다."},
+        {"number": 69, "title": "쿠폰 적용 시 금액 이상", "html_url": "u69", "body": "## 현상\n긴 본문"},
+    ])})
+    items = GitHubTracker("o/r", "tok", http).list_items(5)
+    assert items[0].note.startswith("원인을 찾았습니다") and items[1].note == ""
