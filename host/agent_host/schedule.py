@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import date, datetime
-from zoneinfo import ZoneInfo
+from datetime import date, datetime, timedelta, timezone
 
 _VERSION = re.compile(r"^v?\d+(\.\d+)*\s*[-:·]?\s*")
 _PRIORITY = re.compile(r"^우선 (\d+)$")
@@ -20,7 +19,7 @@ def version_prefix(title: str) -> str:
 
 
 def plain_name(title: str) -> str:
-    """버전 번호를 뗀 이름. 다 떼면 빈 문자열이 되면 원래 이름."""
+    """버전 번호를 뗀 이름. 전부 버전 번호면 원래 이름을 그대로 돌려준다."""
     prefix = version_prefix(title)
     return title[len(prefix):] if prefix else title
 
@@ -108,5 +107,5 @@ def sort_milestones(ms: list[dict]) -> list[dict]:
 
 
 def today_kst() -> date:
-    """한국 시간 기준 오늘."""
-    return datetime.now(ZoneInfo("Asia/Seoul")).date()
+    """한국 시간 기준 오늘. 한국은 서머타임이 없어 고정 +9시간을 쓴다(Windows에 tzdata가 없어도 동작)."""
+    return datetime.now(timezone(timedelta(hours=9))).date()

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 from agent_host.schedule import (badge, dev_due, plain_due, plain_name, priority_of, restore_prefix,
-                                 sort_items, sort_milestones, status_line, version_prefix)
+                                 sort_items, sort_milestones, status_line, today_kst, version_prefix)
 
 T = date(2026, 11, 2)
 
@@ -63,3 +63,7 @@ def test_정렬():
     ms = [{"number": 1, "due_on": None}, {"number": 2, "due_on": "2026-11-20T00:00:00Z"},
           {"number": 3, "due_on": "2026-11-10T00:00:00Z"}]
     assert [m["number"] for m in sort_milestones(ms)] == [3, 2, 1]
+
+
+def test_오늘은_날짜를_돌려준다():
+    assert isinstance(today_kst(), date)
