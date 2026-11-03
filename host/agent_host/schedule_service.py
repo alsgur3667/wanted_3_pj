@@ -1,0 +1,165 @@
+"""홈 일정 패널의 화면 데이터. GitHub 마일스톤 하나를 개발자 · 비개발자 두 모습으로 만들고,
+비개발자용 쉬운 제목과 할 일 순서 제안은 LLM에 맡긴다. 순서를 GitHub에 쓰는 것은 사람이 정한 뒤(apply_order)뿐이다."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+from datetime import date
+
+from agent_host.llm import LLM, TurnEnd
+from agent_host.plainwords import _CODE, plain_note, report_jargon
+from agent_host.schedule import (badge, dev_due, plain_due, plain_name, priority_of, sort_items, sort_milestones,
+                                 status_line)
+from agent_host.store import Store
+
+log = logging.getLogger(__name__)
+
+ORDER_LIMIT = 10   # 순서 제안에 보내는 할 일 수. 나머지는 지금 순서대로 뒤에 붙인다
+ORDER_FAIL = "제안을 만들지 못했어요. 직접 순서를 정할 수 있어요."
+
+PLAIN_PROMPT = (
+    "할 일 제목을 개발을 모르는 사람이 읽는 한 줄로 바꾼다. 번호 · 코드 이름 · 영어 약어 없이 쓴다.\n"
+    'JSON 객체 하나로만 답한다: {"번호": "쉬운 제목"}'
+)
+ORDER_PROMPT = (
+    "마감일과 할 일 내용을 보고 먼저 할 순서를 정한다. 이유는 한 문장으로 쓴다.\n"
+    '받은 할 일을 모두 한 번씩 넣어 JSON 배열 하나로만 답한다: [{"number": 14, "reason": "..."}]'
+)
+
+_ISSUE_NO = re.compile(r"#\d+\s*")
+_FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.S)
+
+
+def _shown_ok(text: str) -> bool:
+    """비개발자에게 보여도 되는 글: 개발 용어와 `#숫자`가 없다."""
+    return bool(text) and not report_jargon(text) and not re.search(r"#\d", text)
+
+
+def _fallback_title(title: str) -> str:
+    """쉬운 제목이 없을 때: 이슈 번호를 빼고 코드 이름이 든 조각을 뺀다. 다 빠지면 코드 이름만 지운다."""
+    text = _ISSUE_NO.sub("", title).strip()
+    return plain_note(text) or re.sub(r"\s+", " ", _CODE.sub("", text)).strip()
+
+
+def _json(text: str):
+    """LLM 답에서 JSON을 읽는다. ```json 감싸기는 벗긴다. 못 읽으면 None."""
+    m = _FENCE.match(text)
+    try:
+        return json.loads(m.group(1) if m else text)
+    except (ValueError, TypeError):
+        return None
+
+
+async def _ask(llm: LLM, system: str, user: str, task: str) -> str:
+    end = None
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    async for part in llm.stream(messages, [], meta={"task": task}):
+        if isinstance(part, TurnEnd):
+            end = part
+    return end.text if end else ""
+
+
+class ScheduleService:
+    def __init__(self, store: Store, llm: LLM):
+        self.store, self.llm = store, llm
+
+    def _plain_title(self, repo: str, issue: dict) -> str:
+        return self.store.plain_title(repo, issue["number"], issue["title"]) or _fallback_title(issue["title"])
+
+    def view(self, tracker, role: str, today: date) -> dict:
+        """열린 일정 목록(마감일 순). 진행 숫자는 PR을 뺀 이슈를 세어 만든다. 쉬운 제목은 여기서 만들지 않는다."""
+        plain = role == "non_dev"
+        repo = tracker.target
+        pending = False
+        milestones = []
+        for m in sort_milestones(tracker.list_milestones()):
+            issues = tracker.milestone_issues(m["number"])
+            total = len(issues)
+            closed = sum(1 for i in issues if i["state"] == "closed")
+            open_items = sort_items([i for i in issues if i["state"] != "closed"])
+            entry = {"number": m["number"], "title": m["title"], "url": m["url"], "due_on": m["due_on"],
+                     "due_text": dev_due(m["due_on"], today), "badge": badge(m["due_on"], today),
+                     "closed": closed, "total": total, "percent": round(closed * 100 / total) if total else 0}
+            items = []
+            for i in open_items:
+                title = i["title"]
+                if plain:
+                    stored = self.store.plain_title(repo, i["number"], i["title"])
+                    pending = pending or stored is None
+                    title = stored or _fallback_title(i["title"])
+                items.append({"number": i["number"], "title": title, "assignee": i["assignee"],
+                              "priority": priority_of(i["labels"])})
+            entry["items"] = items
+            if plain:
+                entry.pop("url")
+                entry.update(title=plain_name(m["title"]), due_text=plain_due(m["due_on"]),
+                             status=status_line(closed, total))
+            milestones.append(entry)
+        return {"milestones": milestones, "plain_pending": pending}
+
+    async def fill_plain_titles(self, repo: str, issues: list[dict]) -> None:
+        """저장된 쉬운 제목이 없는 것만 한 번에 바꿔 저장한다. 용어가 남은 것은 버린다. 실패는 기록만 한다."""
+        todo = {i["number"]: i["title"] for i in issues if self.store.plain_title(repo, i["number"], i["title"]) is None}
+        if not todo:
+            return
+        user = "\n".join(f"{n}: {title}" for n, title in todo.items())
+        try:
+            answer = _json(await _ask(self.llm, PLAIN_PROMPT, user, "schedule_plain"))
+        except Exception as e:   # LLM이 안 돼도 화면은 정리한 원래 제목으로 보인다
+            log.warning("쉬운 제목 만들기 실패: %s", e)
+            return
+        if not isinstance(answer, dict):
+            log.warning("쉬운 제목 답을 읽지 못함")
+            return
+        for key, plain in answer.items():
+            number = int(key) if str(key).isdigit() else None
+            if number in todo and isinstance(plain, str) and _shown_ok(plain.strip()):
+                self.store.save_plain_title(repo, number, todo[number], plain.strip())
+
+    async def suggest_order(self, tracker, number: int, role: str) -> dict:
+        """열린 할 일의 순서와 이유를 제안받는다. GitHub에는 쓰지 않는다. 보낸 할 일이 모두 한 번씩 없으면 실패."""
+        open_items = sort_items([i for i in tracker.milestone_issues(number) if i["state"] != "closed"])
+        if not open_items:
+            return {"ok": True, "items": []}
+        due = next((m["due_on"] for m in tracker.list_milestones() if m["number"] == number), None)
+        head, tail = open_items[:ORDER_LIMIT], open_items[ORDER_LIMIT:]
+        lines = [f"마감일: {due[:10] if due else '없음'}"]
+        for i in head:
+            labels = ", ".join(i["labels"]) or "없음"
+            lines.append(f"- {i['number']}: {i['title']} (담당 {i['assignee'] or '없음'}, 라벨 {labels})"
+                         f" {i['body'][:200]}".rstrip())
+        try:
+            answer = _json(await _ask(self.llm, ORDER_PROMPT, "\n".join(lines), "schedule_order"))
+        except Exception as e:
+            log.warning("순서 제안 실패: %s", e)
+            return {"ok": False, "message": ORDER_FAIL}
+        if not isinstance(answer, list) or not all(isinstance(a, dict) for a in answer):
+            return {"ok": False, "message": ORDER_FAIL}
+        numbers = [a.get("number") for a in answer]
+        if sorted(n for n in numbers if isinstance(n, int)) != sorted(i["number"] for i in head) \
+                or len(numbers) != len(head):
+            return {"ok": False, "message": ORDER_FAIL}
+        by_number = {i["number"]: i for i in open_items}
+        plain = role == "non_dev"
+
+        def title(i: dict) -> str:
+            return self._plain_title(tracker.target, i) if plain else i["title"]
+
+        items = []
+        for a in answer:
+            reason = a.get("reason") if isinstance(a.get("reason"), str) else ""
+            if plain and not _shown_ok(reason):
+                reason = ""
+            items.append({"number": a["number"], "title": title(by_number[a["number"]]), "reason": reason})
+        items += [{"number": i["number"], "title": title(i), "reason": ""} for i in tail]
+        return {"ok": True, "items": items}
+
+    def apply_order(self, tracker, number: int, issue_numbers: list[int]) -> None:
+        """사람이 정한 순서를 `우선 N` 라벨로 남긴다. 이 일정의 열린 이슈와 번호가 정확히 같아야 한다."""
+        open_items = {i["number"]: i for i in tracker.milestone_issues(number) if i["state"] != "closed"}
+        if len(issue_numbers) != len(set(issue_numbers)) or set(issue_numbers) != set(open_items):
+            raise ValueError("이 일정의 열린 할 일 번호와 맞지 않습니다")
+        for rank, n in enumerate(issue_numbers, start=1):
+            tracker.set_priority(n, open_items[n]["labels"], rank)

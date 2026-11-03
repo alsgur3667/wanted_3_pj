@@ -106,6 +106,13 @@ class Workspace:
         team, _, _ = self.teams.team(sorted(repos)[0])
         return team
 
+    def schedule_tracker(self, project: dict):
+        """홈 일정 패널이 읽고 쓰는 GitHub 저장소: 구성원이 고른 저장소 중 이름순 첫 번째. 없으면 None, 토큰이 없으면 TrackerError."""
+        repos = {m["target"] for m in project["members"] if m.get("tracker") == "github" and m.get("target")}
+        if not repos:
+            return None
+        return make_tracker("github", sorted(repos)[0], self.env, self.http, self.embedder)
+
     def issue_formats(self, project: dict) -> dict[str, str]:
         """이슈 본문 형식: 앱의 프로젝트 설정 > 저장소 .agency/team.yaml > 기본값(issue_format.py)."""
         project = self.store.get_project(project["id"]) or project   # 대화가 열린 뒤 설정을 바꿨을 수 있다
