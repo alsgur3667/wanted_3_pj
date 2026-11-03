@@ -38,6 +38,9 @@ CREATE TABLE IF NOT EXISTS project_members (
 );
 CREATE TABLE IF NOT EXISTS app_config (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS plain_titles (
+    repo TEXT, number INTEGER, title TEXT, plain TEXT, PRIMARY KEY (repo, number)
+);
 """
 
 DEFAULT_CHANNELS = ["요청", "회의", "개발", "진행"]
@@ -351,6 +354,24 @@ class Store:
             db.execute(
                 "INSERT INTO settings VALUES (?, ?) ON CONFLICT(agent_id) DO UPDATE SET values_json = excluded.values_json",
                 (agent_id, json.dumps(values, ensure_ascii=False)),
+            )
+
+    # --- 쉬운 제목(비개발자용 이슈 제목 요약) ---
+
+    def plain_title(self, repo: str, number: int, title: str) -> str | None:
+        """저장된 쉬운 제목을 돌려준다. 저장할 때의 원래 제목이 지금 제목과 다르면 None이다."""
+        with self._connect() as db:
+            row = db.execute("SELECT title, plain FROM plain_titles WHERE repo = ? AND number = ?",
+                             (repo, number)).fetchone()
+        return row["plain"] if row and row["title"] == title else None
+
+    def save_plain_title(self, repo: str, number: int, title: str, plain: str) -> None:
+        """쉬운 제목을 저장한다. 같은 이슈가 있으면 덮어쓴다."""
+        with self._connect() as db:
+            db.execute(
+                "INSERT INTO plain_titles VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(repo, number) DO UPDATE SET title = excluded.title, plain = excluded.plain",
+                (repo, number, title, plain),
             )
 
 

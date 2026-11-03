@@ -259,3 +259,14 @@ def test_프로젝트_이슈_형식을_저장하고_빼고_고치면_그대로_�
     again = store.update_project(project["id"], name="쇼핑앱", guide="짧게", members=["hyunwoo"])
     assert again["issue_format"] == {"bug": "문제: {현상}"}
     assert Store(tmp_path / "host.db").get_project(project["id"])["issue_format"] == {"bug": "문제: {현상}"}
+
+
+def test_쉬운_제목은_원래_제목이_같을_때만_꺼낸다(tmp_path):
+    store = Store(tmp_path / "host.db")
+    assert store.plain_title("owner/app", 7, "버튼 색이 안 바뀜") is None
+    store.save_plain_title("owner/app", 7, "버튼 색이 안 바뀜", "버튼 색 바꾸기")
+    assert store.plain_title("owner/app", 7, "버튼 색이 안 바뀜") == "버튼 색 바꾸기"
+    assert store.plain_title("owner/app", 7, "버튼 색 수정 요청") is None
+    store.save_plain_title("owner/app", 7, "버튼 색 수정 요청", "버튼 색 고치기")
+    assert store.plain_title("owner/app", 7, "버튼 색 수정 요청") == "버튼 색 고치기"
+    assert store.plain_title("owner/app", 7, "버튼 색이 안 바뀜") is None
