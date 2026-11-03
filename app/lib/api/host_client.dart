@@ -170,12 +170,13 @@ class HostClient {
           headers: _headers,
           body: jsonEncode({'title': title, 'due_on': dueOn, 'description': description}))) as Map<String, dynamic>;
 
-  /// 일정 이름 · 마감일 · 설명 고치기
+  /// 일정 이름 · 마감일 · 설명 고치기. dueOn null 은 마감일 지우기.
+  /// description 이 null 이면 보내지 않는다(호스트가 지금 설명을 그대로 둔다)
   Future<Map<String, dynamic>> updateSchedule(String projectId, int number,
-          {required String title, String? dueOn, String description = ''}) async =>
+          {required String title, String? dueOn, String? description = ''}) async =>
       await _json(_http.put(_u('/projects/$projectId/schedule/$number'),
           headers: _headers,
-          body: jsonEncode({'title': title, 'due_on': dueOn, 'description': description}))) as Map<String, dynamic>;
+          body: jsonEncode({'title': title, 'due_on': dueOn, 'description': ?description}))) as Map<String, dynamic>;
 
   /// 아직 일정이 없는 열린 할 일. [{number, title}]
   Future<List<dynamic>> scheduleCandidates(String projectId) async =>

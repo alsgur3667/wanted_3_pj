@@ -303,6 +303,61 @@ void main() {
     expect(scheduleReads(host), 2);
   });
 
+  testWidgets('비개발자에게 숨긴 설명은 비워 두고 저장하면 보내지 않는다', (tester) async {
+    final schedule = plainSchedule();
+    (schedule['milestones'] as List).first['description_hidden'] = true;
+    final host = FakeHost()..schedule = schedule;
+    await pump(tester, host, 'jisoo');
+    await tester.tap(find.text('고치기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+    expect(writes(host), [
+      ['PUT /projects/p1/schedule/1', {'title': '결제 개선', 'due_on': '2026-11-10'}],
+    ]);
+  });
+
+  testWidgets('숨긴 설명이어도 새로 적으면 그 설명을 보낸다', (tester) async {
+    final schedule = plainSchedule();
+    (schedule['milestones'] as List).first['description_hidden'] = true;
+    final host = FakeHost()..schedule = schedule;
+    await pump(tester, host, 'jisoo');
+    await tester.tap(find.text('고치기'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, '설명'), '새 설명');
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+    expect(host.scheduleWrites.single.$2, {'title': '결제 개선', 'due_on': '2026-11-10', 'description': '새 설명'});
+  });
+
+  testWidgets('할 일 후보를 못 읽으면 창 안에 이유가 보이고 넣을 수 없다', (tester) async {
+    final host = FakeHost()
+      ..schedule = devSchedule()
+      ..scheduleCandidatesFailure = (502, 'GitHub 토큰이 맞지 않다');
+    await pump(tester, host, 'hyunwoo');
+    await tester.tap(find.text('할 일 넣기'));
+    await tester.pumpAndSettle();
+    expect(find.text('GitHub 토큰이 맞지 않다'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, '넣기')).onPressed, isNull);
+  });
+
+  testWidgets('할 일 넣기가 실패하면 창이 남고 이유가 보인다', (tester) async {
+    final host = FakeHost()
+      ..schedule = devSchedule()
+      ..scheduleCandidates = [{'number': 7, 'title': '카드 결제 오류'}]
+      ..scheduleWriteFailure = (502, '권한이 없다');
+    await pump(tester, host, 'hyunwoo');
+    await tester.tap(find.text('할 일 넣기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('#7 카드 결제 오류'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('넣기'));
+    await tester.pumpAndSettle();
+    expect(find.text('권한이 없다'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(scheduleReads(host), 1);
+  });
+
   testWidgets('비개발자 할 일 넣기 목록에는 번호가 없다', (tester) async {
     final host = FakeHost()
       ..schedule = plainSchedule()

@@ -63,7 +63,7 @@ def _fallback_title(title: str) -> str:
     return strip_code(text) or NO_TITLE
 
 
-def _plain_milestone_name(title: str, description: str) -> str:
+def plain_milestone_name(title: str, description: str) -> str:
     """비개발자용 일정 이름. 이름 전체가 버전 번호면 설명 첫 줄(보여도 되는 글일 때), 아니면 NO_NAME."""
     name = plain_name(title)
     if not _VERSION_ONLY.match(name):
@@ -125,8 +125,12 @@ class ScheduleService:
             entry["items"] = items
             if plain:
                 entry.pop("url")
-                entry.update(title=_plain_milestone_name(m["title"], m["description"]), due_text=plain_due(m["due_on"]),
+                entry.update(title=plain_milestone_name(m["title"], m["description"]), due_text=plain_due(m["due_on"]),
                              status=status_line(closed, total))
+                # 설명은 GitHub 원문이라 번호 · 버전 · 개발 용어가 들 수 있다. 그런 설명은 비우고 숨겼다고 알린다
+                # (앱은 설명 칸을 비운 채 저장하면 description 을 보내지 않아 원문이 그대로 남는다)
+                hidden = bool((m["description"] or "").strip()) and not _shown_ok(m["description"])
+                entry.update(description="" if hidden else m["description"], description_hidden=hidden)
             milestones.append(entry)
         return {"milestones": milestones, "plain_pending": pending}
 

@@ -91,6 +91,7 @@ class FakeHost {
   // 순서 제안(POST .../order/suggest)과 할 일 후보(GET .../schedule/candidates)
   Map<String, dynamic> orderSuggestion = {'ok': false, 'message': '제안을 만들지 못했어요. 직접 순서를 정할 수 있어요.'};
   List<Map<String, dynamic>> scheduleCandidates = [];
+  (int, String)? scheduleCandidatesFailure; // 있으면 후보 읽기에 이 상태와 {"detail": 이유}로 답한다
 
   Map<String, dynamic> credentialsView() {
     Map<String, dynamic> field(String key, String label, bool secret) => {
@@ -216,6 +217,8 @@ class FakeHost {
           return json(schedules[who] ?? schedule);
         }
         if (req.method == 'GET' && RegExp(r'^/projects/[^/]+/schedule/candidates$').hasMatch(path)) {
+          final failure = scheduleCandidatesFailure;
+          if (failure != null) return json({'detail': failure.$2}, failure.$1);
           return json(scheduleCandidates);
         }
         if (req.method != 'GET' && RegExp(r'^/projects/[^/]+/schedule(/|$)').hasMatch(path)) {

@@ -194,3 +194,18 @@ def test_개발자가_세_칸을_모두_보내면_그대로_저장한다(tmp_pat
                       json={"title": "v1.3 새 이름", "due_on": "2026-12-01", "description": "새 설명"})
     assert done.status_code == 200
     assert http.calls[-1][3] == {"title": "v1.3 새 이름", "due_on": "2026-12-01T12:00:00Z", "description": "새 설명"}
+
+
+def test_비개발자가_보이는_이름_그대로_저장하면_GitHub_이름을_바꾸지_않는다(tmp_path):
+    # 이름 전체가 버전 번호인 일정: 비개발자에게는 "이름이 아직 없는 일정"으로 보인다
+    current = {**MILESTONE, "title": "v1.2", "description": ""}
+    http = FakeHttp(routes({("GET", f"{GH}/milestones"): (200, [current])}))
+    client, url = setup(tmp_path, http)
+    shown = client.get(url, headers=as_("jisoo")).json()["milestones"][0]["title"]
+    assert shown == "이름이 아직 없는 일정"
+    assert client.put(f"{url}/1", headers=as_("jisoo"), json={"title": shown}).status_code == 200
+    assert http.calls[-1][3]["title"] == "v1.2"
+    # 설명 첫 줄을 이름으로 보는 경우도 같다
+    current.update(title="v2.0", description="첫 공개 준비\n둘째 줄")
+    assert client.put(f"{url}/1", headers=as_("jisoo"), json={"title": "첫 공개 준비"}).status_code == 200
+    assert http.calls[-1][3]["title"] == "v2.0"

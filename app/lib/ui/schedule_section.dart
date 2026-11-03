@@ -432,8 +432,10 @@ class _ScheduleDialogState extends State<_ScheduleDialog> {
       if (m == null) {
         await widget.client.createSchedule(widget.projectId, title: title, dueOn: _due, description: _description.text);
       } else {
+        // 비개발자에게 숨긴 설명(번호 · 버전 · 개발 용어가 든 원문)은 칸을 비워 둔 채면 보내지 않아 원문을 남긴다
+        final keep = m['description_hidden'] == true && _description.text.trim().isEmpty;
         await widget.client.updateSchedule(widget.projectId, m['number'] as int,
-            title: title, dueOn: _due, description: _description.text);
+            title: title, dueOn: _due, description: keep ? null : _description.text);
       }
       if (mounted) Navigator.of(context).pop(true);
     } on Object catch (e) {

@@ -232,3 +232,21 @@ def test_schedule_tracker는_GitHub_구성원_저장소_이름순_첫번째(tmp_
     assert isinstance(tracker, GitHubTracker) and tracker.target == "o/alpha"
     with pytest.raises(TrackerError, match="토큰"):
         Workspace(store, env={}).schedule_tracker(store.get_project(project["id"]))
+
+
+def test_비개발자에게는_보여서는_안_되는_설명을_비우고_표시한다(tmp_path):
+    routes = _routes(
+        [_milestone(1, "v1.2 결제 개선", None, "#14 PR 머지 후 v1.2 배포"), _milestone(2, "배송", None, "배송 화면 다듬기")],
+        {1: [], 2: []})
+    svc = service(tmp_path)
+    plain = {m["number"]: m for m in svc.view(gh(routes), "non_dev", TODAY)["milestones"]}
+    assert (plain[1]["description"], plain[1]["description_hidden"]) == ("", True)
+    assert (plain[2]["description"], plain[2]["description_hidden"]) == ("배송 화면 다듬기", False)
+    dev = {m["number"]: m for m in svc.view(gh(routes), "dev", TODAY)["milestones"]}
+    assert dev[1]["description"] == "#14 PR 머지 후 v1.2 배포" and "description_hidden" not in dev[1]
+
+
+def test_빈_설명은_숨긴_것으로_보지_않는다(tmp_path):
+    routes = _routes([_milestone(1, "결제", None, "")], {1: []})
+    m = service(tmp_path).view(gh(routes), "non_dev", TODAY)["milestones"][0]
+    assert (m["description"], m["description_hidden"]) == ("", False)

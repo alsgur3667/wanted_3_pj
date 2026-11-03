@@ -41,7 +41,7 @@ from agent_host.presets import DEFAULT_PRESET, load_presets
 from agent_host.project import Workspace, mentions_manager, restore_team_project
 from agent_host.registry import load_agents
 from agent_host.schedule import restore_prefix, today_kst
-from agent_host.schedule_service import ScheduleService
+from agent_host.schedule_service import ScheduleService, plain_milestone_name
 from agent_host.spec import Agent, ToolContext, ToolError
 from agent_host.status import gpu_status, probe_model
 from agent_host.store import Store, effective_settings, missing_required, validate_settings
@@ -827,7 +827,12 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
                 if current is None:
                     return None
             if role == "non_dev":   # 쉬운 이름만 고친다. 원래 버전 번호는 그대로 남긴다
-                new_title = restore_prefix(current["title"], title)
+                # 지금 보이는 쉬운 이름 그대로면 이름은 고치지 않은 것이다(전부 버전 번호인 이름이
+                # "v1.2 이름이 아직 없는 일정"처럼 바뀌지 않게 GitHub 이름을 그대로 둔다)
+                if title == plain_milestone_name(current["title"], current["description"]):
+                    new_title = current["title"]
+                else:
+                    new_title = restore_prefix(current["title"], title)
             # 보내지 않은 칸은 지금 값을 그대로 둔다(보낸 null은 지우기)
             new_due, new_description = due_on, description
             if "due_on" not in sent:
