@@ -385,3 +385,64 @@ def test_GitHub_목록의_진행_보고에는_내용이_붙는다():
     ])})
     items = GitHubTracker("o/r", "tok", http).list_items(5)
     assert items[0].note.startswith("원인을 찾았습니다") and items[1].note == ""
+
+
+def test_GitHub_마일스톤_목록과_이슈는_PR을_뺀다():
+    http = FakeHttp({
+        ("GET", f"{GH}/milestones?state=open&per_page=50"): (200, [
+            {"number": 1, "title": "v1.0 결제 개선", "description": "설명", "due_on": "2026-11-10T12:00:00Z",
+             "html_url": "m1", "open_issues": 9, "closed_issues": 9},
+        ]),
+        ("GET", f"{GH}/issues?milestone=1&state=all&per_page=100"): (200, [
+            {"number": 7, "title": "쿠폰", "body": "본문", "state": "open", "labels": [{"name": "우선 1"}],
+             "assignee": {"login": "hyunwoo"}, "html_url": "u7"},
+            {"number": 8, "title": "PR", "state": "open", "labels": [], "html_url": "u8", "pull_request": {}},
+            {"number": 9, "title": "끝난 일", "body": None, "state": "closed", "labels": [], "assignee": None,
+             "html_url": "u9"},
+        ]),
+        ("GET", f"{GH}/issues?milestone=none&state=open&per_page=100"): (200, [
+            {"number": 10, "title": "미정", "body": "", "state": "open", "labels": [], "assignee": None,
+             "html_url": "u10"},
+            {"number": 11, "title": "PR", "state": "open", "labels": [], "html_url": "u11", "pull_request": {}},
+        ]),
+    })
+    gh = GitHubTracker("o/r", "tok", http)
+    assert gh.list_milestones() == [{"number": 1, "title": "v1.0 결제 개선", "description": "설명",
+                                     "due_on": "2026-11-10T12:00:00Z", "url": "m1"}]
+    issues = gh.milestone_issues(1)
+    assert [i["number"] for i in issues] == [7, 9]
+    assert issues[0] == {"number": 7, "title": "쿠폰", "body": "본문", "state": "open", "labels": ["우선 1"],
+                         "assignee": "hyunwoo", "url": "u7"}
+    assert issues[1]["assignee"] is None and issues[1]["state"] == "closed" and issues[1]["body"] == ""
+    assert [i["number"] for i in gh.open_issues_without_milestone()] == [10]
+
+
+def test_GitHub_마일스톤_만들기와_고치기_요청_모양():
+    http = FakeHttp({
+        ("POST", f"{GH}/milestones"): (201, {"number": 3, "title": "결제 개선", "description": "",
+                                             "due_on": "2026-11-10T12:00:00Z", "html_url": "m3"}),
+        ("PATCH", f"{GH}/milestones/3"): (200, {"number": 3, "title": "결제 개선", "description": "",
+                                                "due_on": None, "html_url": "m3"}),
+        ("PATCH", f"{GH}/issues/14"): (200, {}),
+    })
+    gh = GitHubTracker("o/r", "tok", http)
+    made = gh.create_milestone("결제 개선", "2026-11-10", "")
+    assert http.calls[-1][:2] == ("POST", f"{GH}/milestones")
+    assert http.calls[-1][3] == {"title": "결제 개선", "due_on": "2026-11-10T12:00:00Z", "description": ""}
+    assert made["number"] == 3 and made["url"] == "m3"
+    gh.update_milestone(3, "결제 개선", None, "")
+    assert http.calls[-1][:2] == ("PATCH", f"{GH}/milestones/3")
+    assert http.calls[-1][3] == {"title": "결제 개선", "due_on": None, "description": ""}
+    assert gh.set_milestone(14, 3) is None
+    assert http.calls[-1][:2] == ("PATCH", f"{GH}/issues/14")
+    assert http.calls[-1][3] == {"milestone": 3}
+
+
+def test_GitHub_우선_라벨은_바꿔_단다():
+    http = FakeHttp({("PUT", f"{GH}/issues/14/labels"): (200, [])})
+    gh = GitHubTracker("o/r", "tok", http)
+    gh.set_priority(14, ["bug", "우선 3"], 1)
+    assert http.calls[-1][:2] == ("PUT", f"{GH}/issues/14/labels")
+    assert http.calls[-1][3] == {"labels": ["bug", "우선 1"]}
+    gh.set_priority(14, ["bug", "우선 3", "우선 2"], None)
+    assert http.calls[-1][3] == {"labels": ["bug"]}
