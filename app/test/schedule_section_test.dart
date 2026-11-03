@@ -68,6 +68,9 @@ Future<ChatController> pump(WidgetTester tester, FakeHost host, String account, 
 
 Finder inSection(Finder matching) => find.descendant(of: find.byType(ScheduleSection), matching: matching);
 
+/// 일정 쓰기 요청을 [메서드 경로, 본문] 목록으로(레코드 == 는 Map 내용을 비교하지 않는다)
+List<List<Object?>> writes(FakeHost host) => [for (final w in host.scheduleWrites) [w.$1, w.$2]];
+
 int scheduleReads(FakeHost host) => host.calls.where((c) => c == 'GET /projects/p1/schedule').length;
 
 void main() {
@@ -199,5 +202,203 @@ void main() {
       () => client.createSchedule('p1', title: 'x'),
       throwsA(isA<HostException>().having((e) => e.message, 'message', '권한이 없다').having((e) => e.status, 'status', 502)),
     );
+  });
+
+  // ── 만들기 · 고치기 · 할 일 넣기 · 순서 정하기 ──
+
+  testWidgets('새 일정을 만들면 POST 후 다시 읽는다', (tester) async {
+    final host = FakeHost();
+    await pump(tester, host, 'hyunwoo');
+    expect(scheduleReads(host), 1);
+    await tester.tap(inSection(find.text('새 일정')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, '이름'), '결제 개선');
+    await tester.enterText(find.widgetWithText(TextField, '설명'), '쿠폰 오류 고치기');
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+    expect(writes(host), [
+      ['POST /projects/p1/schedule', {'title': '결제 개선', 'due_on': null, 'description': '쿠폰 오류 고치기'}],
+    ]);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(scheduleReads(host), 2);
+    expect(host.calls.last, 'GET /projects/p1/schedule');
+  });
+
+  testWidgets('이름이 비어 있으면 저장할 수 없다', (tester) async {
+    final host = FakeHost();
+    await pump(tester, host, 'hyunwoo');
+    await tester.tap(inSection(find.text('새 일정')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+    expect(host.scheduleWrites, isEmpty);
+    expect(find.byType(AlertDialog), findsOneWidget);
+  });
+
+  testWidgets('저장이 실패하면 창이 남고 이유가 보인다', (tester) async {
+    final host = FakeHost()
+      ..schedule = devSchedule()
+      ..scheduleWriteFailure = (502, '권한이 없다');
+    await pump(tester, host, 'hyunwoo');
+    await tester.tap(find.text('새 일정'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, '이름'), 'v1.3 배송');
+    await tester.pump(); // 이름을 적어야 저장 버튼이 켜진다
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+    expect(find.text('권한이 없다'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(scheduleReads(host), 1); // 화면을 먼저 고치지 않는다
+    expect(find.text('v1.2 결제 개선'), findsOneWidget);
+  });
+
+  testWidgets('비개발자 고치기는 쉬운 이름과 마감일을 채워 열고, 지운 마감일은 null로 보낸다', (tester) async {
+    final host = FakeHost()..schedule = plainSchedule();
+    await pump(tester, host, 'jisoo');
+    await tester.tap(find.text('고치기'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, '결제 개선'), findsOneWidget);
+    expect(find.text('2026-11-10'), findsOneWidget);
+    await tester.tap(find.byTooltip('마감일 지우기'));
+    await tester.pumpAndSettle();
+    expect(find.text('마감일 없음'), findsOneWidget);
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+    expect(writes(host), [
+      ['PUT /projects/p1/schedule/1', {'title': '결제 개선', 'due_on': null, 'description': ''}],
+    ]);
+    expect(scheduleReads(host), 2);
+  });
+
+  testWidgets('고치기에서 마감일을 그대로 두면 그 날짜를 보낸다', (tester) async {
+    final host = FakeHost()..schedule = devSchedule();
+    await pump(tester, host, 'hyunwoo');
+    await tester.tap(find.text('고치기'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'v1.2 결제 개선'), findsOneWidget);
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+    expect(host.scheduleWrites.single.$2, {'title': 'v1.2 결제 개선', 'due_on': '2026-11-10', 'description': ''});
+  });
+
+  testWidgets('할 일 넣기는 고른 할 일만 넣고 다시 읽는다', (tester) async {
+    final host = FakeHost()
+      ..schedule = devSchedule()
+      ..scheduleCandidates = [
+        {'number': 7, 'title': '카드 결제 오류'},
+        {'number': 8, 'title': '주문 내역 정렬'},
+      ];
+    await pump(tester, host, 'hyunwoo');
+    await tester.tap(find.text('할 일 넣기'));
+    await tester.pumpAndSettle();
+    expect(find.text('#7 카드 결제 오류'), findsOneWidget);
+    await tester.tap(find.text('#8 주문 내역 정렬'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('넣기'));
+    await tester.pumpAndSettle();
+    expect(writes(host), [
+      ['POST /projects/p1/schedule/1/items', {'issue_numbers': [8]}],
+    ]);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(scheduleReads(host), 2);
+  });
+
+  testWidgets('비개발자 할 일 넣기 목록에는 번호가 없다', (tester) async {
+    final host = FakeHost()
+      ..schedule = plainSchedule()
+      ..scheduleCandidates = [{'number': 7, 'title': '카드로 결제할 때 생기는 문제'}];
+    await pump(tester, host, 'jisoo');
+    await tester.tap(find.text('할 일 넣기'));
+    await tester.pumpAndSettle();
+    expect(find.text('카드로 결제할 때 생기는 문제'), findsOneWidget);
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.textContaining('#')), findsNothing);
+  });
+
+  testWidgets('순서 창은 제안을 보여 주고 정하기 전에는 저장하지 않는다', (tester) async {
+    final host = FakeHost()
+      ..schedule = devSchedule()
+      ..orderSuggestion = {
+        'ok': true,
+        'items': [
+          {'number': 17, 'title': '결제 실패 시 재시도 버튼', 'reason': '결제가 막히면 매출이 바로 준다'},
+          {'number': 14, 'title': '쿠폰 적용 시 결제 금액 오류', 'reason': '17을 고친 뒤 확인하기 쉽다'},
+          {'number': 19, 'title': '영수증 메일 문구 수정', 'reason': ''},
+        ],
+      };
+    await pump(tester, host, 'hyunwoo');
+    await tester.tap(find.text('순서 정하기'));
+    await tester.pumpAndSettle();
+    expect(host.scheduleWrites.map((w) => w.$1), ['POST /projects/p1/schedule/1/order/suggest']);
+    expect(find.text('#17 결제 실패 시 재시도 버튼'), findsOneWidget);
+    expect(find.text('결제가 막히면 매출이 바로 준다'), findsOneWidget);
+    await tester.tap(find.text('이 순서로 정하기'));
+    await tester.pumpAndSettle();
+    expect(writes(host).last, ['PUT /projects/p1/schedule/1/order', {'issue_numbers': [17, 14, 19]}]);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(scheduleReads(host), 2);
+  });
+
+  testWidgets('비개발자 순서 창은 이유를 보여 주고 번호는 보이지 않는다', (tester) async {
+    final host = FakeHost()
+      ..schedule = plainSchedule()
+      ..orderSuggestion = {
+        'ok': true,
+        'items': [
+          {'number': 17, 'title': '결제가 실패했을 때 다시 시도하는 버튼', 'reason': '결제가 막히면 손님이 떠난다'},
+          {'number': 14, 'title': '쿠폰 쓰면 결제 금액이 틀리게 나오는 문제', 'reason': ''},
+        ],
+      };
+    await pump(tester, host, 'jisoo');
+    await tester.tap(find.text('순서 정하기'));
+    await tester.pumpAndSettle();
+    expect(find.text('결제가 실패했을 때 다시 시도하는 버튼'), findsOneWidget);
+    expect(find.text('결제가 막히면 손님이 떠난다'), findsOneWidget);
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.textContaining('#')), findsNothing);
+  });
+
+  testWidgets('제안이 실패해도 직접 순서를 정할 수 있다', (tester) async {
+    final host = FakeHost()..schedule = devSchedule();
+    await pump(tester, host, 'hyunwoo');
+    await tester.tap(find.text('순서 정하기'));
+    await tester.pumpAndSettle();
+    expect(find.text('제안을 만들지 못했어요. 직접 순서를 정할 수 있어요.'), findsOneWidget);
+    // 지금 순서(14 · 17 · 19)가 보이고, 첫 줄을 끌어 둘째 뒤로 옮긴다
+    expect(find.text('#14 쿠폰 적용 시 결제 금액 오류'), findsOneWidget);
+    final handle = find.byIcon(Icons.drag_handle).first;
+    final gesture = await tester.startGesture(tester.getCenter(handle));
+    await tester.pump();
+    for (var i = 0; i < 5; i++) {
+      await gesture.moveBy(const Offset(0, 10));
+      await tester.pump();
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(host.scheduleWrites.where((w) => w.$1.endsWith('/order')), isEmpty);
+    await tester.tap(find.text('이 순서로 정하기'));
+    await tester.pumpAndSettle();
+    expect(writes(host).last, ['PUT /projects/p1/schedule/1/order', {'issue_numbers': [17, 14, 19]}]);
+  });
+
+  testWidgets('순서 저장이 실패하면 창이 남고 이유가 보인다', (tester) async {
+    final host = FakeHost()
+      ..schedule = devSchedule()
+      ..scheduleWriteFailure = (502, '라벨을 달지 못했다');
+    await pump(tester, host, 'hyunwoo');
+    await tester.tap(find.text('순서 정하기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('이 순서로 정하기'));
+    await tester.pumpAndSettle();
+    expect(find.text('라벨을 달지 못했다'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(scheduleReads(host), 1);
+  });
+
+  test('GitHub에서 열기는 https github.com 주소만 연다', () {
+    expect(githubPageUri('https://github.com/o/r/milestone/1').toString(), 'https://github.com/o/r/milestone/1');
+    expect(githubPageUri('http://github.com/o/r/milestone/1'), isNull);
+    expect(githubPageUri('https://github.com.evil.example/o/r'), isNull);
+    expect(githubPageUri('https://evil.example/github.com'), isNull);
+    expect(githubPageUri('https://github.com:x/'), isNull); // 해석되지 않는 주소
+    expect(githubPageUri('github.com/o/r'), isNull);
   });
 }

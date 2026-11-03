@@ -84,6 +84,13 @@ class FakeHost {
   // 홈 일정(GET /projects/<id>/schedule). 계정별로 다른 답을 줄 수 있다. 없으면 빈 일정
   Map<String, dynamic> schedule = {'milestones': [], 'plain_pending': false};
   final Map<String, Map<String, dynamic>> schedules = {};
+  // 일정 쓰기(만들기 · 고치기 · 할 일 넣기 · 순서 정하기). 받은 "메서드 경로"와 본문을 차례로 남긴다
+  final List<(String, Map<String, dynamic>?)> scheduleWrites = [];
+  // 있으면 일정 쓰기(제안 받기는 빼고)에 이 상태와 {"detail": 이유}로 답한다
+  (int, String)? scheduleWriteFailure;
+  // 순서 제안(POST .../order/suggest)과 할 일 후보(GET .../schedule/candidates)
+  Map<String, dynamic> orderSuggestion = {'ok': false, 'message': '제안을 만들지 못했어요. 직접 순서를 정할 수 있어요.'};
+  List<Map<String, dynamic>> scheduleCandidates = [];
 
   Map<String, dynamic> credentialsView() {
     Map<String, dynamic> field(String key, String label, bool secret) => {
@@ -207,6 +214,16 @@ class FakeHost {
         }
         if (req.method == 'GET' && RegExp(r'^/projects/[^/]+/schedule$').hasMatch(path)) {
           return json(schedules[who] ?? schedule);
+        }
+        if (req.method == 'GET' && RegExp(r'^/projects/[^/]+/schedule/candidates$').hasMatch(path)) {
+          return json(scheduleCandidates);
+        }
+        if (req.method != 'GET' && RegExp(r'^/projects/[^/]+/schedule(/|$)').hasMatch(path)) {
+          scheduleWrites.add(('${req.method} $path', req.body.isEmpty ? null : jsonDecode(req.body) as Map<String, dynamic>));
+          if (path.endsWith('/order/suggest')) return json(orderSuggestion);
+          final failure = scheduleWriteFailure;
+          if (failure != null) return json({'detail': failure.$2}, failure.$1);
+          return json({'ok': true}, req.method == 'POST' && path.endsWith('/schedule') ? 201 : 200);
         }
         if (path == '/trackers/notion/targets') return json(notionTargets);
         if (path == '/trackers') {
