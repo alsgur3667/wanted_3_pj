@@ -88,7 +88,7 @@ class _HomePageState extends State<HomePage> {
                     VerticalDivider(width: 1, color: c.border),
                     Expanded(
                       child: switch (ctrl.view) {
-                        Screen.home => HomeView(ctrl: ctrl),
+                        Screen.home => HomeView(ctrl: ctrl, onSettings: _settings),
                         Screen.files => FilesView(ctrl: ctrl),
                         Screen.agents => PanelPage(
                           title: '에이전트',

@@ -81,6 +81,9 @@ class FakeHost {
   Map<String, dynamic> checkResult = {'ok': true, 'message': '연결됨 · GitHub 저장소 o/r'};
   // 토큰으로 볼 수 있는 Notion 데이터베이스(GET /trackers/notion/targets)
   Map<String, dynamic> notionTargets = {'items': [], 'message': ''};
+  // 홈 일정(GET /projects/<id>/schedule). 계정별로 다른 답을 줄 수 있다. 없으면 빈 일정
+  Map<String, dynamic> schedule = {'milestones': [], 'plain_pending': false};
+  final Map<String, Map<String, dynamic>> schedules = {};
 
   Map<String, dynamic> credentialsView() {
     Map<String, dynamic> field(String key, String label, bool secret) => {
@@ -201,6 +204,9 @@ class FakeHost {
           final found = accounts.where((a) => a['id'] == body['id']).firstOrNull;
           if (found == null || body['password'] != 'demo1234') return json({'detail': '아이디나 비밀번호가 틀렸다'}, 401);
           return json({...found, 'token': 'tok-${found['id']}'});
+        }
+        if (req.method == 'GET' && RegExp(r'^/projects/[^/]+/schedule$').hasMatch(path)) {
+          return json(schedules[who] ?? schedule);
         }
         if (path == '/trackers/notion/targets') return json(notionTargets);
         if (path == '/trackers') {
