@@ -209,3 +209,30 @@ def test_비개발자가_보이는_이름_그대로_저장하면_GitHub_이름�
     current.update(title="v2.0", description="첫 공개 준비\n둘째 줄")
     assert client.put(f"{url}/1", headers=as_("jisoo"), json={"title": "첫 공개 준비"}).status_code == 200
     assert http.calls[-1][3]["title"] == "v2.0"
+
+
+def test_비개발자가_숫자로_시작하는_이름을_고쳐도_그대로_쓴다(tmp_path):
+    current = {**MILESTONE, "title": "11월 출시"}
+    http = FakeHttp(routes({("GET", f"{GH}/milestones"): (200, [current])}))
+    client, url = setup(tmp_path, http)
+    assert client.get(url, headers=as_("jisoo")).json()["milestones"][0]["title"] == "11월 출시"
+    assert client.put(f"{url}/1", headers=as_("jisoo"), json={"title": "12월 출시"}).status_code == 200
+    assert http.calls[-1][3]["title"] == "12월 출시"
+
+
+def test_비개발자가_정리된_이름_그대로_저장하면_GitHub_이름을_바꾸지_않는다(tmp_path):
+    current = {**MILESTONE, "title": "v1.2 결제 v1.3 #14 핫픽스 마무리"}
+    http = FakeHttp(routes({("GET", f"{GH}/milestones"): (200, [current])}))
+    client, url = setup(tmp_path, http)
+    shown = client.get(url, headers=as_("jisoo")).json()["milestones"][0]["title"]
+    assert shown == "결제 마무리"
+    assert client.put(f"{url}/1", headers=as_("jisoo"), json={"title": shown}).status_code == 200
+    assert http.calls[-1][3]["title"] == "v1.2 결제 v1.3 #14 핫픽스 마무리"
+
+
+def test_비개발자가_마감일에_null을_보내면_지운다(tmp_path):
+    http = FakeHttp(routes())
+    client, url = setup(tmp_path, http)
+    assert client.put(f"{url}/1", headers=as_("jisoo"), json={"title": "결제 개선", "due_on": None}).status_code == 200
+    body = http.calls[-1][3]
+    assert body["due_on"] is None and body["title"] == "v1.2 결제 개선"

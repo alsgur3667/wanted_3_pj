@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from datetime import date
 
 from agent_host.llm import LLM, TurnEnd
@@ -18,13 +19,16 @@ log = logging.getLogger(__name__)
 
 ORDER_LIMIT = 10   # 순서 제안에 보내는 할 일 수. 나머지는 지금 순서대로 뒤에 붙인다
 ORDER_FAIL = "제안을 만들지 못했어요. 직접 순서를 정할 수 있어요."
+PLAIN_BATCH = 20   # 쉬운 제목을 한 번에 보내는 할 일 수. 답이 길어 잘리지 않게 나눠 보낸다
+PLAIN_RETRY = 600  # 묶음이 실패하면(LLM 오류 · 읽을 수 없는 답) 그 할 일은 이만큼(초) 다시 보내지 않는다
 
 PLAIN_PROMPT = (
     "할 일 제목을 개발을 모르는 사람이 읽는 한 줄로 바꾼다. 번호 · 코드 이름 · 영어 약어 없이 쓴다.\n"
+    "쉬운 제목에는 할 일 번호를 쓰지 않는다.\n"
     'JSON 객체 하나로만 답한다: {"번호": "쉬운 제목"}'
 )
 ORDER_PROMPT = (
-    "마감일과 할 일 내용을 보고 먼저 할 순서를 정한다. 이유는 한 문장으로 쓴다.\n"
+    "마감일과 할 일 내용을 보고 먼저 할 순서를 정한다. 이유는 한 문장으로 쓴다. 이유에는 할 일 번호를 쓰지 않는다.\n"
     '받은 할 일을 모두 한 번씩 넣어 JSON 배열 하나로만 답한다: [{"number": 14, "reason": "..."}]'
 )
 
@@ -34,15 +38,20 @@ NO_TITLE = "준비 중인 할 일"        # 비개발자: 번호 · 코드 이�
 PLAIN_TERMS = {"리뷰 대기": "검토 기다림", "PR": "코드 변경", "머지": "반영"}
 
 _ISSUE_NO = re.compile(r"#\d+\s*")
-_VERSION_ONLY = re.compile(r"^v?\d+(\.\d+)*\s*[-:·]?\s*$")
+_VERSION_ONLY = re.compile(r"^(?:v\d+(?:\.\d+)*|\d+(?:\.\d+)+)\s*[-:·]?\s*$")   # schedule._VERSION 과 같은 모양
 _VERSION_IN_TEXT = re.compile(r"(?<![\w.])v?\d+\.\d+")
+# 글 안의 버전 번호와 뒤에 붙은 구분 기호(" - "). _VERSION_IN_TEXT 가 찾는 것은 모두 지운다
+_VERSION_STRIP = re.compile(r"(?<![\w.])(?:v\d+(?:\.\d+)*|\d+(?:\.\d+)+)\s*(?:[-:·]\s+)?")
 _FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.S)
 
 
-def _shown_ok(text: str) -> bool:
-    """비개발자에게 보여도 되는 글: 개발 용어 · `#숫자` · 버전 번호가 없다."""
-    return (bool(text) and not report_jargon(text) and not re.search(r"#\d", text)
-            and not _VERSION_IN_TEXT.search(text))
+def _shown_ok(text: str, numbers=()) -> bool:
+    """비개발자에게 보여도 되는 글: 개발 용어 · `#숫자` · 버전 번호가 없고, LLM에 보낸 할 일 번호(numbers)도 없다.
+    "14번"처럼 # 없이 쓴 번호도 막는다. 140 안의 14는 번호로 보지 않는다."""
+    if not text or report_jargon(text) or re.search(r"#\d", text) or _VERSION_IN_TEXT.search(text):
+        return False
+    sent = "|".join(str(n) for n in numbers)
+    return not (sent and re.search(rf"(?<!\d)(?:{sent})(?!\d)", text))
 
 
 def _term(word: str) -> re.Pattern:
@@ -52,22 +61,30 @@ def _term(word: str) -> re.Pattern:
     return re.compile(re.escape(word))
 
 
-def _fallback_title(title: str) -> str:
-    """쉬운 제목이 없을 때: 이슈 번호 · 코드 이름을 빼고, 용어는 쉬운 말로 바꾸거나 지운다. 남은 게 없으면 NO_TITLE."""
-    text = _ISSUE_NO.sub("", title).strip()
+def _clean(text: str) -> str:
+    """이슈 번호 · 버전 번호 · 코드 이름을 빼고, 용어는 쉬운 말로 바꾸거나 지운다. 남은 게 없으면 빈 문자열."""
+    text = _VERSION_STRIP.sub("", _ISSUE_NO.sub("", text)).strip()
     text = plain_note(text) or strip_code(text)
     for word, plain in PLAIN_TERMS.items():
         text = _term(word).sub(plain, text)
     for word in REPORT_JARGON:
         text = _term(word).sub("", text)
-    return strip_code(text) or NO_TITLE
+    return strip_code(text)
+
+
+def _fallback_title(title: str) -> str:
+    """쉬운 제목이 없을 때 보이는 할 일 제목(_clean). 남은 게 없으면 NO_TITLE."""
+    return _clean(title) or NO_TITLE
 
 
 def plain_milestone_name(title: str, description: str) -> str:
-    """비개발자용 일정 이름. 이름 전체가 버전 번호면 설명 첫 줄(보여도 되는 글일 때), 아니면 NO_NAME."""
+    """비개발자용 일정 이름. 할 일 제목처럼 번호 · 버전 · 용어를 뺀다(_clean). 이름 전체가 버전 번호이거나 빼고 나니
+    남은 게 없으면 설명 첫 줄(보여도 되는 글일 때), 그것도 안 되면 NO_NAME.
+    api 의 비개발자 이름 고치기는 받은 이름이 이 값과 같으면 이름을 고치지 않은 것으로 본다."""
     name = plain_name(title)
-    if not _VERSION_ONLY.match(name):
-        return name
+    cleaned = "" if _VERSION_ONLY.match(name) else _clean(name)
+    if cleaned:
+        return cleaned
     lines = (description or "").strip().splitlines()
     first = lines[0].strip() if lines else ""
     return first if _shown_ok(first) else NO_NAME
@@ -92,8 +109,9 @@ async def _ask(llm: LLM, system: str, user: str, task: str) -> str:
 
 
 class ScheduleService:
-    def __init__(self, store: Store, llm: LLM):
-        self.store, self.llm = store, llm
+    def __init__(self, store: Store, llm: LLM, clock=time.monotonic):
+        self.store, self.llm, self.clock = store, llm, clock
+        self._retry_at: dict[tuple[str, int], float] = {}   # (저장소, 할 일 번호) → 이 시각 전에는 다시 보내지 않는다
 
     def plain_title(self, repo: str, issue: dict) -> str:
         return self.store.plain_title(repo, issue["number"], issue["title"]) or _fallback_title(issue["title"])
@@ -135,23 +153,39 @@ class ScheduleService:
         return {"milestones": milestones, "plain_pending": pending}
 
     async def fill_plain_titles(self, repo: str, issues: list[dict]) -> None:
-        """저장된 쉬운 제목이 없는 것만 한 번에 바꿔 저장한다. 용어가 남은 것은 버린다. 실패는 기록만 한다."""
-        todo = {i["number"]: i["title"] for i in issues if self.store.plain_title(repo, i["number"], i["title"]) is None}
-        if not todo:
-            return
-        user = "\n".join(f"{n}: {title}" for n, title in todo.items())
+        """저장된 쉬운 제목이 없는 것만 PLAIN_BATCH 개씩 바꿔 저장한다. 용어나 보낸 번호가 든 것은 버린다.
+        묶음이 실패하면 그 할 일은 PLAIN_RETRY 초 동안 다시 보내지 않는다(홈을 열 때마다 다시 부르지 않게).
+        백그라운드 작업으로 돌므로 저장소 오류까지 여기서 기록만 하고 밖으로 내보내지 않는다."""
+        try:
+            now = self.clock()
+            todo = {i["number"]: i["title"] for i in issues
+                    if self._retry_at.get((repo, i["number"]), now) <= now
+                    and self.store.plain_title(repo, i["number"], i["title"]) is None}
+            numbers = list(todo)
+            for start in range(0, len(numbers), PLAIN_BATCH):
+                batch = {n: todo[n] for n in numbers[start:start + PLAIN_BATCH]}
+                if not await self._fill_batch(repo, batch):
+                    until = self.clock() + PLAIN_RETRY
+                    self._retry_at.update({(repo, n): until for n in batch})
+        except Exception:
+            log.exception("쉬운 제목 채우기 실패")
+
+    async def _fill_batch(self, repo: str, batch: dict[int, str]) -> bool:
+        """묶음 하나를 보내 쓸 수 있는 답만 저장한다. LLM 오류이거나 답을 읽지 못하면 False."""
+        user = "\n".join(f"{n}: {title}" for n, title in batch.items())
         try:
             answer = _json(await _ask(self.llm, PLAIN_PROMPT, user, "schedule_plain"))
         except Exception as e:   # LLM이 안 돼도 화면은 정리한 원래 제목으로 보인다
             log.warning("쉬운 제목 만들기 실패: %s", e)
-            return
+            return False
         if not isinstance(answer, dict):
             log.warning("쉬운 제목 답을 읽지 못함")
-            return
+            return False
         for key, plain in answer.items():
             number = int(key) if str(key).isdigit() else None
-            if number in todo and isinstance(plain, str) and _shown_ok(plain.strip()):
-                self.store.save_plain_title(repo, number, todo[number], plain.strip())
+            if number in batch and isinstance(plain, str) and _shown_ok(plain.strip(), batch):
+                self.store.save_plain_title(repo, number, batch[number], plain.strip())
+        return True
 
     async def suggest_order(self, tracker, number: int, role: str,
                             issues: list[dict] | None = None, milestones: list[dict] | None = None) -> dict:
@@ -191,7 +225,7 @@ class ScheduleService:
         items = []
         for a in answer:
             reason = a.get("reason") if isinstance(a.get("reason"), str) else ""
-            if plain and not _shown_ok(reason):
+            if plain and not _shown_ok(reason, (i["number"] for i in head)):
                 reason = ""
             items.append({"number": a["number"], "title": title(by_number[a["number"]]), "reason": reason})
         items += [{"number": i["number"], "title": title(i), "reason": ""} for i in tail]

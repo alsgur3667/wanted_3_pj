@@ -67,3 +67,13 @@ def test_정렬():
 
 def test_오늘은_날짜를_돌려준다():
     assert isinstance(today_kst(), date)
+
+
+def test_버전은_v나_점이_있어야_한다():
+    # 숫자로 시작하는 보통 이름은 그대로 둔다
+    for title in ("11월 출시", "2차 개편", "3단계 마무리"):
+        assert version_prefix(title) == "" and plain_name(title) == title
+    assert restore_prefix("11월 출시", "12월 출시") == "12월 출시"
+    assert plain_name("v1.2 결제 개선") == "결제 개선"
+    assert plain_name("1.3 - 주문 내역 개편") == "주문 내역 개편"
+    assert plain_name("v2.0") == "v2.0"

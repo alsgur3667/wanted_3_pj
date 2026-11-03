@@ -5,7 +5,8 @@ from __future__ import annotations
 import re
 from datetime import date, datetime, timedelta, timezone
 
-_VERSION = re.compile(r"^v?\d+(\.\d+)*\s*[-:·]?\s*")
+# 버전은 앞에 v가 있거나 점이 있어야 한다("11월 출시" · "2차 개편"은 버전이 아니다)
+_VERSION = re.compile(r"^(?:v\d+(?:\.\d+)*|\d+(?:\.\d+)+)(?=[\s\-:·]|$)\s*[-:·]?\s*")
 _PRIORITY = re.compile(r"^우선 (\d+)$")
 _WEEKDAYS = "월화수목금토일"
 

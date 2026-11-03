@@ -12,7 +12,7 @@ import pytest
 from agent_host.llm import FakeLLM, TurnEnd
 from agent_host.plainwords import report_jargon
 from agent_host.project import Workspace
-from agent_host.schedule_service import ScheduleService
+from agent_host.schedule_service import ScheduleService, _fallback_title, plain_milestone_name
 from agent_host.store import Store
 from agent_host.trackers import GitHubTracker, TrackerError
 
@@ -250,3 +250,101 @@ def test_빈_설명은_숨긴_것으로_보지_않는다(tmp_path):
     routes = _routes([_milestone(1, "결제", None, "")], {1: []})
     m = service(tmp_path).view(gh(routes), "non_dev", TODAY)["milestones"][0]
     assert (m["description"], m["description_hidden"]) == ("", False)
+
+
+def test_대체_제목은_글_안의_버전_번호도_뺀다():
+    assert _fallback_title("v1.2 배포 준비") == "배포 준비"
+    assert _fallback_title("결제 v1.3 - 마무리") == "결제 마무리"
+
+
+def test_비개발자_일정_이름도_번호_버전_용어를_뺀다():
+    assert plain_milestone_name("v1.2 핫픽스 모음", "") == "모음"
+    assert plain_milestone_name("결제 v1.3 #14 마무리", "") == "결제 마무리"
+    assert plain_milestone_name("11월 출시", "") == "11월 출시"
+    # 빼고 나니 남은 게 없으면 설명 첫 줄, 그것도 안 되면 정해 둔 문구
+    assert plain_milestone_name("v1.2 핫픽스", "첫 공개 준비") == "첫 공개 준비"
+    assert plain_milestone_name("v1.2 커밋 #3", "") == "이름이 아직 없는 일정"
+    assert plain_milestone_name("v2.0", "") == "이름이 아직 없는 일정"
+
+
+def test_비개발자_순서_이유에_보낸_할_일_번호가_있으면_비운다(tmp_path):
+    answer = [{"number": 1, "reason": "2번 다음에 해요"}, {"number": 2, "reason": "먼저 해요"},
+              {"number": 3, "reason": "3 은 마지막"}]
+    result, llm = _suggest(tmp_path, json.dumps(answer, ensure_ascii=False), role="non_dev")
+    assert [i["reason"] for i in result["items"]] == ["", "먼저 해요", ""]
+    assert "번호를 쓰지 않는다" in llm.calls[0][0][0]["content"]
+    # 개발자는 그대로
+    result, _ = _suggest(tmp_path, json.dumps(answer, ensure_ascii=False))
+    assert result["items"][0]["reason"] == "2번 다음에 해요"
+
+
+def test_쉬운_제목에_보낸_할_일_번호가_있으면_저장하지_않는다(tmp_path):
+    answer = json.dumps({"14": "14번 쿠폰 문제", "15": "배송비 계산", "16": "쿠폰 140개 정리"}, ensure_ascii=False)
+    llm = FakeLLM([TurnEnd(answer)])
+    store = Store(tmp_path / "host.db")
+    svc = ScheduleService(store, llm)
+    run(svc.fill_plain_titles("o/r", [_issue(14, "쿠폰 오류"), _issue(15, "배송비"), _issue(16, "쿠폰 정리")]))
+    assert store.plain_title("o/r", 14, "쿠폰 오류") is None
+    assert store.plain_title("o/r", 15, "배송비") == "배송비 계산"
+    assert store.plain_title("o/r", 16, "쿠폰 정리") == "쿠폰 140개 정리"   # 140 은 14 가 아니다
+    assert "번호를 쓰지 않는다" in llm.calls[0][0][0]["content"]
+
+
+def test_쉬운_제목은_20개씩_나눠_보낸다(tmp_path):
+    issues = [_issue(n, f"할 일 {n}") for n in range(1, 46)]
+    answers = [TurnEnd(json.dumps({str(n): f"쉬운 일 {chr(0xAC00 + n)}" for n in range(a, b)}, ensure_ascii=False))
+               for a, b in ((1, 21), (21, 41), (41, 46))]
+    llm = FakeLLM(answers)
+    store = Store(tmp_path / "host.db")
+    run(ScheduleService(store, llm).fill_plain_titles("o/r", issues))
+    assert len(llm.calls) == 3
+    sent = [c[0][-1]["content"].count("\n") + 1 for c in llm.calls]
+    assert sent == [20, 20, 5]
+    assert all(store.plain_title("o/r", n, f"할 일 {n}") for n in range(1, 46))
+
+
+class _BrokenLLM:
+    """부를 때마다 실패하는 LLM. 몇 번 불렸는지 센다."""
+
+    def __init__(self):
+        self.calls = 0
+
+    async def stream(self, messages, tools, meta=None):
+        self.calls += 1
+        raise RuntimeError("LLM 꺼짐")
+        yield  # pragma: no cover
+
+
+def test_실패한_묶음은_10분_동안_다시_보내지_않는다(tmp_path):
+    now = [1000.0]
+    llm = _BrokenLLM()
+    svc = ScheduleService(Store(tmp_path / "host.db"), llm, clock=lambda: now[0])
+    issues = [_issue(1, "가"), _issue(2, "나")]
+    run(svc.fill_plain_titles("o/r", issues))
+    assert llm.calls == 1
+    now[0] += 599
+    run(svc.fill_plain_titles("o/r", issues))
+    assert llm.calls == 1          # 10분이 안 지났다
+    run(svc.fill_plain_titles("other/repo", issues))
+    assert llm.calls == 2          # 다른 저장소는 따로 센다
+    now[0] += 2
+    run(svc.fill_plain_titles("o/r", issues))
+    assert llm.calls == 3          # 10분이 지나 다시 보낸다
+    # 읽을 수 없는 답도 실패로 본다
+    store = Store(tmp_path / "b.db")
+    bad = FakeLLM([TurnEnd("모르겠어요")])
+    svc = ScheduleService(store, bad, clock=lambda: now[0])
+    run(svc.fill_plain_titles("o/r", issues))
+    run(svc.fill_plain_titles("o/r", issues))
+    assert len(bad.calls) == 1
+
+
+def test_저장_오류는_채우기_안에서_기록만_한다(tmp_path, caplog):
+    class BrokenStore(Store):
+        def save_plain_title(self, *args):
+            raise RuntimeError("디스크 가득")
+
+    llm = FakeLLM([TurnEnd(json.dumps({"1": "쉬운 일"}, ensure_ascii=False))])
+    svc = ScheduleService(BrokenStore(tmp_path / "host.db"), llm)
+    run(svc.fill_plain_titles("o/r", [_issue(1, "가")]))   # 예외가 밖으로 나오지 않는다
+    assert "디스크 가득" in caplog.text
