@@ -95,7 +95,7 @@ class ScheduleService:
     def __init__(self, store: Store, llm: LLM):
         self.store, self.llm = store, llm
 
-    def _plain_title(self, repo: str, issue: dict) -> str:
+    def plain_title(self, repo: str, issue: dict) -> str:
         return self.store.plain_title(repo, issue["number"], issue["title"]) or _fallback_title(issue["title"])
 
     def view(self, tracker, role: str, today: date) -> dict:
@@ -149,12 +149,18 @@ class ScheduleService:
             if number in todo and isinstance(plain, str) and _shown_ok(plain.strip()):
                 self.store.save_plain_title(repo, number, todo[number], plain.strip())
 
-    async def suggest_order(self, tracker, number: int, role: str) -> dict:
-        """열린 할 일의 순서와 이유를 제안받는다. GitHub에는 쓰지 않는다. 보낸 할 일이 모두 한 번씩 없으면 실패."""
-        open_items = sort_items([i for i in tracker.milestone_issues(number) if i["state"] != "closed"])
+    async def suggest_order(self, tracker, number: int, role: str,
+                            issues: list[dict] | None = None, milestones: list[dict] | None = None) -> dict:
+        """열린 할 일의 순서와 이유를 제안받는다. GitHub에는 쓰지 않는다. 보낸 할 일이 모두 한 번씩 없으면 실패.
+        issues · milestones 를 주면 GitHub를 다시 읽지 않는다(호출한 쪽이 스레드에서 미리 읽을 때)."""
+        if issues is None:
+            issues = tracker.milestone_issues(number)
+        open_items = sort_items([i for i in issues if i["state"] != "closed"])
         if not open_items:
             return {"ok": True, "items": []}
-        due = next((m["due_on"] for m in tracker.list_milestones() if m["number"] == number), None)
+        if milestones is None:
+            milestones = tracker.list_milestones()
+        due = next((m["due_on"] for m in milestones if m["number"] == number), None)
         head, tail = open_items[:ORDER_LIMIT], open_items[ORDER_LIMIT:]
         lines = [f"마감일: {due[:10] if due else '없음'}"]
         for i in head:
@@ -176,7 +182,7 @@ class ScheduleService:
         plain = role == "non_dev"
 
         def title(i: dict) -> str:
-            return self._plain_title(tracker.target, i) if plain else i["title"]
+            return self.plain_title(tracker.target, i) if plain else i["title"]
 
         items = []
         for a in answer:

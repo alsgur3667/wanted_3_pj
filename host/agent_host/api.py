@@ -735,6 +735,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
 
     schedule = ScheduleService(store, llm)
     background: set[asyncio.Task] = set()   # 쉬운 제목 채우기 작업이 끝나기 전에 치워지지 않게 붙들어 둔다
+    filling: set[str] = set()   # 쉬운 제목을 채우는 중인 저장소. 같은 저장소는 겹쳐 시작하지 않는다
     NO_REPO = "개발자가 GitHub 저장소를 연결하면 일정이 여기에 보입니다."
 
     def schedule_scope(project_id: str, request: Request) -> tuple[dict, str]:
@@ -795,10 +796,12 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         if data is None:
             return {"milestones": [], "plain_pending": False, "message": NO_REPO}
         repo = data.pop("repo")
-        if role == "non_dev" and data["plain_pending"]:
+        if role == "non_dev" and data["plain_pending"] and repo not in filling:
+            filling.add(repo)
             task = asyncio.create_task(schedule.fill_plain_titles(repo, seen))
             background.add(task)
             task.add_done_callback(background.discard)
+            task.add_done_callback(lambda _, r=repo: filling.discard(r))
         return data
 
     @app.post("/projects/{project_id}/schedule", status_code=201)
@@ -814,14 +817,20 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         title, due_on, description = schedule_fields(body)
         tracker = schedule_tracker(project)
 
+        sent = body.model_fields_set
+
         def save() -> dict | None:
             new_title = title
-            if role == "non_dev":   # 쉬운 이름만 고친다. 원래 버전 번호는 그대로 남긴다
+            if role == "non_dev" or not {"due_on", "description"} <= sent:
                 current = next((m for m in tracker.list_milestones() if m["number"] == number), None)
                 if current is None:
                     return None
+            if role == "non_dev":   # 쉬운 이름만 고친다. 원래 버전 번호는 그대로 남긴다
                 new_title = restore_prefix(current["title"], title)
-            return tracker.update_milestone(number, new_title, due_on, description)
+            # 보내지 않은 칸은 지금 값을 그대로 둔다(보낸 null은 지우기)
+            keep_due = current["due_on"][:10] if current["due_on"] else None
+            return tracker.update_milestone(number, new_title, due_on if "due_on" in sent else keep_due,
+                                            description if "description" in sent else current["description"])
 
         saved = await schedule_write(save)
         if saved is None:
@@ -834,7 +843,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         tracker = schedule_tracker(project)
         issues = await schedule_write(tracker.open_issues_without_milestone)
         plain = role == "non_dev"
-        return [{"number": i["number"], "title": schedule._plain_title(tracker.target, i) if plain else i["title"]}
+        return [{"number": i["number"], "title": schedule.plain_title(tracker.target, i) if plain else i["title"]}
                 for i in issues]
 
     @app.post("/projects/{project_id}/schedule/{number}/items")
@@ -853,10 +862,9 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     async def suggest_schedule_order(project_id: str, number: int, request: Request):
         project, role = schedule_scope(project_id, request)
         tracker = schedule_tracker(project)
-        try:
-            return await schedule.suggest_order(tracker, number, role)   # LLM 호출이 이 루프에 묶여 있어 스레드로 못 보낸다
-        except TrackerError as e:
-            raise HTTPException(502, str(e)) from e
+        issues, milestones = await schedule_write(lambda: (tracker.milestone_issues(number), tracker.list_milestones()))
+        # GitHub는 위에서 스레드로 읽었다. 이 호출에 남은 것은 LLM 기다림뿐이고, LLM은 이 루프에 묶여 있다
+        return await schedule.suggest_order(tracker, number, role, issues=issues, milestones=milestones)
 
     @app.put("/projects/{project_id}/schedule/{number}/order")
     async def apply_schedule_order(project_id: str, number: int, body: IssueNumbers, request: Request):
