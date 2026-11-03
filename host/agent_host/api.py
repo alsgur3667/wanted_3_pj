@@ -40,6 +40,8 @@ from agent_host.orchestrator import Orchestrator
 from agent_host.presets import DEFAULT_PRESET, load_presets
 from agent_host.project import Workspace, mentions_manager, restore_team_project
 from agent_host.registry import load_agents
+from agent_host.schedule import restore_prefix, today_kst
+from agent_host.schedule_service import ScheduleService
 from agent_host.spec import Agent, ToolContext, ToolError
 from agent_host.status import gpu_status, probe_model
 from agent_host.store import Store, effective_settings, missing_required, validate_settings
@@ -140,6 +142,16 @@ class Login(BaseModel):
 class Connection(BaseModel):
     tracker: str = "none"
     target: str = ""
+
+
+class ScheduleBody(BaseModel):
+    title: str
+    due_on: str | None = None   # YYYY-MM-DD
+    description: str = ""
+
+
+class IssueNumbers(BaseModel):
+    issue_numbers: list[int]
 
 
 class CredentialBody(BaseModel):
@@ -718,6 +730,145 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
             return await asyncio.to_thread(probe)
         except TrackerError as e:
             return {"ok": False, "message": str(e)}
+
+    # --- 홈 일정 패널: 구성원이 고른 GitHub 저장소의 마일스톤 하나가 원본 ---
+
+    schedule = ScheduleService(store, llm)
+    background: set[asyncio.Task] = set()   # 쉬운 제목 채우기 작업이 끝나기 전에 치워지지 않게 붙들어 둔다
+    NO_REPO = "개발자가 GitHub 저장소를 연결하면 일정이 여기에 보입니다."
+
+    def schedule_scope(project_id: str, request: Request) -> tuple[dict, str]:
+        """로그인 · 프로젝트 · 구성원 확인. (프로젝트, 내 역할)을 돌려준다."""
+        me = account_or_401(request)
+        project = project_or_404(project_id)
+        if me not in {m["id"] for m in project["members"]}:
+            raise HTTPException(403, "이 프로젝트의 구성원이 아니다")
+        return project, store.get_account(me)["role"]
+
+    def schedule_tracker(project: dict):
+        """쓰는 경로용: 저장소가 없으면 422, 토큰 문제는 502."""
+        try:
+            tracker = workspace.schedule_tracker(project)
+        except TrackerError as e:
+            raise HTTPException(502, str(e)) from e
+        if tracker is None:
+            raise HTTPException(422, NO_REPO)
+        return tracker
+
+    async def schedule_write(func, *args):
+        try:
+            return await asyncio.to_thread(func, *args)
+        except TrackerError as e:
+            raise HTTPException(502, str(e)) from e
+
+    def schedule_fields(body: ScheduleBody) -> tuple[str, str | None, str]:
+        title = body.title.strip()
+        if not title:
+            raise HTTPException(422, "일정 이름을 적어야 한다")
+        if body.due_on and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", body.due_on):
+            raise HTTPException(422, "마감일은 YYYY-MM-DD 형식이어야 한다")
+        return title, body.due_on or None, body.description
+
+    @app.get("/projects/{project_id}/schedule")
+    async def get_schedule(project_id: str, request: Request):
+        project, role = schedule_scope(project_id, request)
+        seen: list[dict] = []   # 이번에 읽은 열린 할 일. 쉬운 제목을 채울 때 다시 읽지 않으려고 모아 둔다
+
+        def load() -> dict | None:
+            tracker = workspace.schedule_tracker(project)
+            if tracker is None:
+                return None
+            read = tracker.milestone_issues
+
+            def record(number: int) -> list[dict]:
+                issues = read(number)
+                seen.extend(i for i in issues if i["state"] != "closed")
+                return issues
+
+            tracker.milestone_issues = record
+            return {**schedule.view(tracker, role, today_kst()), "repo": tracker.target}
+
+        try:
+            data = await asyncio.to_thread(load)
+        except TrackerError as e:
+            return {"milestones": [], "plain_pending": False, "message": str(e), "error": True}
+        if data is None:
+            return {"milestones": [], "plain_pending": False, "message": NO_REPO}
+        repo = data.pop("repo")
+        if role == "non_dev" and data["plain_pending"]:
+            task = asyncio.create_task(schedule.fill_plain_titles(repo, seen))
+            background.add(task)
+            task.add_done_callback(background.discard)
+        return data
+
+    @app.post("/projects/{project_id}/schedule", status_code=201)
+    async def create_schedule(project_id: str, body: ScheduleBody, request: Request):
+        project, _ = schedule_scope(project_id, request)
+        title, due_on, description = schedule_fields(body)
+        tracker = schedule_tracker(project)
+        return await schedule_write(tracker.create_milestone, title, due_on, description)
+
+    @app.put("/projects/{project_id}/schedule/{number}")
+    async def update_schedule(project_id: str, number: int, body: ScheduleBody, request: Request):
+        project, role = schedule_scope(project_id, request)
+        title, due_on, description = schedule_fields(body)
+        tracker = schedule_tracker(project)
+
+        def save() -> dict | None:
+            new_title = title
+            if role == "non_dev":   # 쉬운 이름만 고친다. 원래 버전 번호는 그대로 남긴다
+                current = next((m for m in tracker.list_milestones() if m["number"] == number), None)
+                if current is None:
+                    return None
+                new_title = restore_prefix(current["title"], title)
+            return tracker.update_milestone(number, new_title, due_on, description)
+
+        saved = await schedule_write(save)
+        if saved is None:
+            raise HTTPException(404, "그 일정을 찾지 못했다")
+        return saved
+
+    @app.get("/projects/{project_id}/schedule/candidates")
+    async def schedule_candidates(project_id: str, request: Request):
+        project, role = schedule_scope(project_id, request)
+        tracker = schedule_tracker(project)
+        issues = await schedule_write(tracker.open_issues_without_milestone)
+        plain = role == "non_dev"
+        return [{"number": i["number"], "title": schedule._plain_title(tracker.target, i) if plain else i["title"]}
+                for i in issues]
+
+    @app.post("/projects/{project_id}/schedule/{number}/items")
+    async def add_schedule_items(project_id: str, number: int, body: IssueNumbers, request: Request):
+        project, _ = schedule_scope(project_id, request)
+        tracker = schedule_tracker(project)
+
+        def add() -> None:
+            for issue in body.issue_numbers:
+                tracker.set_milestone(issue, number)
+
+        await schedule_write(add)
+        return {"ok": True}
+
+    @app.post("/projects/{project_id}/schedule/{number}/order/suggest")
+    async def suggest_schedule_order(project_id: str, number: int, request: Request):
+        project, role = schedule_scope(project_id, request)
+        tracker = schedule_tracker(project)
+        try:
+            return await schedule.suggest_order(tracker, number, role)   # LLM 호출이 이 루프에 묶여 있어 스레드로 못 보낸다
+        except TrackerError as e:
+            raise HTTPException(502, str(e)) from e
+
+    @app.put("/projects/{project_id}/schedule/{number}/order")
+    async def apply_schedule_order(project_id: str, number: int, body: IssueNumbers, request: Request):
+        project, _ = schedule_scope(project_id, request)
+        tracker = schedule_tracker(project)
+        try:
+            await asyncio.to_thread(schedule.apply_order, tracker, number, body.issue_numbers)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        except TrackerError as e:
+            raise HTTPException(502, str(e)) from e
+        return {"ok": True}
 
     @app.get("/projects")
     async def list_projects(request: Request):
