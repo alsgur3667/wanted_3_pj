@@ -1,6 +1,6 @@
 # 프로젝트 관리 작성분 — AI Agency (AI 에이전트 트랙 2조)
 
-강사 배포 양식 «1개월 차 프로젝트 관리(AI트랙 _ 조)»에 들어갈 원고다. 이 파일을 고친 뒤 docx(`✅ 1개월 차 프로젝트 관리(AI트랙 _ 2조)_AI-Agency_1차본.docx`)를 다시 만든다.
+강사 배포 양식 «1개월 차 프로젝트 관리(AI트랙 _ 조)»에 들어갈 원고다. 이 파일을 고친 뒤 docx(`✅ 3개월 차 프로젝트 관리(AI트랙 _ 2조)_AI-Agency_1차본.docx`)를 다시 만든다.
 원본은 [PROJECT_REPORT.md](../PROJECT_REPORT.md)(PR #208)이고, 그림은 최종 발표 덱(docs/presentation/AI-Agency-최최종.html)의 장면을 캡처했다. 세부 기록은 GitHub 이슈 · PR · docs/devlog/ 에 있다.
 
 ---
