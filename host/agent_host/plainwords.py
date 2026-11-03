@@ -30,6 +30,11 @@ def report_jargon(text: str) -> list[str]:
 _CODE = re.compile(r"`[^`]*`|" + _CALL.pattern)
 
 
+def strip_code(text: str) -> str:
+    """글에서 코드 이름(`x` · total())만 지우고 빈칸을 하나로 줄인다."""
+    return re.sub(r"\s+", " ", _CODE.sub("", text or "")).strip()
+
+
 def plain_note(note: str) -> str:
     """비개발자에게 넘기는 이슈 본문 앞부분에서 코드 이름이 든 조각(문장 · 목록 줄)을 뺀다. 모델이 «`total()`이 배송비를
     더한 뒤…»를 그대로 옮겼다(10/28, P-status-1 비개발자 3번 모두). 본문은 줄바꿈이 공백으로 합쳐져 오므로 « - »도 경계로 본다."""

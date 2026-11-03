@@ -27,8 +27,8 @@ def _issue(number, title, state="open", labels=(), assignee=None, body=""):
             "labels": [{"name": x} for x in labels], "assignee": {"login": assignee} if assignee else None}
 
 
-def _milestone(number, title, due_on):
-    return {"number": number, "title": title, "description": "", "due_on": due_on, "html_url": f"m{number}"}
+def _milestone(number, title, due_on, description=""):
+    return {"number": number, "title": title, "description": description, "due_on": due_on, "html_url": f"m{number}"}
 
 
 def _routes(milestones, issues_by_milestone, extra=None):
@@ -71,6 +71,7 @@ def test_두_화면의_숫자가_같다(tmp_path):
     assert (first["closed"], first["total"], first["percent"]) == (3, 5, 60)
     assert (first_plain["closed"], first_plain["total"], first_plain["percent"]) == (3, 5, 60)
     assert first["title"] == "v1.2 결제 개선" and first["url"] == "m1"
+    assert first["description"] == "" and first_plain["description"] == ""
     assert first["due_text"] == "11/10 마감 · D-7" and first["badge"] == "마감 7일 남음"
     assert [(i["number"], i["title"], i["assignee"], i["priority"]) for i in first["items"]] == [
         (15, "`total()` 배송비 계산", None, 1), (14, "#12 다음 쿠폰 금액 오류", "hyunwoo", None)]
@@ -79,17 +80,39 @@ def test_두_화면의_숫자가_같다(tmp_path):
     assert [(i["number"], i["priority"]) for i in first_plain["items"]] == [(15, 1), (14, None)]
 
 
+VERSION_IN_TEXT = r"(?<![\w.])v?\d+\.\d+"
+
+
 def test_비개발자_화면에는_번호와_버전과_용어가_없다(tmp_path):
-    result = service(tmp_path).view(gh(), "non_dev", TODAY)
+    routes = _routes(
+        [_milestone(2, "v2.0", None), _milestone(1, "v1.2 결제 개선", "2026-11-10T07:00:00Z"),
+         _milestone(3, "v3.1", None, "v3.1 출시\n자세한 내용"), _milestone(4, "1.0", None, "첫 공개 준비\n둘째 줄")],
+        {1: ISSUES_1, 2: [], 3: [_issue(31, "PR 고치기"), _issue(32, "커밋 commit #4")], 4: []})
+    result = service(tmp_path).view(gh(routes), "non_dev", TODAY)
     shown = []
     for m in result["milestones"]:
         shown += [m["title"], m["due_text"], m["badge"], m["status"]] + [i["title"] for i in m["items"]]
-    text = json.dumps(shown, ensure_ascii=False)
-    assert not re.search(r"#\d", text)
-    assert "v1.2" not in text
-    assert report_jargon(text) == []
-    first = [m for m in result["milestones"] if m["number"] == 1][0]
-    assert [i["title"] for i in first["items"]] == ["배송비 계산", "다음 쿠폰 금액 오류"]
+    for text in shown:
+        assert not re.search(r"#\d", text), text
+        assert not re.search(VERSION_IN_TEXT, text), text
+        assert report_jargon(text) == [], text
+    by_number = {m["number"]: m for m in result["milestones"]}
+    assert [i["title"] for i in by_number[1]["items"]] == ["배송비 계산", "다음 쿠폰 금액 오류"]
+    assert [i["title"] for i in by_number[3]["items"]] == ["코드 변경 고치기", "준비 중인 할 일"]
+    # 이름 전체가 버전 번호: 설명 첫 줄을 쓰고, 그것도 안 되면 정해 둔 문구
+    assert by_number[4]["title"] == "첫 공개 준비"
+    assert by_number[2]["title"] == by_number[3]["title"] == "이름이 아직 없는 일정"
+
+
+def test_대체_제목은_용어를_쉬운_말로_바꾸거나_지운다(tmp_path):
+    routes = _routes([_milestone(1, "결제", None)],
+                     {1: [_issue(1, "PR 고치기"), _issue(2, "리뷰 대기 중인 머지"), _issue(3, "PR")]})
+    items = service(tmp_path).view(gh(routes), "non_dev", TODAY)["milestones"][0]["items"]
+    assert [i["title"] for i in items] == ["코드 변경 고치기", "검토 기다림 중인 반영", "코드 변경"]
+    routes = _routes([_milestone(1, "결제", None)], {1: [_issue(1, "브랜치 커밋 `x`")]})
+    items = service(tmp_path).view(gh(routes), "non_dev", TODAY)["milestones"][0]["items"]
+    assert items[0]["title"] == "준비 중인 할 일"
+    assert all(report_jargon(i["title"]) == [] for i in items)
 
 
 def test_마감일_없는_일정은_뒤에_오고_문구가_있다(tmp_path):
@@ -99,7 +122,8 @@ def test_마감일_없는_일정은_뒤에_오고_문구가_있다(tmp_path):
     assert [m["number"] for m in dev] == [1, 2] and [m["number"] for m in plain] == [1, 2]
     assert (dev[1]["due_text"], dev[1]["badge"]) == ("마감일 없음", "진행 중")
     assert (plain[1]["due_text"], plain[1]["badge"]) == ("마감일이 아직 없어요", "진행 중")
-    assert (plain[1]["title"], plain[1]["status"]) == ("v2.0", "이제 시작 단계예요")
+    assert (plain[1]["title"], plain[1]["status"]) == ("이름이 아직 없는 일정", "이제 시작 단계예요")
+    assert dev[1]["title"] == "v2.0"
     assert (dev[1]["closed"], dev[1]["total"], dev[1]["percent"], dev[1]["items"]) == (0, 0, 0, [])
 
 

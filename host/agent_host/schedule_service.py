@@ -9,7 +9,7 @@ import re
 from datetime import date
 
 from agent_host.llm import LLM, TurnEnd
-from agent_host.plainwords import _CODE, plain_note, report_jargon
+from agent_host.plainwords import REPORT_JARGON, plain_note, report_jargon, strip_code
 from agent_host.schedule import (badge, dev_due, plain_due, plain_name, priority_of, sort_items, sort_milestones,
                                  status_line)
 from agent_host.store import Store
@@ -28,19 +28,49 @@ ORDER_PROMPT = (
     '받은 할 일을 모두 한 번씩 넣어 JSON 배열 하나로만 답한다: [{"number": 14, "reason": "..."}]'
 )
 
+NO_NAME = "이름이 아직 없는 일정"   # 비개발자: 이름 전체가 버전 번호이고 설명 첫 줄도 쓸 수 없을 때
+NO_TITLE = "준비 중인 할 일"        # 비개발자: 번호 · 코드 이름 · 용어를 빼고 나니 제목이 비었을 때
+# 쉬운 말로 바꿔 쓰는 용어(plainwords.EXAMPLES). 나머지 용어는 지운다
+PLAIN_TERMS = {"리뷰 대기": "검토 기다림", "PR": "코드 변경", "머지": "반영"}
+
 _ISSUE_NO = re.compile(r"#\d+\s*")
+_VERSION_ONLY = re.compile(r"^v?\d+(\.\d+)*\s*[-:·]?\s*$")
+_VERSION_IN_TEXT = re.compile(r"(?<![\w.])v?\d+\.\d+")
 _FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.S)
 
 
 def _shown_ok(text: str) -> bool:
-    """비개발자에게 보여도 되는 글: 개발 용어와 `#숫자`가 없다."""
-    return bool(text) and not report_jargon(text) and not re.search(r"#\d", text)
+    """비개발자에게 보여도 되는 글: 개발 용어 · `#숫자` · 버전 번호가 없다."""
+    return (bool(text) and not report_jargon(text) and not re.search(r"#\d", text)
+            and not _VERSION_IN_TEXT.search(text))
+
+
+def _term(word: str) -> re.Pattern:
+    # report_jargon 과 같은 경계: 영어는 낱말 단위로 본다(PRice 안의 PR 은 건드리지 않는다)
+    if word.isascii():
+        return re.compile(rf"(?<![A-Za-z]){re.escape(word)}(?![A-Za-z])", re.I)
+    return re.compile(re.escape(word))
 
 
 def _fallback_title(title: str) -> str:
-    """쉬운 제목이 없을 때: 이슈 번호를 빼고 코드 이름이 든 조각을 뺀다. 다 빠지면 코드 이름만 지운다."""
+    """쉬운 제목이 없을 때: 이슈 번호 · 코드 이름을 빼고, 용어는 쉬운 말로 바꾸거나 지운다. 남은 게 없으면 NO_TITLE."""
     text = _ISSUE_NO.sub("", title).strip()
-    return plain_note(text) or re.sub(r"\s+", " ", _CODE.sub("", text)).strip()
+    text = plain_note(text) or strip_code(text)
+    for word, plain in PLAIN_TERMS.items():
+        text = _term(word).sub(plain, text)
+    for word in REPORT_JARGON:
+        text = _term(word).sub("", text)
+    return strip_code(text) or NO_TITLE
+
+
+def _plain_milestone_name(title: str, description: str) -> str:
+    """비개발자용 일정 이름. 이름 전체가 버전 번호면 설명 첫 줄(보여도 되는 글일 때), 아니면 NO_NAME."""
+    name = plain_name(title)
+    if not _VERSION_ONLY.match(name):
+        return name
+    lines = (description or "").strip().splitlines()
+    first = lines[0].strip() if lines else ""
+    return first if _shown_ok(first) else NO_NAME
 
 
 def _json(text: str):
@@ -79,7 +109,8 @@ class ScheduleService:
             total = len(issues)
             closed = sum(1 for i in issues if i["state"] == "closed")
             open_items = sort_items([i for i in issues if i["state"] != "closed"])
-            entry = {"number": m["number"], "title": m["title"], "url": m["url"], "due_on": m["due_on"],
+            entry = {"number": m["number"], "title": m["title"], "description": m["description"],
+                     "url": m["url"], "due_on": m["due_on"],
                      "due_text": dev_due(m["due_on"], today), "badge": badge(m["due_on"], today),
                      "closed": closed, "total": total, "percent": round(closed * 100 / total) if total else 0}
             items = []
@@ -94,7 +125,7 @@ class ScheduleService:
             entry["items"] = items
             if plain:
                 entry.pop("url")
-                entry.update(title=plain_name(m["title"]), due_text=plain_due(m["due_on"]),
+                entry.update(title=_plain_milestone_name(m["title"], m["description"]), due_text=plain_due(m["due_on"]),
                              status=status_line(closed, total))
             milestones.append(entry)
         return {"milestones": milestones, "plain_pending": pending}
