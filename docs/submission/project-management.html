@@ -1,0 +1,93 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>프로젝트 관리 작성분 — AI Agency (AI 에이전트 트랙 2조)</title><style>
+:root{--bg:#f6f7f9;--fg:#18212e;--muted:#5b6778;--line:#dde3eb;--card:#fff;--accent:#0e7c6b}
+@media (prefers-color-scheme:dark){:root{--bg:#12171f;--fg:#e6ebf2;--muted:#9aa6b8;--line:#2a3442;--card:#1a212c;--accent:#4fc7b0}}
+body{margin:0;padding:28px max(16px,4vw) 48px;background:var(--bg);color:var(--fg);font:15px/1.7 "Pretendard","Malgun Gothic",sans-serif;max-width:1280px}
+.layout{display:grid;grid-template-columns:200px minmax(0,1fr);gap:32px} .toc{position:sticky;top:20px;align-self:start;display:flex;flex-direction:column;gap:6px;font-size:14px} .toc a{color:var(--muted);text-decoration:none} .toc a:hover{color:var(--accent)} hr{border:0;border-top:1px solid var(--line);margin:24px 0}
+@media (max-width:820px){.layout{display:block} .toc{position:static;flex-direction:row;flex-wrap:wrap;margin-bottom:16px}}
+h1{font-size:24px;margin:0 0 12px} h2{font-size:19px;margin:32px 0 8px} h3{font-size:16px;margin:22px 0 6px} h4{font-size:15px;margin:18px 0 4px;color:var(--muted)}
+p,li{max-width:75ch} a{color:var(--accent)}
+code{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:13px}
+.wrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;margin:8px 0}
+table{border-collapse:collapse;width:100%;min-width:640px} th,td{text-align:left;vertical-align:top;padding:8px 12px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600}
+figure{margin:16px 0}figure img{width:100%;height:auto;border:1px solid #8884;border-radius:6px}figcaption{font-size:.85em;opacity:.7;margin-top:4px}</style></head><body>
+<div class="layout"><nav class="toc"><a href="#s0">표지</a><a href="#s1">1) 기획 배경</a><a href="#s2">2) 프로젝트 목표</a><a href="#s3">3) 사용 기술</a><a href="#s4">4) 팀원별 수행 역할</a><a href="#s5">5) 추진 사항 기록(daily)</a><a href="#s6">6) 강사님 피드백</a><a href="#s7">7) 회고 사항(종료 후 진행)</a></nav><main>
+<h1>프로젝트 관리 작성분 — AI Agency (AI 에이전트 트랙 2조)</h1>
+<p>강사 배포 양식 «1개월 차 프로젝트 관리(AI트랙 _ 조)»에 들어갈 원고다. 이 파일을 고친 뒤 docx(<code>✅ 1개월 차 프로젝트 관리(AI트랙 _ 2조)_AI-Agency_1차본.docx</code>)를 다시 만든다.</p>
+<p>원본은 <a href="../PROJECT_REPORT.html">PROJECT_REPORT.md</a>(PR #208)이고, 그림은 최종 발표 덱(docs/presentation/AI-Agency-최최종.html)의 장면을 캡처했다. 세부 기록은 GitHub 이슈 · PR · docs/devlog/ 에 있다.</p>
+<hr>
+<h2 id="s0">표지</h2>
+<ul><li>기간: 26년 10월 20일 ~ 26년 11월 2일 (준비: 10월 15일 ~ 19일)</li><li>프로젝트 이름: AI Agency — 소통 오류와 기록 누락을 줄이는, 팀 전담 AI 매니저</li><li>AI 에이전트 트랙 / 2조</li><li>(고민혁, 박준호)</li></ul>
+<h2 id="s1">1) 기획 배경</h2>
+<p><figure><img src="images/01-problems.png" alt="요청이 흩어지고, 기록이 빠지고, 서로 다른 말을 쓴다"><figcaption>요청이 흩어지고, 기록이 빠지고, 서로 다른 말을 쓴다</figcaption></figure></p>
+<ul><li>개발자와 비개발자가 함께 일하면 요청이 여러 창구로 흩어지고, 결정과 작업 기록이 빠지고, 같은 말을 서로 다르게 이해한다.</li><li>외부 근거 116건을 모아 보니 기록 · 로그 누락(30건)과 요청 창구 부재(25건)가 많았다.</li><li>그래서 «비개발자는 평소 말로 요청하고, 개발자는 이슈 · PR로 일하는 사이를 AI가 통역하고 기록한다»를 풀 문제로 정했다.</li></ul>
+<h2 id="s2">2) 프로젝트 목표</h2>
+<p><figure><img src="images/02-staff4.png" alt="창구 하나, 직원 넷"><figcaption>창구 하나, 직원 넷</figcaption></figure></p>
+<p>팀마다 AI 매니저 하나를 두고, 그 안에서 직원 넷(접수 · 통역 · 회의 서기 · 보고)이 일을 나눈다.</p>
+<div class="wrap"><table><thead><tr><th>목표</th><th>결과(11/02)</th></tr></thead><tbody><tr><td>말과 캡처로 한 요청을 이슈 초안으로 만들고, 승인 뒤에만 GitHub에 등록</td><td>되묻기 → 비슷한 이슈 찾기 → 승인 → GitHub 이슈 + Notion 기록까지 동작</td></tr><tr><td>회의 녹음을 결정 · 할 일로 정리</td><td>녹음 → 화자 구분 → 받아쓰기 → 회의록 → 승인 뒤 등록까지 동작. 긴 녹음에서 지어내는 문제는 남음</td></tr><tr><td>같은 진행 상황을 직군별로 다르게 설명</td><td>동작. 하지 않은 일을 «했다»고 말하는 문제는 다 막지 못함</td></tr><tr><td>부트캠프 GPU 서버의 모델로 서비스 흐름 연결</td><td>대화 LLM · 받아쓰기 연결. 서버 모델 질문 세트 23 → 74 / 78</td></tr></tbody></table></div>
+<h2 id="s3">3) 사용 기술</h2>
+<p><figure><img src="images/03-system.png" alt="AI Agency 시스템 구조"><figcaption>AI Agency 시스템 구조</figcaption></figure></p>
+<div class="wrap"><table><thead><tr><th>영역</th><th>기술</th></tr></thead><tbody><tr><td>앱</td><td>Flutter Windows 데스크톱</td></tr><tr><td>에이전트 호스트</td><td>Python · FastAPI · SQLite</td></tr><tr><td>모델 (GPU 서버)</td><td>Qwen3-VL-8B AWQ(대화), Whisper large-v3-turbo(받아쓰기), vLLM · Docker Compose</td></tr><tr><td>모델 (PC · 상용)</td><td>PaddleOCR(캡처 글자 읽기), OpenAI GPT(시연용)</td></tr><tr><td>작업 도구 연결</td><td>GitHub · Notion</td></tr><tr><td>협업</td><td>GitHub Issues · PR · Projects, Claude Code · Codex</td></tr></tbody></table></div>
+<h2 id="s4">4) 팀원별 수행 역할</h2>
+<p><figure><img src="images/04-roles.png" alt="사람이 정하고, 에이전트가 짭니다"><figcaption>사람이 정하고, 에이전트가 짭니다</figcaption></figure></p>
+<div class="wrap"><table><thead><tr><th>팀원</th><th>담당</th><th>대표 작업</th></tr></thead><tbody><tr><td>고민혁</td><td>기획 · 앱 · 처리 흐름 · 발표</td><td>PRD와 서비스 정체성, 앱 · 호스트와 핵심 흐름, 직원 넷 구조 · 지시문 한 곳 모으기, 발표 덱</td></tr><tr><td>박준호</td><td>서버 · 회의 서기 · 품질 측정</td><td>서버 인프라 · 모델 서빙, 회의 서기, 질문 세트 · 시나리오 채점과 코드 규칙, 시연 앱 · 호출 기록 대시보드</td></tr></tbody></table></div>
+<h2 id="s5">5) 추진 사항 기록(daily)</h2>
+<p><figure><img src="images/05-gantt.png" alt="프로젝트 기간 동안 이렇게 진행했습니다"><figcaption>프로젝트 기간 동안 이렇게 진행했습니다</figcaption></figure></p>
+<p><figure><img src="images/05-github.png" alt="모두 GitHub 한 곳에 남깁니다"><figcaption>모두 GitHub 한 곳에 남깁니다</figcaption></figure></p>
+<p>일정은 GitHub 일정 보드(https://github.com/users/alsgur3667/projects/1)로 관리했다.</p>
+<h3>26. 10. 15. ~ 16. (목 ~ 금) — 준비</h3>
+<ul><li>팀 전체 — 프로젝트 조건 정리, 스택 · 서버 확인</li><li>고민혁 — 아이디어 평가, 아키텍처 v2</li><li>박준호 — 기록 없음</li></ul>
+<h3>26. 10. 19. (월) — 주제 확정</h3>
+<ul><li>팀 전체 — «기획이 잡혀 있지 않다» 피드백 → 개발자 · 비개발자 협업 플랫폼으로 방향 전환</li><li>고민혁 — 데스크톱 앱 프로토타입, PRD 초안</li><li>박준호 — AI 작업 규칙 · 공유 Skill, 서버 인프라 1차</li></ul>
+<h3>26. 10. 20. (화) — 한 줄 소개</h3>
+<ul><li>팀 전체 — 한 줄 소개 확정, 기획서 먼저라는 피드백</li><li>고민혁 — 일일 기록 Skill, 중간 발표 덱</li><li>박준호 — 외부 근거 116건 수집, 모델 내려받기 도구</li></ul>
+<h3>26. 10. 21. (수) — AI Agency</h3>
+<ul><li>팀 전체 — 서비스 이름 AI Agency, «팀 전담 매니저»로 정체성 확정</li><li>고민혁 — PRD 재설계, 덱을 그림 중심으로</li><li>박준호 — 회의록 정리, 서버 · 모델 서빙 계획</li></ul>
+<h3>26. 10. 22. (목) — 매니저 1차</h3>
+<ul><li>팀 전체 — 한 줄 소개 «소통 오류와 기록 누락을 줄이는, 팀 전담 AI 매니저»</li><li>고민혁 — 팀 프로필 · 채널 · 직군 프리셋, 파일 내용 검색</li><li>박준호 — 서버 장애 원인 확인 · 복구, 중간 발표 대본</li></ul>
+<h3>26. 10. 23. (금) — 중간 발표</h3>
+<ul><li>팀 전체 — 중간 발표, «핵심 흐름과 검증 시나리오가 먼저» 피드백</li><li>고민혁 — 팀 채팅 · 작업 도구 연결, 캡처 OCR</li><li>박준호 — 서버 · 로컬 호스트 설계, 모델 호출 기록</li></ul>
+<h3>26. 10. 26. (월) — 핵심 흐름</h3>
+<ul><li>팀 전체 — 의도 분류 → 작업 노드 흐름 구현, 서버 사용 알림판 시작</li><li>고민혁 — 흐름 설계 · 시나리오, 시연용 가상 팀</li><li>박준호 — 게이트웨이 · 운영 대시보드, 시나리오 채점</li></ul>
+<h3>26. 10. 27. (화) — 중간 점검</h3>
+<ul><li>팀 전체 — «기능을 늘리지 말고 핵심을 다듬기» 피드백</li><li>고민혁 — 의도 분류기 실험, 작업 도구 연결</li><li>박준호 — 회의 서기 1차, 직군별 답 품질 개선</li></ul>
+<h3>26. 10. 28. (수) — 직원 넷</h3>
+<ul><li>팀 전체 — 노드 9개를 직원 넷으로 묶음, 모델 선정 근거 정리</li><li>고민혁 — 직원 넷 구조, 모델 입출력 실측</li><li>박준호 — 서버 모델 질문 세트 23 → 73 / 78</li></ul>
+<h3>26. 10. 29. (목) — 시연 흐름</h3>
+<ul><li>팀 전체 — «업무 시나리오로 시연, 지시문 한 곳에» 피드백</li><li>고민혁 — 지시문 한 곳 모으기, 비개발자 요청 → GitHub + Notion</li><li>박준호 — 임베딩 시험(넣지 않기로), 상용 API 호출 기록</li></ul>
+<h3>26. 10. 30. (금) — 발표 전 점검</h3>
+<ul><li>팀 전체 — 평가 기준 5항목 순서로 덱 재구성</li><li>고민혁 — 덱 27장 · 발표 대본 초안</li><li>박준호 — 기능 41개 현황 점검, 버그 4건 발견</li></ul>
+<h3>26. 10. 31. ~ 11. 1. (토 ~ 일) — 시연 앱</h3>
+<ul><li>팀 전체 — 발표 대본 초안 병합</li><li>고민혁 — 기록 없음</li><li>박준호 — 시연 재생 앱, 19 ~ 28장 대본</li></ul>
+<h3>26. 11. 2. (월) — 최종 발표</h3>
+<ul><li>팀 전체 — 최종 발표, 시연 «쇼핑앱팀의 하루»</li><li>고민혁 — 최종 덱 마무리</li><li>박준호 — 호출 기록 대시보드, 모델 전환, 시연 비교(서버 11 · GPT 15 / 16장면)</li></ul>
+<h2 id="s6">6) 강사님 피드백</h2>
+<h3>26. 10. 19.</h3>
+<ul><li>받은 것 — 기획이 잡혀 있지 않다</li><li>반영 — 같은 날 PRD를 쓰고 협업 플랫폼으로 방향을 바꿨다</li></ul>
+<h3>26. 10. 20.</h3>
+<ul><li>받은 것 — AI가 개발자와 비개발자 사이에서 맡는 중재 역할을 담은 기획서가 먼저다</li><li>반영 — 정체성 후보 5개를 비교해 «팀 전담 매니저»로 정했다</li></ul>
+<h3>26. 10. 21.</h3>
+<ul><li>받은 것 — 한 줄 소개에 해결할 문제를, 핵심 기능은 «통역 · 문서화»로</li><li>반영 — 한 줄 소개를 바꾸고 덱을 그림 중심으로 고쳤다</li></ul>
+<h3>26. 10. 23. (중간 발표)</h3>
+<ul><li>받은 것 — 주변 기능보다 핵심 흐름과 검증 시나리오가 먼저다</li><li>반영 — 파인튜닝을 멈추고 흐름 설계 · 구현, 시나리오로 실제 모델을 쟀다</li></ul>
+<h3>26. 10. 27. (중간 점검)</h3>
+<ul><li>받은 것 — 기능을 늘리지 말고 직군별 결과와 조회 경험을 다듬는다</li><li>반영 — 직군별 답 꼴을 고치고 서버 모델로 비교했다</li></ul>
+<h3>26. 10. 29. 11시</h3>
+<ul><li>받은 것 — 업무 시나리오로 시연하고, 지시문을 한 곳에 모은다</li><li>반영 — 같은 날 지시문을 한 폴더로 옮기고 하루 시나리오 두 개를 만들었다</li></ul>
+<h3>26. 10. 29. 16시</h3>
+<ul><li>받은 것 — 시연은 상용 API로, 로컬 LLM 한계는 따로 소개하고 토큰 사용을 본다</li><li>반영 — 앱에서 서버 모델 · GPT를 고르게 하고, 토큰을 실측해 덱에 넣었다</li></ul>
+<h3>26. 10. 30.</h3>
+<ul><li>받은 것 — 최종 발표 평가 기준 5항목 안내</li><li>반영 — 덱을 그 순서로 다시 묶었다</li></ul>
+<h3>26. 11. 2. (최종 발표)</h3>
+<ul><li>받은 것 — 관리자용 일정 · 진행률 화면, 사람별 요청 목록과 우선순위가 필요하다</li><li>반영 — 다음 버전 과제로 남겼다(이슈 #206)</li></ul>
+<h2 id="s7">7) 회고 사항(종료 후 진행)</h2>
+<h3>잘 한 점</h3>
+<div class="wrap"><table><thead><tr><th>구분</th><th>내용</th></tr></thead><tbody><tr><td>팀 전체</td><td>피드백을 그날 반영했다. 추측 대신 실측으로 모델을 골랐다. 같은 규칙(<code>AGENTS.md</code>)과 같은 기록 형식으로 일했다</td></tr><tr><td>고민혁</td><td>바꾸기 전에 안을 먼저 보고 정했다. 덱의 숫자를 코드 · 실측과 다시 맞췄다</td></tr><tr><td>박준호</td><td>자동 검사가 통과해도 앱을 직접 돌려 확인했다. 발표 전에 기능 현황부터 점검해 빈 곳 5곳을 고쳤다</td></tr></tbody></table></div>
+<h3>개선해야 할 점</h3>
+<div class="wrap"><table><thead><tr><th>구분</th><th>내용</th></tr></thead><tbody><tr><td>팀 전체</td><td>같은 일을 둘이 따로 해 충돌했다(10/26). 핵심 흐름 검증이 중간 발표 뒤에야 시작됐다. 서버 모델이 지어내는 문제를 다 막지 못했다</td></tr><tr><td>고민혁</td><td>요청을 짧게 해서 다르게 읽힌 일이 있었다. 발표일을 잘못 알고 작업했다</td></tr><tr><td>박준호</td><td>커밋이 <code>main</code>에 바로 올라가거나 push가 빠진 일이 있었다. 시연용 키 · 크레딧을 리허설 중에야 확인했다</td></tr></tbody></table></div>
+<h3>개선을 위한 실행 계획</h3>
+<p><figure><img src="images/07-next.png" alt="부족한 부분은 추후 개선합니다"><figcaption>부족한 부분은 추후 개선합니다</figcaption></figure></p>
+<div class="wrap"><table><thead><tr><th>구분</th><th>내용</th></tr></thead><tbody><tr><td>팀 전체</td><td>시작할 때 맡을 파일 · 브랜치를 먼저 나눈다. 시나리오 · 평가 기준을 먼저 정하고 만든다. 지난 대화를 줄여 보내 토큰을 아낀다</td></tr><tr><td>고민혁</td><td>요청에 대상과 범위를 처음부터 적는다. 날짜는 확정된 것만 쓴다</td></tr><tr><td>박준호</td><td>push 전에 브랜치를, push 뒤에 원격을 확인한다. 시연 준비물은 리허설 전에 한 번에 점검한다</td></tr></tbody></table></div>
+</main></div>
+</body></html>
