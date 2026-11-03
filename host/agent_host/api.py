@@ -821,6 +821,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
 
         def save() -> dict | None:
             new_title = title
+            current = None
             if role == "non_dev" or not {"due_on", "description"} <= sent:
                 current = next((m for m in tracker.list_milestones() if m["number"] == number), None)
                 if current is None:
@@ -828,9 +829,12 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
             if role == "non_dev":   # 쉬운 이름만 고친다. 원래 버전 번호는 그대로 남긴다
                 new_title = restore_prefix(current["title"], title)
             # 보내지 않은 칸은 지금 값을 그대로 둔다(보낸 null은 지우기)
-            keep_due = current["due_on"][:10] if current["due_on"] else None
-            return tracker.update_milestone(number, new_title, due_on if "due_on" in sent else keep_due,
-                                            description if "description" in sent else current["description"])
+            new_due, new_description = due_on, description
+            if "due_on" not in sent:
+                new_due = current["due_on"][:10] if current["due_on"] else None
+            if "description" not in sent:
+                new_description = current["description"]
+            return tracker.update_milestone(number, new_title, new_due, new_description)
 
         saved = await schedule_write(save)
         if saved is None:

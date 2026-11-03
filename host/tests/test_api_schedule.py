@@ -185,3 +185,12 @@ def test_저장소가_없을_때_쓰기는_422와_안내(tmp_path):
 def test_비개발자가_없는_일정을_고치면_404(tmp_path):
     client, url = setup(tmp_path, FakeHttp(routes()))
     assert client.put(f"{url}/99", headers=as_("jisoo"), json={"title": "x"}).status_code == 404
+
+
+def test_개발자가_세_칸을_모두_보내면_그대로_저장한다(tmp_path):
+    http = FakeHttp(routes())
+    client, url = setup(tmp_path, http)
+    done = client.put(f"{url}/1", headers=as_("hyunwoo"),
+                      json={"title": "v1.3 새 이름", "due_on": "2026-12-01", "description": "새 설명"})
+    assert done.status_code == 200
+    assert http.calls[-1][3] == {"title": "v1.3 새 이름", "due_on": "2026-12-01T12:00:00Z", "description": "새 설명"}
