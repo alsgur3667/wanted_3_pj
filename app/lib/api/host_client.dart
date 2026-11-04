@@ -159,6 +159,45 @@ class HostClient {
           _http.post(_u('/projects/$projectId/channels'), headers: _headers, body: jsonEncode({'name': name})))
       as Map<String, dynamic>;
 
+  /// 홈 프로젝트 일정(GitHub 마일스톤). {milestones, plain_pending, message?, error?}. 글은 호스트가 내 역할 말투로 만들어 준다
+  Future<Map<String, dynamic>> schedule(String projectId) async =>
+      await _json(_http.get(_u('/projects/$projectId/schedule'), headers: _headers)) as Map<String, dynamic>;
+
+  /// 새 일정. dueOn 은 YYYY-MM-DD(없으면 마감일 없음)
+  Future<Map<String, dynamic>> createSchedule(String projectId,
+          {required String title, String? dueOn, String description = ''}) async =>
+      await _json(_http.post(_u('/projects/$projectId/schedule'),
+          headers: _headers,
+          body: jsonEncode({'title': title, 'due_on': dueOn, 'description': description}))) as Map<String, dynamic>;
+
+  /// 일정 이름 · 마감일 · 설명 고치기. dueOn null 은 마감일 지우기.
+  /// description 이 null 이면 보내지 않는다(호스트가 지금 설명을 그대로 둔다)
+  Future<Map<String, dynamic>> updateSchedule(String projectId, int number,
+          {required String title, String? dueOn, String? description = ''}) async =>
+      await _json(_http.put(_u('/projects/$projectId/schedule/$number'),
+          headers: _headers,
+          body: jsonEncode({'title': title, 'due_on': dueOn, 'description': ?description}))) as Map<String, dynamic>;
+
+  /// 아직 일정이 없는 열린 할 일. [{number, title}]
+  Future<List<dynamic>> scheduleCandidates(String projectId) async =>
+      await _json(_http.get(_u('/projects/$projectId/schedule/candidates'), headers: _headers)) as List;
+
+  Future<void> addScheduleItems(String projectId, int number, List<int> issueNumbers) async => await _json(_http.post(
+      _u('/projects/$projectId/schedule/$number/items'),
+      headers: _headers,
+      body: jsonEncode({'issue_numbers': issueNumbers})));
+
+  /// AI 매니저의 순서 제안. {ok: true, items: [{number, title, reason}]} 또는 {ok: false, message}. GitHub에는 쓰지 않는다
+  Future<Map<String, dynamic>> suggestOrder(String projectId, int number) async =>
+      await _json(_http.post(_u('/projects/$projectId/schedule/$number/order/suggest'), headers: _headers))
+          as Map<String, dynamic>;
+
+  /// 정한 순서를 우선 1 · 우선 2 … 라벨로 남긴다
+  Future<void> saveOrder(String projectId, int number, List<int> issueNumbers) async => await _json(_http.put(
+      _u('/projects/$projectId/schedule/$number/order'),
+      headers: _headers,
+      body: jsonEncode({'issue_numbers': issueNumbers})));
+
   /// 같은 PC에 Windows 고르기 창을 띄운다(images: 이미지 여러 장, folder: 폴더 하나). 취소하면 빈 목록
   Future<List<String>> pick(String kind) async {
     final body = await _json(_http.post(_u('/pick'), headers: _headers, body: jsonEncode({'kind': kind}))) as Map;

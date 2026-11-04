@@ -81,6 +81,17 @@ class FakeHost {
   Map<String, dynamic> checkResult = {'ok': true, 'message': '연결됨 · GitHub 저장소 o/r'};
   // 토큰으로 볼 수 있는 Notion 데이터베이스(GET /trackers/notion/targets)
   Map<String, dynamic> notionTargets = {'items': [], 'message': ''};
+  // 홈 일정(GET /projects/<id>/schedule). 계정별로 다른 답을 줄 수 있다. 없으면 빈 일정
+  Map<String, dynamic> schedule = {'milestones': [], 'plain_pending': false};
+  final Map<String, Map<String, dynamic>> schedules = {};
+  // 일정 쓰기(만들기 · 고치기 · 할 일 넣기 · 순서 정하기). 받은 "메서드 경로"와 본문을 차례로 남긴다
+  final List<(String, Map<String, dynamic>?)> scheduleWrites = [];
+  // 있으면 일정 쓰기(제안 받기는 빼고)에 이 상태와 {"detail": 이유}로 답한다
+  (int, String)? scheduleWriteFailure;
+  // 순서 제안(POST .../order/suggest)과 할 일 후보(GET .../schedule/candidates)
+  Map<String, dynamic> orderSuggestion = {'ok': false, 'message': '제안을 만들지 못했어요. 직접 순서를 정할 수 있어요.'};
+  List<Map<String, dynamic>> scheduleCandidates = [];
+  (int, String)? scheduleCandidatesFailure; // 있으면 후보 읽기에 이 상태와 {"detail": 이유}로 답한다
 
   Map<String, dynamic> credentialsView() {
     Map<String, dynamic> field(String key, String label, bool secret) => {
@@ -201,6 +212,21 @@ class FakeHost {
           final found = accounts.where((a) => a['id'] == body['id']).firstOrNull;
           if (found == null || body['password'] != 'demo1234') return json({'detail': '아이디나 비밀번호가 틀렸다'}, 401);
           return json({...found, 'token': 'tok-${found['id']}'});
+        }
+        if (req.method == 'GET' && RegExp(r'^/projects/[^/]+/schedule$').hasMatch(path)) {
+          return json(schedules[who] ?? schedule);
+        }
+        if (req.method == 'GET' && RegExp(r'^/projects/[^/]+/schedule/candidates$').hasMatch(path)) {
+          final failure = scheduleCandidatesFailure;
+          if (failure != null) return json({'detail': failure.$2}, failure.$1);
+          return json(scheduleCandidates);
+        }
+        if (req.method != 'GET' && RegExp(r'^/projects/[^/]+/schedule(/|$)').hasMatch(path)) {
+          scheduleWrites.add(('${req.method} $path', req.body.isEmpty ? null : jsonDecode(req.body) as Map<String, dynamic>));
+          if (path.endsWith('/order/suggest')) return json(orderSuggestion);
+          final failure = scheduleWriteFailure;
+          if (failure != null) return json({'detail': failure.$2}, failure.$1);
+          return json({'ok': true}, req.method == 'POST' && path.endsWith('/schedule') ? 201 : 200);
         }
         if (path == '/trackers/notion/targets') return json(notionTargets);
         if (path == '/trackers') {

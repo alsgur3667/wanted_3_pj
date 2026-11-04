@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 
 import '../state/chat_controller.dart';
+import 'schedule_section.dart';
 import 'theme.dart';
 
 const fileHint = '예: 다운로드 폴더를 종류별로 정리해 줘 · «계약 기간» 들어간 파일 찾아 줘';
 
-/// 홈: 인사, 바로 시작 카드, 최근 대화, 오른쪽에 모델 상태 · 에이전트.
+/// 홈: 인사, 바로 시작 카드, 프로젝트 일정, 최근 대화, 오른쪽에 모델 상태 · 에이전트.
 class HomeView extends StatelessWidget {
-  const HomeView({super.key, required this.ctrl});
+  const HomeView({super.key, required this.ctrl, this.onSettings});
 
   final ChatController ctrl;
+
+  /// 설정 화면 열기(일정을 못 읽었을 때 토큰을 고치러 간다)
+  final VoidCallback? onSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -91,6 +95,7 @@ class HomeView extends StatelessWidget {
                 ),
               ],
             ),
+            ScheduleSection(ctrl: ctrl, onSettings: onSettings),
             const SizedBox(height: 32),
             Text(
               '최근 대화',

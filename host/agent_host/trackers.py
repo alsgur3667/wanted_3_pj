@@ -22,6 +22,7 @@ from dataclasses import dataclass
 
 from agent_host.embed import EmbedUnavailable, cosine
 from agent_host.plainwords import dev_issue
+from agent_host.schedule import priority_of
 
 # 진행 보고(send_progress_report)가 작업 도구에 남기는 항목의 제목 앞부분. 찾기가 진행 보고를 알아보는 데 쓴다
 REPORT_TITLE = "진행 보고"
@@ -187,6 +188,58 @@ class GitHubTracker(_Base):
             raise TrackerError(f"GitHub 이슈 번호가 아니다: {ref}")
         return self._call("POST", f"{self.API}/repos/{self.target}/issues/{number}/comments",
                           {"body": dev_issue(body)})["html_url"]
+
+    # ---- 홈 일정 패널: 마일스톤 · 우선 라벨 ----
+
+    def list_milestones(self) -> list[dict]:
+        """열린 마일스톤. 진행 숫자는 마일스톤의 open/closed_issues 가 아니라 milestone_issues 로 센다."""
+        data = self._call("GET", f"{self.API}/repos/{self.target}/milestones?state=open&per_page=50")
+        return [_milestone(m) for m in data]
+
+    def milestone_issues(self, number: int) -> list[dict]:
+        """마일스톤에 묶인 이슈(열린 것 · 닫힌 것, PR 뺌)."""
+        data = self._call("GET", f"{self.API}/repos/{self.target}/issues?milestone={number}&state=all&per_page=100")
+        return [_schedule_issue(i) for i in data if "pull_request" not in i]
+
+    def open_issues_without_milestone(self) -> list[dict]:
+        """마일스톤이 없는 열린 이슈(PR 뺌)."""
+        data = self._call("GET", f"{self.API}/repos/{self.target}/issues?milestone=none&state=open&per_page=100")
+        return [_schedule_issue(i) for i in data if "pull_request" not in i]
+
+    def create_milestone(self, title: str, due_on: str | None, description: str) -> dict:
+        body = {"title": title, "due_on": _due_on(due_on), "description": description}
+        return _milestone(self._call("POST", f"{self.API}/repos/{self.target}/milestones", body))
+
+    def update_milestone(self, number: int, title: str, due_on: str | None, description: str) -> dict:
+        body = {"title": title, "due_on": _due_on(due_on), "description": description}
+        return _milestone(self._call("PATCH", f"{self.API}/repos/{self.target}/milestones/{number}", body))
+
+    def set_milestone(self, issue: int, milestone: int) -> None:
+        self._call("PATCH", f"{self.API}/repos/{self.target}/issues/{issue}", {"milestone": milestone})
+
+    def set_priority(self, issue: int, labels: list[str], rank: int | None) -> None:
+        """지금 라벨에서 `우선 N`을 모두 빼고 rank 가 있으면 `우선 {rank}`를 더해 한 번에 바꾼다."""
+        kept = [label for label in labels if priority_of([label]) is None]
+        if rank is not None:
+            kept.append(f"우선 {rank}")
+        self._call("PUT", f"{self.API}/repos/{self.target}/issues/{issue}/labels", {"labels": kept})
+
+
+def _due_on(day: str | None) -> str | None:
+    """`YYYY-MM-DD` → GitHub 에 보낼 시각. 정오(UTC)로 보내 어느 시간대에서도 날짜가 바뀌지 않게 한다."""
+    return f"{day}T12:00:00Z" if day else None
+
+
+def _milestone(m: dict) -> dict:
+    return {"number": m["number"], "title": m["title"], "description": m.get("description") or "",
+            "due_on": m.get("due_on"), "url": m["html_url"]}
+
+
+def _schedule_issue(i: dict) -> dict:
+    assignee = i.get("assignee")
+    return {"number": i["number"], "title": i["title"], "body": i.get("body") or "", "state": i["state"],
+            "labels": [x["name"] if isinstance(x, dict) else x for x in i.get("labels", [])],
+            "assignee": assignee["login"] if assignee else None, "url": i["html_url"]}
 
 
 class NotionTracker(_Base):

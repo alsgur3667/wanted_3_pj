@@ -42,6 +42,11 @@ def tracker_label(connection: dict) -> str:
     return f"{KINDS[kind]} {target}" if target else f"{KINDS[kind]}(연결 대상 없음)"
 
 
+def _github_repos(project: dict) -> list[str]:
+    """구성원이 고른 GitHub 저장소(대상이 있는 것), 이름순 · 중복 없이."""
+    return sorted({m["target"] for m in project["members"] if m.get("tracker") == "github" and m.get("target")})
+
+
 def _say(key: str, **values: str) -> str:
     return prompts.sentence("team_context", key, **values)   # 문장은 host/prompts/team_context/sentences.yaml
 
@@ -100,11 +105,18 @@ class Workspace:
 
     def _team(self, project: dict):
         """구성원이 고른 GitHub 저장소의 .agency/team.yaml(없거나 못 읽으면 None)."""
-        repos = {m["target"] for m in project["members"] if m.get("tracker") == "github" and m.get("target")}
+        repos = _github_repos(project)
         if self.teams is None or not repos:
             return None
-        team, _, _ = self.teams.team(sorted(repos)[0])
+        team, _, _ = self.teams.team(repos[0])
         return team
+
+    def schedule_tracker(self, project: dict):
+        """홈 일정 패널이 읽고 쓰는 GitHub 저장소: 구성원이 고른 저장소 중 이름순 첫 번째. 없으면 None, 토큰이 없으면 TrackerError."""
+        repos = _github_repos(project)
+        if not repos:
+            return None
+        return make_tracker("github", repos[0], self.env, self.http, self.embedder)
 
     def issue_formats(self, project: dict) -> dict[str, str]:
         """이슈 본문 형식: 앱의 프로젝트 설정 > 저장소 .agency/team.yaml > 기본값(issue_format.py)."""
