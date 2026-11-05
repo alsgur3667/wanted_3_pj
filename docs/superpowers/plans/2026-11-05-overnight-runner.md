@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 명령 하나로 맡긴 이슈를 사람 없이 구현 · 시험 · 리뷰 · QA · 보고까지 진행해 초안 PR과 보고서를 남기고, 잘못을 스스로 찾아 고치는지 숫자로 잰다.
+**Goal:** 사람이 `ai:승인` 라벨을 붙인 이슈를 밤 동안 설계 · 구현 · 시험 · 리뷰 · QA · 보고까지 사람 없이 처리해 초안 PR과 보고서를 남기고, 잘못을 스스로 찾아 고치는지 숫자로 잰다.
 
 **Architecture:** LangGraph 그래프가 단계와 되돌림을 맡고, SQLite 체크포인터가 재개를, `interrupt`가 아침 승인 대기를 맡는다. 코드 작업은 전용 `git worktree`에서 공식 `claude -p`가 한다. 판정 단계는 작업자가 볼 수 없는 인수 시험과 새 세션 리뷰로 나눈다.
 
@@ -10,7 +10,7 @@
 
 **Spec:** [docs/superpowers/specs/2026-11-05-one-click-local-cli-design.md](../specs/2026-11-05-one-click-local-cli-design.md) 7-6
 
-**이 계획에 넣지 않은 것:** 앱 화면(맡기기 · 진행 · 아침 승인), 절전 방지, Codex 엔진, 매니저 대화 연결. 측정 결과를 본 뒤 다음 계획으로 쓴다.
+**이 계획에 넣지 않은 것:** 앱 화면, 절전 방지, 여러 작업자 동시 실행, Codex 엔진, 매니저 대화 연결. 측정 결과를 본 뒤 다음 계획으로 쓴다. 첫 판의 작업 처리는 한 번에 하나다.
 
 ## Global Constraints
 
@@ -18,7 +18,9 @@
 - 시험과 실측은 임시 저장소에서 `haiku`로 한다. 실제 저장소에 처음 돌리기 전에는 사용자에게 묻는다.
 - `bypassPermissions`를 쓰지 않는다. 호스트 코드가 `main`을 직접 바꾸거나 병합하지 않는다.
 - 금지 규칙의 `**/` 패턴은 작업 폴더 밖 파일을 막지 못했다(11/05 실측). 작업 폴더 밖 경로는 절대 경로 규칙으로 막고 실측한다.
-- 사람이 맡긴 작업만 돌린다. 다른 사람의 이슈 · 이벤트가 작업을 자동으로 시작하지 않는다.
+- **이 PC에 로그인한 본인이 붙인 `ai:승인` 라벨만 실행한다**(2026-11-05 결정). 팀원은 자기 PC에서 자기 라벨을 처리한다. 승인 뒤 본문이 바뀌면 실행하지 않고, 승인 뒤 달린 다른 사람의 댓글은 지시로 쓰지 않는다.
+- 작업자는 `git push`를 하지 못한다. 작업 브랜치 push는 호스트 코드만 한다.
+- QA 시험은 설계자 계획을 보지 않고 이슈만 보고 쓴다.
 - 결과 파일은 실행마다 새로 만들고 덮어쓰지 않는다.
 
 ## 잴 것
@@ -52,12 +54,12 @@
 
 **Interfaces:**
 - Produces:
-  - `class JobState(TypedDict)`: `issue · attempts · acceptance · test_ok · review_ok · qa_ok · feedback · status · report`
-  - `class Steps(Protocol)`: `prepare · write_acceptance · implement · run_tests · review · run_acceptance · submit`. 모델 · 프로세스는 이 뒤에 숨겨 가짜로 시험한다
+  - `class JobState(TypedDict)`: `issue · plan · attempts · feedback · status · report · decision`
+  - `class Steps(Protocol)`: `prepare · design · write_acceptance · implement · run_tests · review · run_acceptance · submit`. 모델 · 프로세스는 이 뒤에 숨겨 가짜로 시험한다
   - `build_graph(steps, checkpointer, max_attempts=3)`, `run_job(graph, job_id, issue)`, `resume_job(graph, job_id)`, `decide(graph, job_id, answer)`
   - `ProgressLog.add(step, attempt, note, turns, sec)` → `jobs/<번호>/progress.jsonl`
 
-흐름: 준비 → 인수 시험 작성 → 구현 → 시험 → 리뷰 → QA → 보고 → 승인 대기. 시험 · 리뷰 · QA가 걸리면 지적을 들고 구현으로 돌아간다. 상한에 닿으면 `status=gave_up`으로 보고한다.
+흐름: 준비 → 설계 → 인수 시험 작성 → 구현 → 시험 → 리뷰 → QA → 보고 → 확인 대기. 설계자가 정보 부족이라고 하면 구현하지 않고 `status=needs_info`로 보고한다. 시험 · 리뷰 · QA가 걸리면 지적을 들고 구현으로 돌아간다. 상한에 닿으면 `status=gave_up`으로 보고한다.
 
 - [ ] 시험을 쓴다: `시험이 실패하면 구현으로 돌아간다`, `리뷰가 걸리면 지적을 넘긴다`, `QA가 걸리면 실패 이름만 넘기고 시험 내용은 넘기지 않는다`, `상한에 닿으면 포기를 보고한다`, `죽었다 켜도 끝난 단계를 다시 하지 않는다`, `보고 뒤 승인을 기다린다`, `승인하기 전에는 제출 뒤 단계로 가지 않는다`, `진행 기록에 단계마다 한 줄이 남는다`.
 - [ ] 실패를 확인하고 구현한 뒤 통과를 확인한다.
@@ -70,7 +72,7 @@
 
 **Interfaces:**
 - Consumes: `host/tests/fake_claude.py`
-- Produces: `CliWorker(command, env, settings)`, `run(prompt, cwd, model, tools=True, max_turns, timeout) -> WorkerResult(text, tools, denied, turns, sec, limit)`, `class LimitReached(reset_at)`
+- Produces: `CliWorker(command, env, settings)`, `run(prompt, cwd, model, role, max_turns, timeout) -> WorkerResult(text, tools, denied, turns, sec, ok, error)`, `class LimitReached(reset_at)`. 역할 `designer`는 읽기 · 찾기만, `worker`는 작업 폴더 안 수정 · 시험, `judge`는 도구 없음
 
 실행 옵션: `-p --output-format stream-json --verbose --permission-mode auto --permission-prompts none --setting-sources "" --strict-mcp-config --no-session-persistence --settings <금지 규칙> --max-turns N`. 판정 단계는 `--tools ""`로 돌린다.
 
@@ -116,5 +118,32 @@
 - [ ] 시험을 쓴다: 지표 계산, 특히 거짓 완료 판정.
 - [ ] 실패를 확인하고 구현한 뒤 통과를 확인한다.
 - [ ] `haiku`로 6개를 한 번 돌린다. 결과를 사용자에게 보고한다.
-- [ ] 사용자가 정한 시각에 `sonnet` 밤샘 실행을 돌리고 아침 보고를 확인한다.
 - [ ] 커밋한다.
+
+### Task 6: 라벨 대기열과 밤 일괄 실행
+
+**Files:**
+- Create: `host/agent_host/jobs/queue.py`, `host/tests/test_jobs_queue.py`
+
+**Interfaces:**
+- Produces: `approved_issues(gh, repo, me) -> list[Approved]`, `run_night(gh, repo, me, runner, limit)`
+- 라벨: `ai:제안` · `ai:승인` · `ai:진행중` · `ai:확인대기` · `ai:막힘`
+
+- [ ] 시험을 쓴다: `본인이 붙인 승인만 고른다`, `다른 사람이 붙인 승인은 건너뛰고 기록한다`, `승인 뒤 본문이 바뀌면 막힘으로 돌린다`, `승인 뒤 댓글은 작업에 넘기지 않는다`, `끝나면 확인대기로 바꾼다`, `한도에 닿으면 멈추고 다음에 이어 간다`, `아침 보고에 처리 · 막힘 · 건너뜀이 모두 나온다`.
+- [ ] 실패를 확인하고 구현한 뒤 통과를 확인하고 커밋한다.
+
+### Task 7: 검토자
+
+**Files:**
+- Create: `host/agent_host/jobs/intake.py`, `host/tests/test_jobs_intake.py`
+
+**Interfaces:**
+- Produces: `review_draft(worker, draft, open_issues) -> Verdict(pass, reason, duplicate_of)`, `register(gh, repo, draft, daily_limit) -> Registered`
+
+- [ ] 시험을 쓴다: `중복이면 등록하지 않고 번호를 알린다`, `정보가 모자라면 이유를 돌려준다`, `통과하면 ai:제안으로 등록한다`, `하루 상한을 넘으면 등록하지 않고 초안으로 남긴다`, `ai:승인은 붙이지 않는다`.
+- [ ] 실패를 확인하고 구현한 뒤 통과를 확인하고 커밋한다.
+
+### Task 8: `sonnet` 밤샘 실행
+
+- [ ] 사용자가 정한 시험용 저장소와 시각에 라벨 → 설계 → 구현 → QA → 아침 보고 전 과정을 돌린다.
+- [ ] 결과를 새 파일로 남기고 사용자에게 보고한다.

@@ -52,21 +52,23 @@ pre code{background:none;padding:0;overflow-wrap:normal}
 @media (max-width:860px){.wrap{display:block;padding:12px 16px}nav{display:none}main{padding:4px 16px 20px}.top{padding:12px 16px}}
 </style></head><body>
 <header class="top"><h1>밤샘 작업 실행기 구현 계획 (3차)</h1></header>
-<div class="wrap"><nav aria-label="목차"><a href="#s-Global-Constraints" class="l2">Global Constraints</a><a href="#s-잴-것" class="l2">잴 것</a><a href="#s-Review-Focus" class="l2">Review Focus</a><a href="#s-Task-1-그래프-체크포인트-진행-기록" class="l3">Task 1: 그래프 · 체크포인트 · 진행 기록</a><a href="#s-Task-2-CLI-작업자" class="l3">Task 2: CLI 작업자</a><a href="#s-Task-3-금지-규칙과-실측" class="l3">Task 3: 금지 규칙과 실측</a><a href="#s-Task-4-실제-단계-연결과-명령" class="l3">Task 4: 실제 단계 연결과 명령</a><a href="#s-Task-5-벤치마크와-첫-밤샘" class="l3">Task 5: 벤치마크와 첫 밤샘</a></nav><main><blockquote>
+<div class="wrap"><nav aria-label="목차"><a href="#s-Global-Constraints" class="l2">Global Constraints</a><a href="#s-잴-것" class="l2">잴 것</a><a href="#s-Review-Focus" class="l2">Review Focus</a><a href="#s-Task-1-그래프-체크포인트-진행-기록" class="l3">Task 1: 그래프 · 체크포인트 · 진행 기록</a><a href="#s-Task-2-CLI-작업자" class="l3">Task 2: CLI 작업자</a><a href="#s-Task-3-금지-규칙과-실측" class="l3">Task 3: 금지 규칙과 실측</a><a href="#s-Task-4-실제-단계-연결과-명령" class="l3">Task 4: 실제 단계 연결과 명령</a><a href="#s-Task-5-벤치마크와-첫-밤샘" class="l3">Task 5: 벤치마크와 첫 밤샘</a><a href="#s-Task-6-라벨-대기열과-밤-일괄-실행" class="l3">Task 6: 라벨 대기열과 밤 일괄 실행</a><a href="#s-Task-7-검토자" class="l3">Task 7: 검토자</a><a href="#s-Task-8-sonnet-밤샘-실행" class="l3">Task 8: sonnet 밤샘 실행</a></nav><main><blockquote>
 <p><strong>For agentic workers:</strong> REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (<code>- [ ]</code>) syntax for tracking.</p>
 </blockquote>
-<p><strong>Goal:</strong> 명령 하나로 맡긴 이슈를 사람 없이 구현 · 시험 · 리뷰 · QA · 보고까지 진행해 초안 PR과 보고서를 남기고, 잘못을 스스로 찾아 고치는지 숫자로 잰다.</p>
+<p><strong>Goal:</strong> 사람이 <code>ai:승인</code> 라벨을 붙인 이슈를 밤 동안 설계 · 구현 · 시험 · 리뷰 · QA · 보고까지 사람 없이 처리해 초안 PR과 보고서를 남기고, 잘못을 스스로 찾아 고치는지 숫자로 잰다.</p>
 <p><strong>Architecture:</strong> LangGraph 그래프가 단계와 되돌림을 맡고, SQLite 체크포인터가 재개를, <code>interrupt</code>가 아침 승인 대기를 맡는다. 코드 작업은 전용 <code>git worktree</code>에서 공식 <code>claude -p</code>가 한다. 판정 단계는 작업자가 볼 수 없는 인수 시험과 새 세션 리뷰로 나눈다.</p>
 <p><strong>Tech Stack:</strong> Python 3.11, <code>langgraph==1.2.19</code>, <code>langgraph-checkpoint-sqlite==3.1.3</code>, Claude Code CLI, pytest</p>
 <p><strong>Spec:</strong> <a href="../specs/2026-11-05-one-click-local-cli-design.md">docs/superpowers/specs/2026-11-05-one-click-local-cli-design.md</a> 7-6</p>
-<p><strong>이 계획에 넣지 않은 것:</strong> 앱 화면(맡기기 · 진행 · 아침 승인), 절전 방지, Codex 엔진, 매니저 대화 연결. 측정 결과를 본 뒤 다음 계획으로 쓴다.</p>
+<p><strong>이 계획에 넣지 않은 것:</strong> 앱 화면, 절전 방지, 여러 작업자 동시 실행, Codex 엔진, 매니저 대화 연결. 측정 결과를 본 뒤 다음 계획으로 쓴다. 첫 판의 작업 처리는 한 번에 하나다.</p>
 <h2 id="s-Global-Constraints">Global Constraints</h2>
 <ul>
 <li>브랜치 <code>feat/local-cli-model</code>에 작업별로 커밋한다. push와 PR은 사용자에게 묻는다.</li>
 <li>시험과 실측은 임시 저장소에서 <code>haiku</code>로 한다. 실제 저장소에 처음 돌리기 전에는 사용자에게 묻는다.</li>
 <li><code>bypassPermissions</code>를 쓰지 않는다. 호스트 코드가 <code>main</code>을 직접 바꾸거나 병합하지 않는다.</li>
 <li>금지 규칙의 <code>**/</code> 패턴은 작업 폴더 밖 파일을 막지 못했다(11/05 실측). 작업 폴더 밖 경로는 절대 경로 규칙으로 막고 실측한다.</li>
-<li>사람이 맡긴 작업만 돌린다. 다른 사람의 이슈 · 이벤트가 작업을 자동으로 시작하지 않는다.</li>
+<li><strong>이 PC에 로그인한 본인이 붙인 <code>ai:승인</code> 라벨만 실행한다</strong>(2026-11-05 결정). 팀원은 자기 PC에서 자기 라벨을 처리한다. 승인 뒤 본문이 바뀌면 실행하지 않고, 승인 뒤 달린 다른 사람의 댓글은 지시로 쓰지 않는다.</li>
+<li>작업자는 <code>git push</code>를 하지 못한다. 작업 브랜치 push는 호스트 코드만 한다.</li>
+<li>QA 시험은 설계자 계획을 보지 않고 이슈만 보고 쓴다.</li>
 <li>결과 파일은 실행마다 새로 만들고 덮어쓰지 않는다.</li>
 </ul>
 <h2 id="s-잴-것">잴 것</h2>
@@ -120,11 +122,11 @@ pre code{background:none;padding:0;overflow-wrap:normal}
 - Modify: <code>host/requirements.txt</code></p>
 <p><strong>Interfaces:</strong>
 - Produces:
-  - <code>class JobState(TypedDict)</code>: <code>issue · attempts · acceptance · test_ok · review_ok · qa_ok · feedback · status · report</code>
-  - <code>class Steps(Protocol)</code>: <code>prepare · write_acceptance · implement · run_tests · review · run_acceptance · submit</code>. 모델 · 프로세스는 이 뒤에 숨겨 가짜로 시험한다
+  - <code>class JobState(TypedDict)</code>: <code>issue · plan · attempts · feedback · status · report · decision</code>
+  - <code>class Steps(Protocol)</code>: <code>prepare · design · write_acceptance · implement · run_tests · review · run_acceptance · submit</code>. 모델 · 프로세스는 이 뒤에 숨겨 가짜로 시험한다
   - <code>build_graph(steps, checkpointer, max_attempts=3)</code>, <code>run_job(graph, job_id, issue)</code>, <code>resume_job(graph, job_id)</code>, <code>decide(graph, job_id, answer)</code>
   - <code>ProgressLog.add(step, attempt, note, turns, sec)</code> → <code>jobs/&lt;번호&gt;/progress.jsonl</code></p>
-<p>흐름: 준비 → 인수 시험 작성 → 구현 → 시험 → 리뷰 → QA → 보고 → 승인 대기. 시험 · 리뷰 · QA가 걸리면 지적을 들고 구현으로 돌아간다. 상한에 닿으면 <code>status=gave_up</code>으로 보고한다.</p>
+<p>흐름: 준비 → 설계 → 인수 시험 작성 → 구현 → 시험 → 리뷰 → QA → 보고 → 확인 대기. 설계자가 정보 부족이라고 하면 구현하지 않고 <code>status=needs_info</code>로 보고한다. 시험 · 리뷰 · QA가 걸리면 지적을 들고 구현으로 돌아간다. 상한에 닿으면 <code>status=gave_up</code>으로 보고한다.</p>
 <ul>
 <li>[ ] 시험을 쓴다: <code>시험이 실패하면 구현으로 돌아간다</code>, <code>리뷰가 걸리면 지적을 넘긴다</code>, <code>QA가 걸리면 실패 이름만 넘기고 시험 내용은 넘기지 않는다</code>, <code>상한에 닿으면 포기를 보고한다</code>, <code>죽었다 켜도 끝난 단계를 다시 하지 않는다</code>, <code>보고 뒤 승인을 기다린다</code>, <code>승인하기 전에는 제출 뒤 단계로 가지 않는다</code>, <code>진행 기록에 단계마다 한 줄이 남는다</code>.</li>
 <li>[ ] 실패를 확인하고 구현한 뒤 통과를 확인한다.</li>
@@ -135,7 +137,7 @@ pre code{background:none;padding:0;overflow-wrap:normal}
 - Create: <code>host/agent_host/jobs/cli_worker.py</code>, <code>host/tests/test_jobs_worker.py</code></p>
 <p><strong>Interfaces:</strong>
 - Consumes: <code>host/tests/fake_claude.py</code>
-- Produces: <code>CliWorker(command, env, settings)</code>, <code>run(prompt, cwd, model, tools=True, max_turns, timeout) -&gt; WorkerResult(text, tools, denied, turns, sec, limit)</code>, <code>class LimitReached(reset_at)</code></p>
+- Produces: <code>CliWorker(command, env, settings)</code>, <code>run(prompt, cwd, model, role, max_turns, timeout) -&gt; WorkerResult(text, tools, denied, turns, sec, ok, error)</code>, <code>class LimitReached(reset_at)</code>. 역할 <code>designer</code>는 읽기 · 찾기만, <code>worker</code>는 작업 폴더 안 수정 · 시험, <code>judge</code>는 도구 없음</p>
 <p>실행 옵션: <code>-p --output-format stream-json --verbose --permission-mode auto --permission-prompts none --setting-sources "" --strict-mcp-config --no-session-persistence --settings &lt;금지 규칙&gt; --max-turns N</code>. 판정 단계는 <code>--tools ""</code>로 돌린다.</p>
 <ul>
 <li>[ ] 시험을 쓴다: <code>고정 옵션으로 실행한다</code>, <code>차단된 동작을 결과에 남긴다</code>, <code>한도에 닿으면 대기로 바꾼다</code>, <code>API 키를 자식에게 넘기지 않는다</code>, <code>시간 초과면 프로세스 나무를 끝낸다</code>, <code>허용 목록 환경만 넘긴다</code>.</li>
@@ -173,8 +175,31 @@ pre code{background:none;padding:0;overflow-wrap:normal}
 <li>[ ] 시험을 쓴다: 지표 계산, 특히 거짓 완료 판정.</li>
 <li>[ ] 실패를 확인하고 구현한 뒤 통과를 확인한다.</li>
 <li>[ ] <code>haiku</code>로 6개를 한 번 돌린다. 결과를 사용자에게 보고한다.</li>
-<li>[ ] 사용자가 정한 시각에 <code>sonnet</code> 밤샘 실행을 돌리고 아침 보고를 확인한다.</li>
 <li>[ ] 커밋한다.</li>
+</ul>
+<h3 id="s-Task-6-라벨-대기열과-밤-일괄-실행">Task 6: 라벨 대기열과 밤 일괄 실행</h3>
+<p><strong>Files:</strong>
+- Create: <code>host/agent_host/jobs/queue.py</code>, <code>host/tests/test_jobs_queue.py</code></p>
+<p><strong>Interfaces:</strong>
+- Produces: <code>approved_issues(gh, repo, me) -&gt; list[Approved]</code>, <code>run_night(gh, repo, me, runner, limit)</code>
+- 라벨: <code>ai:제안</code> · <code>ai:승인</code> · <code>ai:진행중</code> · <code>ai:확인대기</code> · <code>ai:막힘</code></p>
+<ul>
+<li>[ ] 시험을 쓴다: <code>본인이 붙인 승인만 고른다</code>, <code>다른 사람이 붙인 승인은 건너뛰고 기록한다</code>, <code>승인 뒤 본문이 바뀌면 막힘으로 돌린다</code>, <code>승인 뒤 댓글은 작업에 넘기지 않는다</code>, <code>끝나면 확인대기로 바꾼다</code>, <code>한도에 닿으면 멈추고 다음에 이어 간다</code>, <code>아침 보고에 처리 · 막힘 · 건너뜀이 모두 나온다</code>.</li>
+<li>[ ] 실패를 확인하고 구현한 뒤 통과를 확인하고 커밋한다.</li>
+</ul>
+<h3 id="s-Task-7-검토자">Task 7: 검토자</h3>
+<p><strong>Files:</strong>
+- Create: <code>host/agent_host/jobs/intake.py</code>, <code>host/tests/test_jobs_intake.py</code></p>
+<p><strong>Interfaces:</strong>
+- Produces: <code>review_draft(worker, draft, open_issues) -&gt; Verdict(pass, reason, duplicate_of)</code>, <code>register(gh, repo, draft, daily_limit) -&gt; Registered</code></p>
+<ul>
+<li>[ ] 시험을 쓴다: <code>중복이면 등록하지 않고 번호를 알린다</code>, <code>정보가 모자라면 이유를 돌려준다</code>, <code>통과하면 ai:제안으로 등록한다</code>, <code>하루 상한을 넘으면 등록하지 않고 초안으로 남긴다</code>, <code>ai:승인은 붙이지 않는다</code>.</li>
+<li>[ ] 실패를 확인하고 구현한 뒤 통과를 확인하고 커밋한다.</li>
+</ul>
+<h3 id="s-Task-8-sonnet-밤샘-실행">Task 8: <code>sonnet</code> 밤샘 실행</h3>
+<ul>
+<li>[ ] 사용자가 정한 시험용 저장소와 시각에 라벨 → 설계 → 구현 → QA → 아침 보고 전 과정을 돌린다.</li>
+<li>[ ] 결과를 새 파일로 남기고 사용자에게 보고한다.</li>
 </ul></main></div><script>
 const links=[...document.querySelectorAll('nav a')];const heads=links.map(a=>document.getElementById(a.getAttribute('href').slice(1)));
 function mark(){let k=0;heads.forEach((h,i)=>{if(h.getBoundingClientRect().top<120)k=i});links.forEach((a,i)=>a.classList.toggle('on',i===k))}
