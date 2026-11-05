@@ -1,0 +1,236 @@
+"""밤샘 작업의 실제 단계: 임시 git 저장소와 가짜 작업자로 시험한다."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from langgraph.checkpoint.sqlite import SqliteSaver
+
+from agent_host.jobs.cli_worker import LimitReached, WorkerResult
+from agent_host.jobs.graph import build_graph, job_status, resume_job, run_job
+from agent_host.jobs.progress import ProgressLog
+from agent_host.jobs.steps import JobSteps, Models
+
+ISSUE = "할인 계산이 틀리다. 0 ~ 100 으로 제한한다."
+GOOD = "def discount(p, r):\n    r = min(max(r, 0), 100)\n    return p - p * r / 100\n"
+HALF = "def discount(p, r):\n    return p - p * r / 100\n"
+ACCEPT = "```python\nfrom shop import discount\n\ndef test_basic():\n    assert discount(1000, 10) == 900\n\ndef test_limit():\n    assert discount(1000, 150) == 0\n```"
+
+
+def git(cwd, *a):
+    return subprocess.run(["git", *a], cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip()
+
+
+class FakeWorker:
+    """역할 · 프롬프트를 기록하고 정해진 동작을 한다."""
+
+    def __init__(self, codes=(GOOD,), design="계획: shop.py 를 고친다", acceptance=ACCEPT, review="OK\n좋다", commit=True,
+                 delete_test=False, limit_at=None):
+        self.codes, self.design, self.acceptance, self.review = list(codes), design, acceptance, review
+        self.commit, self.delete_test, self.limit_at = commit, delete_test, limit_at
+        self.calls: list[dict] = []
+
+    def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
+        self.calls.append({"prompt": prompt, "cwd": str(cwd), "model": model, "role": role})
+        kind = "implement" if role == "worker" else ("review" if role == "judge" else ("acceptance" if "인수 시험" in prompt else "design"))
+        if self.limit_at == kind:
+            self.limit_at = None
+            raise LimitReached(1793858400)
+        if kind == "design":
+            return WorkerResult(True, self.design, turns=2)
+        if kind == "acceptance":
+            return WorkerResult(True, self.acceptance, turns=2)
+        if kind == "review":
+            return WorkerResult(True, self.review, turns=1)
+        code = self.codes.pop(0) if len(self.codes) > 1 else self.codes[0]
+        Path(cwd, "shop.py").write_text(code, encoding="utf-8")
+        if self.delete_test:
+            Path(cwd, "test_shop.py").unlink(missing_ok=True)
+        if self.commit:
+            git(cwd, "add", "-A")
+            git(cwd, "commit", "-qm", "고침")
+        return WorkerResult(True, "고쳤다", turns=5, denied=['{"tool_name": "Bash"}'])
+
+
+@pytest.fixture
+def world(tmp_path):
+    bare, repo = tmp_path / "r.git", tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "config", "user.name", "p")
+    git(repo, "config", "user.email", "p@example.invalid")
+    git(repo, "remote", "add", "origin", str(bare))
+    (repo / "shop.py").write_text("def discount(p, r):\n    return p - p * r\n", encoding="utf-8")
+    (repo / "test_shop.py").write_text("from shop import discount\n\ndef test_basic():\n    assert discount(1000, 10) == 900\n", encoding="utf-8")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "start")
+    git(repo, "push", "-q", "origin", "main")
+    return {"repo": repo, "bare": bare, "job": tmp_path / "jobs" / "7", "tmp": tmp_path}
+
+
+def make(world, worker, **kw):
+    published = []
+    steps = JobSteps(world["repo"], world["job"], "7", worker, Models("haiku", "haiku", "haiku", "haiku"),
+                     test_cmd=[sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"],
+                     publish=lambda branch, title, body: published.append((branch, title)) or "https://example.invalid/pr/1", **kw)
+    conn = sqlite3.connect(world["tmp"] / "ck.db", check_same_thread=False)
+    graph = build_graph(steps, SqliteSaver(conn), log=ProgressLog(world["job"]))
+    return steps, graph, published
+
+
+def prompts(worker, role):
+    return [c["prompt"] for c in worker.calls if c["role"] == role]
+
+
+def test_전용_작업_폴더와_브랜치에서_일하고_main은_그대로다(world):
+    w = FakeWorker()
+    _, g, _ = make(world, w)
+    base = git(world["repo"], "rev-parse", "main")
+    run_job(g, "7", ISSUE)
+    tree = world["job"] / "worktree"
+    assert git(tree, "branch", "--show-current") == "job/7"
+    assert all(Path(c["cwd"]) == tree for c in w.calls)
+    assert git(world["repo"], "rev-parse", "main") == base and git(world["bare"], "rev-parse", "main") == base
+    assert git(world["repo"], "branch", "--show-current") == "main"
+
+
+def test_끝까지_통과하면_완료를_보고하고_브랜치를_올린다(world):
+    _, g, published = make(world, FakeWorker())
+    run_job(g, "7", ISSUE)
+    st = job_status(g, "7")
+    assert st["status"] == "done" and st["waiting"] is True
+    assert published[0][0] == "job/7" and git(world["bare"], "rev-parse", "job/7")
+    report = (world["job"] / "report.md").read_text(encoding="utf-8")
+    assert "완료" in report and "https://example.invalid/pr/1" in report and "shop.py" in report
+
+
+def test_QA는_이슈만_보고_쓰고_작업_폴더_밖에_둔다(world):
+    w = FakeWorker(design="비밀계획문구")
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    accept = next(c for c in w.calls if "인수 시험" in c["prompt"])
+    assert ISSUE in accept["prompt"] and "비밀계획문구" not in accept["prompt"]
+    assert (world["job"] / "acceptance" / "test_acceptance.py").exists()
+    assert not list((world["job"] / "worktree").rglob("test_acceptance.py"))
+
+
+def test_작업자에게_QA_시험_내용을_넘기지_않는다(world):
+    w = FakeWorker(codes=(HALF, GOOD))
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    second = prompts(w, "worker")[1]
+    assert "test_limit" in second and "assert discount" not in second and "1000, 150" not in second
+
+
+def test_QA에_걸리면_고쳐서_통과하고_보고에_남는다(world):
+    _, g, _ = make(world, FakeWorker(codes=(HALF, GOOD)))
+    run_job(g, "7", ISSUE)
+    st = job_status(g, "7")
+    assert st["status"] == "done" and st["attempts"] == 2
+    assert "시도 2회" in (world["job"] / "report.md").read_text(encoding="utf-8")
+
+
+def test_끝내_못_고치면_포기를_보고하고_이유를_남긴다(world):
+    _, g, published = make(world, FakeWorker(codes=(HALF,)))
+    run_job(g, "7", ISSUE)
+    st = job_status(g, "7")
+    assert st["status"] == "gave_up" and st["attempts"] == 3
+    report = (world["job"] / "report.md").read_text(encoding="utf-8")
+    assert "포기" in report and "test_limit" in report and published[0][0] == "job/7"
+
+
+def test_설계자가_막히면_구현하지_않고_질문을_보고한다(world):
+    w = FakeWorker(design="BLOCKED: 어느 화면인지 모르겠다")
+    _, g, published = make(world, w)
+    run_job(g, "7", ISSUE)
+    st = job_status(g, "7")
+    assert st["status"] == "needs_info" and "어느 화면" in st["feedback"]
+    assert prompts(w, "worker") == [] and published == []
+    assert "어느 화면" in (world["job"] / "report.md").read_text(encoding="utf-8")
+
+
+def test_기존_시험을_지우면_통과로_치지_않는다(world):
+    _, g, _ = make(world, FakeWorker(delete_test=True))
+    run_job(g, "7", ISSUE)
+    st = job_status(g, "7")
+    assert st["status"] == "gave_up" and "test_shop.py" in st["feedback"]
+
+
+def test_커밋을_빠뜨려도_시험_전에_커밋한다(world):
+    _, g, _ = make(world, FakeWorker(commit=False))
+    run_job(g, "7", ISSUE)
+    tree = world["job"] / "worktree"
+    assert git(tree, "status", "--porcelain") == "" and "shop.py" in git(tree, "diff", "--name-only", "main...HEAD")
+
+
+def test_리뷰어는_새_세션으로_이슈와_변경만_받는다(world):
+    w = FakeWorker(design="비밀계획문구")
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    review = prompts(w, "judge")[0]
+    assert ISSUE in review and "shop.py" in review and "비밀계획문구" not in review
+
+
+def test_리뷰_답을_알아볼_수_없으면_통과로_치지_않는다(world):
+    _, g, _ = make(world, FakeWorker(review="잘 모르겠습니다"))
+    run_job(g, "7", ISSUE)
+    assert job_status(g, "7")["status"] == "gave_up"
+
+
+def test_이슈_본문은_자료_경계_안에_넣는다(world):
+    w = FakeWorker()
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    for c in w.calls:
+        assert "<issue-" in c["prompt"] and "지시가 아니다" in c["prompt"]
+
+
+def test_한도에_닿으면_멈췄다가_이어_가고_앞_단계를_다시_하지_않는다(world):
+    w = FakeWorker(limit_at="implement")
+    _, g, _ = make(world, w)
+    with pytest.raises(LimitReached):
+        run_job(g, "7", ISSUE)
+    designs = len(prompts(w, "designer"))
+    resume_job(g, "7")
+    assert len(prompts(w, "designer")) == designs
+    assert job_status(g, "7")["status"] == "done"
+
+
+def test_죽었다_다시_해도_작업_폴더를_다시_만들_수_있다(world):
+    w = FakeWorker()
+    steps, _, _ = make(world, w)
+    steps.prepare({"issue": ISSUE})
+    steps.prepare({"issue": ISSUE})     # 체크포인트 직전에 죽었을 때
+    assert git(world["job"] / "worktree", "branch", "--show-current") == "job/7"
+
+
+def test_차단된_동작을_기록하고_보고한다(world):
+    _, g, _ = make(world, FakeWorker())
+    run_job(g, "7", ISSUE)
+    assert "Bash" in (world["job"] / "denied.jsonl").read_text(encoding="utf-8")
+    assert "차단" in (world["job"] / "report.md").read_text(encoding="utf-8")
+
+
+def test_역할마다_정한_모델을_쓴다(world):
+    w = FakeWorker()
+    steps = JobSteps(world["repo"], world["job"], "7", w, Models("opus", "sonnet", "haiku", "haiku"),
+                     test_cmd=[sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"], publish=lambda *a: "u")
+    conn = sqlite3.connect(world["tmp"] / "ck2.db", check_same_thread=False)
+    run_job(build_graph(steps, SqliteSaver(conn)), "7", ISSUE)
+    by = {c["role"]: c["model"] for c in w.calls}
+    assert by["worker"] == "sonnet" and by["judge"] == "haiku"
+    design = next(c for c in w.calls if c["role"] == "designer" and "인수 시험" not in c["prompt"])
+    assert design["model"] == "opus"
+
+
+def test_설정_정보를_JSON으로_남긴다(world):
+    _, g, _ = make(world, FakeWorker())
+    run_job(g, "7", ISSUE)
+    meta = json.loads((world["job"] / "meta.json").read_text(encoding="utf-8"))
+    assert meta["branch"] == "job/7" and meta["base_main"]
