@@ -1,6 +1,6 @@
 """밤샘 작업에서 공식 `claude -p` 를 역할별로 부른다.
 
-역할: designer(읽기 · 찾기만) · worker(작업 폴더에서 수정 · 시험) · judge(도구 없음).
+역할: designer · reviewer(읽기 · 찾기만) · worker(작업 폴더에서 수정 · 시험) · judge(도구 없음).
 매니저 대화의 CliLLM 과 달리 도구를 켠다. 그래서 금지 규칙(settings)과 권한 분류기(auto)로 막고,
 호스트의 비밀값이 자식으로 넘어가지 않게 환경을 허용 목록으로 넘긴다. bypassPermissions 는 쓰지 않는다.
 쓰는 조건: 본인이 맡긴 작업 · 본인 PC · 본인 로그인(설계 4절).
@@ -23,7 +23,8 @@ from agent_host.jobs.proc import safe_env
 
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 READ_TOOLS = ("Read", "Grep", "Glob")
-ROLES = ("designer", "worker", "judge")
+READ_ROLES = ("designer", "reviewer")
+ROLES = (*READ_ROLES, "worker", "judge")
 
 
 class LimitReached(Exception):
@@ -43,6 +44,7 @@ class WorkerResult:
     denied: list[str] = field(default_factory=list)
     turns: int | None = None
     sec: float = 0.0
+    model: str = ""     # 실제로 답한 모델. 요청한 별칭과 다를 수 있어 응답에서 읽는다
 
 
 class CliWorker:
@@ -57,12 +59,12 @@ class CliWorker:
                 "--no-session-persistence", "--model", model, "--max-turns", str(max_turns), "--settings", json.dumps(self.settings)]
         if role == "worker":
             return [*args, "--permission-mode", "auto", "--permission-prompts", "none"]
-        return [*args, "--tools", ",".join(READ_TOOLS) if role == "designer" else ""]
+        return [*args, "--tools", ",".join(READ_TOOLS) if role in READ_ROLES else ""]
 
     def run(self, prompt: str, cwd: Path, model: str, role: str, max_turns: int, timeout: float = 1800) -> WorkerResult:
         if role not in ROLES:
             raise ValueError(f"모르는 역할: {role}")
-        allowed = None if role == "worker" else (READ_TOOLS if role == "designer" else ())
+        allowed = None if role == "worker" else (READ_TOOLS if role in READ_ROLES else ())
         started = time.monotonic()
         result = WorkerResult(ok=False)
         try:
@@ -114,6 +116,7 @@ class CliWorker:
                     continue
                 kind = event.get("type")
                 if kind == "assistant":
+                    result.model = (event.get("message") or {}).get("model") or result.model
                     for block in (event.get("message") or {}).get("content") or []:
                         if not isinstance(block, dict) or block.get("type") not in ("tool_use", "server_tool_use"):
                             continue

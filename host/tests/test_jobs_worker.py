@@ -70,6 +70,23 @@ def test_판정자는_도구가_없다(rig):
     assert _value(rig.call()["argv"], "--tools") == ""
 
 
+def test_리뷰어는_읽기_도구만_쓴다(rig):
+    rig.make([{"events": [INIT, done()]}]).run("리뷰", rig.tmp / "work", "haiku", "reviewer", max_turns=12)
+    assert _value(rig.call()["argv"], "--tools") == "Read,Grep,Glob"
+
+
+def test_리뷰어가_쓰기_도구를_쓰면_실패로_돌려준다(rig):
+    use = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Edit", "input": {}}]}}
+    r = rig.make([{"events": [INIT, use, done()]}]).run("x", rig.tmp / "work", "haiku", "reviewer", max_turns=2)
+    assert r.ok is False and "Edit" in r.error
+
+
+def test_실제로_답한_모델을_돌려준다(rig):
+    said = {"type": "assistant", "message": {"model": "claude-haiku-x", "content": [{"type": "text", "text": "끝"}]}}
+    r = rig.make([{"events": [INIT, said, done()]}]).run("x", rig.tmp / "work", "haiku", "judge", max_turns=2)
+    assert r.model == "claude-haiku-x"
+
+
 def test_모르는_역할은_거절한다(rig):
     with pytest.raises(ValueError):
         rig.make([{}]).run("x", rig.tmp / "work", "haiku", "admin", max_turns=1)

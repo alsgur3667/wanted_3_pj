@@ -29,7 +29,7 @@ class Worker:
             if self.blocked:
                 return WorkerResult(True, "BLOCKED: 모르겠다")
             return WorkerResult(True, ACCEPT if "인수 시험" in prompt else "계획")
-        if role == "judge":
+        if role == "reviewer":
             return WorkerResult(True, "OK")
         if self.limit_once:
             self.limit_once = False

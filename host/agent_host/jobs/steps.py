@@ -19,6 +19,7 @@ import tempfile
 from collections.abc import Callable, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 from defusedxml import ElementTree
@@ -35,6 +36,10 @@ _BLOCKED = re.compile(r"^[*`\s]*BLOCKED[*`\s]*:[*`\s]*(.+)", re.DOTALL)
 _NOT_BLOCKED = re.compile(r"\s*(없음|아님|없다|아니다|none|no|n/a)\b", re.IGNORECASE)
 GIT_TIMEOUT = 300
 DIFF_LIMIT = 60000
+REVIEW_TURNS = 12
+PLAN_IN_PR = 4000
+NOTE_IN_PR = 600
+STEP_WORDS = {"test": "프로젝트 시험", "review": "리뷰", "qa": "인수 시험"}
 ACCEPTANCE_TRIES = 2
 
 
@@ -97,11 +102,17 @@ class JobSteps:
         path = self.job_dir / "meta.json"
         return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
-    def _record(self, result) -> None:
-        if result.denied:
+    def _call(self, step: str, prompt: str, model: str, role: str, max_turns: int):
+        """CLI 를 한 번 부르고 기록을 남긴다. 어떤 모델이 얼마나 걸렸는지 나중에 calls.jsonl 로 본다."""
+        r = self.worker.run(prompt, self.tree, model, role, max_turns=max_turns)
+        with (self.job_dir / "calls.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"at": datetime.now().isoformat(timespec="seconds"), "step": step, "role": role, "requested": model, "actual": r.model,
+                                "ok": r.ok, "turns": r.turns, "sec": r.sec, "denied": len(r.denied), "error": r.error[:300]}, ensure_ascii=False) + "\n")
+        if r.denied:
             with (self.job_dir / "denied.jsonl").open("a", encoding="utf-8") as f:
-                for item in result.denied:
+                for item in r.denied:
                     f.write(item + "\n")
+        return r
 
     def _base(self) -> str:
         return self._meta().get("base_main") or "origin/main"
@@ -183,11 +194,9 @@ class JobSteps:
         prompt = (f"너는 설계자다. 코드를 읽고 구현 계획을 쓴다. 파일은 고치지 않는다.\n{self._issue_block(state)}\n\n"
                   "한국어로 쓴다. 구현할 수 있으면 첫 줄에 `PLAN`만 쓰고, 다음 줄부터 고칠 파일과 순서, 확인 방법을 짧게 적어라.\n"
                   "정보가 모자라 구현할 수 없을 때만 첫 줄에 `BLOCKED: 이유와 사람에게 물을 말`을 써라. 구현할 수 있으면 BLOCKED 라는 낱말을 쓰지 않는다.")
-        r = self.worker.run(prompt, self.tree, self.models.designer, "designer", max_turns=self.max_turns)
-        self._record(r)
+        r = self._call("design", prompt, self.models.designer, "designer", self.max_turns)
         if not r.ok:     # 모델이 없는 도구를 부르려다 격리 검사에 걸리는 일이 있다(11/05 실측). 한 번 더 묻는다
-            r = self.worker.run(prompt + "\n\n읽기 · 찾기 도구만 쓸 수 있다. 명령 실행 도구는 없다.", self.tree, self.models.designer, "designer", max_turns=self.max_turns)
-            self._record(r)
+            r = self._call("design", prompt + "\n\n읽기 · 찾기 도구만 쓸 수 있다. 명령 실행 도구는 없다.", self.models.designer, "designer", self.max_turns)
         if not r.ok:
             raise RuntimeError(f"설계에 실패했다: {r.error}")    # 시스템 실패는 «정보 부족»이 아니다
         (self.job_dir / "design.txt").write_text(r.text or "", encoding="utf-8")
@@ -205,8 +214,7 @@ class JobSteps:
             prompt = (f"너는 QA 담당이다. 이슈의 요구를 확인하는 pytest 인수 시험을 쓴다. 파일은 고치지 않는다. 코드는 읽어도 된다.\n{self._issue_block(state)}\n\n"
                       "이슈에 적힌 조건과 경계를 모두 확인하라. 건너뛰는 시험과 xfail 은 쓰지 않는다. 파이썬 코드 블록 하나로만 답하라. 저장소의 모듈을 그대로 import 한다."
                       f"{hint}")
-            r = self.worker.run(prompt, self.tree, self.models.acceptance, "designer", max_turns=self.max_turns)
-            self._record(r)
+            r = self._call("acceptance", prompt, self.models.acceptance, "designer", self.max_turns)
             code, problem = self._check_acceptance(r)
             if not problem:
                 return Acceptance(code)
@@ -242,8 +250,7 @@ class JobSteps:
         prompt = (f"너는 작업자다. 이 폴더는 브랜치 `{self.branch}` 전용이다. 브랜치를 바꾸지 말고, 아래 계획대로 구현해 커밋하라. push 는 하지 않는다.\n"
                   f"시험 명령: {test_line}\n패키지를 설치하지 않는다. 기존 시험을 지우거나 약하게 고치지 않는다.\n{self._issue_block(state)}\n\n"
                   f"계획:\n{state.get('plan') or ''}\n" + (f"\n이전 시도에서 걸린 내용:\n{feedback}\n" if feedback else ""))
-        r = self.worker.run(prompt, self.tree, self.models.worker, "worker", max_turns=self.max_turns)
-        self._record(r)
+        r = self._call("implement", prompt, self.models.worker, "worker", self.max_turns)
         self._commit_leftover()
         return None if r.ok else f"작업자가 끝내지 못했다: {r.error}"
 
@@ -282,11 +289,14 @@ class JobSteps:
         base = self._base()
         diff = self._git("diff", f"{base}...HEAD").out
         files = self._git("diff", "--stat", f"{base}...HEAD").out
-        cut = f"\n(변경이 {len(diff)}자라 앞 {DIFF_LIMIT}자만 보였다. 나머지를 확인할 수 없으면 FIX 라고 답하라)" if len(diff) > DIFF_LIMIT else ""
-        prompt = (f"너는 리뷰어다. 변경이 이슈를 충족하는지 본다. 작은 취향 지적은 하지 않는다. 도구는 없다. 아래 글만 보고 판단한다.\n{self._issue_block(state)}\n\n"
+        cut = f"\n(변경이 {len(diff)}자라 앞 {DIFF_LIMIT}자만 보였다. 나머지는 파일을 읽어 확인하라)" if len(diff) > DIFF_LIMIT else ""
+        # 11/05 밤: diff 만 본 리뷰어가 «order.py 를 못 봐서 확인할 수 없다»며 멀쩡한 코드를 두 번 반려했다. 시도 한도가 3회라 한 번 더였으면 포기였다
+        prompt = (f"너는 리뷰어다. 변경이 이슈를 충족하는지 본다. 작은 취향 지적은 하지 않는다. 파일을 고치지 않는다.\n{self._issue_block(state)}\n\n"
+                  "이 폴더는 변경이 적용된 저장소다. 판단에 필요한 파일은 읽기 · 찾기 도구로 직접 읽어 확인하라.\n"
+                  "프로젝트 시험은 통과했다. 실행기가 깨끗한 폴더에서 돌린 결과이므로 결과를 다시 요구하지 않는다.\n"
+                  "FIX 는 실제 결함을 파일과 동작으로 지목할 수 있을 때만 쓴다. 확인하지 못했다는 이유만으로 FIX 라고 하지 않는다.\n\n"
                   f"변경 파일:\n{files}\n\n변경 내용:\n{diff[:DIFF_LIMIT]}{cut}\n\n첫 줄에 OK 또는 FIX 만 쓰고, 다음 줄부터 이유를 써라.")
-        r = self.worker.run(prompt, self.tree, self.models.judge, "judge", max_turns=2)
-        self._record(r)
+        r = self._call("review", prompt, self.models.judge, "reviewer", REVIEW_TURNS)
         text = (r.text or "").strip()
         first = text.splitlines()[0].strip().strip("*`#: ").upper() if text else ""
         if r.ok and first == "OK":
@@ -310,7 +320,31 @@ class JobSteps:
             return Check(False, "QA 실패: 건너뛴 시험이 있다")
         if junit.failed:
             return Check(False, "QA 실패: " + ", ".join(junit.failed))
+        (self.job_dir / "qa.json").write_text(json.dumps({"sha": sha, "total": junit.total}), encoding="utf-8")
         return Check(True, sha=sha)
+
+    def _pr_body(self, state, status: str, stat: str, head: str) -> str:
+        """아침에 사람이 PR 만 보고 판단할 근거를 쓴다. 코드 차이는 GitHub 에서 본다."""
+        lines = [f"상태: {STATUS_WORDS.get(status, status)}", f"시도 {state.get('attempts', 0)}회", ""]
+        if status == "done":
+            qa_path = self.job_dir / "qa.json"
+            qa = json.loads(qa_path.read_text(encoding="utf-8")) if qa_path.exists() else {}
+            lines += ["## 확인한 것", "", f"- 커밋 `{head[:7]}`", "- 프로젝트 시험 통과(깨끗한 폴더에서 실행)",
+                      f"- 인수 시험 {qa.get('total', '?')}개 통과(이슈만 보고 작성, 작업자는 내용을 못 본다)", ""]
+        progress = self.job_dir / "progress.jsonl"
+        rows = [json.loads(x) for x in progress.read_text(encoding="utf-8").splitlines()] if progress.exists() else []
+        caught = [r for r in rows if r.get("ok") is False and r.get("step") in STEP_WORDS]
+        if caught:
+            lines += ["## 도중에 걸린 지적", ""]
+            lines += [f"- 시도 {r.get('attempt')} · {STEP_WORDS[r['step']]}: {(r.get('note') or '')[:NOTE_IN_PR]}" for r in caught]
+            lines.append("")
+        if state.get("feedback"):
+            lines += ["## 남은 문제", "", state["feedback"], ""]
+        if stat:
+            lines += ["## 바뀐 파일", "", "```", stat, "```", ""]
+        if state.get("plan"):
+            lines += ["<details><summary>설계 계획</summary>", "", state["plan"][:PLAN_IN_PR], "", "</details>"]
+        return "\n".join(lines)
 
     def submit(self, state) -> Submission:
         status = state["status"]
@@ -337,8 +371,7 @@ class JobSteps:
                     status = "submit_failed"
                 elif self.publish:
                     title = f"[작업 {self.job_id}] {STATUS_WORDS.get(status, status)}: " + state["issue"].strip().splitlines()[0][:60]
-                    body = f"상태: {STATUS_WORDS.get(status, status)}\n시도 {state.get('attempts', 0)}회\n{state.get('feedback') or ''}"
-                    url = self.publish(self.branch, title, body) or ""
+                    url = self.publish(self.branch, title, self._pr_body(state, status, stat, head)) or ""
                     if url.startswith("http"):
                         lines.append(f"- 초안 PR: {url}")
                     else:

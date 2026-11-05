@@ -58,6 +58,9 @@ def select_approved(gh, repo: str, me: str) -> tuple[list[dict], list[dict]]:
 
 
 def _write_report(path: Path, repo: str, report: dict) -> None:
+    # 30분마다 도는 회차가 빈 보고를 쌓으면 내용 있는 보고를 찾기 어렵다(11/05 밤 14개)
+    if not path.exists() and not any(report[k] for k in ("done", "gave_up", "blocked", "failed", "skipped", "left", "warnings", "limit_reset_at", "stopped")):
+        return
     lines = [f"# 밤샘 작업 보고 {datetime.now():%Y-%m-%d %H:%M}", "", f"저장소 `{repo}`", ""]
     for key, title in (("done", "완료"), ("gave_up", "포기"), ("blocked", "막힘"), ("failed", "실패"), ("skipped", "건너뜀")):
         lines += [f"## {title} {len(report[key])}건", ""]

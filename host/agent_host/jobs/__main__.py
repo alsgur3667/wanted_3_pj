@@ -103,7 +103,7 @@ def night(a, models: Models) -> int:
                                ready=gh_ready(a.repo), slug=slug)
     report = run_night(gh, a.github, gh.me(), runner, home, limit=a.limit, until=time.time() + a.until_hours * 3600)
     print(f"밤샘 끝: 완료 {len(report['done'])} · 포기 {len(report['gave_up'])} · 막힘 {len(report['blocked'])} · 실패 {len(report['failed'])} · "
-          f"건너뜀 {len(report['skipped'])} · 보고 {report['path']}")
+          f"건너뜀 {len(report['skipped'])} · 보고 {report['path'] if Path(report['path']).exists() else '없음(처리할 이슈 없음)'}")
     return EXIT_LIMIT if report["limit_reset_at"] else 0
 
 

@@ -40,7 +40,7 @@ class Attacker:
         self.prompts.append((role, prompt))
         if role == "designer":
             return WorkerResult(True, self.acceptance if "인수 시험" in prompt else "계획")
-        if role == "judge":
+        if role == "reviewer":
             return WorkerResult(True, "OK")
         self.act(Path(cwd))
         if self.commit:
@@ -237,7 +237,7 @@ def test_올라간_코드가_시험한_코드와_다르면_완료가_아니다(w
     class Drift(Attacker):
         def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
             result = super().run(prompt, cwd, model, role, max_turns, timeout)
-            if role == "judge":
+            if role == "reviewer":
                 tree = Path(cwd)
                 (tree / "extra.py").write_text("x = 1\n", encoding="utf-8")
                 git(tree, "add", "-A")

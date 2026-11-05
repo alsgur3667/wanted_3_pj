@@ -37,7 +37,7 @@ class FakeWorker:
 
     def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
         self.calls.append({"prompt": prompt, "cwd": str(cwd), "model": model, "role": role})
-        kind = "implement" if role == "worker" else ("review" if role == "judge" else ("acceptance" if "인수 시험" in prompt else "design"))
+        kind = "implement" if role == "worker" else ("review" if role == "reviewer" else ("acceptance" if "인수 시험" in prompt else "design"))
         if self.limit_at == kind:
             self.limit_at = None
             raise LimitReached(1793858400)
@@ -179,7 +179,7 @@ def test_리뷰어는_새_세션으로_이슈와_변경만_받는다(world):
     w = FakeWorker(design="비밀계획문구")
     _, g, _ = make(world, w)
     run_job(g, "7", ISSUE)
-    review = prompts(w, "judge")[0]
+    review = prompts(w, "reviewer")[0]
     assert ISSUE in review and "shop.py" in review and "비밀계획문구" not in review
 
 
@@ -231,7 +231,7 @@ def test_역할마다_정한_모델을_쓴다(world):
     conn = sqlite3.connect(world["tmp"] / "ck2.db", check_same_thread=False)
     run_job(build_graph(steps, SqliteSaver(conn)), "7", ISSUE)
     by = {c["role"]: c["model"] for c in w.calls}
-    assert by["worker"] == "sonnet" and by["judge"] == "haiku"
+    assert by["worker"] == "sonnet" and by["reviewer"] == "haiku"
     design = next(c for c in w.calls if c["role"] == "designer" and "인수 시험" not in c["prompt"])
     assert design["model"] == "opus"
 
@@ -318,3 +318,60 @@ def test_설계_실패는_정보_부족이_아니라_오류다(world):
     _, g, _ = make(world, Broken())
     with pytest.raises(RuntimeError, match="로그인 만료"):
         run_job(g, "7", ISSUE)
+
+
+def test_리뷰어는_읽기_도구로_바뀌지_않은_파일을_확인할_수_있다(world):
+    """11/05 밤: diff 만 본 리뷰어가 cafe/order.py 를 못 봤다는 이유로 멀쩡한 코드를 두 번 반려했다."""
+    w = FakeWorker()
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    call = next(c for c in w.calls if c["role"] == "reviewer")
+    assert "읽어" in call["prompt"] and "도구는 없다" not in call["prompt"]
+    assert "시험은 통과" in call["prompt"]               # 앞 단계 결과를 다시 요구하지 않게 알려 준다
+    assert "확인하지 못했다는 이유" in call["prompt"]     # 추측으로 반려하지 않는다
+
+
+def test_호출마다_역할_모델_턴_시간을_남긴다(world):
+    class Reporting(FakeWorker):
+        def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
+            r = super().run(prompt, cwd, model, role, max_turns, timeout)
+            r.model, r.sec = "claude-actual-1", 1.5
+            return r
+    steps = JobSteps(world["repo"], world["job"], "7", Reporting(), Models("opus", "sonnet", "haiku", "haiku"),
+                     publish=lambda b, t, body: "https://example.invalid/pr/1")
+    graph = build_graph(steps, SqliteSaver(sqlite3.connect(world["tmp"] / "ck2.db", check_same_thread=False)))
+    run_job(graph, "7", ISSUE)
+    rows = [json.loads(x) for x in (world["job"] / "calls.jsonl").read_text(encoding="utf-8").splitlines()]
+    by = {r["step"]: r for r in rows}
+    assert by["design"]["requested"] == "opus" and by["implement"]["requested"] == "sonnet" and by["review"]["requested"] == "haiku"
+    assert by["acceptance"]["requested"] == "haiku" and by["review"]["role"] == "reviewer"
+    assert by["implement"]["actual"] == "claude-actual-1" and by["implement"]["turns"] == 5 and by["implement"]["sec"] == 1.5 and by["implement"]["ok"] is True
+
+
+def _bodies(world, worker):
+    bodies = []
+    steps = JobSteps(world["repo"], world["job"], "7", worker, Models("h", "h", "h", "h"),
+                     publish=lambda b, t, body: bodies.append(body) or "https://example.invalid/pr/1")
+    graph = build_graph(steps, SqliteSaver(sqlite3.connect(world["tmp"] / "ck3.db", check_same_thread=False)), log=ProgressLog(world["job"]))
+    run_job(graph, "7", ISSUE)
+    return bodies, git(world["job"] / "worktree", "rev-parse", "--short=7", "HEAD")
+
+
+def test_PR_본문만_보고_아침에_판단할_근거가_있다(world):
+    bodies, head = _bodies(world, FakeWorker(design="PLAN\n계획문구: shop.py 를 고친다"))
+    body = bodies[0]
+    assert "상태: 완료" in body and "시도 1회" in body
+    assert "인수 시험 2개 통과" in body and head in body     # ACCEPT 에는 시험이 2개 있다
+    assert "shop.py" in body and "계획문구" in body
+
+
+def test_PR_본문에_도중에_걸렸던_지적이_남는다(world):
+    class Twice(FakeWorker):
+        replies = ["FIX\n경계값이 틀렸다는지적", "OK"]
+        def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
+            if role == "reviewer":
+                self.calls.append({"prompt": prompt, "cwd": str(cwd), "model": model, "role": role})
+                return WorkerResult(True, self.replies.pop(0), turns=1)
+            return super().run(prompt, cwd, model, role, max_turns, timeout)
+    bodies, _ = _bodies(world, Twice(codes=[GOOD, GOOD + "# 다듬음\n"]))
+    assert "시도 2회" in bodies[0] and "경계값이 틀렸다는지적" in bodies[0]

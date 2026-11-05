@@ -293,3 +293,9 @@ def test_아침_보고_파일에_모든_결과가_나온다(tmp_path):
     text = Path(report["path"]).read_text(encoding="utf-8")
     for word in ("#1", "#2", "#3", "완료", "건너뜀", "막힘", "teammate"):
         assert word in text
+
+
+def test_할_일이_없던_회차는_보고서를_만들지_않는다(tmp_path):
+    """11/05 밤: 30분마다 빈 보고가 14개 쌓여 내용 있는 보고를 찾기 어려웠다."""
+    report = run_night(FakeGitHub([]), "o/r", ME, runner(), tmp_path)
+    assert not Path(report["path"]).exists() and list((tmp_path / "reports").glob("*.md")) == []
