@@ -190,8 +190,8 @@ def _found(_):
 
 
 def test_cli는_찾으면_켜고_서버_호스트와_끔_설정에서는_끈다():
-    assert cli_from_env({}, which=_found).model == "claude-cli/haiku"
-    assert cli_from_env({"LLM_CLI_MODEL": "sonnet"}, which=_found).model == "claude-cli/sonnet"
+    assert cli_from_env({}, which=_found).model == "claude-cli/sonnet"
+    assert cli_from_env({"LLM_CLI_MODEL": "haiku"}, which=_found).model == "claude-cli/haiku"
     assert cli_from_env({"LLM_CLI": "off"}, which=_found) is None
     assert cli_from_env({"AGENT_HOST_BIND": "0.0.0.0"}, which=_found) is None
     assert cli_from_env({"AGENT_HOST_BIND": "127.0.0.1"}, which=_found) is not None

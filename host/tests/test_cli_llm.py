@@ -101,7 +101,7 @@ async def test_고정_인자와_환경으로_실행한다(rig):
     assert "--verbose" in argv and "--include-partial-messages" in argv
     assert _value(argv, "--tools") == "" and _value(argv, "--setting-sources") == ""
     assert "--strict-mcp-config" in argv and "--no-session-persistence" in argv
-    assert _value(argv, "--model") == "haiku"
+    assert _value(argv, "--model") == "sonnet"
     assert not {"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CLAUDECODE"} & set(call["env"])
     assert Path(call["cwd"]).name == "empty"
     assert call["system"].startswith("지시") and call["stdin"] == "[user] 안녕"
@@ -169,11 +169,11 @@ async def test_허용_목록의_도구는_통과하고_밖의_도구는_멈춘�
 @pytest.mark.anyio
 async def test_별칭을_바꾸면_다음_호출부터_쓴다(rig):
     llm = rig.make([{"events": [INIT, done("x")]}])
-    assert llm.model == "claude-cli/haiku"
-    llm.set_alias("sonnet")
     assert llm.model == "claude-cli/sonnet"
+    llm.set_alias("haiku")
+    assert llm.model == "claude-cli/haiku"
     await _drain(llm)
-    assert _value(rig.calls()[0]["argv"], "--model") == "sonnet"
+    assert _value(rig.calls()[0]["argv"], "--model") == "haiku"
     with pytest.raises(ValueError):
         llm.set_alias("gpt")
 
@@ -318,7 +318,7 @@ async def test_한글_공백_경로에서_실행된다(tmp_path):
 
 def test_probe는_로그인_상태를_돌려준다(rig):
     got = rig.make([{}], auth={"loggedIn": True, "email": "me@example.invalid"}).probe()
-    assert got["ok"] is True and got["where"] == "내 PC" and got["name"] == "claude-cli/haiku"
+    assert got["ok"] is True and got["where"] == "내 PC" and got["name"] == "claude-cli/sonnet"
     assert "me@example.invalid" not in json.dumps(got, ensure_ascii=False)
 
 
@@ -349,3 +349,9 @@ def test_LLM_CLI_TOOLS는_읽기_도구만_받는다():
     assert cli_from_env({}, which=_found).allowed_tools == ()
     with pytest.raises(ValueError):
         cli_from_env({"LLM_CLI_TOOLS": "Read,Bash"}, which=_found)
+
+
+def test_기본_별칭은_sonnet이다():
+    from agent_host.cli_llm import DEFAULT_ALIAS
+
+    assert DEFAULT_ALIAS == "sonnet"

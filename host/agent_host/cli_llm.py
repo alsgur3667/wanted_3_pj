@@ -27,8 +27,9 @@ from agent_host.cli_protocol import Scrubber, ToolTagFilter, render_prompt
 from agent_host.llm import LLMError, ToolCall, TurnEnd
 
 ALIASES = ("haiku", "sonnet", "opus")
-DEFAULT_ALIAS = "haiku"   # 구현이 끝날 때까지 작은 모델로 잰다
+DEFAULT_ALIAS = "sonnet"   # 앱 «모델 관리»에서 바꾼다. 측정은 docs/tests/results/2026-11-05-cli-compare.md
 READ_TOOLS = ("Read", "Grep", "Glob")   # 매니저 대화에 켤 수 있는 도구. 쓰기 · 명령 실행은 넣지 않는다(외부 쓰기는 승인 카드로)
+# 11/05 표본: 켜면 모델이 호스트 도구까지 CLI 도구 호출로 부르려 해 격리 검사에 걸린다(0 / 2). 그 처리 전에는 끈 채 둔다
 CHILD_ENV_DROP = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CLAUDECODE")   # 키가 있으면 구독 대신 키로 과금된다
 AUTH_CACHE_SECONDS = 30
 INSTALL = "Claude Code를 찾지 못했어요. 설치해 주세요"

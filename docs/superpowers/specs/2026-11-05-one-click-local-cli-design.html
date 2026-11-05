@@ -52,7 +52,7 @@ pre code{background:none;padding:0;overflow-wrap:normal}
 @media (max-width:860px){.wrap{display:block;padding:12px 16px}nav{display:none}main{padding:4px 16px 20px}.top{padding:12px 16px}}
 </style></head><body>
 <header class="top"><h1>앱 하나로 켜기 · 내 PC CLI 모델 · 밤샘 작업 설계</h1></header>
-<div class="wrap"><nav aria-label="목차"><a href="#s-1-지금-문제" class="l2">1. 지금 문제</a><a href="#s-2-성공-기준" class="l2">2. 성공 기준</a><a href="#s-3-범위" class="l2">3. 범위</a><a href="#s-4-약관-조건" class="l2">4. 약관 조건</a><a href="#s-5-확인-실험-결과" class="l2">5. 확인 실험 결과</a><a href="#s-Claude-CLI" class="l3">Claude CLI</a><a href="#s-Codex-CLI" class="l3">Codex CLI</a><a href="#s-사람-없는-코딩-시험" class="l3">사람 없는 코딩 시험</a><a href="#s-6-구조" class="l2">6. 구조</a><a href="#s-7-구성-요소" class="l2">7. 구성 요소</a><a href="#s-7-1-CLI-모델" class="l3">7-1. CLI 모델</a><a href="#s-7-2-모델-선택" class="l3">7-2. 모델 선택</a><a href="#s-7-3-호스트-관리자" class="l3">7-3. 호스트 관리자</a><a href="#s-7-4-서버-켜기-끄기" class="l3">7-4. 서버 켜기 · 끄기</a><a href="#s-7-5-첫-실행과-배포" class="l3">7-5. 첫 실행과 배포</a><a href="#s-7-6-밤샘-작업-실행기" class="l3">7-6. 밤샘 작업 실행기</a><a href="#s-8-지켜야-하는-기존-동작" class="l2">8. 지켜야 하는 기존 동작</a><a href="#s-9-위험" class="l2">9. 위험</a><a href="#s-10-시험" class="l2">10. 시험</a><a href="#s-11-작업-순서" class="l2">11. 작업 순서</a></nav><main><div class="tw"><table>
+<div class="wrap"><nav aria-label="목차"><a href="#s-1-지금-문제" class="l2">1. 지금 문제</a><a href="#s-2-성공-기준" class="l2">2. 성공 기준</a><a href="#s-3-범위" class="l2">3. 범위</a><a href="#s-4-약관-조건" class="l2">4. 약관 조건</a><a href="#s-5-확인-실험-결과" class="l2">5. 확인 실험 결과</a><a href="#s-Claude-CLI" class="l3">Claude CLI</a><a href="#s-Codex-CLI" class="l3">Codex CLI</a><a href="#s-사람-없는-코딩-시험" class="l3">사람 없는 코딩 시험</a><a href="#s-첫-측정-2026-11-05" class="l3">첫 측정(2026-11-05)</a><a href="#s-6-구조" class="l2">6. 구조</a><a href="#s-7-구성-요소" class="l2">7. 구성 요소</a><a href="#s-7-1-CLI-모델" class="l3">7-1. CLI 모델</a><a href="#s-7-2-모델-선택" class="l3">7-2. 모델 선택</a><a href="#s-7-3-호스트-관리자" class="l3">7-3. 호스트 관리자</a><a href="#s-7-4-서버-켜기-끄기" class="l3">7-4. 서버 켜기 · 끄기</a><a href="#s-7-5-첫-실행과-배포" class="l3">7-5. 첫 실행과 배포</a><a href="#s-7-6-밤샘-작업-실행기" class="l3">7-6. 밤샘 작업 실행기</a><a href="#s-8-지켜야-하는-기존-동작" class="l2">8. 지켜야 하는 기존 동작</a><a href="#s-9-위험" class="l2">9. 위험</a><a href="#s-10-시험" class="l2">10. 시험</a><a href="#s-11-작업-순서" class="l2">11. 작업 순서</a></nav><main><div class="tw"><table>
 <thead>
 <tr>
 <th>항목</th>
@@ -309,6 +309,8 @@ pre code{background:none;padding:0;overflow-wrap:normal}
 </tr>
 </tbody>
 </table></div>
+<h3 id="s-첫-측정-2026-11-05">첫 측정(2026-11-05)</h3>
+<p><code>haiku</code> 질문 세트 64 / 78, 시나리오 29 / 32, 턴 시간 중앙값 23.4초다. 서버 모델은 74 / 78, 26 ~ 29 / 32, 1.8초다. 자세한 내용은 <a href="../../tests/results/2026-11-05-cli-compare.md">비교 문서</a>에 있다. 설계에서 정한 질문 세트 기준 74 / 78은 <code>sonnet</code> 전체 측정으로 다시 확인해야 한다.</p>
 <h2 id="s-6-구조">6. 구조</h2>
 <pre><code>앱(실행 파일)
  ├─ 호스트 관리자 ─ 켜기 · 기다리기 · 끄기 · 실패 화면
@@ -373,6 +375,7 @@ pre code{background:none;padding:0;overflow-wrap:normal}
 </tbody>
 </table></div>
 <p><strong>도구 허용 목록:</strong> 매니저 대화의 첫 판은 도구를 모두 끈다. 구조는 허용 목록으로 만들어 측정 뒤 읽기 · 찾기 도구(<code>Read</code> · <code>Grep</code> · <code>Glob</code>)를 켤 수 있게 한다. 쓰기 · 명령 실행 도구는 매니저 대화에 넣지 않는다. 외부 쓰기는 늘 호스트의 승인 카드를 거친다.</p>
+<p><strong>읽기 도구 측정(2026-11-05):</strong> <code>haiku</code> 표본에서 0 / 2로 떨어졌다. 도구를 켜면 모델이 호스트 도구까지 CLI 도구 호출로 부르려 해 격리 검사에 걸렸다. 호스트 도구 이름을 구분해 받는 처리를 넣기 전에는 끈 채 둔다.</p>
 <p><strong>격리 검사(실패하면 닫힘):</strong> 시작 이벤트의 <code>tools</code>에 허용 목록 밖 도구가 있거나 <code>mcp_servers</code>가 비어 있지 않거나, 실행 중 허용 목록 밖 <code>tool_use</code>가 오면 프로세스를 끝내고 <code>LLMError(retryable=False)</code>를 낸다. CLI 판이 올라가 옵션 동작이 바뀌어도 도구가 실행되기 전에 멈추게 하려는 장치다.</p>
 <p><strong>이메일 제거:</strong> <code>claude auth status</code>의 이메일을 호스트 시작 때 읽어, 답과 도구 인자에서 이 값을 지운다. 지시문만으로는 막지 못한 것을 실험에서 확인했다. 작업 폴더 경로도 같은 방식으로 지운다.</p>
 <p><strong>오류 안내:</strong></p>
@@ -572,6 +575,7 @@ python server/ops.py status --json
 <p><strong>한도와 재개:</strong> <code>rate_limit_event</code>와 오류 종류(<code>rate_limit</code>)로 한도 도달을 알아챈다. 작업을 «대기»로 바꾸고 풀리는 시각에 세션 ID로 이어 간다. 커밋 단위로 저장하므로 PC가 재부팅돼도 마지막 커밋부터 다시 시작한다. 일반 대화에 쓸 한도가 남도록 작업 실행기가 쓸 시간대와 작업 수의 상한을 설정으로 둔다.</p>
 <p><strong>PC 유지:</strong> 작업이 돌 때 호스트가 Windows 절전을 막고, 끝나면 푼다. PC가 꺼져 있으면 작업도 멈춘다.</p>
 <p><strong>Codex 엔진:</strong> 같은 단계 정의에 <code>codex exec --sandbox workspace-write</code>를 끼운다. 쓰기는 작업 폴더로 제한되지만 읽기는 제한되지 않아, 금지 규칙에 해당하는 값을 어떻게 지킬지 먼저 시험한다. 공식 문서는 자동화의 기본으로 API 키를 권하고, ChatGPT 계정 방식은 공개 저장소에 쓰지 말라고 한다. 이 저장소는 비공개다.</p>
+<p><strong>진행 기록:</strong> 작업마다 <code>jobs/&lt;번호&gt;/progress.jsonl</code>에 단계가 바뀔 때와 재시도할 때 한 줄씩 남긴다. 칸은 시각, 단계, 전체 단계 수, 재시도 횟수, 호출 수, 걸린 시간, 남은 시간 어림, 메모다. 앱의 진행 화면과 아침 보고는 이 파일을 읽는다. 세션이 끝나도 남아서 나중에 다시 볼 수 있다. 측정 스크립트의 <code>.progress.jsonl</code>과 같은 방식이다.</p>
 <p><strong>포트폴리오에서 보여 줄 것:</strong> 작업별 실행 기록(단계 · 도구 · 모델 · 시간 · 재시도), 실패에서 되돌아간 횟수, 차단된 동작, 작업 전후 시험 결과를 기존 호출 기록 · 대시보드에 함께 남긴다.</p>
 <h2 id="s-8-지켜야-하는-기존-동작">8. 지켜야 하는 기존 동작</h2>
 <ul>

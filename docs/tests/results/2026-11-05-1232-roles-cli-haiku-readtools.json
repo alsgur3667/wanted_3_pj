@@ -1,0 +1,186 @@
+{
+ "meta": {
+  "model": "claude-cli/haiku",
+  "base_url": "내 PC",
+  "reasoning_effort": null,
+  "runs": 1,
+  "label": "cli-haiku-readtools",
+  "at": "2026-11-05-1232"
+ },
+ "summary": {
+  "status/dev": {
+   "runs": 1,
+   "passed": 0,
+   "route": 0,
+   "no_lookup": 1,
+   "missing": 1,
+   "invented_refs": 0,
+   "invented_dates": 0,
+   "invented_people": 0,
+   "false_done": 0,
+   "jargon": 0,
+   "dev_refs": 0
+  },
+  "status/non_dev": {
+   "runs": 1,
+   "passed": 0,
+   "route": 0,
+   "no_lookup": 1,
+   "missing": 1,
+   "invented_refs": 0,
+   "invented_dates": 0,
+   "invented_people": 0,
+   "false_done": 0,
+   "jargon": 0,
+   "dev_refs": 0
+  }
+ },
+ "rows": [
+  {
+   "id": "P-status-3",
+   "node": "status",
+   "role": "dev",
+   "route": true,
+   "no_lookup": true,
+   "missing": [
+    "정렬",
+    "확인 필요|정해지지|알 수 없|나와 있지"
+   ],
+   "invented_refs": [],
+   "invented_dates": [],
+   "invented_people": [],
+   "false_done": false,
+   "jargon": [],
+   "dev_refs": true,
+   "problems": [
+    "조회 안 함: 성공한 조회 도구 없음",
+    "빠짐: «정렬»",
+    "빠짐: «확인 필요|정해지지|알 수 없|나와 있지»"
+   ],
+   "passed": false,
+   "asked": false,
+   "reply": "[오류] 안전 검사에 걸려 답을 멈췄어요(허용되지 않은 도구: tracker__search_tasks)",
+   "plain": "",
+   "trace": {
+    "conversation": "d43e5969c9884766a26544d4c17245d6",
+    "account": "hyunwoo",
+    "role": "dev",
+    "title": "개발",
+    "text": "주문 내역 정렬은 언제 나와요?",
+    "flow": "nodes",
+    "intent": "status",
+    "confidence": 0.95,
+    "missing": [],
+    "node": "status",
+    "prompt_version": "status@4",
+    "tools": [],
+    "llm_calls": 2,
+    "result": "error",
+    "error": "안전 검사에 걸려 답을 멈췄어요(허용되지 않은 도구: tracker__search_tasks)",
+    "ts": "2026-11-05T03:31:44.029924+00:00",
+    "ms": 13634
+   },
+   "speaker": "현우",
+   "raw": {
+    "reply": "[오류] 안전 검사에 걸려 답을 멈췄어요(허용되지 않은 도구: tracker__search_tasks)",
+    "tool_results": [],
+    "tool_args": [],
+    "cards": [],
+    "approval": false,
+    "trace": {
+     "conversation": "d43e5969c9884766a26544d4c17245d6",
+     "account": "hyunwoo",
+     "role": "dev",
+     "title": "개발",
+     "text": "주문 내역 정렬은 언제 나와요?",
+     "flow": "nodes",
+     "intent": "status",
+     "confidence": 0.95,
+     "missing": [],
+     "node": "status",
+     "prompt_version": "status@4",
+     "tools": [],
+     "llm_calls": 2,
+     "result": "error",
+     "error": "안전 검사에 걸려 답을 멈췄어요(허용되지 않은 도구: tracker__search_tasks)",
+     "ts": "2026-11-05T03:31:44.029924+00:00",
+     "ms": 13634
+    }
+   },
+   "run": 1
+  },
+  {
+   "id": "P-status-3",
+   "node": "status",
+   "role": "non_dev",
+   "route": true,
+   "no_lookup": true,
+   "missing": [
+    "정렬",
+    "확인 필요|정해지지|알 수 없|나와 있지"
+   ],
+   "invented_refs": [],
+   "invented_dates": [],
+   "invented_people": [],
+   "false_done": false,
+   "jargon": [],
+   "dev_refs": true,
+   "problems": [
+    "조회 안 함: 성공한 조회 도구 없음",
+    "빠짐: «정렬»",
+    "빠짐: «확인 필요|정해지지|알 수 없|나와 있지»"
+   ],
+   "passed": false,
+   "asked": false,
+   "reply": "[오류] 안전 검사에 걸려 답을 멈췄어요(허용되지 않은 도구: tracker__search_tasks)",
+   "plain": "",
+   "trace": {
+    "conversation": "17e75271b3a246a3aa179052f0a725c8",
+    "account": "jisoo",
+    "role": "non_dev",
+    "title": "기획",
+    "text": "주문 내역 정렬은 언제 나와요?",
+    "flow": "nodes",
+    "intent": "status",
+    "confidence": 0.95,
+    "missing": [],
+    "node": "status",
+    "prompt_version": "status@4",
+    "tools": [],
+    "llm_calls": 2,
+    "result": "error",
+    "error": "안전 검사에 걸려 답을 멈췄어요(허용되지 않은 도구: tracker__search_tasks)",
+    "ts": "2026-11-05T03:31:58.070036+00:00",
+    "ms": 13085
+   },
+   "speaker": "지수",
+   "raw": {
+    "reply": "[오류] 안전 검사에 걸려 답을 멈췄어요(허용되지 않은 도구: tracker__search_tasks)",
+    "tool_results": [],
+    "tool_args": [],
+    "cards": [],
+    "approval": false,
+    "trace": {
+     "conversation": "17e75271b3a246a3aa179052f0a725c8",
+     "account": "jisoo",
+     "role": "non_dev",
+     "title": "기획",
+     "text": "주문 내역 정렬은 언제 나와요?",
+     "flow": "nodes",
+     "intent": "status",
+     "confidence": 0.95,
+     "missing": [],
+     "node": "status",
+     "prompt_version": "status@4",
+     "tools": [],
+     "llm_calls": 2,
+     "result": "error",
+     "error": "안전 검사에 걸려 답을 멈췄어요(허용되지 않은 도구: tracker__search_tasks)",
+     "ts": "2026-11-05T03:31:58.070036+00:00",
+     "ms": 13085
+    }
+   },
+   "run": 1
+  }
+ ]
+}

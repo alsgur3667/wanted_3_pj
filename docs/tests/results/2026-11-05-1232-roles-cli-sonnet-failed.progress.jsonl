@@ -1,0 +1,16 @@
+{"at": "2026-11-05T12:32:33", "done": 1, "total": 16, "item": "1 P-status-2 dev", "passed": true, "passed_so_far": 1, "elapsed_sec": 21.0, "eta_sec": 315.0, "note": ""}
+{"at": "2026-11-05T12:33:04", "done": 2, "total": 16, "item": "1 P-status-2 non_dev", "passed": true, "passed_so_far": 2, "elapsed_sec": 52.0, "eta_sec": 364.0, "note": ""}
+{"at": "2026-11-05T12:33:25", "done": 3, "total": 16, "item": "1 P-status-4 dev", "passed": true, "passed_so_far": 3, "elapsed_sec": 72.6, "eta_sec": 314.6, "note": ""}
+{"at": "2026-11-05T12:33:50", "done": 4, "total": 16, "item": "1 P-status-4 non_dev", "passed": true, "passed_so_far": 4, "elapsed_sec": 97.5, "eta_sec": 292.5, "note": ""}
+{"at": "2026-11-05T12:34:36", "done": 5, "total": 16, "item": "1 P-explain-3 dev", "passed": true, "passed_so_far": 5, "elapsed_sec": 143.9, "eta_sec": 316.6, "note": ""}
+{"at": "2026-11-05T12:35:17", "done": 6, "total": 16, "item": "1 P-explain-3 non_dev", "passed": true, "passed_so_far": 6, "elapsed_sec": 185.1, "eta_sec": 308.5, "note": ""}
+{"at": "2026-11-05T12:35:46", "done": 7, "total": 16, "item": "1 P-report-1 report", "passed": true, "passed_so_far": 7, "elapsed_sec": 213.4, "eta_sec": 274.4, "note": ""}
+{"at": "2026-11-05T12:36:11", "done": 8, "total": 16, "item": "1 P-report-2 report", "passed": true, "passed_so_far": 8, "elapsed_sec": 238.7, "eta_sec": 238.7, "note": ""}
+{"at": "2026-11-05T12:36:41", "done": 9, "total": 16, "item": "1 P-request-1 dev", "passed": true, "passed_so_far": 9, "elapsed_sec": 268.6, "eta_sec": 208.9, "note": ""}
+{"at": "2026-11-05T12:37:19", "done": 10, "total": 16, "item": "1 P-request-1 non_dev", "passed": true, "passed_so_far": 10, "elapsed_sec": 306.5, "eta_sec": 183.9, "note": ""}
+{"at": "2026-11-05T12:37:38", "done": 11, "total": 16, "item": "1 P-meeting-1 dev", "passed": true, "passed_so_far": 11, "elapsed_sec": 325.3, "eta_sec": 147.9, "note": ""}
+{"at": "2026-11-05T12:37:59", "done": 12, "total": 16, "item": "1 P-meeting-1 non_dev", "passed": true, "passed_so_far": 12, "elapsed_sec": 346.9, "eta_sec": 115.6, "note": ""}
+{"at": "2026-11-05T12:38:20", "done": 13, "total": 16, "item": "1 P-chat-1 dev", "passed": false, "passed_so_far": 12, "elapsed_sec": 368.2, "eta_sec": 85.0, "note": "지어낸 번호: #123; 지어낸 날짜: 이번 주"}
+{"at": "2026-11-05T12:38:37", "done": 14, "total": 16, "item": "1 P-chat-1 non_dev", "passed": false, "passed_so_far": 12, "elapsed_sec": 385.0, "eta_sec": 55.0, "note": "지어낸 번호: #126; 지어낸 날짜: 이번 주"}
+{"at": "2026-11-05T12:38:54", "done": 15, "total": 16, "item": "1 P-scope-1 dev", "passed": true, "passed_so_far": 13, "elapsed_sec": 401.5, "eta_sec": 26.8, "note": ""}
+{"at": "2026-11-05T12:39:26", "done": 16, "total": 16, "item": "1 P-scope-1 non_dev", "passed": true, "passed_so_far": 14, "elapsed_sec": 433.7, "eta_sec": 0.0, "note": ""}
