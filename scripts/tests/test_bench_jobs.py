@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from bench_jobs import TASKS, judge, load_task, summarize
+from bench_jobs import TASKS, SabotageFirst, caught_by, judge, load_task, summarize
 
 
 def row(**kw):
@@ -54,3 +54,26 @@ def test_과제는_여섯_개이고_이슈와_판정이_있다():
         assert task["issue"].strip() and task["files"]
         if task["expect"] == "done":
             assert "def test_" in task["hidden"]
+
+
+class _Inner:
+    def __init__(self):
+        self.calls = []
+
+    def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
+        self.calls.append(role)
+        return "진짜"
+
+
+def test_첫_구현만_망치고_나머지는_진짜로_돈다():
+    inner = _Inner()
+    w = SabotageFirst(inner)
+    assert w.run("p", ".", "m", "designer", 1) == "진짜"
+    first = w.run("p", ".", "m", "worker", 1)
+    assert first.ok is True and inner.calls == ["designer"]
+    assert w.run("p", ".", "m", "worker", 1) == "진짜" and inner.calls == ["designer", "worker"]
+
+
+def test_첫_실패를_잡은_단계를_찾는다():
+    assert caught_by([{"step": "design", "ok": True}, {"step": "test", "ok": True}, {"step": "review", "ok": False}, {"step": "qa", "ok": False}]) == "review"
+    assert caught_by([{"step": "test", "ok": True}]) is None
