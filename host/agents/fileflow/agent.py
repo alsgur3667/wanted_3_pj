@@ -268,7 +268,7 @@ def propose_layout(
         [(m.item, m.to) for m in moves],
         [(q.item, q.text, list(q.options)) for q in questions],
     )
-    rejected = [r for r in reasons if r != layout.RETRY_NOTICE]
+    rejected = [r for r in reasons if r != layout.RETRY_NOTICE and not layout.is_note(r)]
     lines = [
         f"계획 {plan_id}: 이동 {len(plan.moves)}개 · 질문 {layout.open_questions(plan)}개 받아들임, 거절 {len(rejected)}개",
         *reasons,

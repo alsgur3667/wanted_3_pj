@@ -147,11 +147,33 @@ def test_propose_rejects_bad_items(setup) -> None:
     assert any("99" in r for r in reasons)
     docs, pics, _ = (d.path for d in plan.destinations)
     assert plan.moves == {index["photo.jpg"]: pics, index["회의록_1103.hwp"]: docs / "회의록"}
-    assert plan.questions == []
+    assert [q.item for q in plan.questions] == [index["data.zip"]]
     # 첫 거절은 다시 제안할 수 있도록 그대로 두기로 정하지 않는다
     assert index["report.pdf"] not in plan.kept
     assert plan.kept[index["plain"]] == "제안 없음"
     assert plan.retried is True
+
+
+def test_propose_keeps_question_when_item_also_in_moves(setup) -> None:
+    plan, index = setup
+    zip_item = index["data.zip"]
+    reasons = propose(
+        plan,
+        moves=[(zip_item, "문서")],
+        questions=[(zip_item, "압축 파일은 어디로?", ["문서/압축", KEEP])],
+    )
+    assert reasons == [f"{zip_item}번은 이동과 질문에 함께 있어 질문으로 남겼다"]
+    assert zip_item not in plan.moves
+    assert [q.item for q in plan.questions] == [zip_item]
+    assert zip_item not in plan.kept
+    # 안내 줄은 거절이 아니므로 두 번째 제안에도 재시도 안내가 붙지 않는다
+    again = propose(
+        plan,
+        moves=[(zip_item, "문서")],
+        questions=[(zip_item, "압축 파일은 어디로?", ["문서/압축", KEEP])],
+    )
+    assert layout.RETRY_NOTICE not in again
+    assert zip_item not in plan.kept
 
 
 def test_propose_rejects_venv_move_and_unresolvable(setup) -> None:

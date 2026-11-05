@@ -27,6 +27,8 @@ from .survey import Item, Survey
 KEEP = "그대로 두기"
 #: 다시 제안해도 규칙을 어겼을 때 이유 목록 맨 앞에 붙는 줄
 RETRY_NOTICE = "다시 제안해도 어긴 항목은 그대로 둔다"
+#: 같은 항목이 이동과 질문에 함께 있을 때 안내 줄의 끝. 거절이 아니다
+NOTE_SUFFIX = "이동과 질문에 함께 있어 질문으로 남겼다"
 #: 제안에 들어 있지 않은 항목의 그대로 두는 이유
 NOT_PROPOSED = "제안 없음"
 #: 카드에서 그대로 두기를 고른 항목의 이유
@@ -145,13 +147,17 @@ def propose(
     move_count = Counter(index for index, _ in moves)
     question_count = Counter(index for index, _, _ in questions)
     invalid: set[int] = set()
+    dropped_moves: set[int] = set()
+    notes: list[str] = []
     for index in [*move_count, *(i for i in question_count if i not in move_count)]:
         if index not in items:
             reject(index, "항목이 없다")
         elif index in answered_items:
             reject(index, "항목은 이미 카드에서 답했다")
-        elif move_count[index] and question_count[index]:
-            reject(index, "항목이 이동과 질문에 함께 있다")
+        elif move_count[index] and question_count[index] == 1:
+            notes.append(f"{index}번은 {NOTE_SUFFIX}")
+            dropped_moves.add(index)
+            continue
         elif move_count[index] + question_count[index] > 1:
             reject(index, "항목이 두 번 있다")
         else:
@@ -159,7 +165,7 @@ def propose(
         invalid.add(index)
 
     for index, text in moves:
-        if index in invalid:
+        if index in invalid or index in dropped_moves:
             continue
         target = resolve_target(text, plan.destinations)
         reason = (
@@ -195,7 +201,12 @@ def propose(
         if reasons:
             reasons.insert(0, RETRY_NOTICE)
     plan.retried = True
-    return reasons
+    return [*reasons, *notes]
+
+
+def is_note(line: str) -> bool:
+    """propose가 돌려준 줄 중 거절이 아니라 안내인 줄인지."""
+    return line.endswith(NOTE_SUFFIX)
 
 
 def answer(plan: LayoutPlan, question_id: int, option: int) -> None:
