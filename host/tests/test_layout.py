@@ -302,3 +302,40 @@ def test_view_and_move_do_not_write(setup) -> None:
     move_items(plan)
     assert not (plan.destinations[0].path / "새폴더").exists()
     assert isinstance(plan.survey, Survey)
+
+
+def test_propose_rejects_target_inside_root(setup) -> None:
+    """후보가 고른 폴더의 조상이어도 고른 폴더 자신이나 그 안쪽으로는 보내지 않는다."""
+    plan, index = setup
+    root = plan.survey.root
+    plan.destinations = (*plan.destinations, Destination("상위", root.parent, ()))
+    reasons = propose(
+        plan,
+        moves=[
+            (index["report.pdf"], f"상위/{root.name}"),
+            (index["photo.jpg"], f"상위/{root.name}/plain"),
+        ],
+        questions=[],
+    )
+    assert len(reasons) == 2
+    assert all("고른 폴더" in r for r in reasons)
+    assert plan.moves == {}
+
+
+def test_answer_rejects_target_inside_root(setup) -> None:
+    plan, index = setup
+    root = plan.survey.root
+    propose(
+        plan,
+        moves=[],
+        questions=[
+            (index["report.pdf"], "어디로?", [str(root), KEEP]),
+            (index["photo.jpg"], "어디로?", [str(root / "plain"), KEEP]),
+        ],
+    )
+    for question_id in (1, 2):
+        with pytest.raises(ValueError, match="고른 폴더"):
+            answer(plan, question_id, 0)
+    assert plan.extra_allowed == set()
+    assert plan.moves == {}
+    assert open_questions(plan) == 2

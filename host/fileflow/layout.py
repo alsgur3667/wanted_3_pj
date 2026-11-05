@@ -94,6 +94,9 @@ def check(plan: LayoutPlan, item: Item, target: Path) -> str | None:
     name = item.path.name
     if not _in_candidates(plan, target):
         return f"{name}: 보낼 곳이 후보 폴더 안이 아니다({target})"
+    # 후보가 고른 폴더의 조상이면 하위 경로가 고른 폴더 안으로 돌아올 수 있다
+    if safety.is_inside(plan.survey.root, target):
+        return f"{name}: 고른 폴더 자신이나 그 안쪽으로는 보낼 수 없다({target})"
     if target.drive.lower() != plan.survey.root.drive.lower():
         return f"{name}: 정리할 폴더와 드라이브가 달라 보낼 수 없다({target})"
     if any(safety.is_inside(root, target) for root in safety.protected_roots()):
