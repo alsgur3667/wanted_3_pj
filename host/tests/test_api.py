@@ -376,13 +376,23 @@ def test_tools_endpoint_returns_view(tmp_path, monkeypatch):
     original = Registry.find_tool
 
     def fake_find(self, full_name):
-        found = original(self, "fileflow__index_status")
-        return (found[0], answer_like.__tool_spec__) if full_name == "fileflow__index_status" and found else found
+        found = original(self, "fileflow__answer_layout")
+        return (found[0], answer_like.__tool_spec__) if full_name == "fileflow__answer_layout" and found else found
 
     monkeypatch.setattr(Registry, "find_tool", fake_find)
     client, _ = make_client(tmp_path)
-    assert ("fileflow", "index_status") in api.UI_TOOLS
+    assert ("fileflow", "answer_layout") in api.UI_TOOLS and ("fileflow", "apply_layout") not in api.UI_TOOLS
     client.put("/agents/fileflow/settings", headers=H, json={"values": {"roots": [str(tmp_path)]}})
-    r = client.post("/tools/fileflow/index_status", json={"args": {}}, headers=H)
+    r = client.post("/tools/fileflow/answer_layout", json={"args": {}}, headers=H)
     assert r.status_code == 200, r.text
     assert r.json() == {"summary": "답함", "table": None, "view": {"open": 0}}
+
+
+def test_answer_layout은_허용_목록을_통과하고_apply_layout은_막힌다(tmp_path):
+    client, _ = make_client(tmp_path)
+    client.put("/agents/fileflow/settings", headers=H, json={"values": {"roots": [str(tmp_path)]}})
+    body = {"args": {"plan_id": "nope", "question": 1, "option": 0}}
+    r = client.post("/tools/fileflow/answer_layout", json=body, headers=H)
+    assert r.status_code == 422   # 허용됨(404가 아님). 없는 계획이라 도구가 거절한다
+    r = client.post("/tools/fileflow/apply_layout", json={"args": {"plan_id": "x"}}, headers=H)
+    assert r.status_code == 404

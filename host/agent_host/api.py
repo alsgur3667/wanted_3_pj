@@ -112,7 +112,8 @@ class ToolRun(BaseModel):
 
 
 # 화면(파일 정리 · 검색)에서 바로 부르는 도구. 색인은 화면에서 미리보기를 보여 준 뒤 사용자가 눌러야 실행한다
-UI_TOOLS = {("fileflow", "index_files"), ("fileflow", "search_content"), ("fileflow", "index_status")}
+UI_TOOLS = {("fileflow", "index_files"), ("fileflow", "search_content"), ("fileflow", "index_status"),
+            ("fileflow", "answer_layout")}
 
 
 class Decision(BaseModel):
