@@ -3,7 +3,7 @@
 FAKE_CLAUDE_PLAN 의 JSON 칸:
   runs: 실행마다 쓸 대본 목록(칸: events · exit · stderr · hang · delay). 모자라면 마지막 것을 되풀이
   record: 받은 인자 · 표준 입력 · 환경 변수 이름 · 시작 폴더 · pid · 지시문 파일 내용을 한 줄씩 남길 파일
-  auth: `auth status` 때 출력할 객체
+  auth: `auth status` 때 출력할 객체. auth_raw 가 있으면 그 글을 그대로 출력한다
 """
 
 from __future__ import annotations
@@ -21,6 +21,9 @@ def main() -> int:
     plan = json.loads(Path(os.environ["FAKE_CLAUDE_PLAN"]).read_text(encoding="utf-8"))
     args = sys.argv[1:]
     if args[:2] == ["auth", "status"]:
+        if "auth_raw" in plan:
+            print(plan["auth_raw"])
+            return 0
         print(json.dumps(plan.get("auth", {"loggedIn": True, "email": "me@example.invalid"})))
         return 0
 

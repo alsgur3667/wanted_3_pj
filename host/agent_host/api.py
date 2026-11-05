@@ -197,7 +197,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         embedder.log = call_log   # 호출 기록(#187, call_log.ServiceLog). 없으면 남기지 않는다
     workspace = Workspace(store, teams, env=env, http=tracker_http, embedder=embedder)
 
-    # 앱에서 고른 모델을 다음 실행에도 쓴다. LLM_DEFAULT 를 주면 그 값이 앞선다(demo-host.bat 인자가 묻히지 않게)
+    # 앱에서 고른 모델을 다음 실행에도 쓴다. LLM_FORCE(demo-host.bat 인자)만 그보다 앞선다
     def save_host_setting(key: str, value: str) -> None:
         store.save_settings(HOST_SETTINGS, {**store.saved_settings(HOST_SETTINGS), key: value})
 
@@ -205,7 +205,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         return (getattr(llm, "models", None) or {}).get("cli")
 
     saved_host = store.saved_settings(HOST_SETTINGS)
-    if hasattr(llm, "options") and saved_host.get("model_choice") and not env.get("LLM_DEFAULT"):
+    if hasattr(llm, "options") and saved_host.get("model_choice") and not env.get("LLM_FORCE"):
         try:
             llm.set_choice(saved_host["model_choice"])
         except ValueError:

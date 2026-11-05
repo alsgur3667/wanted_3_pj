@@ -188,7 +188,8 @@ class OpenAILLM:
 
 # ---------- 모델 전환(PRD REQ-07, 11/02) ----------
 # 기본은 팀 서버 모델, 서버가 안 되면 GPT(기획). 앱 «모델 관리»의 드롭다운과 demo-host.bat 이 고른다.
-# 선택은 켜 둔 동안만 유지하고, 켤 때는 LLM_DEFAULT 를 따른다(demo-host.bat 인자가 앞서 고른 값에 묻히지 않게).
+# 앱에서 고른 값은 호스트가 저장해 다음 실행에도 쓴다. LLM_DEFAULT 는 고른 적이 없을 때의 시작 값이고,
+# LLM_FORCE(demo-host.bat 인자)만 저장한 값보다 앞선다.
 
 SERVER_MODEL = "cyankiwi/Qwen3-VL-8B-Instruct-AWQ-4bit"
 # 서버 모델 한 번 답의 상한. 7분 회의 정리(도구 인자)가 약 1,300토큰이라 넉넉히 둔다. 넘치면 답이 잘린다
@@ -208,6 +209,11 @@ def models_from_env(env, which=lambda _: None) -> tuple[dict, str] | None:
     gpt_key = (env.get("LLM_GPT_API_KEY") or "").strip()
     if not server_url and not gpt_key and cli is None:
         return None
+    # 예전 OPENAI_* 한 벌만 있는 PC: CLI 가 깔려 있어도 잘 되던 모델을 잃지 않게 목록에 넣고 기본으로 둔다
+    old_key, old_model = (env.get("OPENAI_API_KEY") or "").strip(), (env.get("OPENAI_MODEL") or "").strip()
+    old = None
+    if not server_url and not gpt_key and old_key and old_model:
+        old = "server" if (env.get("OPENAI_BASE_URL") or "").strip() else "gpt"
     models: dict = {}
     if cli is not None:
         models["cli"] = cli
@@ -217,7 +223,9 @@ def models_from_env(env, which=lambda _: None) -> tuple[dict, str] | None:
     if gpt_key:
         models["gpt"] = OpenAILLM(gpt_key, env.get("LLM_GPT_MODEL") or GPT_MODEL, env.get("LLM_GPT_BASE_URL") or None,
                                   env.get("LLM_GPT_REASONING_EFFORT") or "none")
-    default = (env.get("LLM_DEFAULT") or "").strip()
+    if old:
+        models[old] = OpenAILLM(old_key, old_model, env.get("OPENAI_BASE_URL") or None, env.get("OPENAI_REASONING_EFFORT") or None)
+    default = (env.get("LLM_FORCE") or env.get("LLM_DEFAULT") or old or "").strip()
     if not default:
         default = "cli" if cli is not None and cli.logged_in() else next(
             (k for k in ("server", "gpt", "cli") if k in models))

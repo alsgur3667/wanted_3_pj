@@ -23,7 +23,7 @@ from collections.abc import Mapping, Sequence
 from contextlib import aclosing
 from pathlib import Path
 
-from agent_host.cli_protocol import Scrubber, ToolTagFilter, render_prompt
+from agent_host.cli_protocol import Scrubber, ToolTagFilter, new_nonce, render_prompt
 from agent_host.llm import LLMError, ToolCall, TurnEnd
 
 ALIASES = ("haiku", "sonnet", "opus")
@@ -34,6 +34,8 @@ CHILD_ENV_DROP = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CLAUDECODE")   # 키�
 AUTH_CACHE_SECONDS = 30
 INSTALL = "Claude Code를 찾지 못했어요. 설치해 주세요"
 LOGIN = "Claude Code에 로그인되어 있지 않아요. 터미널에서 claude auth login 을 실행해 주세요"
+NO_ACCOUNT = "Claude 계정 정보를 읽지 못해 답을 멈췄어요. 터미널에서 claude auth status 를 확인해 주세요"
+TOOL_BLOCKS = ("tool_use", "server_tool_use")
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
@@ -91,6 +93,9 @@ class CliLLM:
         self._alias = alias
         self._semaphore = asyncio.Semaphore(max_parallel)
         self._auth_cache: tuple[float, dict | None] | None = None
+        self._email: str | None = None      # 마지막으로 읽은 로그인 이메일. 상태를 못 읽게 돼도 계속 가린다
+        self._account_read = False
+        self._missing = False               # 실행 파일이 없다
         self.last_limit: dict | None = None
 
     @property
@@ -121,10 +126,18 @@ class CliLLM:
             done = subprocess.run([*self.command, "auth", "status"], capture_output=True, encoding="utf-8", errors="replace",
                                   timeout=15, cwd=self.workdir, env=self._child_env(), creationflags=_NO_WINDOW)
             data = json.loads(done.stdout)
-        except (OSError, subprocess.TimeoutExpired, ValueError):
-            data = None
-        self._auth_cache = (now, data if isinstance(data, dict) else None)
-        return self._auth_cache[1]
+        except OSError:
+            self._missing = True
+            return None
+        except (subprocess.TimeoutExpired, ValueError):
+            return None
+        self._missing = False
+        if not isinstance(data, dict):
+            return None
+        self._account_read = True
+        self._email = data.get("email") or self._email
+        self._auth_cache = (now, data)   # 읽은 것만 캐시한다. 못 읽었으면 다음에 다시 묻는다
+        return data
 
     def logged_in(self) -> bool:
         return bool((self._auth() or {}).get("loggedIn"))
@@ -134,7 +147,7 @@ class CliLLM:
         auth = self._auth()
         base = {"name": self.model, "where": self.where}
         if auth is None:
-            return {**base, "ok": False, "message": INSTALL}
+            return {**base, "ok": False, "message": INSTALL if self._missing else NO_ACCOUNT}
         if not auth.get("loggedIn"):
             return {**base, "ok": False, "message": LOGIN}
         return {**base, "ok": True, "message": "로그인됨"}
@@ -145,6 +158,20 @@ class CliLLM:
         return [*self.command, "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                 "--tools", ",".join(self.allowed_tools), "--setting-sources", "", "--strict-mcp-config",
                 "--no-session-persistence", "--model", self._alias, "--system-prompt-file", system_file]
+
+    def _check_init(self, event: dict) -> None:
+        """시작 정보가 도구 목록을 말하지 않으면 격리를 확인할 수 없다. CLI 판이 바뀌어 칸 이름이 달라져도 닫힌 쪽으로 실패한다."""
+        tools = event.get("tools")
+        if not isinstance(tools, list):
+            raise LLMError("안전 검사에 걸려 답을 멈췄어요(시작 정보에 도구 목록이 없음)", retryable=False)
+        self._guard(tools)
+        if event.get("mcp_servers"):
+            raise LLMError("안전 검사에 걸려 답을 멈췄어요(MCP 서버가 연결됨)", retryable=False)
+
+    @staticmethod
+    def _require_init(seen: bool) -> None:
+        if not seen:
+            raise LLMError("안전 검사에 걸려 답을 멈췄어요(시작 정보를 받기 전에 답이 옴)", retryable=False)
 
     def _guard(self, tools) -> None:
         extra = [str(t) for t in tools or [] if t not in self.allowed_tools]
@@ -158,17 +185,20 @@ class CliLLM:
             return LLMError(f"Claude 사용 한도에 닿았어요. {when} 뒤에 다시 쓸 수 있어요", retryable=True)
         auth = self._auth(fresh=True)
         if auth is None:
-            return LLMError(INSTALL, retryable=True)
+            return LLMError(INSTALL if self._missing else NO_ACCOUNT, retryable=True)
         if not auth.get("loggedIn"):
             return LLMError(LOGIN, retryable=True)
         return LLMError(f"Claude CLI 오류: {str(result.get('result') or '')[:300]}", retryable=True)
 
-    async def _attempt(self, system: str, body: str):
+    async def _attempt(self, system: str, body: str, nonce: str, tool_names: Sequence[str]):
         """한 번 실행. 글 조각을 흘리고 마지막에 TurnEnd 하나."""
         self.workdir.mkdir(parents=True, exist_ok=True)
         auth = await asyncio.to_thread(self._auth)
-        scrub = Scrubber([(auth or {}).get("email"), str(self.workdir), self.workdir.as_posix()])
-        tags = ToolTagFilter()
+        if auth is None and not self._account_read:
+            # 이메일을 모르면 가릴 수 없다. 이슈 본문에 들어가지 않게 실행하지 않는다
+            raise LLMError(INSTALL if self._missing else NO_ACCOUNT, retryable=True)
+        scrub = Scrubber([self._email, str(self.workdir), self.workdir.as_posix()])
+        tags = ToolTagFilter(nonce, tool_names)
         self.last_limit = None
         # 지시문은 파일로 넘긴다. 명령줄로 넘기면 Windows 길이 제한(약 3만 2천 자)에 걸린다
         handle, system_file = tempfile.mkstemp(prefix="system-", suffix=".txt", dir=self.workdir)
@@ -184,7 +214,7 @@ class CliLLM:
                 raise LLMError(INSTALL, retryable=True) from e
             lines, stderr_tail = self._pump(proc, body)
             text: list[str] = []
-            usage, result, deltas = None, None, 0
+            usage, result, deltas, seen_init = None, None, 0, False
             deadline = time.monotonic() + self.total_timeout
             while True:
                 try:
@@ -200,17 +230,22 @@ class CliLLM:
                     continue   # 업데이트 안내 같은 줄
                 kind = event.get("type")
                 if kind == "system" and event.get("subtype") == "init":
-                    self._guard(event.get("tools"))
-                    if event.get("mcp_servers"):
-                        raise LLMError("안전 검사에 걸려 답을 멈췄어요(MCP 서버가 연결됨)", retryable=False)
+                    self._check_init(event)
+                    seen_init = True
                 elif kind == "assistant":
+                    self._require_init(seen_init)
                     self._guard(b.get("name") for b in (event.get("message") or {}).get("content", [])
-                                if isinstance(b, dict) and b.get("type") == "tool_use")
+                                if isinstance(b, dict) and b.get("type") in TOOL_BLOCKS)
                 elif kind == "rate_limit_event":
                     self.last_limit = event.get("rate_limit_info") or {}
                 elif kind == "stream_event":
-                    delta = (event.get("event") or {}).get("delta") or {}
+                    inner = event.get("event") or {}
+                    block = inner.get("content_block") or {}
+                    if block.get("type") in TOOL_BLOCKS:   # 도구가 끝나기 전, 시작 조각에서 멈춘다
+                        self._guard([block.get("name")])
+                    delta = inner.get("delta") or {}
                     if delta.get("type") == "text_delta":
+                        self._require_init(seen_init)
                         deltas += 1
                         if out := scrub.feed(tags.feed(delta.get("text") or "")):
                             text.append(out)
@@ -221,8 +256,9 @@ class CliLLM:
             if result is None:
                 await asyncio.to_thread(proc.wait)
                 raise LLMError(f"Claude CLI가 멈췄어요(종료 코드 {proc.returncode}): {''.join(stderr_tail)[-300:]}", retryable=True)
-            if result.get("is_error"):
+            if result.get("is_error"):   # 로그인 실패는 시작 정보 없이 올 수 있다. 내보낸 글이 없으므로 안전하다
                 raise await asyncio.to_thread(self._failure, result)
+            self._require_init(seen_init)
             if not deltas and result.get("result"):
                 if out := scrub.feed(tags.feed(result["result"])):
                     text.append(out)
@@ -280,18 +316,20 @@ class CliLLM:
 
     async def stream(self, messages, tools, meta=None):
         must = bool(tools) and bool(meta and meta.get("tool_choice") == "required")
-        system, body = render_prompt(messages, tools, must_call=must)
+        nonce = new_nonce()
+        names = [(t.get("function") or {}).get("name") for t in tools or []]
+        system, body = render_prompt(messages, tools, must_call=must, nonce=nonce)
         async with self._semaphore:
             if not must:
                 # 호출한 쪽이 닫으면(답 멈추기) 안쪽 실행도 바로 닫아 프로세스를 끝낸다
-                async with aclosing(self._attempt(system, body)) as parts:
+                async with aclosing(self._attempt(system, body, nonce, names)) as parts:
                     async for part in parts:
                         yield part
                 return
             # 도구를 꼭 불러야 하는 호출: 다시 물을 수 있어 글을 쌓아 둔다(글이 두 번 나가지 않게)
-            parts = [p async for p in self._attempt(system, body)]
+            parts = [p async for p in self._attempt(system, body, nonce, names)]
             if not parts[-1].tool_calls:
-                again = f"{body}\n\n[user] 도구를 아직 부르지 않았다. 지금 도구를 불러라."
-                parts = [p async for p in self._attempt(system, again)]
+                again = f'{body}\n\n<msg-{nonce} role="user">\n도구를 아직 부르지 않았다. 지금 도구를 불러라.\n</msg-{nonce}>'
+                parts = [p async for p in self._attempt(system, again, nonce, names)]
             for part in parts:
                 yield part

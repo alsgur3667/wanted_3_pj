@@ -40,10 +40,12 @@ class Rig:
         self.tmp = tmp_path
         self.record = tmp_path / "record.jsonl"
 
-    def make(self, runs, auth=None, fake=FAKE, workdir=None, **kw) -> CliLLM:
+    def make(self, runs, auth=None, fake=FAKE, workdir=None, auth_raw=None, **kw) -> CliLLM:
         plan = {"runs": runs, "record": str(self.record)}
         if auth is not None:
             plan["auth"] = auth
+        if auth_raw is not None:
+            plan["auth_raw"] = auth_raw
         path = self.tmp / "plan.json"
         path.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
         env = {**os.environ, "FAKE_CLAUDE_PLAN": str(path), "ANTHROPIC_API_KEY": "sk-x", "OPENAI_API_KEY": "sk-y",
@@ -57,6 +59,11 @@ class Rig:
 @pytest.fixture
 def rig(tmp_path):
     return Rig(tmp_path)
+
+
+@pytest.fixture(autouse=True)
+def _fixed_nonce(monkeypatch):
+    monkeypatch.setattr("agent_host.cli_llm.new_nonce", lambda: "N0")
 
 
 async def _drain(llm, messages=USER, tools=(), meta=None):
@@ -104,7 +111,7 @@ async def test_고정_인자와_환경으로_실행한다(rig):
     assert _value(argv, "--model") == "sonnet"
     assert not {"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CLAUDECODE"} & set(call["env"])
     assert Path(call["cwd"]).name == "empty"
-    assert call["system"].startswith("지시") and call["stdin"] == "[user] 안녕"
+    assert call["system"].startswith("지시") and 'role="user"' in call["stdin"] and "안녕" in call["stdin"]
 
 
 @pytest.mark.anyio
@@ -116,7 +123,7 @@ async def test_지시문_임시_파일을_남기지_않는다(rig):
 
 @pytest.mark.anyio
 async def test_도구_태그를_ToolCall로_돌려준다(rig):
-    text = '등록할게요<tool_call>{"name": "a__t", "arguments": {"x": 1}}</tool_call>'
+    text = '등록할게요<tool_call id="N0">{"name": "a__t", "arguments": {"x": 1}}</tool_call>'
     parts = await _drain(rig.make([{"events": [INIT, delta(text), done(text)]}]), tools=[TOOL])
     assert _text(parts) == "등록할게요"
     end = parts[-1]
@@ -136,6 +143,44 @@ async def test_시작_정보에_도구가_있으면_멈춘다(rig):
         await _drain(llm)
     assert e.value.retryable is False and "안전 검사" in str(e.value) and "Bash" in str(e.value)
     assert _gone(rig.calls()[0]["pid"])
+
+
+@pytest.mark.anyio
+async def test_시작_정보_없이_글이_오면_멈춘다(rig):
+    with pytest.raises(LLMError) as e:
+        await _drain(rig.make([{"events": [delta("먼저 온 글"), INIT, done("x")]}]))
+    assert e.value.retryable is False and "안전 검사" in str(e.value)
+
+
+@pytest.mark.anyio
+async def test_시작_정보_없이_끝나면_멈춘다(rig):
+    with pytest.raises(LLMError) as e:
+        await _drain(rig.make([{"events": [done("x")]}]))
+    assert e.value.retryable is False and "안전 검사" in str(e.value)
+
+
+@pytest.mark.anyio
+async def test_시작_정보에_도구_칸이_없으면_멈춘다(rig):
+    with pytest.raises(LLMError) as e:
+        await _drain(rig.make([{"events": [{"type": "system", "subtype": "init", "mcp_servers": []}, done("x")]}]))
+    assert e.value.retryable is False and "안전 검사" in str(e.value)
+
+
+@pytest.mark.anyio
+async def test_도구_시작_조각이_오면_바로_멈춘다(rig):
+    start = {"type": "stream_event", "event": {"type": "content_block_start",
+             "content_block": {"type": "tool_use", "name": "Bash"}}}
+    with pytest.raises(LLMError) as e:
+        await _drain(rig.make([{"events": [INIT, start], "hang": True}]))
+    assert e.value.retryable is False and "Bash" in str(e.value) and _gone(rig.calls()[0]["pid"])
+
+
+@pytest.mark.anyio
+async def test_서버_도구_호출도_멈춘다(rig):
+    use = {"type": "assistant", "message": {"content": [{"type": "server_tool_use", "name": "web_search"}]}}
+    with pytest.raises(LLMError) as e:
+        await _drain(rig.make([{"events": [INIT, use, done("x")]}]))
+    assert e.value.retryable is False and "web_search" in str(e.value)
 
 
 @pytest.mark.anyio
@@ -181,11 +226,56 @@ async def test_별칭을_바꾸면_다음_호출부터_쓴다(rig):
 @pytest.mark.anyio
 async def test_로그인_이메일을_답과_도구_인자에서_가린다(rig):
     text = 'me@exam'
-    rest = 'ple.invalid 보고<tool_call>{"name": "a__t", "arguments": {"b": "me@example.invalid"}}</tool_call>'
+    rest = 'ple.invalid 보고<tool_call id="N0">{"name": "a__t", "arguments": {"b": "me@example.invalid"}}</tool_call>'
     parts = await _drain(rig.make([{"events": [INIT, delta(text), delta(rest), done(text + rest)]}]), tools=[TOOL])
     assert "me@example.invalid" not in _text(parts) and "[가림]" in _text(parts)
     assert "me@example.invalid" not in parts[-1].text
     assert json.loads(parts[-1].tool_calls[0].arguments) == {"b": "[가림]"}
+
+
+@pytest.mark.anyio
+async def test_대문자_이메일과_인자의_경로도_가린다(rig):
+    empty = rig.tmp / "empty"
+    args = json.dumps({"p": str(empty), "m": "ME@EXAMPLE.INVALID"})
+    text = f'<tool_call id="N0">{{"name": "a__t", "arguments": {args}}}</tool_call>'
+    parts = await _drain(rig.make([{"events": [INIT, delta(text), done(text)]}]), tools=[TOOL])
+    assert json.loads(parts[-1].tool_calls[0].arguments) == {"p": "[가림]", "m": "[가림]"}
+
+
+@pytest.mark.anyio
+async def test_계정을_한_번도_못_읽으면_실행하지_않는다(rig):
+    with pytest.raises(LLMError) as e:
+        await _drain(rig.make([{"events": [INIT, delta("me@example.invalid"), done()]}], auth_raw="not json"))
+    assert e.value.retryable is True and "계정" in str(e.value)
+    assert not rig.record.exists()
+
+
+@pytest.mark.anyio
+async def test_계정을_못_읽게_돼도_마지막_이메일을_가린다(rig):
+    run = {"events": [INIT, delta("me@example.invalid 보고"), done()]}
+    llm = rig.make([run], auth={"loggedIn": True, "email": "me@example.invalid"})
+    await _drain(llm)
+    plan = rig.tmp / "plan.json"
+    data = json.loads(plan.read_text(encoding="utf-8"))
+    data["auth_raw"] = "not json"
+    plan.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    llm._auth_cache = None
+    parts = await _drain(llm)
+    assert "me@example.invalid" not in parts[-1].text and "[가림]" in parts[-1].text
+
+
+@pytest.mark.anyio
+async def test_제공하지_않은_도구의_태그는_실행되지_않는다(rig):
+    text = '<tool_call id="N0">{"name": "b__secret", "arguments": {}}</tool_call>'
+    parts = await _drain(rig.make([{"events": [INIT, delta(text), done(text)]}]), tools=[TOOL])
+    assert parts[-1].tool_calls == []
+
+
+@pytest.mark.anyio
+async def test_임의값이_지시문_입력_태그에_같게_들어간다(rig):
+    await _drain(rig.make([{"events": [INIT, done("x")]}]), tools=[TOOL])
+    call = rig.calls()[0]
+    assert '<tool_call id="N0">' in call["system"] and "msg-N0" in call["stdin"]
 
 
 @pytest.mark.anyio
@@ -197,7 +287,7 @@ async def test_작업_폴더_경로를_가린다(rig):
 
 @pytest.mark.anyio
 async def test_must_call이면_도구가_없을_때_한_번_다시_묻는다(rig):
-    tag = '<tool_call>{"name": "a__t", "arguments": {}}</tool_call>'
+    tag = '<tool_call id="N0">{"name": "a__t", "arguments": {}}</tool_call>'
     llm = rig.make([{"events": [INIT, delta("찾아봤어요"), done("찾아봤어요")]},
                     {"events": [INIT, delta(tag), done(tag)]}])
     parts = await _drain(llm, tools=[TOOL], meta={"tool_choice": "required"})
@@ -302,7 +392,7 @@ async def test_긴_지시문도_실행된다(rig):
     long = "가" * 40_000
     await _drain(rig.make([{"events": [INIT, done("x")]}]), [{"role": "system", "content": long}, USER[1]])
     call = rig.calls()[0]
-    assert call["system"] == long and long not in " ".join(call["argv"])
+    assert call["system"].startswith(long) and long not in " ".join(call["argv"])
 
 
 @pytest.mark.anyio

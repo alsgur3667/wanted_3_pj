@@ -274,12 +274,38 @@ def test_고른_모델을_저장해_다음_시작에_쓴다(tmp_path):
     assert again.choice == "gpt"
 
 
-def test_LLM_DEFAULT는_저장값보다_앞선다(tmp_path):
+def test_LLM_FORCE만_저장값보다_앞선다(tmp_path):
+    _app_env(tmp_path, SwitchLLM({"server": _server(), "gpt": _gpt()}, "server")).put(
+        "/model/choice", json={"choice": "gpt"}, headers=H)
+    forced = SwitchLLM({"server": _server(), "gpt": _gpt()}, "server")
+    _app_env(tmp_path, forced, {"LLM_FORCE": "server"})
+    assert forced.choice == "server"
+
+
+def test_env의_LLM_DEFAULT는_저장값을_덮지_않는다(tmp_path):
     _app_env(tmp_path, SwitchLLM({"server": _server(), "gpt": _gpt()}, "server")).put(
         "/model/choice", json={"choice": "gpt"}, headers=H)
     again = SwitchLLM({"server": _server(), "gpt": _gpt()}, "server")
     _app_env(tmp_path, again, {"LLM_DEFAULT": "server"})
-    assert again.choice == "server"
+    assert again.choice == "gpt"
+
+
+def test_시작_값은_LLM_FORCE가_LLM_DEFAULT보다_앞선다():
+    env = {"LLM_SERVER_BASE_URL": "http://x/v1", "LLM_GPT_API_KEY": "k", "LLM_DEFAULT": "server", "LLM_FORCE": "gpt"}
+    assert models_from_env(env)[1] == "gpt"
+
+
+def test_OPENAI_한_벌은_cli가_있어도_쓸_수_있고_기본값이다(monkeypatch):
+    monkeypatch.setattr(CliLLM, "logged_in", lambda self: False)
+    models, choice = models_from_env({"OPENAI_API_KEY": "k", "OPENAI_MODEL": "m"}, which=_found)
+    assert set(models) == {"cli", "gpt"} and choice == "gpt" and models["gpt"].model == "m"
+    models, choice = models_from_env({"OPENAI_API_KEY": "k", "OPENAI_MODEL": "m", "OPENAI_BASE_URL": "http://x/v1"}, which=_found)
+    assert set(models) == {"cli", "server"} and choice == "server" and models["server"].base_url == "http://x/v1"
+
+
+def test_LLM_설정이_있으면_OPENAI_한_벌은_더하지_않는다():
+    models, _ = models_from_env({"LLM_GPT_API_KEY": "k", "OPENAI_API_KEY": "o", "OPENAI_MODEL": "m"}, which=_found)
+    assert set(models) == {"cli", "gpt"} and models["gpt"].api_key == "k"
 
 
 def test_저장값이_지금_없는_모델이면_무시하고_켠다(tmp_path):
