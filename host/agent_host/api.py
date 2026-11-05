@@ -350,7 +350,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
 
     @app.get("/health")
     async def health():
-        return {"ok": True}
+        return {"ok": True, "service": "agent-host"}
 
     @app.get("/agents")
     async def agents(preset_id: str = DEFAULT_PRESET):

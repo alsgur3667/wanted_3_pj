@@ -82,7 +82,7 @@ def test_다른_Host_헤더는_거부한다_DNS_리바인딩(tmp_path):
 
 def test_health는_헤더_없이_된다(tmp_path):
     client, _ = make_client(tmp_path)
-    assert client.get("/health").json() == {"ok": True}
+    assert client.get("/health").json() == {"ok": True, "service": "agent-host"}
 
 
 def test_agents는_fileflow와_필수_설정_누락을_보여준다(tmp_path):

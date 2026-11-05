@@ -1,3 +1,4 @@
+import 'package:agent_desktop/host/host_supervisor.dart';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -66,6 +67,7 @@ class FakeHost {
   };
   final List<Map<String, dynamic>> demoResets = [];
   // 모델 전환(GET · PUT /model/choice). options 를 비우면 바꿀 수 없는 호스트
+  bool healthy = true;
   Map<String, dynamic> cliModel = {'available': false, 'alias': null, 'options': ['haiku', 'sonnet', 'opus']};
   Map<String, dynamic> modelChoice = {
     'choice': 'server',
@@ -144,7 +146,7 @@ class FakeHost {
           bodies.add(jsonDecode(req.body) as Map<String, dynamic>);
           return json({'ok': true}, 201);
         }
-        if (path == '/health') return json({'ok': true});
+        if (path == '/health') return healthy ? json({'ok': true}) : http.Response('', 500);
         if (path == '/presets') {
           return json([
             {'id': 'dev', 'name': '개발자', 'agents': []},
@@ -506,6 +508,46 @@ void main() {
     final ctrl = await signedIn(FakeHost(), 'hyunwoo');
     await ctrl.refreshStatus();
     expect(ctrl.canPickCliModel, isFalse);
+  });
+
+  test('checkHost는 연결 확인 전에 호스트를 켠다', () async {
+    final host = FakeHost();
+    var started = false;
+    final sup = HostSupervisor(
+      'http://127.0.0.1:8765',
+      probe: () async {
+        started = true;
+        return HostProbe.ours;
+      },
+      findHost: () => null,
+      pythonExists: (_) => true,
+      start: (_, __) async {},
+      readLog: () async => '',
+      delay: () async {},
+    );
+    final ctrl = ChatController(HostClient(client: host.client), pollEvery: null, supervisor: sup);
+    await ctrl.checkHost();
+    expect(started, isTrue);
+    expect(ctrl.connected, isTrue);
+    expect(ctrl.hostMessage, isNull);
+  });
+
+  test('호스트를 못 켜면 이유와 기록을 내준다', () async {
+    final host = FakeHost();
+    final sup = HostSupervisor(
+      'http://127.0.0.1:8765',
+      probe: () async => HostProbe.down,
+      findHost: () => 'C:/h',
+      pythonExists: (_) => true,
+      start: (_, __) async {},
+      readLog: () async => 'Traceback',
+      delay: () async {},
+      attempts: 1,
+    );
+    final ctrl = ChatController(HostClient(client: host.client), pollEvery: null, supervisor: sup);
+    await ctrl.checkHost();
+    expect(ctrl.hostMessage, contains('켜지지'));
+    expect(ctrl.hostLogTail, 'Traceback');
   });
 
   test('모델을 바꿀 수 없는 호스트면 고를 것이 없다', () async {

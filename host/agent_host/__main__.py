@@ -3,6 +3,7 @@
 서버 호스트로 띄울 때만 환경 변수로 바꾼다(없으면 지금과 같다):
   AGENT_HOST_BIND · AGENT_HOST_PORT · AGENT_HOST_DB — 바인딩 · 포트 · DB 위치
   AGENT_HOST_AGENTS(쉼표로 켤 직원, 예: tracker) · AGENT_HOST_CLIENT(모델 호출 기록의 «보낸 쪽», 기본 local-host)
+  AGENT_HOST_PARENT_PID · AGENT_HOST_LOG — 앱이 띄울 때 넘긴다. 앱이 사라지면 끝나고, 기록을 이 파일에 남긴다
   CALL_LOG_URL — 호출 기록을 보낼 게이트웨이. OpenAI 로 바로 가는 LLM 호출과 STT · 임베딩 호출(#187)을 보낸다
                  (못 보내면 모아 두었다가 다시, agent_host/call_log.py)
 """
@@ -21,6 +22,7 @@ from agent_host.api import create_app
 from agent_host.call_log import (ServiceLog, call_log_from_env, call_sender_from_env, start_background,
                                  turn_log_from_env, wrap_for_log)
 from agent_host.llm import OpenAILLM, SwitchLLM, models_from_env
+from agent_host.parent_watch import end_this_process, parent_pid_from_env, redirect_output, watch_parent
 
 HOST_DIR = Path(__file__).resolve().parent.parent
 
@@ -51,6 +53,11 @@ def llm_from_env(env: Mapping[str, str], db_path: Path, which=lambda _: None):
 
 
 def main() -> None:
+    # 앱이 띄운 호스트(HostSupervisor): 창이 없으니 기록은 파일로, 앱이 사라지면 함께 끝난다
+    if log_path := os.getenv("AGENT_HOST_LOG"):
+        redirect_output(Path(log_path))
+    if (parent := parent_pid_from_env(os.environ)) is not None:
+        watch_parent(parent, end_this_process)
     load_dotenv(HOST_DIR / ".env")
     s = settings(os.environ)
     # 호출 기록을 팀 서버 게이트웨이로 보낸다(CALL_LOG_URL, 못 보내면 모아 두었다가 다시). STT · 임베딩은 늘 호스트가 남긴다

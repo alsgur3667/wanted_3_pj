@@ -67,8 +67,19 @@ class _LoginPageState extends State<LoginPage> {
           Text('팀 전담 AI 매니저에 로그인', style: TextStyle(fontSize: 17, color: c.muted)),
           const SizedBox(height: 28),
           if (!ctrl.connected) ...[
-            Text(ctrl.checking ? '호스트에 연결하는 중…' : '호스트에 연결되지 않았어요 — run_host.bat을 실행했는지 확인해 주세요',
+            Text(ctrl.hostMessage ?? (ctrl.checking ? '호스트에 연결하는 중…' : '호스트에 연결되지 않았어요 — run_host.bat을 실행했는지 확인해 주세요'),
                 style: TextStyle(color: c.danger)),
+            if (ctrl.hostLogTail != null)
+              TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => AlertDialog(
+                    title: const Text('호스트 기록'),
+                    content: SizedBox(width: 640, child: SingleChildScrollView(child: SelectableText(ctrl.hostLogTail!))),
+                  ),
+                ),
+                child: const Text('자세히'),
+              ),
             TextButton(onPressed: ctrl.checking ? null : ctrl.checkHost, child: const Text('다시 시도')),
           ] else
             Wrap(spacing: 20, runSpacing: 20, crossAxisAlignment: WrapCrossAlignment.start, children: [

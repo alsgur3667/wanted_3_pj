@@ -19,8 +19,9 @@
    OPENAI_MODEL=cyankiwi/Qwen3-VL-8B-Instruct-AWQ-4bit
    OPENAI_API_KEY=local
    ```
-3. `run_host.bat`으로 호스트를 켠다. `http://127.0.0.1:8765/health`가 `{"ok":true}`면 된다. `host\.venv`가 없거나 호스트가 오류로 멈추면 이유를 보이고 창을 닫지 않는다.
-4. `run_app.bat`으로 앱을 빌드하고 연다.
+3. `start_app.bat`을 연다. 처음 한 번은 앱을 빌드하고, 그 뒤에는 만들어진 앱을 바로 연다. 호스트는 앱이 창 없이 켜고, 앱을 끄면 함께 끝난다. 실패하면 이유와 «다시 시도»가 앱에 보이고, 기록은 `%LOCALAPPDATA%\AgentHost\host.log`에 남는다.
+
+개발할 때는 `run_host.bat`으로 호스트를 따로 켜고 `run_app.bat`으로 앱을 다시 빌드해 연다. 따로 켠 호스트는 앱을 닫아도 그대로 있다. `http://127.0.0.1:8765/health`가 `{"ok":true,"service":"agent-host"}`면 호스트가 떠 있는 것이다.
 
 ## 문서
 
