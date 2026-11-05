@@ -278,7 +278,7 @@ def propose_layout(
 
 @tool
 def answer_layout(ctx: ToolContext, plan_id: str, question: int, option: int) -> dict:
-    """승인 카드에서 고른 질문 보기(option은 0부터)를 계획에 반영한다. 앱이 부른다."""
+    """승인 카드에서 고른 질문 보기(option은 0부터)를 계획에 반영한다. 앱이 부른다. 매니저는 부르지 않는다."""
     plan = _layout(ctx, plan_id)
     try:
         layout.answer(plan, question, option)

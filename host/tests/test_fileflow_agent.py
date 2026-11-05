@@ -350,3 +350,14 @@ def test_propose_schema_inlined():
     assert item["type"] == "object" and set(item["properties"]) == {"item", "to"}
     question = params["properties"]["questions"]["items"]
     assert question["properties"]["options"]["type"] == "array"
+
+
+def test_files_prompt_and_answer_tool_rules() -> None:
+    """후보 밖 새 위치는 질문 보기로만, answer_layout은 매니저가 부르지 않는다(설계 4.2 · 4.4)."""
+    host = Path(__file__).parent.parent
+    prompt = (host / "prompts" / "nodes" / "files" / "prompt.md").read_text(encoding="utf-8")
+    assert "후보 밖 새 위치는 질문의 보기로만 제안한다" in prompt
+    source = (host / "agents" / "fileflow" / "agent.py").read_text(encoding="utf-8")
+    start = source.index("def answer_layout(")
+    docstring = source[start:source.index('"""', source.index('"""', start) + 3)]
+    assert "매니저는 부르지 않는다" in docstring
