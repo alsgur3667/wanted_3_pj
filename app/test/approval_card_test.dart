@@ -58,4 +58,75 @@ void main() {
     final row = find.ancestor(of: find.text('줄 하나\n줄 둘\n줄 셋'), matching: find.byType(SelectableText));
     expect(tester.getSize(row.first).height, greaterThan(32));
   });
+
+  group('파일 정리 카드', () {
+    Map<String, dynamic> view(int open) => {
+          'plan_id': 'p1',
+          'root': r'C:\Users\u\Downloads',
+          'before': [
+            {'name': 'data.zip', 'dir': false, 'mark': open > 0 ? 'ask' : null, 'item': 1},
+          ],
+          'after': [
+            {
+              'name': '다운로드',
+              'path': r'C:\Users\u\Downloads',
+              'dir': true,
+              'mark': 'remain',
+              'children': [
+                {'name': 'data.zip', 'dir': false, 'item': 1, 'mark': open > 0 ? 'ask' : 'keep', 'note': '사용자 선택'},
+              ],
+            },
+          ],
+          'questions': [
+            {
+              'id': 1,
+              'item': 1,
+              'text': 'data.zip은 어디에 둘까요?',
+              'options': ['문서/압축', '그대로 두기'],
+              'choice': open > 0 ? null : 1,
+            },
+          ],
+          'open': open,
+          'summary': '0개 이동',
+        };
+
+    Future<List<bool>> pump(WidgetTester tester, ApprovalCard card) async {
+      final decided = <bool>[];
+      await tester.pumpWidget(wrap(ApprovalCardView(card: card, agentName: '파일 정리 담당', onDecide: decided.add)));
+      return decided;
+    }
+
+    FilledButton button(WidgetTester tester) => tester.widget<FilledButton>(find.byType(FilledButton));
+
+    testWidgets('질문이 남으면 이대로 정리 버튼이 잠긴다', (tester) async {
+      final card = ApprovalCard('a1', 'c1', '정리 계획', TableData(['a', 'b'], [['x', 'y']]))..layout = view(1);
+      await pump(tester, card);
+      expect(find.text('이대로 정리 (질문 1개 남음)'), findsOneWidget);
+      expect(button(tester).onPressed, isNull);
+      expect(find.textContaining('미리보기'), findsNothing); // 표 펼치기는 숨긴다
+      expect(find.text('data.zip은 어디에 둘까요?'), findsOneWidget);
+    });
+
+    testWidgets('질문이 없으면 이대로 정리로 승인한다', (tester) async {
+      final card = ApprovalCard('a1', 'c1', '정리 계획', null)..layout = view(0);
+      final decided = await pump(tester, card);
+      expect(button(tester).onPressed, isNotNull);
+      await tester.tap(find.text('이대로 정리'));
+      expect(decided, [true]);
+    });
+
+    testWidgets('답하는 중에는 이대로 정리를 누를 수 없다', (tester) async {
+      final card = ApprovalCard('a1', 'c1', '정리 계획', null)
+        ..layout = view(0)
+        ..answering = true;
+      await pump(tester, card);
+      expect(button(tester).onPressed, isNull);
+    });
+
+    testWidgets('layout 이 없는 카드는 예전 그대로 승인하고 실행', (tester) async {
+      await pump(tester, ApprovalCard('a1', 'c1', '할 일을 만든다', null));
+      expect(find.text('승인하고 실행'), findsOneWidget);
+      expect(find.textContaining('이대로 정리'), findsNothing);
+    });
+  });
 }

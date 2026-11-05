@@ -58,6 +58,11 @@ class FakeHost {
     'gpu': {'available': false, 'message': '서버 감시 도구 연결 전'},
   };
   final List<Map<String, dynamic>> saved = [];
+  // 승인 결정(POST /approvals/{id}) · 파일 정리 답(POST /tools/fileflow/answer_layout)
+  final List<Map<String, dynamic>> approvals = [];
+  final List<Map<String, dynamic>> toolArgs = [];
+  String? answerError; // 있으면 answer_layout 에 422 와 이 이유로 답한다
+  Map<String, dynamic> answerView = {'plan_id': 'p9', 'open': 0, 'questions': [], 'before': [], 'after': []};
   // 시연 기록 정리(GET · POST /demo/reset). 받은 POST 본문을 남긴다
   Map<String, dynamic> demoPlan = {
     'github': {'repo': 'o/demo', 'issues': [{'number': 44, 'title': '쿠폰 적용 후 결제 금액 이상'}]},
@@ -313,6 +318,15 @@ class FakeHost {
           return http.Response.bytes(utf8.encode('event: done\ndata: {"type": "done"}\n\n'), 200,
               headers: {'content-type': 'text/event-stream'});
         }
+        if (path.startsWith('/approvals/') && req.method == 'POST') {
+          approvals.add({'id': path.split('/').last, ...(jsonDecode(req.body) as Map).cast<String, dynamic>()});
+          return json({'ok': true});
+        }
+        if (path == '/tools/fileflow/answer_layout') {
+          toolArgs.add(((jsonDecode(req.body) as Map)['args'] as Map).cast<String, dynamic>());
+          if (answerError != null) return json({'detail': answerError}, 422);
+          return json({'summary': '정리 계획', 'table': null, 'view': answerView});
+        }
         return http.Response('없음', 404);
       });
 }
@@ -527,5 +541,47 @@ void main() {
     final shown = ctrl.timeline.items.whereType<UserMessage>().last;
     expect(shown.images.single['id'], 'abc.png'); // 다시 불러와 미리보기 주소 · 글자를 받는다
     expect(shown.images.single['text'], contains('오류 500'));
+  });
+
+  group('파일 정리 승인 카드', () {
+    ApprovalCard layoutCard() => ApprovalCard('ap1', 'call1', '정리 계획', null)
+      ..layout = {'plan_id': 'p9', 'open': 1, 'questions': [], 'before': [], 'after': []};
+
+    test('answer success replaces view', () async {
+      final host = FakeHost();
+      final ctrl = await signedIn(host, 'jisoo');
+      final card = layoutCard();
+      var notified = 0;
+      ctrl.addListener(() => notified++);
+      await ctrl.answerLayout(card, 1, 0);
+      expect(host.toolArgs.single, {'plan_id': 'p9', 'question': 1, 'option': 0});
+      expect(card.layout!['open'], 0);
+      expect(card.layoutError, isNull);
+      expect(card.answering, isFalse);
+      expect(notified, greaterThanOrEqualTo(2)); // 답하는 중 · 끝
+    });
+
+    test('answer failure keeps previous view', () async {
+      final host = FakeHost()..answerError = '시스템 폴더로는 옮기지 않는다';
+      final ctrl = await signedIn(host, 'jisoo');
+      final card = layoutCard();
+      final before = card.layout;
+      await ctrl.answerLayout(card, 1, 0);
+      expect(card.layout, same(before));
+      expect(card.layoutError, '답을 반영하지 못했어요: 시스템 폴더로는 옮기지 않는다');
+      expect(card.answering, isFalse);
+    });
+
+    test('고칠 부분을 적으면 승인을 거절하고 그 말을 보낸다', () async {
+      final host = FakeHost();
+      final ctrl = await signedIn(host, 'jisoo');
+      await ctrl.open('c1');
+      final card = layoutCard();
+      ctrl.timeline.items.add(card);
+      await ctrl.reviseLayout(card, '회의록은 문서/회의로');
+      expect(host.approvals.single, {'id': 'ap1', 'approve': false});
+      expect(card.decided, isFalse);
+      expect(host.messages['c1']!.last['content'], '회의록은 문서/회의로');
+    });
   });
 }

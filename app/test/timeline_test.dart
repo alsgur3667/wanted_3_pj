@@ -139,4 +139,16 @@ void main() {
     final saved = Timeline.fromHistory([{'role': 'turn_log', ...log, 'prompt_tokens': null, 'completion_tokens': null}]);
     expect((saved.items.single as TurnLogItem).log.summary, '통역 담당 · change@3 · 모델 3번 · 토큰 모름 · 4.2초');
   });
+
+  test('승인 요청의 view 는 카드의 layout 이 되고, 없으면 null', () {
+    final t = Timeline();
+    t.apply(ev('approval_request', {
+      'approval_id': 'a1', 'call_id': 'c1', 'summary': 's', 'table': null,
+      'view': {'plan_id': 'p1', 'open': 2},
+    }));
+    t.apply(ev('approval_request', {'approval_id': 'a2', 'call_id': 'c2', 'summary': 's', 'table': null, 'view': null}));
+    final cards = t.items.whereType<ApprovalCard>().toList();
+    expect(cards.first.layout, {'plan_id': 'p1', 'open': 2});
+    expect(cards.last.layout, isNull);
+  });
 }

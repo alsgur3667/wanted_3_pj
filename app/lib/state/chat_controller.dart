@@ -793,4 +793,50 @@ class ChatController extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  /// 파일 정리 카드의 질문에 답한다(question 은 질문 id, option 은 보기 순서 0부터). 실패하면 앞 구조를 그대로 둔다
+  Future<void> answerLayout(ApprovalCard card, int question, int option) async {
+    final planId = card.layout?['plan_id'];
+    if (planId == null || card.answering) return;
+    card.answering = true;
+    card.layoutError = null;
+    notifyListeners();
+    try {
+      final out = await (conversationId == null ? client : _hostFor(conversationId!))
+          .runTool('fileflow', 'answer_layout', {'plan_id': planId, 'question': question, 'option': option});
+      final view = out['view'];
+      if (view is Map) {
+        card.layout = view.cast<String, dynamic>();
+      } else {
+        card.layoutError = '답을 반영하지 못했어요: 새 구조를 받지 못했어요';
+      }
+    } on Exception catch (e) {
+      card.layoutError = '답을 반영하지 못했어요: $e';
+    } finally {
+      card.answering = false;
+      notifyListeners();
+    }
+  }
+
+  /// 파일 정리 카드에서 고칠 부분을 적었다: 이번 계획은 거절하고 그 말을 보통 메시지로 보낸다
+  Future<void> reviseLayout(ApprovalCard card, String text) async {
+    await approve(card.approvalId, false);
+    await _untilIdle(); // 거절을 받은 차례가 끝나야 다음 말을 보낼 수 있다
+    await send(text);
+  }
+
+  Future<void> _untilIdle() async {
+    if (!busy) return;
+    final idle = Completer<void>();
+    void check() {
+      if (!busy && !idle.isCompleted) idle.complete();
+    }
+
+    addListener(check);
+    try {
+      await idle.future.timeout(const Duration(minutes: 2), onTimeout: () {});
+    } finally {
+      removeListener(check);
+    }
+  }
 }

@@ -3,15 +3,27 @@ import 'package:flutter/material.dart';
 import '../../api/events.dart';
 import '../../state/timeline.dart';
 import '../theme.dart';
+import 'layout_view.dart';
 import 'result_table.dart';
 
 /// 승인 카드. 응답하기 전까지 대화가 멈춰 있다.
 class ApprovalCardView extends StatefulWidget {
-  const ApprovalCardView({super.key, required this.card, required this.agentName, required this.onDecide});
+  const ApprovalCardView({
+    super.key,
+    required this.card,
+    required this.agentName,
+    required this.onDecide,
+    this.onAnswer,
+    this.onRevise,
+  });
 
   final ApprovalCard card;
   final String agentName;
   final void Function(bool approve) onDecide;
+
+  /// 파일 정리 카드(card.layout)에서 질문에 답할 때 · 고칠 부분을 적어 보낼 때
+  final void Function(int question, int option)? onAnswer;
+  final void Function(String text)? onRevise;
 
   @override
   State<ApprovalCardView> createState() => _ApprovalCardViewState();
@@ -25,6 +37,10 @@ class _ApprovalCardViewState extends State<ApprovalCardView> {
     final c = context.colors;
     final card = widget.card;
     final pending = card.decided == null;
+    final layout = card.layout;
+    final open = (layout?['open'] as num?)?.toInt() ?? 0;
+    final locked = layout != null && (open > 0 || card.answering);
+    final approveLabel = layout == null ? '승인하고 실행' : (open > 0 ? '이대로 정리 (질문 $open개 남음)' : '이대로 정리');
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 6),
       padding: const EdgeInsets.all(14),
@@ -42,7 +58,17 @@ class _ApprovalCardViewState extends State<ApprovalCardView> {
         ]),
         const SizedBox(height: 8),
         SelectableText(card.summary, style: TextStyle(fontSize: 14.5, color: c.text, height: 1.4)),
-        if (card.table != null) ...[
+        if (layout != null) ...[
+          const SizedBox(height: 10),
+          LayoutView(
+            view: layout,
+            pending: pending,
+            answering: card.answering,
+            error: card.layoutError,
+            onAnswer: widget.onAnswer ?? (_, _) {},
+            onRevise: widget.onRevise ?? (_) {},
+          ),
+        ] else if (card.table != null) ...[
           const SizedBox(height: 6),
           TextButton.icon(
             style: TextButton.styleFrom(padding: EdgeInsets.zero, foregroundColor: c.muted),
@@ -60,8 +86,8 @@ class _ApprovalCardViewState extends State<ApprovalCardView> {
             const SizedBox(width: 8),
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: c.text, foregroundColor: c.background),
-              onPressed: () => widget.onDecide(true),
-              child: const Text('승인하고 실행'),
+              onPressed: locked ? null : () => widget.onDecide(true),
+              child: Text(approveLabel),
             ),
           ] else
             Text(card.decided! ? '✓ 승인함' : '✕ 거절함', style: TextStyle(color: c.muted, fontSize: 13)),
