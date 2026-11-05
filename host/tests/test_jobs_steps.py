@@ -275,6 +275,21 @@ def test_리뷰는_첫_줄이_OK일_때만_통과한다(world):
         assert steps.review({"issue": ISSUE}).ok is True
 
 
+def test_설계자가_한_번_실패하면_다시_묻는다(world):
+    class Flaky(FakeWorker):
+        failed = False
+
+        def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
+            if role == "designer" and "인수 시험" not in prompt and not self.failed:
+                self.failed = True
+                return WorkerResult(False, "", error="designer 역할이 허용되지 않은 도구를 썼어요: Bash")
+            return super().run(prompt, cwd, model, role, max_turns, timeout)
+
+    _, g, _ = make(world, Flaky())
+    run_job(g, "7", ISSUE)
+    assert job_status(g, "7")["status"] == "done"
+
+
 def test_설계_실패는_정보_부족이_아니라_오류다(world):
     class Broken(FakeWorker):
         def run(self, prompt, cwd, model, role, max_turns, timeout=1800):

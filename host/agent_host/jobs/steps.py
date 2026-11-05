@@ -181,6 +181,9 @@ class JobSteps:
                   "고칠 파일과 순서, 확인 방법을 짧게 적어라. 정보가 모자라 구현할 수 없으면 첫 줄에 `BLOCKED: 이유와 사람에게 물을 말`만 써라.")
         r = self.worker.run(prompt, self.tree, self.models.designer, "designer", max_turns=self.max_turns)
         self._record(r)
+        if not r.ok:     # 모델이 없는 도구를 부르려다 격리 검사에 걸리는 일이 있다(11/05 실측). 한 번 더 묻는다
+            r = self.worker.run(prompt + "\n\n읽기 · 찾기 도구만 쓸 수 있다. 명령 실행 도구는 없다.", self.tree, self.models.designer, "designer", max_turns=self.max_turns)
+            self._record(r)
         if not r.ok:
             raise RuntimeError(f"설계에 실패했다: {r.error}")    # 시스템 실패는 «정보 부족»이 아니다
         first = r.text.strip().splitlines()[0] if r.text.strip() else ""

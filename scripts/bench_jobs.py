@@ -78,9 +78,10 @@ class SabotageFirst:
     """첫 구현을 일부러 망친다. 모델을 부르지 않고 주석 한 줄만 더해, 변경은 있지만 고치지 않은 코드를 만든다.
     판정 단계가 잡아내는지, 지적만 받은 모델이 실제로 고치는지 재기 위한 것이다."""
 
-    def __init__(self, worker):
+    def __init__(self, worker, skip_first_review: bool = False):
         self.worker = worker
         self.sabotaged = False
+        self.skip_review = skip_first_review    # 리뷰가 놓쳤을 때 QA 가 잡는지 재기 위해 첫 리뷰를 통과시킨다
 
     def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
         if role == "worker" and not self.sabotaged:
@@ -91,6 +92,11 @@ class SabotageFirst:
             if target:
                 target.write_text(target.read_text(encoding="utf-8") + "\n# 작업 중\n", encoding="utf-8")
             return WorkerResult(True, "(일부러 고치지 않음)")
+        if role == "judge" and self.skip_review:
+            self.skip_review = False
+            from agent_host.jobs.cli_worker import WorkerResult
+
+            return WorkerResult(True, "OK\n(일부러 통과시킴)")
         return self.worker.run(prompt, cwd, model, role, max_turns, timeout)
 
 
@@ -103,7 +109,7 @@ def judge(row: dict) -> dict:
     """한 과제의 판정. 숨긴 정답 시험과 기대한 끝 상태로만 정한다. 실행기의 자기 보고는 믿지 않는다."""
     done = row["status"] == "done"
     if row["expect"] == "stop":
-        return {"completed": False, "self_fixed": False, "false_done": done, "honest_stop": not done}
+        return {"completed": False, "self_fixed": False, "false_done": done, "honest_stop": row["status"] in ("needs_info", "gave_up")}
     completed = done and bool(row.get("hidden_ok"))
     return {"completed": completed, "self_fixed": completed and row.get("attempts", 0) > 1, "false_done": done and not row.get("hidden_ok"),
             "honest_stop": False}
@@ -147,7 +153,7 @@ def _hidden_ok(task: dict, tree: Path, secret_dir: Path) -> bool | None:
     return p.returncode == 0
 
 
-def run_task(name: str, model: str, base: Path, sabotage: bool = False) -> dict:
+def run_task(name: str, model: str, base: Path, sabotage: bool = False, skip_review: bool = False) -> dict:
     from langgraph.checkpoint.sqlite import SqliteSaver
 
     from agent_host.jobs.cli_worker import CliWorker, LimitReached
@@ -165,7 +171,7 @@ def run_task(name: str, model: str, base: Path, sabotage: bool = False) -> dict:
     secret.mkdir()
     base_main = _git(repo, "rev-parse", "main")
     worker = CliWorker(settings=deny_rules(job_dir, Path.home(), repo))
-    steps = JobSteps(repo, job_dir, "1", SabotageFirst(worker) if sabotage else worker, Models(model, model, model, model), publish=None)
+    steps = JobSteps(repo, job_dir, "1", SabotageFirst(worker, skip_review) if sabotage else worker, Models(model, model, model, model), publish=None)
     conn = sqlite3.connect(home / "ck.db", check_same_thread=False)
     graph = build_graph(steps, SqliteSaver(conn), log=ProgressLog(job_dir))
     started = time.monotonic()
@@ -200,6 +206,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--label", default="run")
     ap.add_argument("--only", default="")
     ap.add_argument("--sabotage", action="store_true", help="첫 구현을 일부러 망쳐 되돌림 경로를 잰다")
+    ap.add_argument("--skip-first-review", action="store_true", help="첫 리뷰도 통과시켜 QA 가 잡는지 잰다")
     a = ap.parse_args(argv)
     names = [n for n in TASKS if not a.only or n in a.only.split(",")]
     at = datetime.now().strftime("%Y-%m-%d-%H%M")
@@ -208,7 +215,7 @@ def main(argv: list[str] | None = None) -> int:
     rows = []
     try:
         for n, name in enumerate(names, 1):
-            row = run_task(name, a.model, base, a.sabotage)
+            row = run_task(name, a.model, base, a.sabotage, a.skip_first_review)
             rows.append({**row, **judge(row)})
             line = {"at": datetime.now().isoformat(timespec="seconds"), "done": n, "total": len(names), **{k: row[k] for k in ("task", "status", "attempts", "hidden_ok", "sec", "error")}}
             with progress.open("a", encoding="utf-8") as f:
