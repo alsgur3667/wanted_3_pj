@@ -655,10 +655,11 @@ class ChatController extends ChangeNotifier {
 
   bool _stoppedByUser = false;
 
-  Future<void> send(String text) async {
+  /// withAttachments 가 false 이면 올려 둔 첨부를 싣지도 비우지도 않는다(파일 정리 카드의 고칠 부분)
+  Future<void> send(String text, {bool withAttachments = true}) async {
     draft = null; // 보낸 시연 대사는 화면을 오가도 다시 채우지 않는다
-    final images = pendingImages;
-    final audio = pendingAudio;
+    final images = withAttachments ? pendingImages : const <String>[];
+    final audio = withAttachments ? pendingAudio : null;
     final trimmed = text.trim().isNotEmpty
         ? text.trim()
         : audio != null
@@ -670,8 +671,10 @@ class ChatController extends ChangeNotifier {
     _lastText = trimmed;
     _lastAudio = audio;
     busy = true;
-    pendingImages = [];
-    pendingAudio = null;
+    if (withAttachments) {
+      pendingImages = [];
+      pendingAudio = null;
+    }
     timeline.addUser(trimmed, author: meId, images: [
       for (final p in images) {'name': p.split(RegExp(r'[\\/]')).last, 'reading': true},
       if (audio != null) {'name': audio.split(RegExp(r'[\\/]')).last, 'kind': 'audio'},
@@ -823,17 +826,18 @@ class ChatController extends ChangeNotifier {
 
   /// 파일 정리 카드에서 고칠 부분을 적었다: 이번 계획은 거절하고 그 말을 보통 메시지로 보낸다
   Future<void> reviseLayout(ApprovalCard card, String text) async {
+    final cardConversation = conversationId; // 기다리는 사이 다른 대화로 옮겨도 그 대화에 보내지 않는다
     await approve(card.approvalId, false);
     await _untilIdle(); // 거절을 받은 차례가 끝나야 다음 말을 보낼 수 있다
-    if (!canSend) {
-      // 차례가 길어졌거나 다른 승인을 기다리거나 연결이 끊겼다: 적은 말을 버리지 않고 입력칸에 되돌린다
+    if (!canSend || conversationId != cardConversation) {
+      // 차례가 길어졌거나 다른 승인을 기다리거나 연결이 끊겼거나 대화를 옮겼다: 적은 말을 버리지 않고 입력칸에 되돌린다
       draft = text;
       draftVersion++;
       timeline.items.add(ErrorItem('고칠 부분을 보내지 못했어요. 입력칸에 다시 넣어 두었으니 보내기를 눌러 주세요', false));
       notifyListeners();
       return;
     }
-    await send(text);
+    await send(text, withAttachments: false); // 다른 말에 쓰려고 올려 둔 첨부는 그대로 둔다
   }
 
   Future<void> _untilIdle() async {

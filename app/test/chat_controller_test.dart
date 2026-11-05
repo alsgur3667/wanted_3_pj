@@ -606,6 +606,48 @@ void main() {
       expect(host.bodies.map((b) => b['text']), ['파일 정리해 줘', '회의록은 문서/회의로']);
     });
 
+    test('기다리는 사이 대화를 옮기면 고칠 부분을 보내지 않고 입력칸에 되돌린다', () async {
+      final host = FakeHost();
+      final ctrl = await signedIn(host, 'jisoo');
+      await ctrl.open('c1');
+      final card = layoutCard();
+      ctrl.timeline.items.add(card);
+      var moved = false;
+      ctrl.addListener(() {
+        // 거절을 표시한 직후(호스트 응답 전) 사용자가 다른 채널을 연다
+        if (!moved && card.decided != null) {
+          moved = true;
+          ctrl.open('c2');
+        }
+      });
+      final sentBefore = host.bodies.length;
+      await ctrl.reviseLayout(card, '회의록은 문서/회의로');
+      await pumpEventQueue();
+      expect(ctrl.conversationId, 'c2');
+      expect(host.bodies.length, sentBefore); // 어느 대화로도 보내지 않았다
+      expect(ctrl.draft, '회의록은 문서/회의로');
+      expect(
+          ctrl.timeline.items.whereType<ErrorItem>().map((e) => e.message),
+          contains('고칠 부분을 보내지 못했어요. 입력칸에 다시 넣어 두었으니 보내기를 눌러 주세요'));
+    });
+
+    test('고칠 부분은 첨부 없이 보내고 올려 둔 첨부는 그대로 둔다', () async {
+      final host = FakeHost();
+      final ctrl = await signedIn(host, 'jisoo');
+      await ctrl.open('c1');
+      ctrl.pendingImages = ['C:/shots/a.png'];
+      ctrl.pendingAudio = 'C:/rec/meeting.m4a';
+      final card = layoutCard();
+      ctrl.timeline.items.add(card);
+      await ctrl.reviseLayout(card, '회의록은 문서/회의로');
+      final body = host.bodies.last;
+      expect(body['text'], '회의록은 문서/회의로');
+      expect(body['images'], isEmpty);
+      expect(body['audio_ids'], isEmpty);
+      expect(ctrl.pendingImages, ['C:/shots/a.png']);
+      expect(ctrl.pendingAudio, 'C:/rec/meeting.m4a');
+    });
+
     test('기다려도 보낼 수 없으면 고칠 부분을 입력칸에 되돌리고 안내를 보인다', () async {
       final host = FakeHost()..holdMessages = Completer<void>();
       final ctrl = await signedIn(host, 'jisoo');
