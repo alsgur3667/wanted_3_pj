@@ -203,30 +203,31 @@ def answer(plan: LayoutPlan, question_id: int, option: int) -> None:
     if not 0 <= option < len(question.options):
         raise ValueError(f"{question_id}번 질문에 {option}번 보기가 없다")
     chosen = question.options[option]
+    previous_choice = question.choice
+    previous_allowed = plan.extra_allowed
 
     if chosen == KEEP:
+        question.choice = option
+        plan.extra_allowed = _chosen_outside(plan)
         plan.moves.pop(question.item, None)
         plan.kept[question.item] = KEPT_BY_USER
-        question.choice = option
         return
 
     target = resolve_target(chosen, plan.destinations)
     if target is None:
         raise ValueError(f"보낼 곳을 풀 수 없다({chosen})")
     item = next(i for i in plan.survey.items if i.index == question.item)
-    added = None
-    if not _in_candidates(plan, target):
-        # 후보 밖 새 위치는 사용자가 카드에서 고를 때만, 이 계획 한 번에만 허용한다
-        added = safety.taken_key(target)
-        plan.extra_allowed.add(added)
+    # 후보 밖 새 위치는 사용자가 카드에서 지금 고르고 있는 것만 허용한다.
+    # 같은 질문에 다시 답하면 전에 고른 위치는 빠지도록 매번 답 전체에서 다시 만든다.
+    question.choice = option
+    plan.extra_allowed = _chosen_outside(plan)
     reason = check(plan, item, target)
     if reason:
-        if added is not None:
-            plan.extra_allowed.discard(added)
+        question.choice = previous_choice
+        plan.extra_allowed = previous_allowed
         raise ValueError(reason)
     plan.moves[question.item] = target
     plan.kept.pop(question.item, None)
-    question.choice = option
 
 
 def open_questions(plan: LayoutPlan) -> int:
@@ -359,6 +360,21 @@ def _in_candidates(plan: LayoutPlan, target: Path) -> bool:
     if any(safety.is_inside(d.path, target) for d in plan.destinations):
         return True
     return any(safety.is_inside(Path(key), target) for key in plan.extra_allowed)
+
+
+def _chosen_outside(plan: LayoutPlan) -> set[str]:
+    """답한 질문이 지금 고르고 있는 보기 중 후보 밖 절대 경로(`safety.taken_key` 형식)."""
+    keys: set[str] = set()
+    for question in plan.questions:
+        if question.choice is None:
+            continue
+        target = resolve_target(question.options[question.choice], plan.destinations)
+        if target is None or not target.is_absolute():
+            continue
+        if any(safety.is_inside(d.path, target) for d in plan.destinations):
+            continue
+        keys.add(safety.taken_key(target))
+    return keys
 
 
 def _base_of(plan: LayoutPlan, target: Path) -> tuple[Path, str]:

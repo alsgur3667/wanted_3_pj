@@ -339,3 +339,38 @@ def test_answer_rejects_target_inside_root(setup) -> None:
     assert plan.extra_allowed == set()
     assert plan.moves == {}
     assert open_questions(plan) == 2
+
+
+@pytest.mark.parametrize("second", [1, 2], ids=["다른 보기", "그대로 두기"])
+def test_reanswer_drops_stale_outside_location(setup, second: int) -> None:
+    plan, index = setup
+    app = index["my-app"]
+    dev = plan.survey.root.parent / "dev"
+    propose(plan, moves=[], questions=[(app, "코드 프로젝트는 어디로?", [str(dev), "문서", KEEP])])
+    answer(plan, 1, 0)
+    assert str(dev).lower() in plan.extra_allowed
+
+    # 같은 질문에 다시 답하면 전에 고른 후보 밖 위치는 더 이상 허용하지 않는다
+    answer(plan, 1, second)
+    assert plan.extra_allowed == set()
+    reasons = propose(plan, moves=[(index["report.pdf"], str(dev))], questions=[])
+    assert any("후보 폴더 안이 아니다" in r for r in reasons)
+    assert index["report.pdf"] not in plan.moves
+
+
+def test_outside_location_stays_while_another_answer_uses_it(setup) -> None:
+    plan, index = setup
+    dev = plan.survey.root.parent / "dev"
+    propose(
+        plan,
+        moves=[],
+        questions=[
+            (index["my-app"], "어디로?", [str(dev), KEEP]),
+            (index["plain"], "어디로?", [str(dev), KEEP]),
+        ],
+    )
+    answer(plan, 1, 0)
+    answer(plan, 2, 0)
+    answer(plan, 1, 1)
+    # 2번 질문이 아직 그 위치를 고르고 있으므로 남는다
+    assert plan.extra_allowed == {str(dev).lower()}
