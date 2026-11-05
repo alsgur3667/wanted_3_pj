@@ -30,6 +30,9 @@ from agent_host.jobs.safety import check_after, forbidden_changes, remote_heads
 STATUS_WORDS = {"done": "완료", "gave_up": "포기", "needs_info": "정보 부족", "submit_failed": "제출 실패", "unsafe": "안전 검사 실패"}
 _CODE = re.compile(r"```(?:python|py)?[ \t]*\n(.*?)```", re.DOTALL)
 _TEST_FILE = re.compile(r"(^|/)(test_[^/]*|[^/]*_test)\.py$|(^|/)tests?/")
+# 첫 줄이 `BLOCKED: 이유` 꼴일 때만 막힘이다. `BLOCKED 아님` · `BLOCKED: 없음` · `Blocked 목록 화면` 은 계획이다(11/05 실제 저장소에서 오판)
+_BLOCKED = re.compile(r"^[*`\s]*BLOCKED[*`\s]*:[*`\s]*(.+)", re.DOTALL)
+_NOT_BLOCKED = re.compile(r"\s*(없음|아님|없다|아니다|none|no|n/a)\b", re.IGNORECASE)
 GIT_TIMEOUT = 300
 DIFF_LIMIT = 60000
 ACCEPTANCE_TRIES = 2
@@ -178,7 +181,8 @@ class JobSteps:
         if not self.custom_test_cmd and not self._git("ls-files", "*.py").out.strip():
             return Design("", "파이썬 저장소가 아니다. 지금 실행기는 pytest 저장소만 지원한다")
         prompt = (f"너는 설계자다. 코드를 읽고 구현 계획을 쓴다. 파일은 고치지 않는다.\n{self._issue_block(state)}\n\n"
-                  "고칠 파일과 순서, 확인 방법을 짧게 적어라. 정보가 모자라 구현할 수 없으면 첫 줄에 `BLOCKED: 이유와 사람에게 물을 말`만 써라.")
+                  "한국어로 쓴다. 구현할 수 있으면 첫 줄에 `PLAN`만 쓰고, 다음 줄부터 고칠 파일과 순서, 확인 방법을 짧게 적어라.\n"
+                  "정보가 모자라 구현할 수 없을 때만 첫 줄에 `BLOCKED: 이유와 사람에게 물을 말`을 써라. 구현할 수 있으면 BLOCKED 라는 낱말을 쓰지 않는다.")
         r = self.worker.run(prompt, self.tree, self.models.designer, "designer", max_turns=self.max_turns)
         self._record(r)
         if not r.ok:     # 모델이 없는 도구를 부르려다 격리 검사에 걸리는 일이 있다(11/05 실측). 한 번 더 묻는다
@@ -186,12 +190,14 @@ class JobSteps:
             self._record(r)
         if not r.ok:
             raise RuntimeError(f"설계에 실패했다: {r.error}")    # 시스템 실패는 «정보 부족»이 아니다
-        first = r.text.strip().splitlines()[0] if r.text.strip() else ""
-        if first.upper().lstrip("*`").startswith("BLOCKED"):
-            return Design("", r.text.strip().split(":", 1)[-1].strip())
-        if not first:
+        (self.job_dir / "design.txt").write_text(r.text or "", encoding="utf-8")
+        text = (r.text or "").strip()
+        if not text:
             raise RuntimeError("설계자가 빈 답을 했다")
-        return Design(r.text)
+        found = _BLOCKED.match(text)
+        if found and not _NOT_BLOCKED.match(found.group(1)):
+            return Design("", found.group(1).strip())
+        return Design(text)
 
     def write_acceptance(self, state) -> Acceptance:
         hint, problem = "", ""

@@ -275,6 +275,26 @@ def test_리뷰는_첫_줄이_OK일_때만_통과한다(world):
         assert steps.review({"issue": ISSUE}).ok is True
 
 
+@pytest.mark.parametrize("reply,blocked", [
+    ("PLAN\n1. shop.py 를 고친다", None),
+    ("**PLAN**\n1. shop.py", None),
+    ("1. shop.py 를 고친다", None),
+    ("BLOCKED: 없음\n1. shop.py 를 고친다", None),
+    ("BLOCKED 아님\n1. shop.py: 고친다", None),
+    ("Blocked 사용자 목록 화면을 고친다: shop.py", None),
+    ("BLOCKED: 어느 화면인가요", "어느 화면인가요"),
+    ("**BLOCKED:** 어느 화면인가요", "어느 화면인가요"),
+])
+def test_설계자_첫_줄을_읽는다(world, reply, blocked):
+    steps = JobSteps(world["repo"], world["job"], "7", FakeWorker(design=reply), Models("h", "h", "h", "h"))
+    steps.prepare({"issue": ISSUE})
+    result = steps.design({"issue": ISSUE})
+    assert result.blocked == blocked
+    if blocked is None:
+        assert result.plan
+    assert reply in (world["job"] / "design.txt").read_text(encoding="utf-8")   # 원문을 남겨 나중에 원인을 본다
+
+
 def test_설계자가_한_번_실패하면_다시_묻는다(world):
     class Flaky(FakeWorker):
         failed = False
