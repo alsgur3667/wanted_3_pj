@@ -228,15 +228,11 @@ def main(argv: list[str] | None = None) -> int:
     import run_scenarios as rs
 
     sys.path.insert(0, str(rs.HOST))
-    from agent_host.llm import OpenAILLM
-
-    base = os.environ.get("SCENARIO_BASE_URL") or os.environ.get("OPENAI_BASE_URL") or None
-    key = os.environ.get("SCENARIO_API_KEY") or os.environ.get("OPENAI_API_KEY")
-    model = os.environ.get("SCENARIO_MODEL") or os.environ.get("OPENAI_MODEL")
-    effort = os.environ.get("SCENARIO_REASONING_EFFORT") or os.environ.get("OPENAI_REASONING_EFFORT") or None
-    if not key or not model:
-        print("SCENARIO_API_KEY · SCENARIO_MODEL(또는 OPENAI_*)를 넣어 주세요")
+    picked = rs.llm_factory(os.environ)
+    if picked is None:
+        print("SCENARIO_API_KEY · SCENARIO_MODEL(또는 OPENAI_*)를 넣거나 SCENARIO_LLM=cli 로 고르고 Claude CLI 를 설치해 주세요")
         return 2
+    make_llm, meta = picked
     only = {x for x in a.only.split(",") if x}
     items = [i for i in load() if not only or i["id"] in only]
     words = jargon_words()
@@ -245,12 +241,11 @@ def main(argv: list[str] | None = None) -> int:
         for item in items:
             for role in roles_of(item):
                 sc = scenario_for(item, role)
-                run = rs.run_one(sc, OpenAILLM(key, model, base, effort), "nodes")
+                run = rs.run_one(sc, make_llm(), "nodes")
                 r = {**score(item, role, run, sc["account"]["name"], words), "run": n}
                 rows.append(r)
                 print(f"{n} {'합격' if r['passed'] else '문제'} {item['id']} {role} {'; '.join(r['problems'])}", flush=True)
-    paths = write_results(a.label, rows, {"model": model, "base_url": base or "openai", "reasoning_effort": effort,
-                                          "runs": a.runs})
+    paths = write_results(a.label, rows, {**meta, "runs": a.runs})
     print(f"합격 {sum(r['passed'] for r in rows)} / {len(rows)} · {paths['md']}")
     return 0
 
