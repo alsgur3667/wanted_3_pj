@@ -36,7 +36,10 @@ def _get(url: str, headers: dict, timeout: float) -> dict:
 
 
 def probe_model(llm, timeout: float = 3) -> dict:
-    """모델 이름 · 어디에 있는지 · 지금 답하는지."""
+    """모델 이름 · 어디에 있는지 · 지금 답하는지. 주소가 없는 모델(내 PC CLI)은 스스로 답한다."""
+    probe = getattr(llm, "probe", None)
+    if callable(probe):
+        return probe()
     name = getattr(llm, "model", None)
     base = (getattr(llm, "base_url", None) or OPENAI_URL).rstrip("/")
     where = urllib.parse.urlsplit(base).netloc

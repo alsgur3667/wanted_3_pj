@@ -66,6 +66,7 @@ class FakeHost {
   };
   final List<Map<String, dynamic>> demoResets = [];
   // 모델 전환(GET · PUT /model/choice). options 를 비우면 바꿀 수 없는 호스트
+  Map<String, dynamic> cliModel = {'available': false, 'alias': null, 'options': ['haiku', 'sonnet', 'opus']};
   Map<String, dynamic> modelChoice = {
     'choice': 'server',
     'used': null,
@@ -160,6 +161,10 @@ class FakeHost {
             return json({'deleted': body['numbers'], 'archived': body['page_ids'], 'failed': [], 'problems': []});
           }
           return json(demoPlan);
+        }
+        if (path == '/model/cli') {
+          if (req.method == 'PUT') cliModel = {...cliModel, 'alias': (jsonDecode(req.body) as Map)['alias']};
+          return json(cliModel);
         }
         if (path == '/model/choice') {
           if (req.method == 'PUT') {
@@ -485,6 +490,22 @@ void main() {
     expect(host.modelChoice['choice'], 'gpt');
     expect(ctrl.modelChoice!['choice'], 'gpt');
     expect((ctrl.status!['model'] as Map)['name'], 'gpt-5.6-luna');   // 예전 값이 남지 않는다
+  });
+
+  test('CLI 모델을 읽고 바꾼다', () async {
+    final host = FakeHost()..cliModel = {'available': true, 'alias': 'haiku', 'options': ['haiku', 'sonnet', 'opus']};
+    final ctrl = await signedIn(host, 'hyunwoo');
+    await ctrl.refreshStatus();
+    expect(ctrl.canPickCliModel, isTrue);
+    await ctrl.setCliModel('sonnet');
+    expect(host.cliModel['alias'], 'sonnet');
+    expect(ctrl.cliModel!['alias'], 'sonnet');
+  });
+
+  test('CLI가 없는 호스트면 CLI 모델을 고를 수 없다', () async {
+    final ctrl = await signedIn(FakeHost(), 'hyunwoo');
+    await ctrl.refreshStatus();
+    expect(ctrl.canPickCliModel, isFalse);
   });
 
   test('모델을 바꿀 수 없는 호스트면 고를 것이 없다', () async {

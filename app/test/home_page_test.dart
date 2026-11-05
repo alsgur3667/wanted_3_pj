@@ -181,6 +181,41 @@ void main() {
     expect(find.text('qwen'), findsNothing);
   });
 
+  testWidgets('CLI가 있으면 CLI 모델 드롭다운이 보이고 고르면 호스트에 저장한다', (tester) async {
+    final host = FakeHost()..cliModel = {'available': true, 'alias': 'haiku', 'options': ['haiku', 'sonnet', 'opus']};
+    final ctrl = await pump(tester, host);
+    await ctrl.chooseAccount('hyunwoo');
+    await tester.pumpAndSettle();
+    expect(find.text('CLI 모델'), findsOneWidget);
+    await tester.tap(find.text('빠르고 작음 (haiku)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('기본 (sonnet)').last);
+    await tester.pumpAndSettle();
+    expect(host.cliModel['alias'], 'sonnet');
+  });
+
+  testWidgets('CLI가 없으면 CLI 모델 드롭다운이 없다', (tester) async {
+    final ctrl = await pump(tester, FakeHost());
+    await ctrl.chooseAccount('hyunwoo');
+    await tester.pumpAndSettle();
+    expect(find.text('CLI 모델'), findsNothing);
+  });
+
+  testWidgets('자동에서 CLI가 답했으면 마지막 답에 CLI가 보인다', (tester) async {
+    final host = FakeHost()..modelChoice = {
+      'choice': 'auto',
+      'used': 'cli',
+      'options': [
+        {'id': 'cli', 'label': '내 Claude CLI', 'model': 'claude-cli/haiku', 'where': '내 PC'},
+        {'id': 'auto', 'label': '자동', 'model': null, 'where': null},
+      ],
+    };
+    final ctrl = await pump(tester, host);
+    await ctrl.chooseAccount('hyunwoo');
+    await tester.pumpAndSettle();
+    expect(find.text('마지막 답: CLI'), findsOneWidget);
+  });
+
   testWidgets('모델을 바꿀 수 없는 호스트면 드롭다운이 없다', (tester) async {
     final host = FakeHost()..modelChoice = {'choice': null, 'options': [], 'used': null};
     final ctrl = await pump(tester, host);

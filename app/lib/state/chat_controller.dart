@@ -51,6 +51,8 @@ class ChatController extends ChangeNotifier {
 
   /// 모델 관리 드롭다운: {choice, options, used}. options 가 비면(바꿀 수 없는 호스트) 드롭다운을 숨긴다
   Map<String, dynamic>? modelChoice;
+  Map<String, dynamic>? cliModel;
+  bool get canPickCliModel => cliModel?['available'] == true;
   bool switchingModel = false;
   bool get canSwitchModel => ((modelChoice?['options'] as List?) ?? const []).isNotEmpty;
   Timer? _statusPoll;
@@ -279,8 +281,29 @@ class ChatController extends ChangeNotifier {
     } on Exception {
       modelChoice = null; // 예전 호스트(이 API 가 없음)면 드롭다운을 숨긴다
     }
+    try {
+      cliModel = await client.cliModel();
+    } on Exception {
+      cliModel = null;
+    }
     checkingStatus = false;
     notifyListeners();
+  }
+
+  /// CLI 모델을 고른다. 다음 호출부터 쓴다
+  Future<void> setCliModel(String alias) async {
+    switchingModel = true;
+    notifyListeners();
+    try {
+      cliModel = await client.setCliModel(alias);
+    } on Exception catch (e) {
+      status = {
+        ...?status,
+        'model': {...?(status?['model'] as Map?)?.cast<String, dynamic>(), 'ok': false, 'message': 'CLI 모델을 바꾸지 못했어요: $e'},
+      };
+    }
+    switchingModel = false;
+    await refreshStatus();
   }
 
   /// 드롭다운에서 모델을 고른다. 호스트에 저장한 뒤 상태를 다시 읽는다(예전 이름이 남지 않게)

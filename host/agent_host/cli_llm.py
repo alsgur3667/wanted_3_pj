@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -50,6 +51,22 @@ def _kill_tree(proc: subprocess.Popen) -> None:
         proc.wait(timeout=5)
     except subprocess.TimeoutExpired:
         proc.kill()
+
+
+def cli_from_env(env: Mapping[str, str], which=shutil.which) -> "CliLLM | None":
+    """이 PC 에서 쓸 CLI 모델. 끔 설정(LLM_CLI=off) · 서버 호스트 · 실행 파일 없음이면 None.
+    서버 호스트에서 켜지 않는다: 한 사람의 로그인으로 팀 요청을 처리하게 되기 때문이다(설계 4절)."""
+    if (env.get("LLM_CLI") or "").strip().lower() in ("off", "0", "false"):
+        return None
+    if (env.get("AGENT_HOST_BIND") or "127.0.0.1") not in ("127.0.0.1", "localhost"):
+        return None
+    path = which("claude")
+    if not path:
+        return None
+    alias = (env.get("LLM_CLI_MODEL") or DEFAULT_ALIAS).strip()
+    if alias not in ALIASES:
+        raise ValueError(f"LLM_CLI_MODEL 은 {', '.join(ALIASES)} 중 하나여야 한다: {alias}")
+    return CliLLM([path], alias=alias, env=env)
 
 
 class CliLLM:

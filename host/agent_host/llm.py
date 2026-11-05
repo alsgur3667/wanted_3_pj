@@ -194,37 +194,48 @@ SERVER_MODEL = "cyankiwi/Qwen3-VL-8B-Instruct-AWQ-4bit"
 # 서버 모델 한 번 답의 상한. 7분 회의 정리(도구 인자)가 약 1,300토큰이라 넉넉히 둔다. 넘치면 답이 잘린다
 SERVER_MAX_TOKENS = 3072
 GPT_MODEL = "gpt-5.6-luna"
-CHOICES = {"server": "서버 모델", "gpt": "GPT", "auto": "자동(서버 → 안 되면 GPT)"}
+CHOICES = {"cli": "내 Claude CLI", "server": "서버 모델", "gpt": "GPT", "auto": "자동(되는 모델을 차례로)"}
+AUTO_ORDER = ("cli", "server", "gpt")   # 돈이 드는 GPT 는 키를 넣었을 때만 끼어들고, 맨 뒤다
 
 
-def models_from_env(env) -> tuple[dict[str, OpenAILLM], str] | None:
-    """LLM_SERVER_* · LLM_GPT_* 로 두 벌을 만든다. 둘 다 없으면 None(예전처럼 OPENAI_* 한 벌)."""
+def models_from_env(env, which=lambda _: None) -> tuple[dict, str] | None:
+    """LLM_SERVER_* · LLM_GPT_* · 내 PC CLI 로 모델 목록을 만든다. 하나도 없으면 None(예전처럼 OPENAI_* 한 벌).
+    which 는 실행 파일 찾기. 기본값은 찾지 않아 측정 스크립트 · 시험이 PC 에 깔린 CLI 에 영향받지 않는다. __main__ 만 넘긴다."""
+    from agent_host.cli_llm import cli_from_env
+
+    cli = cli_from_env(env, which)
     server_url = (env.get("LLM_SERVER_BASE_URL") or "").strip()
     gpt_key = (env.get("LLM_GPT_API_KEY") or "").strip()
-    if not server_url and not gpt_key:
+    if not server_url and not gpt_key and cli is None:
         return None
-    models: dict[str, OpenAILLM] = {}
+    models: dict = {}
+    if cli is not None:
+        models["cli"] = cli
     if server_url:
         models["server"] = OpenAILLM(env.get("LLM_SERVER_API_KEY") or "EMPTY", env.get("LLM_SERVER_MODEL") or SERVER_MODEL,
                                      server_url, max_tokens=int(env.get("LLM_SERVER_MAX_TOKENS") or SERVER_MAX_TOKENS))
     if gpt_key:
         models["gpt"] = OpenAILLM(gpt_key, env.get("LLM_GPT_MODEL") or GPT_MODEL, env.get("LLM_GPT_BASE_URL") or None,
                                   env.get("LLM_GPT_REASONING_EFFORT") or "none")
-    return models, (env.get("LLM_DEFAULT") or "server").strip()
+    default = (env.get("LLM_DEFAULT") or "").strip()
+    if not default:
+        default = "cli" if cli is not None and cli.logged_in() else next(
+            (k for k in ("server", "gpt", "cli") if k in models))
+    return models, default
 
 
 class SwitchLLM:
-    """모델 두 벌(server · gpt)을 들고 고른 것을 부른다. auto 는 서버 먼저, 첫 조각 전에 연결 실패(다시 해 볼 만한 오류)면 GPT.
+    """모델 여러 벌(cli · server · gpt)을 들고 고른 것을 부른다. auto 는 AUTO_ORDER 차례로, 첫 조각 전에 연결 실패(다시 해 볼 만한 오류)면 다음 것.
     답이 일부라도 나간 뒤에는 바꾸지 않는다(두 답이 섞인다). 설정 오류도 바꾸지 않는다(고칠 일을 숨기지 않게).
     model · base_url · api_key 같은 속성은 지금 고른 모델(auto 면 서버)의 것을 돌려준다 — 상태 확인이 그대로 쓴다."""
 
     def __init__(self, models: dict, choice: str):
         self.models = dict(models)
-        self.used: str | None = None    # 마지막으로 답한 모델(server · gpt)
+        self.used: str | None = None    # 마지막으로 답한 모델(cli · server · gpt)
         self.choice = choice if self._ok(choice) else next(iter(self.models))
 
     def _ok(self, choice: str) -> bool:
-        return choice in self.models or (choice == "auto" and {"server", "gpt"} <= set(self.models))
+        return choice in self.models or (choice == "auto" and len(self.models) >= 2)
 
     def set_choice(self, choice: str) -> None:
         if not self._ok(choice):
@@ -235,14 +246,14 @@ class SwitchLLM:
         from urllib.parse import urlsplit
 
         out = [{"id": k, "label": CHOICES[k], "model": m.model,
-                "where": urlsplit(getattr(m, "base_url", None) or OPENAI_URL).netloc}
+                "where": getattr(m, "where", None) or urlsplit(getattr(m, "base_url", None) or OPENAI_URL).netloc}
                for k, m in self.models.items() if k in CHOICES]
         if self._ok("auto"):
             out.append({"id": "auto", "label": CHOICES["auto"], "model": None, "where": None})
         return out
 
     def _order(self) -> list[str]:
-        return ["server", "gpt"] if self.choice == "auto" else [self.choice]
+        return [k for k in AUTO_ORDER if k in self.models] if self.choice == "auto" else [self.choice]
 
     def __getattr__(self, name):
         if name in ("models", "choice", "used"):

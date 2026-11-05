@@ -299,7 +299,7 @@ class _ModelPicker extends StatelessWidget {
 
   final ChatController ctrl;
 
-  static const _names = {'server': '서버', 'gpt': 'GPT'};
+  static const _names = {'cli': 'CLI', 'server': '서버', 'gpt': 'GPT'};
 
   @override
   Widget build(BuildContext context) {
@@ -333,6 +333,46 @@ class _ModelPicker extends StatelessWidget {
         // 자동이면 마지막으로 누가 답했는지(서버가 안 돼 GPT 로 넘어갔는지) 보인다
         if (value == 'auto' && used != null)
           Text('마지막 답: ${_names[used] ?? used}', style: TextStyle(fontSize: 12, color: c.muted)),
+      ],
+    );
+  }
+}
+
+/// CLI 모델 고르기. CLI 가 있는 호스트에서만 보인다
+class _CliModelPicker extends StatelessWidget {
+  const _CliModelPicker({required this.ctrl});
+
+  final ChatController ctrl;
+
+  static const _labels = {'haiku': '빠르고 작음 (haiku)', 'sonnet': '기본 (sonnet)', 'opus': '가장 큼 (opus)'};
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final options = ((ctrl.cliModel?['options'] as List?) ?? const []).cast<String>();
+    final value = ctrl.cliModel?['alias'] as String?;
+    return Row(
+      children: [
+        Text('CLI 모델', style: TextStyle(fontSize: 12.5, color: c.muted)),
+        const SizedBox(width: 10),
+        Expanded(
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              isExpanded: true,
+              value: options.contains(value) ? value : null,
+              borderRadius: BorderRadius.circular(10),
+              style: TextStyle(fontSize: 13.5, color: c.text, fontWeight: FontWeight.w600),
+              dropdownColor: c.card,
+              icon: Icon(Icons.expand_more, color: c.muted),
+              items: [
+                for (final o in options) DropdownMenuItem(value: o, child: Text(_labels[o] ?? o)),
+              ],
+              onChanged: ctrl.switchingModel
+                  ? null
+                  : (id) => id == null || id == value ? null : ctrl.setCliModel(id),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -376,6 +416,7 @@ class ModelStatusCard extends StatelessWidget {
           ),
           // 모델 전환(서버 · GPT · 자동). 바꿀 수 없는 호스트(host/.env 에 LLM_SERVER_* · LLM_GPT_* 없음)면 숨긴다
           if (ctrl.canSwitchModel) _ModelPicker(ctrl: ctrl),
+          if (ctrl.canPickCliModel) _CliModelPicker(ctrl: ctrl),
           const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.all(12),
