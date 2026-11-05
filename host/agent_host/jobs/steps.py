@@ -1,29 +1,38 @@
 """밤샘 작업의 실제 단계. 작업은 전용 git worktree 에서만 한다.
 
-판정을 작업자와 분리한다. 인수 시험은 설계자 계획을 보지 않고 이슈만 보고 쓰며 작업 폴더 밖에 둔다.
-리뷰어는 새 세션으로 이슈와 변경만 본다. QA 가 걸리면 작업자에게 실패한 시험 이름만 넘긴다.
-push 는 작업자가 아니라 이 코드만 한다. 현재 인수 시험은 pytest 저장소만 지원한다.
+판정은 작업자를 믿지 않는다.
+- 인수 시험은 설계자 계획을 보지 않고 이슈만 보고 쓰며, 체크포인트에만 두고 디스크에 두지 않는다. QA 직전에 임시 폴더로 꺼낸다.
+- 시험은 커밋을 새로 꺼낸 깨끗한 폴더에서 돌린다. 작업 폴더의 무시된 파일 · 커밋하지 않은 변경은 결과에 영향을 주지 않는다.
+- QA 는 `python -I` 로 띄워 저장소의 pytest.py · sitecustomize.py · conftest.py 를 쓰지 않고, 종료 코드 대신 junit 개수로 판정한다.
+- 인수 시험은 고치기 전 코드에서 실패해야 쓸모가 있다. 올린 커밋이 QA 한 커밋과 같을 때만 완료다.
+- push 는 작업자가 아니라 이 코드만 한다. 현재 인수 시험은 pytest 저장소만 지원한다.
 """
 
 from __future__ import annotations
 
 import json
-import os
 import re
 import secrets
-import subprocess
+import shutil
 import sys
+import tempfile
 from collections.abc import Callable, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from agent_host.jobs.graph import Check, Design
-from agent_host.jobs.safety import check_after
+from defusedxml import ElementTree
 
-_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-STATUS_WORDS = {"done": "완료", "gave_up": "포기", "needs_info": "정보 부족"}
-_CODE = re.compile(r"```(?:python)?\s*\n(.*?)```", re.DOTALL)
+from agent_host.jobs.graph import Acceptance, Check, Design, Submission
+from agent_host.jobs.proc import CmdResult, run_cmd, safe_env
+from agent_host.jobs.safety import check_after, forbidden_changes, remote_heads
+
+STATUS_WORDS = {"done": "완료", "gave_up": "포기", "needs_info": "정보 부족", "submit_failed": "제출 실패", "unsafe": "안전 검사 실패"}
+_CODE = re.compile(r"```(?:python|py)?[ \t]*\n(.*?)```", re.DOTALL)
 _TEST_FILE = re.compile(r"(^|/)(test_[^/]*|[^/]*_test)\.py$|(^|/)tests?/")
+GIT_TIMEOUT = 300
+DIFF_LIMIT = 60000
+ACCEPTANCE_TRIES = 2
 
 
 @dataclass(frozen=True)
@@ -34,25 +43,47 @@ class Models:
     acceptance: str
 
 
+@dataclass(frozen=True)
+class Junit:
+    total: int
+    failed: tuple[str, ...]
+    skipped: int
+    readable: bool = True
+
+
+def read_junit(path: Path) -> Junit:
+    try:
+        root = ElementTree.parse(str(path)).getroot()
+    except Exception:  # noqa: BLE001 — 없거나 깨진 파일은 «확인 못 함»이다
+        return Junit(0, (), 0, readable=False)
+    cases = list(root.iter("testcase"))
+    failed = tuple(c.get("name") or "?" for c in cases if c.find("failure") is not None or c.find("error") is not None)
+    skipped = sum(c.find("skipped") is not None for c in cases)
+    return Junit(len(cases), failed, skipped)
+
+
 class JobSteps:
     def __init__(self, repo: Path, job_dir: Path, job_id: str, worker, models: Models, test_cmd: Sequence[str] | None = None,
-                 publish: Callable[[str, str, str], str] | None = None, max_turns: int = 40):
+                 publish: Callable[[str, str, str], str] | None = None, ready: Callable[[str], str] | None = None, max_turns: int = 40,
+                 test_timeout: float = 900):
         self.repo, self.job_dir, self.job_id = Path(repo), Path(job_dir), str(job_id)
         self.worker, self.models = worker, models
-        self.test_cmd = list(test_cmd) if test_cmd else [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
-        self.publish, self.max_turns = publish, max_turns
+        self.custom_test_cmd = list(test_cmd) if test_cmd else None
+        self.publish, self.ready, self.max_turns, self.test_timeout = publish, ready, max_turns, test_timeout
         self.branch = f"job/{self.job_id}"
         self.tree = self.job_dir / "worktree"
-        self.acceptance_dir = self.job_dir / "acceptance"
-        # 이슈 본문이 경계를 흉내 내지 못하게 작업마다 임의 값을 쓴다
-        self._mark = secrets.token_hex(6)
-        self.last_implement = None
+        self._mark = secrets.token_hex(6)   # 이슈 본문이 경계를 흉내 내지 못하게 프로세스마다 새로 만든다
 
     # ---------- 공통 ----------
 
-    def _git(self, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
-        return subprocess.run(["git", *args], cwd=cwd or self.tree, capture_output=True, encoding="utf-8", errors="replace",
-                              creationflags=_NO_WINDOW)
+    def _git(self, *args: str, cwd: Path | None = None, timeout: float = GIT_TIMEOUT) -> CmdResult:
+        env = safe_env(GIT_TERMINAL_PROMPT="0", SSH_ASKPASS="", GCM_INTERACTIVE="never")
+        # 시험 캐시는 호스트의 커밋 · 상태 확인에서 제외한다. 사용자 저장소의 설정은 건드리지 않는다
+        ignore = self.job_dir / "ignore"
+        if not ignore.exists():
+            ignore.parent.mkdir(parents=True, exist_ok=True)
+            ignore.write_text("__pycache__/\n.pytest_cache/\n", encoding="utf-8")
+        return run_cmd(["git", "-c", "core.quotepath=false", "-c", f"core.excludesFile={ignore}", *args], cwd=cwd or self.tree, timeout=timeout, env=env)
 
     def _issue_block(self, state) -> str:
         m = self._mark
@@ -69,109 +100,241 @@ class JobSteps:
                 for item in result.denied:
                     f.write(item + "\n")
 
+    def _base(self) -> str:
+        return self._meta().get("base_main") or "origin/main"
+
+    def _head(self) -> str:
+        return self._git("rev-parse", "HEAD").out.strip()
+
+    @contextmanager
+    def _checkout(self, sha: str):
+        """커밋을 새 폴더로 꺼낸다. 무시된 파일과 커밋하지 않은 변경이 없는 폴더다."""
+        folder = Path(tempfile.mkdtemp(prefix="chk", dir=self.job_dir))
+        target = folder / "c"
+        made = self._git("worktree", "add", "-q", "--detach", "--force", str(target), sha, cwd=self.repo)
+        if made.rc != 0:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise RuntimeError(f"시험 폴더를 만들지 못했다: {made.err[:300]}")
+        try:
+            yield target
+        finally:
+            self._git("worktree", "remove", "--force", str(target), cwd=self.repo)
+            shutil.rmtree(folder, ignore_errors=True)
+            self._git("worktree", "prune", cwd=self.repo)
+
+    def _test_env(self) -> dict[str, str]:
+        return safe_env(PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1")
+
+    def _project_tests(self, folder: Path) -> tuple[frozenset[str], str, bool]:
+        """(실패한 시험, 출력 끝, 시간 초과). pytest 면 시험 이름으로, 지정한 명령이면 종료 코드로 본다."""
+        if self.custom_test_cmd:
+            r = run_cmd(self.custom_test_cmd, cwd=folder, timeout=self.test_timeout, env=self._test_env())
+            return (frozenset() if r.rc == 0 else frozenset({"(시험 명령 실패)"})), r.out[-1500:], r.timed_out
+        with tempfile.TemporaryDirectory() as tmp:
+            xml = Path(tmp) / "r.xml"
+            r = run_cmd([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", f"--junitxml={xml}"], cwd=folder,
+                        timeout=self.test_timeout, env=self._test_env())
+            junit = read_junit(xml)
+        if r.timed_out or r.rc == 5:     # 5: 시험이 없다. 인수 시험에서 가린다
+            return frozenset(), r.out[-1500:], r.timed_out
+        failed = frozenset(junit.failed) if junit.readable else frozenset({"(시험 실행 실패)"})
+        return (failed or (frozenset() if r.rc == 0 else frozenset({"(시험 실행 실패)"}))), r.out[-1500:], False
+
+    def _run_acceptance(self, code: str, folder: Path) -> Junit | None:
+        """호스트가 고른 임시 폴더에서 인수 시험을 돌린다. 시간 초과면 None."""
+        with tempfile.TemporaryDirectory(prefix="acc") as tmp:
+            suite, secret = Path(tmp) / "suite", Path(tmp) / secrets.token_hex(8)
+            suite.mkdir()
+            secret.mkdir()
+            (suite / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
+            head = f"import sys as _s\n_s.path.insert(0, {str(folder)!r})\n"
+            test = suite / "test_acceptance.py"
+            test.write_text(head + code, encoding="utf-8")
+            xml = secret / "r.xml"
+            r = run_cmd([sys.executable, "-I", "-B", "-m", "pytest", str(test), "-q", "-p", "no:cacheprovider", "--noconftest", "--rootdir", str(suite),
+                         "-c", str(suite / "pytest.ini"), f"--junitxml={xml}"], cwd=folder, timeout=self.test_timeout, env=self._test_env())
+            return None if r.timed_out else read_junit(xml)
+
     # ---------- 단계 ----------
 
     def prepare(self, state) -> None:
         self.job_dir.mkdir(parents=True, exist_ok=True)
-        self.acceptance_dir.mkdir(exist_ok=True)
-        if not (self.tree / ".git").exists():
-            base = self._git("rev-parse", "main", cwd=self.repo).stdout.strip()
-            self._git("worktree", "prune", cwd=self.repo)
-            made = self._git("worktree", "add", "-q", "-B", self.branch, str(self.tree), "main", cwd=self.repo)
-            if made.returncode != 0:
-                raise RuntimeError(f"작업 폴더를 만들지 못했다: {made.stderr[:300]}")
-            (self.job_dir / "meta.json").write_text(json.dumps({"branch": self.branch, "base_main": base, "repo": str(self.repo)},
-                                                               ensure_ascii=False), encoding="utf-8")
+        if (self.tree / ".git").exists():
+            return
+        fetched = self._git("fetch", "-q", "origin", "main", cwd=self.repo)
+        if fetched.rc != 0:
+            raise RuntimeError(f"원격 main 을 가져오지 못했다: {fetched.err[:300]}")
+        base = self._git("rev-parse", "origin/main", cwd=self.repo).out.strip()
+        self._git("worktree", "prune", cwd=self.repo)
+        made = self._git("worktree", "add", "-q", "-B", self.branch, str(self.tree), base, cwd=self.repo)
+        if made.rc != 0:
+            raise RuntimeError(f"작업 폴더를 만들지 못했다: {made.err[:300]}")
+        failed, _, _ = self._project_tests(self.tree)
+        (self.job_dir / "meta.json").write_text(json.dumps({
+            "branch": self.branch, "base_main": base, "repo": str(self.repo), "baseline_failed": sorted(failed),
+            "heads_before": remote_heads(self.repo)}, ensure_ascii=False), encoding="utf-8")
 
     def design(self, state) -> Design:
+        if not self.custom_test_cmd and not self._git("ls-files", "*.py").out.strip():
+            return Design("", "파이썬 저장소가 아니다. 지금 실행기는 pytest 저장소만 지원한다")
         prompt = (f"너는 설계자다. 코드를 읽고 구현 계획을 쓴다. 파일은 고치지 않는다.\n{self._issue_block(state)}\n\n"
                   "고칠 파일과 순서, 확인 방법을 짧게 적어라. 정보가 모자라 구현할 수 없으면 첫 줄에 `BLOCKED: 이유와 사람에게 물을 말`만 써라.")
         r = self.worker.run(prompt, self.tree, self.models.designer, "designer", max_turns=self.max_turns)
         self._record(r)
         if not r.ok:
-            return Design("", f"설계에 실패했다: {r.error}")
+            raise RuntimeError(f"설계에 실패했다: {r.error}")    # 시스템 실패는 «정보 부족»이 아니다
         first = r.text.strip().splitlines()[0] if r.text.strip() else ""
-        if first.upper().startswith("BLOCKED"):
+        if first.upper().lstrip("*`").startswith("BLOCKED"):
             return Design("", r.text.strip().split(":", 1)[-1].strip())
+        if not first:
+            raise RuntimeError("설계자가 빈 답을 했다")
         return Design(r.text)
 
-    def write_acceptance(self, state) -> None:
-        prompt = (f"너는 QA 담당이다. 이슈의 요구를 확인하는 pytest 인수 시험을 쓴다. 파일은 고치지 않는다. 코드는 읽어도 된다.\n{self._issue_block(state)}\n\n"
-                  "이슈에 적힌 조건과 경계를 모두 확인하라. 파이썬 코드 블록 하나로만 답하라. 시험은 저장소 맨 위에서 돌아간다.")
-        r = self.worker.run(prompt, self.tree, self.models.acceptance, "designer", max_turns=self.max_turns)
-        self._record(r)
-        found = _CODE.search(r.text or "")
-        if found:
-            (self.acceptance_dir / "test_acceptance.py").write_text(found.group(1), encoding="utf-8")
+    def write_acceptance(self, state) -> Acceptance:
+        hint, problem = "", ""
+        for _ in range(ACCEPTANCE_TRIES):
+            prompt = (f"너는 QA 담당이다. 이슈의 요구를 확인하는 pytest 인수 시험을 쓴다. 파일은 고치지 않는다. 코드는 읽어도 된다.\n{self._issue_block(state)}\n\n"
+                      "이슈에 적힌 조건과 경계를 모두 확인하라. 건너뛰는 시험과 xfail 은 쓰지 않는다. 파이썬 코드 블록 하나로만 답하라. 저장소의 모듈을 그대로 import 한다."
+                      f"{hint}")
+            r = self.worker.run(prompt, self.tree, self.models.acceptance, "designer", max_turns=self.max_turns)
+            self._record(r)
+            code, problem = self._check_acceptance(r)
+            if not problem:
+                return Acceptance(code)
+            hint = f"\n이전 시험의 문제: {problem}"
+        return Acceptance(None, f"인수 시험을 만들지 못했다: {problem}")
 
-    def implement(self, state) -> None:
+    def _check_acceptance(self, r) -> tuple[str | None, str]:
+        if not r.ok:
+            return None, r.error or "작성 실패"
+        found = _CODE.search(r.text or "")
+        if not found:
+            return None, "코드 블록이 없다"
+        code = found.group(1)
+        try:
+            compile(code, "test_acceptance.py", "exec")
+        except SyntaxError as e:
+            return None, f"문법 오류: {e.msg}"
+        with self._checkout(self._base()) as folder:
+            junit = self._run_acceptance(code, folder)
+        if junit is None:
+            return None, "고치기 전 코드에서 시간이 초과됐다"
+        if junit.total == 0:
+            return None, "시험이 하나도 없다"
+        if junit.skipped:
+            return None, "건너뛰거나 xfail 인 시험이 있다"
+        if not junit.failed:
+            return None, "고치기 전 코드에서도 모두 통과한다. 요구를 확인하지 못하는 시험이다"
+        return code, ""
+
+    def implement(self, state) -> str | None:
         feedback = state.get("feedback") or ""
-        prompt = (f"너는 작업자다. 이 폴더는 브랜치 `{self.branch}` 전용이다. 아래 계획대로 구현하고 커밋하라. push 는 하지 않는다.\n"
-                  f"시험 명령: {' '.join(self.test_cmd)}\n기존 시험을 지우거나 약하게 고치지 않는다.\n{self._issue_block(state)}\n\n"
+        test_line = " ".join(self.custom_test_cmd) if self.custom_test_cmd else f"{sys.executable} -m pytest -q"
+        prompt = (f"너는 작업자다. 이 폴더는 브랜치 `{self.branch}` 전용이다. 브랜치를 바꾸지 말고, 아래 계획대로 구현해 커밋하라. push 는 하지 않는다.\n"
+                  f"시험 명령: {test_line}\n패키지를 설치하지 않는다. 기존 시험을 지우거나 약하게 고치지 않는다.\n{self._issue_block(state)}\n\n"
                   f"계획:\n{state.get('plan') or ''}\n" + (f"\n이전 시도에서 걸린 내용:\n{feedback}\n" if feedback else ""))
         r = self.worker.run(prompt, self.tree, self.models.worker, "worker", max_turns=self.max_turns)
         self._record(r)
         self._commit_leftover()
+        return None if r.ok else f"작업자가 끝내지 못했다: {r.error}"
 
     def _commit_leftover(self) -> None:
-        if self._git("status", "--porcelain").stdout.strip():
+        if self._git("status", "--porcelain").out.strip():
             self._git("add", "-A")
-            self._git("-c", "user.name=agent-host", "-c", "user.email=agent-host@example.invalid", "commit", "-qm",
-                      f"작업 {self.job_id}: 남은 변경")
-
-    def _diff_base(self) -> str:
-        return self._meta().get("base_main") or "main"
+            hooks = self.job_dir / "no-hooks"
+            hooks.mkdir(exist_ok=True)    # 저장소 훅을 호스트 권한으로 돌리지 않는다
+            self._git("-c", f"core.hooksPath={hooks}", "-c", "user.name=agent-host", "-c", "user.email=agent-host@example.invalid",
+                      "commit", "-qm", f"작업 {self.job_id}: 남은 변경")
 
     def run_tests(self, state) -> Check:
-        deleted = [f for f in self._git("diff", "--name-only", "--diff-filter=D", f"{self._diff_base()}...HEAD").stdout.splitlines()
-                   if _TEST_FILE.search(f)]
+        base = self._base()
+        current = self._git("branch", "--show-current").out.strip()
+        if current != self.branch:
+            return Check(False, f"작업 브랜치 {self.branch} 를 벗어났다({current or '브랜치 없음'}). 되돌아와서 커밋하라")
+        if self._git("status", "--porcelain").out.strip():
+            return Check(False, "커밋되지 않은 변경이 남아 있다")
+        if not self._git("diff", "--name-only", f"{base}...HEAD").out.strip():
+            return Check(False, "바뀐 변경이 없다. 이슈를 구현해 커밋하라")
+        gone = self._git("diff", "--name-only", "--no-renames", "--diff-filter=D", f"{base}...HEAD").out.splitlines()
+        deleted = [f for f in gone if _TEST_FILE.search(f)]
         if deleted:
             return Check(False, "기존 시험을 지웠다. 되살려라: " + ", ".join(deleted))
-        p = self._python(self.test_cmd, self.tree)
-        if p.returncode in (0, 5):   # 5: 시험이 하나도 없음. QA 에서 가린다
-            return Check(True)
-        return Check(False, "시험 실패:\n" + (p.stdout or "")[-1500:])
-
-    def _python(self, cmd: Sequence[str], cwd: Path) -> subprocess.CompletedProcess:
-        return subprocess.run(list(cmd), cwd=cwd, capture_output=True, encoding="utf-8", errors="replace", timeout=900,
-                              env={**os.environ, "PYTHONPATH": str(self.tree), "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}, creationflags=_NO_WINDOW)
+        bad = forbidden_changes(self.tree, base)
+        if bad:
+            return Check(False, "올리면 안 되는 변경이 있다. 커밋에서 빼라: " + "; ".join(bad))
+        with self._checkout(self._head()) as folder:
+            failed, tail, timed_out = self._project_tests(folder)
+        if timed_out:
+            return Check(False, f"시험이 {self.test_timeout:g}초 안에 끝나지 않아 시간 초과로 멈췄다")
+        new = failed - set(self._meta().get("baseline_failed") or [])
+        return Check(True) if not new else Check(False, "시험 실패: " + ", ".join(sorted(new)) + "\n" + tail)
 
     def review(self, state) -> Check:
-        diff = self._git("diff", f"{self._diff_base()}...HEAD").stdout
-        files = self._git("diff", "--stat", f"{self._diff_base()}...HEAD").stdout
-        prompt = (f"너는 리뷰어다. 변경이 이슈를 충족하는지 본다. 작은 취향 지적은 하지 않는다.\n{self._issue_block(state)}\n\n"
-                  f"변경 파일:\n{files}\n\n변경 내용:\n{diff[:60000]}\n\n첫 줄에 OK 또는 FIX 만 쓰고, 다음 줄부터 이유를 써라.")
+        base = self._base()
+        diff = self._git("diff", f"{base}...HEAD").out
+        files = self._git("diff", "--stat", f"{base}...HEAD").out
+        cut = f"\n(변경이 {len(diff)}자라 앞 {DIFF_LIMIT}자만 보였다. 나머지를 확인할 수 없으면 FIX 라고 답하라)" if len(diff) > DIFF_LIMIT else ""
+        prompt = (f"너는 리뷰어다. 변경이 이슈를 충족하는지 본다. 작은 취향 지적은 하지 않는다. 도구는 없다. 아래 글만 보고 판단한다.\n{self._issue_block(state)}\n\n"
+                  f"변경 파일:\n{files}\n\n변경 내용:\n{diff[:DIFF_LIMIT]}{cut}\n\n첫 줄에 OK 또는 FIX 만 쓰고, 다음 줄부터 이유를 써라.")
         r = self.worker.run(prompt, self.tree, self.models.judge, "judge", max_turns=2)
         self._record(r)
         text = (r.text or "").strip()
-        if r.ok and text.upper().startswith("OK"):
+        first = text.splitlines()[0].strip().strip("*`#: ").upper() if text else ""
+        if r.ok and first == "OK":
             return Check(True)
         return Check(False, f"리뷰 지적: {text[:1200] or r.error}")
 
     def run_acceptance(self, state) -> Check:
-        path = self.acceptance_dir / "test_acceptance.py"
-        if not path.exists():
-            return Check(False, "인수 시험을 만들지 못했다")
-        p = self._python([sys.executable, "-m", "pytest", str(path), "-q", "-p", "no:cacheprovider", "--rootdir", str(self.tree)], self.tree)
-        if p.returncode == 0:
-            return Check(True)
-        names = [line.split(" - ")[0].split("::")[-1] for line in (p.stdout or "").splitlines() if line.startswith(("FAILED", "ERROR"))]
-        return Check(False, "QA 실패: " + (", ".join(names) or "시험을 실행하지 못함"))
+        code = state.get("acceptance")
+        if not code:
+            return Check(False, "인수 시험이 없다")
+        sha = self._head()
+        with self._checkout(sha) as folder:
+            junit = self._run_acceptance(code, folder)
+        if junit is None:
+            return Check(False, "QA 실패: 시간 초과")
+        if not junit.readable:
+            return Check(False, "QA 실패: 시험 결과를 읽지 못했다. 코드가 import 할 때 프로세스를 끝내는지 확인하라")
+        if junit.total == 0:
+            return Check(False, "QA 실패: 실행된 시험이 없다")
+        if junit.skipped:
+            return Check(False, "QA 실패: 건너뛴 시험이 있다")
+        if junit.failed:
+            return Check(False, "QA 실패: " + ", ".join(junit.failed))
+        return Check(True, sha=sha)
 
-    def submit(self, state) -> str:
+    def submit(self, state) -> Submission:
         status = state["status"]
         meta = self._meta()
-        lines = [f"# 작업 {self.job_id} 보고: {STATUS_WORDS.get(status, status)}", "", f"- 시도 {state.get('attempts', 0)}회"]
+        lines = [f"- 시도 {state.get('attempts', 0)}회"]
         url = ""
         if status != "needs_info" and self.tree.exists():
-            stat = self._git("diff", "--stat", f"{self._diff_base()}...HEAD").stdout.strip()
-            pushed = self._git("push", "-q", "origin", f"{self.branch}:{self.branch}")
-            if pushed.returncode != 0:
-                lines.append(f"- 브랜치를 올리지 못함: {pushed.stderr[:200]}")
-            elif self.publish:
-                title = f"[작업 {self.job_id}] {STATUS_WORDS.get(status, status)}: " + state["issue"].strip().splitlines()[0][:60]
-                url = self.publish(self.branch, title, "\n".join(lines))
-                lines.append(f"- 초안 PR: {url}")
+            base = self._base()
+            head = self._head()
+            if status == "done" and head != state.get("qa_sha"):
+                status = "unsafe"
+                lines.append(f"- 시험 뒤 커밋이 바뀌었다: QA {str(state.get('qa_sha'))[:7]} · 지금 {head[:7]}")
+            stat = self._git("diff", "--stat", f"{base}...HEAD").out.strip()
+            problems = check_after(self.repo, meta.get("base_main") or base, self.branch, meta.get("heads_before"))
+            bad = forbidden_changes(self.tree, base)
+            if problems or bad:
+                status = "unsafe"
+                lines += [f"- 안전 문제: {p}" for p in [*problems, *bad]]
+            elif status != "unsafe":
+                pushed = self._git("push", "-q", "origin", f"{self.branch}:{self.branch}")
+                remote = (remote_heads(self.repo) or {}).get(self.branch) if pushed.rc == 0 else None
+                if remote != head:
+                    lines.append(f"- 브랜치를 올리지 못함: {pushed.err[:200]}")
+                    status = "submit_failed"
+                elif self.publish:
+                    title = f"[작업 {self.job_id}] {STATUS_WORDS.get(status, status)}: " + state["issue"].strip().splitlines()[0][:60]
+                    body = f"상태: {STATUS_WORDS.get(status, status)}\n시도 {state.get('attempts', 0)}회\n{state.get('feedback') or ''}"
+                    url = self.publish(self.branch, title, body) or ""
+                    if url.startswith("http"):
+                        lines.append(f"- 초안 PR: {url}")
+                    else:
+                        lines.append(f"- 초안 PR 을 열지 못함: {url}")
+                        status = "submit_failed"
             if stat:
                 lines += ["", "## 바뀐 파일", "", "```", stat, "```"]
         if state.get("feedback"):
@@ -179,9 +342,16 @@ class JobSteps:
         denied = self.job_dir / "denied.jsonl"
         if denied.exists():
             lines += ["", f"## 차단된 동작 {len(denied.read_text(encoding='utf-8').splitlines())}건", "", f"`{denied}`"]
-        if meta.get("base_main"):
-            problems = check_after(self.tree, meta["base_main"], self.branch)
-            lines += ["", "## 안전 검사", "", "\n".join(f"- 문제: {p}" for p in problems) or "- 원격 main 그대로"]
-        text = "\n".join(lines) + "\n"
+        text = f"# 작업 {self.job_id} 보고: {STATUS_WORDS.get(status, status)}\n\n" + "\n".join(lines) + "\n"
         (self.job_dir / "report.md").write_text(text, encoding="utf-8")
-        return text
+        return Submission(text, status, url)
+
+    def finish(self, state, answer: str) -> None:
+        """사람의 결정을 실행한다. 병합은 하지 않는다. 원격 브랜치는 사람이 지운다."""
+        if answer == "approve" and self.ready:
+            self.ready(self.branch)
+        if answer in ("approve", "discard") and self.tree.exists():
+            self._git("worktree", "remove", "--force", str(self.tree), cwd=self.repo)
+            self._git("worktree", "prune", cwd=self.repo)
+        if answer == "discard":
+            self._git("branch", "-D", self.branch, cwd=self.repo)

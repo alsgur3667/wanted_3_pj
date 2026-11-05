@@ -65,13 +65,14 @@ class _Inner:
         return "진짜"
 
 
-def test_첫_구현만_망치고_나머지는_진짜로_돈다():
+def test_첫_구현만_망치고_나머지는_진짜로_돈다(tmp_path):
+    (tmp_path / "shop.py").write_text("x = 1\n", encoding="utf-8")
     inner = _Inner()
     w = SabotageFirst(inner)
-    assert w.run("p", ".", "m", "designer", 1) == "진짜"
-    first = w.run("p", ".", "m", "worker", 1)
-    assert first.ok is True and inner.calls == ["designer"]
-    assert w.run("p", ".", "m", "worker", 1) == "진짜" and inner.calls == ["designer", "worker"]
+    assert w.run("p", tmp_path, "m", "designer", 1) == "진짜"
+    first = w.run("p", tmp_path, "m", "worker", 1)
+    assert first.ok is True and inner.calls == ["designer"] and "# 작업 중" in (tmp_path / "shop.py").read_text(encoding="utf-8")
+    assert w.run("p", tmp_path, "m", "worker", 1) == "진짜" and inner.calls == ["designer", "worker"]
 
 
 def test_첫_실패를_잡은_단계를_찾는다():

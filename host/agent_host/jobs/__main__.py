@@ -12,10 +12,12 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
+import re
 import sqlite3
-import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -23,6 +25,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 
 from agent_host.jobs.cli_worker import CliWorker, LimitReached
 from agent_host.jobs.graph import build_graph, decide, job_status, resume_job, run_job
+from agent_host.jobs.proc import run_cmd
 from agent_host.jobs.progress import ProgressLog
 from agent_host.jobs.queue import NIGHT_LIMIT, GhCli, run_night
 from agent_host.jobs.safety import deny_rules
@@ -38,40 +41,67 @@ def jobs_home(env=os.environ) -> Path:
 def gh_draft_pr(repo: Path):
     """GitHub 초안 PR 을 연다. 병합은 하지 않는다."""
     def publish(branch: str, title: str, body: str) -> str:
-        done = subprocess.run(["gh", "pr", "create", "--draft", "--head", branch, "--title", title, "--body", body], cwd=repo,
-                              capture_output=True, encoding="utf-8", errors="replace")
-        return done.stdout.strip() or f"(PR 을 열지 못함: {done.stderr[:200]})"
+        done = run_cmd(["gh", "pr", "create", "--draft", "--head", branch, "--title", title, "--body", body], cwd=repo, timeout=120)
+        return done.out.strip() or f"(PR 을 열지 못함: {done.err[:200]})"
     return publish
 
 
-def open_graph(job_id: str, repo: Path, models: Models, publish, home: Path | None = None, worker=None):
+def gh_ready(repo: Path):
+    """아침에 승인하면 초안을 리뷰 가능 상태로 바꾼다. 병합은 사람이 한다."""
+    def ready(branch: str) -> str:
+        return run_cmd(["gh", "pr", "ready", branch], cwd=repo, timeout=120).out
+    return ready
+
+
+def repo_slug(repo: Path) -> str | None:
+    """origin 주소의 소유자/이름."""
+    url = run_cmd(["git", "remote", "get-url", "origin"], cwd=repo, timeout=30).out.strip()
+    found = re.search(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$", url)
+    return found.group(1) if found else None
+
+
+def job_id_for(item: dict, slug: str) -> str:
+    """승인 한 번이 작업 한 회차다. 저장소가 다르거나 다시 승인하면 다른 작업이다. 같은 승인이면 멈췄던 작업을 이어 간다."""
+    seed = f"{slug}|{item['number']}|{item.get('approved_at')}|{item['text']}"
+    return f"issue-{item['number']}-{hashlib.sha256(seed.encode('utf-8')).hexdigest()[:8]}"
+
+
+def open_graph(job_id: str, repo: Path, models: Models, publish, home: Path | None = None, worker=None, test_cmd=None, ready=None):
     home = home or jobs_home()
     job_dir = home / str(job_id)
     job_dir.mkdir(parents=True, exist_ok=True)
-    worker = worker or CliWorker(settings=deny_rules(job_dir, Path.home()))
-    steps = JobSteps(repo, job_dir, str(job_id), worker, models, publish=publish)
+    worker = worker or CliWorker(settings=deny_rules(job_dir, Path.home(), repo))
+    steps = JobSteps(repo, job_dir, str(job_id), worker, models, test_cmd=test_cmd, publish=publish, ready=ready)
     conn = sqlite3.connect(home / "checkpoints.db", check_same_thread=False)
     return build_graph(steps, SqliteSaver(conn), log=ProgressLog(job_dir)), job_dir
 
 
-def make_night_runner(repo: Path, models: Models, home: Path, publish=None, worker=None):
-    """이슈 하나를 끝 상태까지 돌리는 함수. 한도로 멈췄던 작업은 처음부터 하지 않고 이어 간다."""
-    def run(item: dict) -> str:
-        job_id = f"issue-{item['number']}"
-        graph, _ = open_graph(job_id, repo, models, publish, home=home, worker=worker)
-        if job_status(graph, job_id).get("next"):
+def make_night_runner(repo: Path, models: Models, home: Path, publish=None, worker=None, test_cmd=None, ready=None, slug: str = ""):
+    """이슈 하나를 끝 상태까지 돌리는 함수. 같은 승인으로 멈췄던 작업은 처음부터 하지 않고 이어 가고, 끝난 작업은 다시 돌리지 않는다."""
+    def run(item: dict) -> dict:
+        job_id = job_id_for(item, slug)
+        graph, job_dir = open_graph(job_id, repo, models, publish, home=home, worker=worker, test_cmd=test_cmd, ready=ready)
+        st = job_status(graph, job_id)
+        if st.get("next") and not st.get("waiting"):
             resume_job(graph, job_id)
-        else:
+        elif not st.get("next"):
             run_job(graph, job_id, item["text"])
-        return job_status(graph, job_id)["status"]
+        st = job_status(graph, job_id)
+        detail = f"시도 {st.get('attempts', 0)}회" + (f"\n{st['feedback']}" if st.get("feedback") else "")
+        return {"status": st["status"], "detail": detail if st["status"] != "needs_info" else (st.get("feedback") or ""), "url": st.get("url") or ""}
     return run
 
 
 def night(a, models: Models) -> int:
     gh = GhCli()
     home = jobs_home()
-    runner = make_night_runner(a.repo, models, home, gh_draft_pr(a.repo) if a.publish else None)
-    report = run_night(gh, a.github, gh.me(), runner, home, limit=a.limit)
+    slug = repo_slug(a.repo)
+    if slug is None or slug.lower() != a.github.lower():
+        print(f"--repo 의 원격({slug})과 --github({a.github})이 다르다. 다른 저장소의 이슈를 이 폴더에서 처리하지 않는다")
+        return 2
+    runner = make_night_runner(a.repo, models, home, gh_draft_pr(a.repo) if a.publish else None, test_cmd=a.test_cmd.split() if a.test_cmd else None,
+                               ready=gh_ready(a.repo), slug=slug)
+    report = run_night(gh, a.github, gh.me(), runner, home, limit=a.limit, until=time.time() + a.until_hours * 3600)
     print(f"밤샘 끝: 완료 {len(report['done'])} · 포기 {len(report['gave_up'])} · 막힘 {len(report['blocked'])} · 실패 {len(report['failed'])} · "
           f"건너뜀 {len(report['skipped'])} · 보고 {report['path']}")
     return EXIT_LIMIT if report["limit_reset_at"] else 0
@@ -94,6 +124,8 @@ def main(argv: list[str] | None = None) -> int:
         elif name == "night":
             p.add_argument("--github", required=True, help="이슈를 읽을 저장소(소유자/이름)")
             p.add_argument("--limit", type=int, default=NIGHT_LIMIT)
+            p.add_argument("--until-hours", type=float, default=10, help="이 시간 안에 한도가 풀리면 기다렸다 이어 간다")
+            p.add_argument("--test-cmd", help="pytest 가 아닌 시험 명령")
         else:
             p.add_argument("job_id")
         if name == "decide":

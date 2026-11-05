@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from agent_host.jobs.__main__ import make_night_runner
+from agent_host.jobs.__main__ import job_id_for, make_night_runner, repo_slug
 from agent_host.jobs.cli_worker import LimitReached, WorkerResult
 from agent_host.jobs.steps import Models
 
@@ -55,17 +55,19 @@ def repo(tmp_path):
 
 
 MODELS = Models("haiku", "haiku", "haiku", "haiku")
-ITEM = {"number": 5, "title": "t", "text": "t\n\n값을 2로"}
+ITEM = {"number": 5, "title": "t", "text": "t\n\n값을 2로", "approved_at": "2026-11-05T10:00:00Z"}
 
 
 def test_새_이슈를_돌려_끝_상태를_돌려준다(repo, tmp_path):
     run = make_night_runner(repo, MODELS, tmp_path / "jobs", worker=Worker())
-    assert run(ITEM) == "done"
-    assert git(tmp_path / "jobs" / "issue-5" / "worktree", "branch", "--show-current") == "job/issue-5"
+    assert run(ITEM)["status"] == "done"
+    job = job_id_for(ITEM, "")
+    assert git(tmp_path / "jobs" / job / "worktree", "branch", "--show-current") == f"job/{job}"
 
 
 def test_정보_부족을_돌려준다(repo, tmp_path):
-    assert make_night_runner(repo, MODELS, tmp_path / "jobs", worker=Worker(blocked=True))(ITEM) == "needs_info"
+    r = make_night_runner(repo, MODELS, tmp_path / "jobs", worker=Worker(blocked=True))(ITEM)
+    assert r["status"] == "needs_info" and "모르겠다" in r["detail"]
 
 
 def test_한도로_멈췄던_작업은_처음부터_하지_않고_이어_간다(repo, tmp_path):
@@ -74,5 +76,33 @@ def test_한도로_멈췄던_작업은_처음부터_하지_않고_이어_간다(
     with pytest.raises(LimitReached):
         run(ITEM)
     designs = w.calls.count("designer")
-    assert run(ITEM) == "done"
+    assert run(ITEM)["status"] == "done"
     assert w.calls.count("designer") == designs
+
+
+def test_답을_적고_다시_승인하면_새로_돈다(repo, tmp_path):
+    w = Worker(blocked=True)
+    run = make_night_runner(repo, MODELS, tmp_path / "jobs", worker=w)
+    assert run(ITEM)["status"] == "needs_info"
+    w.blocked = False
+    again = {**ITEM, "text": "t\n\n값을 2로. 답: 설정 화면", "approved_at": "2026-11-05T12:00:00Z"}
+    assert run(again)["status"] == "done"
+
+
+def test_끝난_뒤_같은_승인으로_다시_불러도_일을_반복하지_않는다(repo, tmp_path):
+    w = Worker()
+    run = make_night_runner(repo, MODELS, tmp_path / "jobs", worker=w)
+    assert run(ITEM)["status"] == "done"
+    count = len(w.calls)
+    assert run(ITEM)["status"] == "done" and len(w.calls) == count
+
+
+def test_저장소가_다르면_같은_번호도_다른_작업이다():
+    assert job_id_for(ITEM, "a/x") != job_id_for(ITEM, "b/x")
+
+
+def test_원격_주소에서_저장소_이름을_읽는다(tmp_path):
+    (tmp_path / "w").mkdir()
+    git(tmp_path / "w", "init", "-q")
+    git(tmp_path / "w", "remote", "add", "origin", "https://github.com/alsgur3667/wanted_3_pj.git")
+    assert repo_slug(tmp_path / "w") == "alsgur3667/wanted_3_pj"

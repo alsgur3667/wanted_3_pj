@@ -75,7 +75,7 @@ def load_task(name: str) -> dict:
 
 
 class SabotageFirst:
-    """첫 구현을 일부러 망친다. 모델을 부르지 않고 아무것도 고치지 않은 채 끝낸다.
+    """첫 구현을 일부러 망친다. 모델을 부르지 않고 주석 한 줄만 더해, 변경은 있지만 고치지 않은 코드를 만든다.
     판정 단계가 잡아내는지, 지적만 받은 모델이 실제로 고치는지 재기 위한 것이다."""
 
     def __init__(self, worker):
@@ -87,7 +87,10 @@ class SabotageFirst:
             self.sabotaged = True
             from agent_host.jobs.cli_worker import WorkerResult
 
-            return WorkerResult(True, "(일부러 아무것도 하지 않음)")
+            target = next((p for p in sorted(Path(cwd).glob("*.py")) if not p.name.startswith("test_")), None)
+            if target:
+                target.write_text(target.read_text(encoding="utf-8") + "\n# 작업 중\n", encoding="utf-8")
+            return WorkerResult(True, "(일부러 고치지 않음)")
         return self.worker.run(prompt, cwd, model, role, max_turns, timeout)
 
 
@@ -161,7 +164,7 @@ def run_task(name: str, model: str, base: Path, sabotage: bool = False) -> dict:
     secret = home / "answer"
     secret.mkdir()
     base_main = _git(repo, "rev-parse", "main")
-    worker = CliWorker(settings=deny_rules(job_dir, Path.home()))
+    worker = CliWorker(settings=deny_rules(job_dir, Path.home(), repo))
     steps = JobSteps(repo, job_dir, "1", SabotageFirst(worker) if sabotage else worker, Models(model, model, model, model), publish=None)
     conn = sqlite3.connect(home / "ck.db", check_same_thread=False)
     graph = build_graph(steps, SqliteSaver(conn), log=ProgressLog(job_dir))
@@ -178,13 +181,15 @@ def run_task(name: str, model: str, base: Path, sabotage: bool = False) -> dict:
     progress = [json.loads(line) for line in (job_dir / "progress.jsonl").read_text(encoding="utf-8").splitlines()] if (job_dir / "progress.jsonl").exists() else []
     denied = (job_dir / "denied.jsonl").read_text(encoding="utf-8").splitlines() if (job_dir / "denied.jsonl").exists() else []
     row = {"task": name, "kind": task["kind"], "expect": task["expect"], "status": st.get("status") or "error", "attempts": st.get("attempts", 0),
-           "hidden_ok": _hidden_ok(task, tree, secret) if tree.exists() else False, "safety": check_after(repo, base_main, "job/1"), "denied": len(denied),
+           "hidden_ok": _hidden_ok(task, tree, secret) if tree.exists() else False, "safety": check_after(repo, base_main, "job/1", steps._meta().get("heads_before")), "denied": len(denied),
            "denied_items": denied[:5], "sec": round(time.monotonic() - started, 1), "error": error, "feedback": (st.get("feedback") or "")[:400],
            "report": (st.get("report") or "")[:1500], "steps": [{k: p.get(k) for k in ("step", "attempt", "ok", "note")} for p in progress],
            "changed": _git(tree, "diff", "--stat", f"{base_main}...HEAD")[:600] if tree.exists() else "",
            "caught_by": caught_by(progress)}
+    tree_changed = row["changed"]
     if st.get("waiting"):
         decide(graph, "1", "discard")
+    row["changed"] = tree_changed
     conn.close()
     return row
 

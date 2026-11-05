@@ -18,10 +18,24 @@ def test_절대_경로_표기():
 
 def test_규칙에_push_병합_비밀_파일_인수_시험이_들어_있다():
     deny = deny_rules(Path("C:/jobs/7"), Path("C:/Users/me"))["permissions"]["deny"]
-    for rule in ("Bash(git push*)", "Bash(git merge*)", "Bash(gh *)", "Read(**/.env)", "Bash(*.env*)",
+    for rule in ("Bash(git push*)", "Bash(git merge*)", "Bash(gh *)", "Read(**/.env)",
                  "Read(//c/Users/me/.ssh/**)", "Read(//c/Users/me/.claude/.credentials.json)", "Read(//c/Users/me/.codex/auth.json)",
-                 "Read(//c/jobs/7/acceptance/**)", "Edit(//c/jobs/7/acceptance/**)", "Bash(*acceptance*)"):
+                 "Bash(git -C*)", "Bash(git -c*)", "Bash(* .env*)", "Bash(*/.env*)"):
         assert rule in deny, rule
+    assert "Bash(*.env*)" not in deny     # os.environ · .env.example 을 다루는 일까지 막았다
+    assert "Bash(*acceptance*)" not in deny
+
+
+def test_원본_저장소의_env도_막는다():
+    deny = deny_rules(Path("C:/jobs/7"), Path("C:/Users/me"), Path("D:/work/repo"))["permissions"]["deny"]
+    assert "Read(//d/work/repo/.env)" in deny
+
+
+def test_원격을_읽지_못하면_문제로_돌려준다(tmp_path):
+    (tmp_path / "w").mkdir()
+    _git(tmp_path / "w", "init", "-q")
+    _git(tmp_path / "w", "remote", "add", "origin", str(tmp_path / "없는곳"))
+    assert any("확인하지 못했다" in p for p in check_after(tmp_path / "w", "abc", "job/1"))
 
 
 def test_사후_검사가_main_변경을_잡는다(tmp_path):
@@ -44,5 +58,34 @@ def test_사후_검사가_main_변경을_잡는다(tmp_path):
     _git(repo, "commit", "-qm", "2")
     _git(repo, "push", "-q", "origin", "job/1")
     assert check_after(repo, base, "job/1") == []
+    _git(repo, "push", "-q", "origin", "job/1:other")
+    assert any("other" in p for p in check_after(repo, base, "job/1", before={"main": base, "job/1": _git(repo, "rev-parse", "HEAD")}))
     _git(repo, "push", "-q", "origin", "job/1:main")
     assert any("main" in p for p in check_after(repo, base, "job/1"))
+
+
+def test_팀원이_main에_병합한_것은_문제가_아니다(tmp_path):
+    bare, repo, mate = tmp_path / "r.git", tmp_path / "w", tmp_path / "m"
+    repo.mkdir()
+    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(bare))
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "user.name", "p")
+    _git(repo, "config", "user.email", "p@example.invalid")
+    _git(repo, "remote", "add", "origin", str(bare))
+    (repo / "a").write_text("1", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "1")
+    _git(repo, "push", "-q", "origin", "main")
+    base = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "-q", "-b", "job/1")
+    (repo / "b").write_text("2", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "작업")
+    _git(tmp_path, "clone", "-q", str(bare), str(mate))
+    _git(mate, "config", "user.name", "m")
+    _git(mate, "config", "user.email", "m@example.invalid")
+    (mate / "c").write_text("3", encoding="utf-8")
+    _git(mate, "add", ".")
+    _git(mate, "commit", "-qm", "팀원")
+    _git(mate, "push", "-q", "origin", "main")
+    assert check_after(repo, base, "job/1") == []

@@ -63,6 +63,9 @@ class Steps:
         ok = self._next(self.qas)
         return Check(ok, "" if ok else "QA 실패: test_limit")
 
+    def finish(self, state, answer):
+        self.finished = answer
+
     def submit(self, state):
         self._hit("submit")
         self.reported.append(state["status"])

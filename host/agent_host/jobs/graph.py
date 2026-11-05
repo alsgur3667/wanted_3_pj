@@ -22,6 +22,20 @@ MAX_ATTEMPTS = 3
 class Check:
     ok: bool
     detail: str = ""
+    sha: str = ""    # 통과한 커밋
+
+
+@dataclass(frozen=True)
+class Acceptance:
+    code: str | None
+    problem: str = ""
+
+
+@dataclass(frozen=True)
+class Submission:
+    report: str
+    status: str
+    url: str = ""
 
 
 @dataclass(frozen=True)
@@ -36,20 +50,24 @@ class JobState(TypedDict, total=False):
     attempts: int
     feedback: str
     last_ok: bool
-    status: str      # running · done · gave_up · needs_info
+    status: str      # running · done · gave_up · needs_info · submit_failed · unsafe
     report: str
     decision: str    # approve · fix · discard
+    acceptance: str  # 인수 시험 코드. 디스크에 두지 않는다
+    qa_sha: str      # QA 를 통과한 커밋
+    url: str
 
 
 class Steps(Protocol):
     def prepare(self, state: JobState) -> None: ...
     def design(self, state: JobState) -> Design: ...
-    def write_acceptance(self, state: JobState) -> None: ...
-    def implement(self, state: JobState) -> None: ...
+    def write_acceptance(self, state: JobState) -> Acceptance | None: ...
+    def implement(self, state: JobState) -> str | None: ...
     def run_tests(self, state: JobState) -> Check: ...
     def review(self, state: JobState) -> Check: ...
     def run_acceptance(self, state: JobState) -> Check: ...
-    def submit(self, state: JobState) -> str: ...
+    def submit(self, state: JobState) -> Submission | str: ...
+    def finish(self, state: JobState, answer: str) -> None: ...
 
 
 def build_graph(steps: Steps, checkpointer, max_attempts: int = MAX_ATTEMPTS, log: ProgressLog | None = None):
@@ -70,21 +88,24 @@ def build_graph(steps: Steps, checkpointer, max_attempts: int = MAX_ATTEMPTS, lo
         return {"plan": result.plan}
 
     def acceptance(state: JobState) -> dict:
-        steps.write_acceptance(state)
-        record("acceptance", state)
-        return {}
+        result = steps.write_acceptance(state)
+        if result is not None and result.code is None:
+            record("acceptance", state, ok=False, note=result.problem)
+            return {"status": "needs_info", "feedback": result.problem}
+        record("acceptance", state, ok=True)
+        return {"acceptance": result.code} if result is not None else {}
 
     def implement(state: JobState) -> dict:
-        steps.implement(state)
+        failure = steps.implement(state)
         attempts = state.get("attempts", 0) + 1
-        record("implement", {**state, "attempts": attempts}, note=state.get("feedback") or "")
-        return {"attempts": attempts}
+        record("implement", {**state, "attempts": attempts}, note=failure or state.get("feedback") or "", ok=failure is None)
+        return {"attempts": attempts, "last_ok": failure is None, "feedback": failure or state.get("feedback") or ""}
 
     def checking(name: str, run):
         def node(state: JobState) -> dict:
             result = run(state)
             record(name, state, ok=result.ok, note=result.detail)
-            return {"last_ok": result.ok, "feedback": result.detail}
+            return {"last_ok": result.ok, "feedback": result.detail, **({"qa_sha": result.sha} if result.sha else {})}
         return node
 
     def give_up(state: JobState) -> dict:
@@ -93,15 +114,28 @@ def build_graph(steps: Steps, checkpointer, max_attempts: int = MAX_ATTEMPTS, lo
 
     def report(state: JobState) -> dict:
         status = "done" if state.get("status") == "running" else state["status"]
-        text = steps.submit({**state, "status": status})
-        record("submit", state, note=status)
-        return {"status": status, "report": text}
+        result = steps.submit({**state, "status": status})
+        if isinstance(result, str):
+            result = Submission(result, status)
+        record("submit", state, note=result.status)
+        return {"status": result.status, "report": result.report, "url": result.url}
 
     def wait_for_person(state: JobState) -> dict:
-        return {"decision": interrupt({"status": state.get("status"), "report": state.get("report")})}
+        answer = interrupt({"status": state.get("status"), "report": state.get("report")})
+        steps.finish(state, answer)
+        record("decision", state, note=str(answer))
+        return {"decision": answer}
 
     def after_design(state: JobState) -> str:
         return "report" if state.get("status") == "needs_info" else "acceptance"
+
+    def after_acceptance(state: JobState) -> str:
+        return "report" if state.get("status") == "needs_info" else "implement"
+
+    def after_implement(state: JobState) -> str:
+        if state.get("last_ok"):
+            return "test"
+        return "implement" if state.get("attempts", 0) < max_attempts else "give_up"
 
     def after_check(next_step: str):
         def route(state: JobState) -> str:
@@ -124,8 +158,8 @@ def build_graph(steps: Steps, checkpointer, max_attempts: int = MAX_ATTEMPTS, lo
     g.add_edge(START, "prepare")
     g.add_edge("prepare", "design")
     g.add_conditional_edges("design", after_design, ["acceptance", "report"])
-    g.add_edge("acceptance", "implement")
-    g.add_edge("implement", "test")
+    g.add_conditional_edges("acceptance", after_acceptance, ["implement", "report"])
+    g.add_conditional_edges("implement", after_implement, ["test", "implement", "give_up"])
     g.add_conditional_edges("test", after_check("review"), ["review", "implement", "give_up"])
     g.add_conditional_edges("review", after_check("qa"), ["qa", "implement", "give_up"])
     g.add_conditional_edges("qa", after_check("report"), ["report", "implement", "give_up"])

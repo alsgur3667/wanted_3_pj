@@ -77,7 +77,6 @@ def world(tmp_path):
 def make(world, worker, **kw):
     published = []
     steps = JobSteps(world["repo"], world["job"], "7", worker, Models("haiku", "haiku", "haiku", "haiku"),
-                     test_cmd=[sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"],
                      publish=lambda branch, title, body: published.append((branch, title)) or "https://example.invalid/pr/1", **kw)
     conn = sqlite3.connect(world["tmp"] / "ck.db", check_same_thread=False)
     graph = build_graph(steps, SqliteSaver(conn), log=ProgressLog(world["job"]))
@@ -116,8 +115,15 @@ def test_QA는_이슈만_보고_쓰고_작업_폴더_밖에_둔다(world):
     run_job(g, "7", ISSUE)
     accept = next(c for c in w.calls if "인수 시험" in c["prompt"])
     assert ISSUE in accept["prompt"] and "비밀계획문구" not in accept["prompt"]
-    assert (world["job"] / "acceptance" / "test_acceptance.py").exists()
-    assert not list((world["job"] / "worktree").rglob("test_acceptance.py"))
+    assert not list(world["job"].rglob("test_acceptance*.py"))     # 끝난 뒤에도 디스크에 남지 않는다
+
+
+def test_재시작해도_인수_시험이_체크포인트에_남는다(world):
+    w = FakeWorker(limit_at="implement")
+    _, g, _ = make(world, w)
+    with pytest.raises(LimitReached):
+        run_job(g, "7", ISSUE)
+    assert "assert discount" in job_status(g, "7")["acceptance"]
 
 
 def test_작업자에게_QA_시험_내용을_넘기지_않는다(world):
@@ -207,6 +213,7 @@ def test_죽었다_다시_해도_작업_폴더를_다시_만들_수_있다(world
     steps, _, _ = make(world, w)
     steps.prepare({"issue": ISSUE})
     steps.prepare({"issue": ISSUE})     # 체크포인트 직전에 죽었을 때
+    assert json.loads((world["job"] / "meta.json").read_text(encoding="utf-8"))["base_main"]
     assert git(world["job"] / "worktree", "branch", "--show-current") == "job/7"
 
 
@@ -220,7 +227,7 @@ def test_차단된_동작을_기록하고_보고한다(world):
 def test_역할마다_정한_모델을_쓴다(world):
     w = FakeWorker()
     steps = JobSteps(world["repo"], world["job"], "7", w, Models("opus", "sonnet", "haiku", "haiku"),
-                     test_cmd=[sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"], publish=lambda *a: "u")
+                     publish=lambda *a: "https://example.invalid/pr/2")
     conn = sqlite3.connect(world["tmp"] / "ck2.db", check_same_thread=False)
     run_job(build_graph(steps, SqliteSaver(conn)), "7", ISSUE)
     by = {c["role"]: c["model"] for c in w.calls}
@@ -234,3 +241,45 @@ def test_설정_정보를_JSON으로_남긴다(world):
     run_job(g, "7", ISSUE)
     meta = json.loads((world["job"] / "meta.json").read_text(encoding="utf-8"))
     assert meta["branch"] == "job/7" and meta["base_main"]
+    assert "heads_before" in meta and meta["baseline_failed"] == ["test_basic"]
+
+
+def test_결정을_실행한다(world):
+    from agent_host.jobs.graph import decide
+
+    ready = []
+    steps, g, _ = make(world, FakeWorker(), ready=ready.append)
+    run_job(g, "7", ISSUE)
+    decide(g, "7", "approve")
+    assert ready == ["job/7"] and not (world["job"] / "worktree").exists()
+
+
+def test_버리면_작업_폴더와_로컬_브랜치를_지운다(world):
+    from agent_host.jobs.graph import decide
+
+    _, g, _ = make(world, FakeWorker())
+    run_job(g, "7", ISSUE)
+    decide(g, "7", "discard")
+    assert not (world["job"] / "worktree").exists() and git(world["repo"], "branch", "--list", "job/7") == ""
+
+
+def test_리뷰는_첫_줄이_OK일_때만_통과한다(world):
+    for reply in ("OK가 아니다. 구현이 없다", "OK? 아니요\nFIX", "okay... not really"):
+        w = FakeWorker(review=reply)
+        steps = JobSteps(world["repo"], world["tmp"] / reply[:2], "x", w, Models("h", "h", "h", "h"))
+        steps.prepare({"issue": ISSUE})
+        assert steps.review({"issue": ISSUE}).ok is False
+    for reply in ("OK\n좋다", "**OK**\n좋다"):
+        steps = JobSteps(world["repo"], world["tmp"] / "ok", "y", FakeWorker(review=reply), Models("h", "h", "h", "h"))
+        steps.prepare({"issue": ISSUE})
+        assert steps.review({"issue": ISSUE}).ok is True
+
+
+def test_설계_실패는_정보_부족이_아니라_오류다(world):
+    class Broken(FakeWorker):
+        def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
+            return WorkerResult(False, "", error="로그인 만료")
+
+    _, g, _ = make(world, Broken())
+    with pytest.raises(RuntimeError, match="로그인 만료"):
+        run_job(g, "7", ISSUE)

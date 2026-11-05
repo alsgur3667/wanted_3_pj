@@ -19,13 +19,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from agent_host.cli_llm import _kill_tree
+from agent_host.jobs.proc import safe_env
 
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 READ_TOOLS = ("Read", "Grep", "Glob")
 ROLES = ("designer", "worker", "judge")
-ENV_KEEP = ("PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "TEMP", "TMP", "USERPROFILE", "USERNAME",
-            "HOMEDRIVE", "HOMEPATH", "HOME", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)",
-            "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "OS", "LANG", "PYTHONUTF8")
 
 
 class LimitReached(Exception):
@@ -51,12 +49,7 @@ class CliWorker:
     def __init__(self, command: Sequence[str] | None = None, env: Mapping[str, str] | None = None, settings: dict | None = None,
                  extra_env: Sequence[str] = ()):
         self.command = list(command) if command else [shutil.which("claude") or "claude"]
-        import os
-
-        source = dict(os.environ if env is None else env)
-        upper = {k.upper(): k for k in source}
-        keep = [*ENV_KEEP, *(k.upper() for k in extra_env)]
-        self.env = {upper[k]: source[upper[k]] for k in keep if k in upper}
+        self.env = safe_env(env, keep=extra_env)
         self.settings = settings or {}
 
     def _args(self, model: str, role: str, max_turns: int) -> list[str]:
