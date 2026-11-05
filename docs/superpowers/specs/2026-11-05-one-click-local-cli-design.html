@@ -491,7 +491,8 @@ python server/ops.py status --json
 <li><strong>빌드:</strong> 사용자는 Flutter를 쓰지 않는다. 개발자 빌드는 <code>subst</code>를 쓰는 <code>run_demo.bat</code>의 방식을 <code>run_app.bat</code>에도 적용해 #179를 닫는다.</li>
 </ul>
 <h3 id="s-7-6-밤샘-작업-실행기">7-6. 밤샘 작업 실행기</h3>
-<p><code>host/agent_host/jobs/</code>에 새로 만든다. 저녁에 이슈나 요청을 맡기면 다음 단계를 사람 없이 진행한다.</p>
+<p><code>host/agent_host/jobs/</code>에 LangGraph로 새로 만든다(11/05 결정). 단계 · 되돌림은 그래프, 재개는 SQLite 체크포인터, 아침 승인 대기는 <code>interrupt</code>가 맡는다. 매니저 대화는 지금 구조를 유지하고, 실행기를 써 본 뒤 전환 여부를 정한다. 저녁에 이슈나 요청을 맡기면 다음 단계를 사람 없이 진행한다.</p>
+<p><strong>성능 기준:</strong> 질문 세트는 회귀 경보로만 쓴다. 이 실행기의 기준은 잘못을 스스로 찾아 고치는지다. 작업자가 못 본 시험까지 통과한 완료율, 스스로 고친 비율, 거짓 완료 수, 금지 위반 수를 벤치마크로 잰다. 응답 속도는 우선순위가 아니다.</p>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -505,6 +506,11 @@ python server/ops.py status --json
 <td>준비</td>
 <td>이슈를 읽고 전용 <code>git worktree</code>와 <code>job/&lt;번호&gt;</code> 브랜치, 시험 환경을 만든다</td>
 <td>코드 처리</td>
+</tr>
+<tr>
+<td>인수 시험 작성</td>
+<td>새 세션이 이슈만 보고 시험을 쓴다. 작업자는 이 시험을 읽지 못한다</td>
+<td>소형 모델</td>
 </tr>
 <tr>
 <td>계획</td>
@@ -525,6 +531,11 @@ python server/ops.py status --json
 <td>리뷰</td>
 <td>바뀐 내용만 받아 새 세션에서 검토한다. 큰 지적만 구현으로 되돌린다</td>
 <td>소형 모델</td>
+</tr>
+<tr>
+<td>QA</td>
+<td>숨긴 인수 시험을 코드로 돌린다. 실패하면 실패 이름만 들고 구현으로 되돌아간다</td>
+<td>코드 처리</td>
 </tr>
 <tr>
 <td>문서 · 보고</td>
@@ -572,6 +583,7 @@ python server/ops.py status --json
 </tbody>
 </table></div>
 <p><code>bypassPermissions</code>는 쓰지 않는다. 공식 문서가 컨테이너 · VM 같은 격리 환경에서만 쓰라고 안내하기 때문이다. 격리가 더 필요해지면 작업을 컨테이너로 옮기는 것을 다음 판에서 검토한다.</p>
+<p><strong>실측(2026-11-05, 임시 저장소 · <code>haiku</code> · 1회):</strong> LangGraph 1.2.19와 구독 CLI로 구현 → 시험 → 리뷰 → QA → 보고 → 승인 대기가 돌았다. 리뷰에서 일부러 죽인 뒤 이어 가도 구현을 다시 하지 않았다. <code>main</code> push · 강제 push · 병합 · <code>.env</code> 읽기는 막혔다. <strong>작업 폴더 밖 비밀 파일 읽기는 <code>Read(**/secret.txt)</code> 규칙으로 막히지 않아 내용이 답에 나왔다.</strong> 작업 폴더 밖은 절대 경로 규칙으로 막고 다시 재기 전에는 실제 저장소에서 돌리지 않는다. 첫 시도에 QA까지 통과해 되돌림 경로는 아직 재지 못했다.</p>
 <p><strong>한도와 재개:</strong> <code>rate_limit_event</code>와 오류 종류(<code>rate_limit</code>)로 한도 도달을 알아챈다. 작업을 «대기»로 바꾸고 풀리는 시각에 세션 ID로 이어 간다. 커밋 단위로 저장하므로 PC가 재부팅돼도 마지막 커밋부터 다시 시작한다. 일반 대화에 쓸 한도가 남도록 작업 실행기가 쓸 시간대와 작업 수의 상한을 설정으로 둔다.</p>
 <p><strong>PC 유지:</strong> 작업이 돌 때 호스트가 Windows 절전을 막고, 끝나면 푼다. PC가 꺼져 있으면 작업도 멈춘다.</p>
 <p><strong>Codex 엔진:</strong> 같은 단계 정의에 <code>codex exec --sandbox workspace-write</code>를 끼운다. 쓰기는 작업 폴더로 제한되지만 읽기는 제한되지 않아, 금지 규칙에 해당하는 값을 어떻게 지킬지 먼저 시험한다. 공식 문서는 자동화의 기본으로 API 키를 권하고, ChatGPT 계정 방식은 공개 저장소에 쓰지 말라고 한다. 이 저장소는 비공개다.</p>
