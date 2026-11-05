@@ -64,6 +64,7 @@ class FakeHost {
   final List<Map<String, dynamic>> approvals = [];
   final List<Map<String, dynamic>> toolArgs = [];
   String? answerError; // 있으면 answer_layout 에 422 와 이 이유로 답한다
+  String? approveError; // 있으면 승인 결정에 404 와 이 이유로 답한다
   Map<String, dynamic> answerView = {'plan_id': 'p9', 'open': 0, 'questions': [], 'before': [], 'after': []};
   // 시연 기록 정리(GET · POST /demo/reset). 받은 POST 본문을 남긴다
   Map<String, dynamic> demoPlan = {
@@ -323,6 +324,7 @@ class FakeHost {
         }
         if (path.startsWith('/approvals/') && req.method == 'POST') {
           approvals.add({'id': path.split('/').last, ...(jsonDecode(req.body) as Map).cast<String, dynamic>()});
+          if (approveError != null) return json({'detail': approveError}, 404);
           return json({'ok': true});
         }
         if (path == '/tools/fileflow/answer_layout') {
@@ -575,19 +577,23 @@ void main() {
       expect(card.answering, isFalse);
     });
 
-    test('고칠 부분을 적으면 승인을 거절하고 그 말을 보낸다', () async {
+    test('고칠 부분을 적으면 그 말을 거절에 실어 보내고 따로 메시지를 보내지 않는다', () async {
       final host = FakeHost();
       final ctrl = await signedIn(host, 'jisoo');
       await ctrl.open('c1');
       final card = layoutCard();
       ctrl.timeline.items.add(card);
+      final sentBefore = host.bodies.length;
       await ctrl.reviseLayout(card, '회의록은 문서/회의로');
-      expect(host.approvals.single, {'id': 'ap1', 'approve': false});
+      expect(host.approvals.single, {'id': 'ap1', 'approve': false, 'note': '회의록은 문서/회의로'});
       expect(card.decided, isFalse);
-      expect(host.messages['c1']!.last['content'], '회의록은 문서/회의로');
+      expect(host.bodies.length, sentBefore); // 채팅 메시지는 보내지 않는다
+      final shown = ctrl.timeline.items.last;
+      expect(shown, isA<UserMessage>());
+      expect((shown as UserMessage).text, '고칠 부분: 회의록은 문서/회의로');
     });
 
-    test('보내는 중이면 그 차례가 끝난 뒤에 고칠 부분을 보낸다', () async {
+    test('보내는 중이어도 기다리지 않고 바로 거절에 실어 보낸다', () async {
       final host = FakeHost()..holdMessages = Completer<void>();
       final ctrl = await signedIn(host, 'jisoo');
       await ctrl.open('c1');
@@ -596,77 +602,37 @@ void main() {
       expect(ctrl.busy, isTrue);
       final card = layoutCard();
       ctrl.timeline.items.add(card);
-      final revise = ctrl.reviseLayout(card, '회의록은 문서/회의로');
-      await pumpEventQueue();
-      expect(host.approvals.single, {'id': 'ap1', 'approve': false});
-      expect(host.bodies.map((b) => b['text']), ['파일 정리해 줘']); // 아직 보내지 않았다
+      await ctrl.reviseLayout(card, '회의록은 문서/회의로');
+      expect(host.approvals.single, {'id': 'ap1', 'approve': false, 'note': '회의록은 문서/회의로'});
+      expect(host.bodies.map((b) => b['text']), ['파일 정리해 줘']);
       host.holdMessages!.complete();
       await turn;
-      await revise;
-      expect(host.bodies.map((b) => b['text']), ['파일 정리해 줘', '회의록은 문서/회의로']);
+      expect(host.bodies.map((b) => b['text']), ['파일 정리해 줘']);
     });
 
-    test('기다리는 사이 대화를 옮기면 고칠 부분을 보내지 않고 입력칸에 되돌린다', () async {
-      final host = FakeHost();
+    test('거절을 전달하지 못하면 고칠 부분을 입력칸에 되돌리고 오류를 보인다', () async {
+      final host = FakeHost()..approveError = '대기 중인 승인이 없다';
       final ctrl = await signedIn(host, 'jisoo');
       await ctrl.open('c1');
-      final card = layoutCard();
-      ctrl.timeline.items.add(card);
-      var moved = false;
-      ctrl.addListener(() {
-        // 거절을 표시한 직후(호스트 응답 전) 사용자가 다른 채널을 연다
-        if (!moved && card.decided != null) {
-          moved = true;
-          ctrl.open('c2');
-        }
-      });
-      final sentBefore = host.bodies.length;
-      await ctrl.reviseLayout(card, '회의록은 문서/회의로');
-      await pumpEventQueue();
-      expect(ctrl.conversationId, 'c2');
-      expect(host.bodies.length, sentBefore); // 어느 대화로도 보내지 않았다
-      expect(ctrl.draft, '회의록은 문서/회의로');
-      expect(
-          ctrl.timeline.items.whereType<ErrorItem>().map((e) => e.message),
-          contains('고칠 부분을 보내지 못했어요. 입력칸에 다시 넣어 두었으니 보내기를 눌러 주세요'));
-    });
-
-    test('고칠 부분은 첨부 없이 보내고 올려 둔 첨부는 그대로 둔다', () async {
-      final host = FakeHost();
-      final ctrl = await signedIn(host, 'jisoo');
-      await ctrl.open('c1');
-      ctrl.pendingImages = ['C:/shots/a.png'];
-      ctrl.pendingAudio = 'C:/rec/meeting.m4a';
-      final card = layoutCard();
-      ctrl.timeline.items.add(card);
-      await ctrl.reviseLayout(card, '회의록은 문서/회의로');
-      final body = host.bodies.last;
-      expect(body['text'], '회의록은 문서/회의로');
-      expect(body['images'], isEmpty);
-      expect(body['audio_ids'], isEmpty);
-      expect(ctrl.pendingImages, ['C:/shots/a.png']);
-      expect(ctrl.pendingAudio, 'C:/rec/meeting.m4a');
-    });
-
-    test('기다려도 보낼 수 없으면 고칠 부분을 입력칸에 되돌리고 안내를 보인다', () async {
-      final host = FakeHost()..holdMessages = Completer<void>();
-      final ctrl = await signedIn(host, 'jisoo');
-      ctrl.reviseWait = const Duration(milliseconds: 50);
-      await ctrl.open('c1');
-      final turn = ctrl.send('파일 정리해 줘');
-      await pumpEventQueue();
       final card = layoutCard();
       ctrl.timeline.items.add(card);
       final version = ctrl.draftVersion;
+      final sentBefore = host.bodies.length;
       await ctrl.reviseLayout(card, '회의록은 문서/회의로');
-      expect(host.bodies.map((b) => b['text']), ['파일 정리해 줘']);
+      expect(host.bodies.length, sentBefore);
       expect(ctrl.draft, '회의록은 문서/회의로');
       expect(ctrl.draftVersion, version + 1);
-      expect(
-          ctrl.timeline.items.whereType<ErrorItem>().map((e) => e.message),
-          contains('고칠 부분을 보내지 못했어요. 입력칸에 다시 넣어 두었으니 보내기를 눌러 주세요'));
-      host.holdMessages!.complete();
-      await turn;
+      expect(ctrl.timeline.items.whereType<UserMessage>().map((m) => m.text), isNot(contains('고칠 부분: 회의록은 문서/회의로')));
+      expect(ctrl.timeline.items.whereType<ErrorItem>().map((e) => e.message),
+          contains(startsWith('결정을 전달하지 못했다')));
+    });
+
+    test('승인 · 거절 버튼은 고칠 말 없이 보낸다', () async {
+      final host = FakeHost();
+      final ctrl = await signedIn(host, 'jisoo');
+      await ctrl.open('c1');
+      await ctrl.approve('ap1', true);
+      expect(host.approvals.single, {'id': 'ap1', 'approve': true});
     });
   });
 }

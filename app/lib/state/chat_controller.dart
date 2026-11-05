@@ -786,14 +786,17 @@ class ChatController extends ChangeNotifier {
     await send(text);
   }
 
-  Future<void> approve(String approvalId, bool approve) async {
+  /// 승인 결정을 보낸다. note 는 거절에 실어 보내는 고칠 말이다. 전달하지 못하면 오류를 보이고 false
+  Future<bool> approve(String approvalId, bool approve, {String? note}) async {
     timeline.markDecided(approvalId, approve);
     notifyListeners();
     try {
-      await (conversationId == null ? client : _hostFor(conversationId!)).approve(approvalId, approve);
+      await (conversationId == null ? client : _hostFor(conversationId!)).approve(approvalId, approve, note: note);
+      return true;
     } on Exception catch (e) {
       timeline.items.add(ErrorItem('결정을 전달하지 못했다: $e', false));
       notifyListeners();
+      return false;
     }
   }
 
@@ -821,37 +824,17 @@ class ChatController extends ChangeNotifier {
     }
   }
 
-  /// 고칠 부분을 보내기 전에 거절한 차례가 끝나기를 기다리는 최대 시간
-  Duration reviseWait = const Duration(minutes: 2);
-
-  /// 파일 정리 카드에서 고칠 부분을 적었다: 이번 계획은 거절하고 그 말을 보통 메시지로 보낸다
+  /// 파일 정리 카드에서 고칠 부분을 적었다: 그 말을 이번 카드의 거절에 실어 보낸다.
+  /// 매니저는 같은 차례 · 같은 단계에서 그 말을 받아 다시 제안한다. 채팅 메시지는 따로 보내지 않는다
   Future<void> reviseLayout(ApprovalCard card, String text) async {
-    final cardConversation = conversationId; // 기다리는 사이 다른 대화로 옮겨도 그 대화에 보내지 않는다
-    await approve(card.approvalId, false);
-    await _untilIdle(); // 거절을 받은 차례가 끝나야 다음 말을 보낼 수 있다
-    if (!canSend || conversationId != cardConversation) {
-      // 차례가 길어졌거나 다른 승인을 기다리거나 연결이 끊겼거나 대화를 옮겼다: 적은 말을 버리지 않고 입력칸에 되돌린다
-      draft = text;
-      draftVersion++;
-      timeline.items.add(ErrorItem('고칠 부분을 보내지 못했어요. 입력칸에 다시 넣어 두었으니 보내기를 눌러 주세요', false));
-      notifyListeners();
-      return;
-    }
-    await send(text, withAttachments: false); // 다른 말에 쓰려고 올려 둔 첨부는 그대로 둔다
-  }
-
-  Future<void> _untilIdle() async {
-    if (!busy) return;
-    final idle = Completer<void>();
-    void check() {
-      if (!busy && !idle.isCompleted) idle.complete();
-    }
-
-    addListener(check);
-    try {
-      await idle.future.timeout(reviseWait, onTimeout: () {});
-    } finally {
-      removeListener(check);
-    }
+    // 거절이 닿으면 곧바로 매니저의 답이 이어진다. 그 앞에 보이도록 먼저 넣는다
+    final shown = UserMessage('고칠 부분: $text', author: meId);
+    timeline.items.add(shown);
+    if (await approve(card.approvalId, false, note: text)) return;
+    // 전달하지 못했다: 적은 말을 버리지 않고 입력칸에 되돌린다
+    timeline.items.remove(shown);
+    draft = text;
+    draftVersion++;
+    notifyListeners();
   }
 }
