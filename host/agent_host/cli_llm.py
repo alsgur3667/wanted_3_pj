@@ -82,8 +82,8 @@ class CliLLM:
     api_key = None
 
     def __init__(self, command: Sequence[str], alias: str = DEFAULT_ALIAS, workdir: Path | None = None,
-                 env: Mapping[str, str] | None = None, timeout: float = 120, max_parallel: int = 2,
-                 allowed_tools: Sequence[str] = (), total_timeout: float = 600):
+                 env: Mapping[str, str] | None = None, timeout: float = 240, max_parallel: int = 2,
+                 allowed_tools: Sequence[str] = (), total_timeout: float = 1200):
         self.command = list(command)
         self.env = dict(os.environ if env is None else env)
         self.workdir = Path(workdir) if workdir else _default_workdir(self.env)

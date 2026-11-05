@@ -445,3 +445,8 @@ def test_기본_별칭은_sonnet이다():
     from agent_host.cli_llm import DEFAULT_ALIAS
 
     assert DEFAULT_ALIAS == "sonnet"
+
+
+def test_대기_한도_기본값은_출력_끊김_240초_전체_1200초다():
+    llm = CliLLM(["claude"])
+    assert llm.timeout == 240 and llm.total_timeout == 1200
