@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -52,6 +53,7 @@ class FakeHost {
   int pickCount = 0;
   String? rejectMessage; // 있으면 메시지 보내기에 422 와 이 안내로 답한다
   String? sseError; // 있으면 메시지 보내기에 이 오류(retryable) 이벤트로 답한다
+  Completer<void>? holdMessages; // 있으면 메시지 보내기 응답을 이것이 끝날 때까지 미룬다(보내는 중 상태 시험용)
   final List<Map<String, dynamic>> personal = [];
   Map<String, dynamic> status = {
     'model': {'name': 'qwen', 'where': '127.0.0.1:8210', 'ok': true, 'message': '응답함'},
@@ -300,6 +302,7 @@ class FakeHost {
           final body = jsonDecode(req.body) as Map;
           bodies.add(body.cast<String, dynamic>());
           if (rejectMessage != null) return json({'detail': rejectMessage}, 422);
+          if (holdMessages != null) await holdMessages!.future;
           if (sseError != null) {
             return http.Response.bytes(
                 utf8.encode('event: error\ndata: {"type": "error", "message": "$sseError", "retryable": true}\n\n'
@@ -582,6 +585,46 @@ void main() {
       expect(host.approvals.single, {'id': 'ap1', 'approve': false});
       expect(card.decided, isFalse);
       expect(host.messages['c1']!.last['content'], '회의록은 문서/회의로');
+    });
+
+    test('보내는 중이면 그 차례가 끝난 뒤에 고칠 부분을 보낸다', () async {
+      final host = FakeHost()..holdMessages = Completer<void>();
+      final ctrl = await signedIn(host, 'jisoo');
+      await ctrl.open('c1');
+      final turn = ctrl.send('파일 정리해 줘'); // 승인 카드를 기다리는 차례
+      await pumpEventQueue();
+      expect(ctrl.busy, isTrue);
+      final card = layoutCard();
+      ctrl.timeline.items.add(card);
+      final revise = ctrl.reviseLayout(card, '회의록은 문서/회의로');
+      await pumpEventQueue();
+      expect(host.approvals.single, {'id': 'ap1', 'approve': false});
+      expect(host.bodies.map((b) => b['text']), ['파일 정리해 줘']); // 아직 보내지 않았다
+      host.holdMessages!.complete();
+      await turn;
+      await revise;
+      expect(host.bodies.map((b) => b['text']), ['파일 정리해 줘', '회의록은 문서/회의로']);
+    });
+
+    test('기다려도 보낼 수 없으면 고칠 부분을 입력칸에 되돌리고 안내를 보인다', () async {
+      final host = FakeHost()..holdMessages = Completer<void>();
+      final ctrl = await signedIn(host, 'jisoo');
+      ctrl.reviseWait = const Duration(milliseconds: 50);
+      await ctrl.open('c1');
+      final turn = ctrl.send('파일 정리해 줘');
+      await pumpEventQueue();
+      final card = layoutCard();
+      ctrl.timeline.items.add(card);
+      final version = ctrl.draftVersion;
+      await ctrl.reviseLayout(card, '회의록은 문서/회의로');
+      expect(host.bodies.map((b) => b['text']), ['파일 정리해 줘']);
+      expect(ctrl.draft, '회의록은 문서/회의로');
+      expect(ctrl.draftVersion, version + 1);
+      expect(
+          ctrl.timeline.items.whereType<ErrorItem>().map((e) => e.message),
+          contains('고칠 부분을 보내지 못했어요. 입력칸에 다시 넣어 두었으니 보내기를 눌러 주세요'));
+      host.holdMessages!.complete();
+      await turn;
     });
   });
 }

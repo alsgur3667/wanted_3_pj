@@ -818,10 +818,21 @@ class ChatController extends ChangeNotifier {
     }
   }
 
+  /// 고칠 부분을 보내기 전에 거절한 차례가 끝나기를 기다리는 최대 시간
+  Duration reviseWait = const Duration(minutes: 2);
+
   /// 파일 정리 카드에서 고칠 부분을 적었다: 이번 계획은 거절하고 그 말을 보통 메시지로 보낸다
   Future<void> reviseLayout(ApprovalCard card, String text) async {
     await approve(card.approvalId, false);
     await _untilIdle(); // 거절을 받은 차례가 끝나야 다음 말을 보낼 수 있다
+    if (!canSend) {
+      // 차례가 길어졌거나 다른 승인을 기다리거나 연결이 끊겼다: 적은 말을 버리지 않고 입력칸에 되돌린다
+      draft = text;
+      draftVersion++;
+      timeline.items.add(ErrorItem('고칠 부분을 보내지 못했어요. 입력칸에 다시 넣어 두었으니 보내기를 눌러 주세요', false));
+      notifyListeners();
+      return;
+    }
     await send(text);
   }
 
@@ -834,7 +845,7 @@ class ChatController extends ChangeNotifier {
 
     addListener(check);
     try {
-      await idle.future.timeout(const Duration(minutes: 2), onTimeout: () {});
+      await idle.future.timeout(reviseWait, onTimeout: () {});
     } finally {
       removeListener(check);
     }
