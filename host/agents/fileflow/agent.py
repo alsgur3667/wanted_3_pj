@@ -260,6 +260,9 @@ def propose_layout(
 ) -> dict:
     """survey_folder로 만든 계획에 항목별 보낼 곳(moves)과 질문(questions)을 넣는다. to는 "문서", "문서/과제"처럼 후보 이름표와 하위 경로다. 규칙을 어긴 항목은 이유와 함께 거절한다. 아무것도 옮기지 않는다."""
     plan = _layout(ctx, plan_id)
+    if plan.shown:   # 카드를 보여 준 뒤 고칠 말로 다시 제안한다. 고칠 기회를 새로 준다
+        plan.retried = False
+        plan.shown = False
     reasons = layout.propose(
         plan,
         [(m.item, m.to) for m in moves],
@@ -289,7 +292,9 @@ def answer_layout(ctx: ToolContext, plan_id: str, question: int, option: int) ->
 
 
 def preview_layout(ctx: ToolContext, plan_id: str) -> dict:
-    view = layout.view(_layout(ctx, plan_id))
+    plan = _layout(ctx, plan_id)
+    plan.shown = True
+    view = layout.view(plan)
     return {"summary": view["summary"], "table": None, "view": view}
 
 

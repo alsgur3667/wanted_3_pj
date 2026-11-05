@@ -282,6 +282,23 @@ def test_propose_layout_reports_rejections(layout_env):
     assert "한 번 더" not in second["summary"]
 
 
+def test_propose_after_card_shown_gets_fresh_retry(layout_env):
+    """카드를 보여 준 뒤 고칠 말로 다시 제안하면 다시 한 번 고칠 기회가 생긴다."""
+    ctx, down, docs, pics = layout_env
+    out = run("survey_folder", ctx, folder=str(down))
+    plan_id = out["plan_id"]
+    moves = [{"item": _index_of(out, "gitproj"), "to": "문서/코드"}]
+    run("propose_layout", ctx, plan_id=plan_id, moves=moves)
+    run("propose_layout", ctx, plan_id=plan_id, moves=moves)
+    preview("apply_layout", ctx, plan_id=plan_id)
+    assert ctx.state["layouts"][plan_id].shown is True
+    again = run("propose_layout", ctx, plan_id=plan_id, moves=moves)
+    assert "한 번 더" in again["summary"] and "다시 제안해도" not in again["summary"]
+    assert ctx.state["layouts"][plan_id].shown is False
+    last = run("propose_layout", ctx, plan_id=plan_id, moves=moves)
+    assert "다시 제안해도 어긴 항목은 그대로 둔다" in last["summary"]
+
+
 def test_answer_layout_errors(layout_env):
     ctx, down, docs, pics = layout_env
     out = run("survey_folder", ctx, folder=str(down))
@@ -357,6 +374,10 @@ def test_files_prompt_and_answer_tool_rules() -> None:
     host = Path(__file__).parent.parent
     prompt = (host / "prompts" / "nodes" / "files" / "prompt.md").read_text(encoding="utf-8")
     assert "후보 밖 새 위치는 질문의 보기로만 제안한다" in prompt
+    # 고칠 말은 승인 카드의 거절에 실려 같은 단계로 온다(설계 4.1 · 8)
+    assert "승인 카드가 거절되면 되돌리기(undo_last)를 부르지 않는다." in prompt
+    assert ("거절 결과에 고쳐 달라는 말이 있으면 같은 plan_id로 propose_layout을 다시 불러 반영한 뒤 "
+            "apply_layout으로 새 카드를 연다.") in prompt
     source = (host / "agents" / "fileflow" / "agent.py").read_text(encoding="utf-8")
     start = source.index("def answer_layout(")
     docstring = source[start:source.index('"""', source.index('"""', start) + 3)]

@@ -162,6 +162,20 @@ def test_모르는_승인_id는_404(tmp_path):
     assert client.post("/approvals/없음", headers=H, json={"approve": True}).status_code == 404
 
 
+@pytest.mark.parametrize("note, want", [("  사진은 두고 ", "사진은 두고"), ("   ", None), (None, None),
+                                        ("가" * 2100, "가" * 2000)],
+                         ids=["strip", "blank", "missing", "cap"])
+def test_승인_결정의_고칠_말을_다듬어_넘긴다(tmp_path, monkeypatch, note, want):
+    from agent_host.approvals import ApprovalBroker
+    seen = []
+    monkeypatch.setattr(ApprovalBroker, "resolve",
+                        lambda self, approval_id, approve, note=None: seen.append((approval_id, approve, note)) or True)
+    client, _ = make_client(tmp_path)
+    body = {"approve": False} if note is None else {"approve": False, "note": note}
+    assert client.post("/approvals/a1", headers=H, json=body).status_code == 200
+    assert seen == [("a1", False, want)]
+
+
 def test_대화_목록과_메시지_조회(tmp_path):
     client, _ = make_client(tmp_path, [TurnEnd("답", [])])
     conv = client.post("/conversations", headers=H, json={"preset_id": "non_dev"}).json()

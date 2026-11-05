@@ -32,3 +32,18 @@ async def test_deny_all은_아직_안_정한_것만_거절():
     broker.resolve(a, True)
     broker.deny_all([a, b])
     assert await fa is True and await fb is False
+
+
+async def test_거절에_고칠_말을_실으면_future가_말을_담은_거절():
+    broker = ApprovalBroker()
+    approval_id, future = broker.open("c1")
+    assert broker.resolve(approval_id, False, note="2024 폴더는 따로") is True
+    decision = await future
+    assert not decision and decision.note == "2024 폴더는 따로"
+
+
+async def test_승인하면_고칠_말은_버린다():
+    broker = ApprovalBroker()
+    approval_id, future = broker.open("c1")
+    broker.resolve(approval_id, True, note="무시")
+    assert await future is True

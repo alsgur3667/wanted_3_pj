@@ -181,6 +181,22 @@ async def test_거절하면_실행하지_않고_거절을_알린다(store, conv)
     assert "거절" in llm.calls[1][0][-1]["content"]
 
 
+async def test_고칠_말을_실은_거절은_모델과_기록에_그_말을_남긴다(store, conv):
+    orch, llm, broker = make(store, [TurnEnd("", [call("demo__danger")]), TurnEnd("알겠다", [])])
+    events = []
+    async for e in orch.run_turn(conv, "옮겨", "general"):
+        events.append(e)
+        if e["type"] == "approval_request":
+            broker.resolve(e["approval_id"], False, note="사진은 두고")
+    assert ran == []
+    want = "사용자가 거절하고 이렇게 고쳐 달라고 했다: 사진은 두고"
+    result = next(e for e in events if e["type"] == "tool_result")
+    assert result["denied"] is True and result["summary"] == want
+    assert want in llm.calls[1][0][-1]["content"]
+    saved = [m for m in store.messages(conv) if m["role"] == "tool"]
+    assert want in saved[-1]["content"]
+
+
 async def test_스트림이_닫히면_대기_승인은_자동_거절(store, conv):
     orch, _, broker = make(store, [TurnEnd("", [call("demo__danger")]), TurnEnd("", [])])
     gen = orch.run_turn(conv, "옮겨", "general")

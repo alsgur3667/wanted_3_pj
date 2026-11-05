@@ -534,8 +534,12 @@ class Orchestrator:
                             "table": preview["table"],
                             "view": preview.get("view"),
                         }
-                        if not await future:
-                            result = _result(False, summary="사용자가 거절함", denied=True)
+                        decision = await future
+                        if not decision:
+                            # 거절에 고칠 말이 실려 오면 같은 턴 · 같은 단계에서 매니저가 그 말을 받는다
+                            note = getattr(decision, "note", None)
+                            summary = f"사용자가 거절하고 이렇게 고쳐 달라고 했다: {note}" if note else "사용자가 거절함"
+                            result = _result(False, summary=summary, denied=True)
 
                 if result is None:
                     started.add(tool_call.id)

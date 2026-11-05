@@ -52,6 +52,8 @@ class LayoutPlan:
 
     kept는 항목 번호 → 그대로 두는 이유, extra_allowed는 카드에서 고른 후보 밖 새 위치
     (`safety.taken_key` 형식)다. retried는 첫 제안을 이미 받았는지를 나타낸다.
+    shown은 승인 카드로 보여 줬는지를 나타낸다. 카드가 거절되고 고칠 말로 다시 제안하면
+    고칠 기회를 새로 준다.
     """
 
     plan_id: str
@@ -62,6 +64,7 @@ class LayoutPlan:
     kept: dict[int, str]
     extra_allowed: set[str]
     retried: bool = False
+    shown: bool = False
 
 
 def resolve_target(text: str, destinations: tuple[Destination, ...]) -> Path | None:
