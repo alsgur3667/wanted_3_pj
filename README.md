@@ -13,7 +13,7 @@
 준비물: Python 3.11 이상, 앱을 빌드할 Flutter. [uv](https://docs.astral.sh/uv/)가 있으면 설치가 빠르다(없으면 pip로 설치한다).
 
 1. 저장소 맨 위의 `setup_host.bat`을 한 번 실행한다. `host\.venv`를 만들고 `host/requirements.txt`를 설치한다(PaddleOCR 포함 약 1GB). `host\.env`가 없으면 `.env.example`을 복사해 만든다.
-2. `host\.env`를 채운다. 팀 서버 모델을 쓸 때는 SSH 터널을 연 뒤(`python server/ops.py tunnel gateway`, [docs/server.md](docs/server.md)) 아래처럼 넣는다. 서버 모델은 키를 검사하지 않으므로 `OPENAI_API_KEY`에는 빈칸이 아닌 아무 값을 넣는다. 실제 키 · 토큰은 `host\.env`에만 두고 커밋하지 않는다.
+2. `host\.env`를 채운다. 이 PC의 Claude Code에 본인 계정으로 로그인돼 있으면 모델 설정은 건너뛰어도 된다(앱 «모델 관리»의 «내 Claude CLI», 쓰는 조건은 [설계 4절](docs/superpowers/specs/2026-11-05-one-click-local-cli-design.md)). 그 밖에는 아래처럼 넣는다. 팀 서버 모델을 쓸 때는 SSH 터널을 연 뒤(`python server/ops.py tunnel gateway`, [docs/server.md](docs/server.md)) 아래처럼 넣는다. 서버 모델은 키를 검사하지 않으므로 `OPENAI_API_KEY`에는 빈칸이 아닌 아무 값을 넣는다. 실제 키 · 토큰은 `host\.env`에만 두고 커밋하지 않는다.
    ```
    OPENAI_BASE_URL=http://127.0.0.1:8210/v1
    OPENAI_MODEL=cyankiwi/Qwen3-VL-8B-Instruct-AWQ-4bit
