@@ -589,7 +589,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
             out = await asyncio.to_thread(func, ctx, **kwargs)
         except ToolError as e:
             raise HTTPException(422, str(e)) from e
-        return {"summary": out.get("summary", ""), "table": out.get("table")}
+        return {"summary": out.get("summary", ""), "table": out.get("table"), "view": out.get("view")}
 
     @app.get("/accounts")
     async def accounts():

@@ -361,3 +361,28 @@ def test_프로젝트_이슈_형식을_고친다(tmp_path):
     for bad in [{"question": "{x}"}, {"bug": "가" * 4001}]:
         assert client.put(url, headers=as_("hyunwoo"), json={"name": "쇼핑앱", "issue_format": bad}).status_code == 422, bad
     assert client.put(url, headers=as_("hyunwoo"), json={"name": "쇼핑앱"}).json()["issue_format"] == {"bug": "문제: {현상}"}
+
+
+def test_tools_endpoint_returns_view(tmp_path, monkeypatch):
+    from agent_host import api
+    from agent_host.registry import Registry
+    from agent_host.spec import tool
+
+    @tool
+    def answer_like(ctx) -> dict:
+        """view를 돌려주는 가짜 도구."""
+        return {"summary": "답함", "table": None, "view": {"open": 0}}
+
+    original = Registry.find_tool
+
+    def fake_find(self, full_name):
+        found = original(self, "fileflow__index_status")
+        return (found[0], answer_like.__tool_spec__) if full_name == "fileflow__index_status" and found else found
+
+    monkeypatch.setattr(Registry, "find_tool", fake_find)
+    client, _ = make_client(tmp_path)
+    assert ("fileflow", "index_status") in api.UI_TOOLS
+    client.put("/agents/fileflow/settings", headers=H, json={"values": {"roots": [str(tmp_path)]}})
+    r = client.post("/tools/fileflow/index_status", json={"args": {}}, headers=H)
+    assert r.status_code == 200, r.text
+    assert r.json() == {"summary": "답함", "table": None, "view": {"open": 0}}
