@@ -1,7 +1,7 @@
 """대본대로 stream-json 을 내는 가짜 claude. 시험 전용.
 
 FAKE_CLAUDE_PLAN 의 JSON 칸:
-  runs: 실행마다 쓸 대본 목록(칸: events · exit · stderr · hang). 모자라면 마지막 것을 되풀이
+  runs: 실행마다 쓸 대본 목록(칸: events · exit · stderr · hang · delay). 모자라면 마지막 것을 되풀이
   record: 받은 인자 · 표준 입력 · 환경 변수 이름 · 시작 폴더 · pid · 지시문 파일 내용을 한 줄씩 남길 파일
   auth: `auth status` 때 출력할 객체
 """
@@ -40,6 +40,7 @@ def main() -> int:
     run = runs[min(done, len(runs) - 1)]
     for event in run.get("events", []):
         print(event if isinstance(event, str) else json.dumps(event, ensure_ascii=False), flush=True)
+        time.sleep(run.get("delay", 0))
     if run.get("stderr"):
         print(run["stderr"], file=sys.stderr, flush=True)
     if run.get("hang"):

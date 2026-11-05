@@ -267,6 +267,21 @@ async def test_시간_초과면_프로세스를_끝낸다(rig):
 
 
 @pytest.mark.anyio
+async def test_글이_계속_오면_대기_한도를_넘겨도_끊지_않는다(rig):
+    events = [INIT, delta("하"), delta("나"), delta("둘"), delta("셋"), done()]
+    parts = await _drain(rig.make([{"events": events, "delay": 0.8}], timeout=2.5))
+    assert parts[-1].text == "하나둘셋"
+
+
+@pytest.mark.anyio
+async def test_전체_한도를_넘으면_글이_와도_끝낸다(rig):
+    events = [INIT] + [delta("x")] * 30
+    with pytest.raises(LLMError) as e:
+        await _drain(rig.make([{"events": events, "delay": 0.3}], timeout=5, total_timeout=2.5))
+    assert "초" in str(e.value) and _gone(rig.calls()[0]["pid"])
+
+
+@pytest.mark.anyio
 async def test_중간에_닫으면_프로세스를_끝낸다(rig):
     stream = rig.make([{"events": [INIT, delta("첫 조각")], "hang": True}]).stream(USER, [])
     assert await stream.__anext__() == "첫 조각"
@@ -320,3 +335,17 @@ def test_probe는_실행_파일이_없으면_설치를_안내한다(tmp_path):
 def test_logged_in은_상태를_돌려준다(rig):
     assert rig.make([{}], auth={"loggedIn": True}).logged_in() is True
     assert rig.make([{}], auth={"loggedIn": False}).logged_in() is False
+
+
+def _found(_):
+    return "C:/x/claude.exe"
+
+
+def test_LLM_CLI_TOOLS는_읽기_도구만_받는다():
+    from agent_host.cli_llm import cli_from_env
+
+    assert cli_from_env({"LLM_CLI_TOOLS": "Read,Grep,Glob"}, which=_found).allowed_tools == ("Read", "Grep", "Glob")
+    assert cli_from_env({"LLM_CLI_TOOLS": " Read , Grep "}, which=_found).allowed_tools == ("Read", "Grep")
+    assert cli_from_env({}, which=_found).allowed_tools == ()
+    with pytest.raises(ValueError):
+        cli_from_env({"LLM_CLI_TOOLS": "Read,Bash"}, which=_found)

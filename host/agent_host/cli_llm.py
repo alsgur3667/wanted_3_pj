@@ -28,6 +28,7 @@ from agent_host.llm import LLMError, ToolCall, TurnEnd
 
 ALIASES = ("haiku", "sonnet", "opus")
 DEFAULT_ALIAS = "haiku"   # 구현이 끝날 때까지 작은 모델로 잰다
+READ_TOOLS = ("Read", "Grep", "Glob")   # 매니저 대화에 켤 수 있는 도구. 쓰기 · 명령 실행은 넣지 않는다(외부 쓰기는 승인 카드로)
 CHILD_ENV_DROP = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CLAUDECODE")   # 키가 있으면 구독 대신 키로 과금된다
 AUTH_CACHE_SECONDS = 30
 INSTALL = "Claude Code를 찾지 못했어요. 설치해 주세요"
@@ -66,7 +67,10 @@ def cli_from_env(env: Mapping[str, str], which=shutil.which) -> "CliLLM | None":
     alias = (env.get("LLM_CLI_MODEL") or DEFAULT_ALIAS).strip()
     if alias not in ALIASES:
         raise ValueError(f"LLM_CLI_MODEL 은 {', '.join(ALIASES)} 중 하나여야 한다: {alias}")
-    return CliLLM([path], alias=alias, env=env)
+    tools = tuple(t.strip() for t in (env.get("LLM_CLI_TOOLS") or "").split(",") if t.strip())
+    if extra := [t for t in tools if t not in READ_TOOLS]:
+        raise ValueError(f"LLM_CLI_TOOLS 에는 {', '.join(READ_TOOLS)} 만 넣을 수 있다: {', '.join(extra)}")
+    return CliLLM([path], alias=alias, env=env, allowed_tools=tools)
 
 
 class CliLLM:
@@ -75,12 +79,13 @@ class CliLLM:
     api_key = None
 
     def __init__(self, command: Sequence[str], alias: str = DEFAULT_ALIAS, workdir: Path | None = None,
-                 env: Mapping[str, str] | None = None, timeout: float = 300, max_parallel: int = 2,
-                 allowed_tools: Sequence[str] = ()):
+                 env: Mapping[str, str] | None = None, timeout: float = 120, max_parallel: int = 2,
+                 allowed_tools: Sequence[str] = (), total_timeout: float = 600):
         self.command = list(command)
         self.env = dict(os.environ if env is None else env)
         self.workdir = Path(workdir) if workdir else _default_workdir(self.env)
-        self.timeout = timeout
+        self.timeout = timeout              # 출력이 이만큼(초) 끊기면 멈춘 것으로 본다(11/05 측정: 멈춘 호출이 300초를 기다렸다)
+        self.total_timeout = total_timeout  # 한 호출의 전체 상한
         self.allowed_tools = tuple(allowed_tools)
         self._alias = alias
         self._semaphore = asyncio.Semaphore(max_parallel)
@@ -179,12 +184,13 @@ class CliLLM:
             lines, stderr_tail = self._pump(proc, body)
             text: list[str] = []
             usage, result, deltas = None, None, 0
-            deadline = time.monotonic() + self.timeout
+            deadline = time.monotonic() + self.total_timeout
             while True:
                 try:
-                    line = await asyncio.wait_for(lines.get(), max(deadline - time.monotonic(), 0.01))
+                    wait = min(self.timeout, deadline - time.monotonic())
+                    line = await asyncio.wait_for(lines.get(), max(wait, 0.01))
                 except asyncio.TimeoutError as e:
-                    raise LLMError(f"Claude CLI가 {self.timeout:g}초 안에 답하지 않았어요", retryable=True) from e
+                    raise LLMError(f"Claude CLI가 {wait:.0f}초 동안 답하지 않아 멈췄어요", retryable=True) from e
                 if line is None:
                     break
                 try:

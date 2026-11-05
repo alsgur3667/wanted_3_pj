@@ -237,6 +237,7 @@ def main(argv: list[str] | None = None) -> int:
     items = [i for i in load() if not only or i["id"] in only]
     words = jargon_words()
     rows = []
+    progress = rs.ProgressLog(RESULTS, f"roles-{a.label}", a.runs * sum(len(list(roles_of(i))) for i in items))
     for n in range(1, a.runs + 1):
         for item in items:
             for role in roles_of(item):
@@ -244,6 +245,7 @@ def main(argv: list[str] | None = None) -> int:
                 run = rs.run_one(sc, make_llm(), "nodes")
                 r = {**score(item, role, run, sc["account"]["name"], words), "run": n}
                 rows.append(r)
+                progress.add(f"{n} {item['id']} {role}", r["passed"], "; ".join(r["problems"]))
                 print(f"{n} {'합격' if r['passed'] else '문제'} {item['id']} {role} {'; '.join(r['problems'])}", flush=True)
     paths = write_results(a.label, rows, {**meta, "runs": a.runs})
     print(f"합격 {sum(r['passed'] for r in rows)} / {len(rows)} · {paths['md']}")

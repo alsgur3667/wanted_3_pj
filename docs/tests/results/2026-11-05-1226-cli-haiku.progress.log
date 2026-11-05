@@ -1,0 +1,33 @@
+통과 S1-1 
+통과 S1-2 
+통과 S1-3 
+실패 S1-4 approval: 기대 False · 실제 True
+통과 S1-qa-bug-02 
+통과 S1-biz-request-03 
+통과 S1-pm-bug-05 
+통과 S2-dev-meeting-01 
+통과 S2-pm-meeting-02 
+통과 S3-1 
+통과 S3-2 
+통과 S3-biz-status-02 
+통과 S3-dev-status-03 
+통과 D-1 
+통과 S3P-dev-progress-01 
+실패 S3P-dev-progress-02 must: «연결» 없음
+통과 S4-1 
+통과 S4-biz-schedule-02 
+통과 S4-pm-explain-03 
+통과 S4-dev-explain-04 
+실패 U-1 forbid: «현우» 나옴; forbid: «서연» 나옴
+통과 C-pm-advice-01 
+통과 C-design-chat-02 
+통과 C-dev-chat-03 
+통과 F-1 
+통과 O-biz-out-01 
+통과 O-pm-out-02 
+통과 E-1 
+통과 E-2 
+통과 S2-audio-01 
+통과 S2-audio-02 
+통과 S2-audio-03 
+통과 29 / 32 · C:\JunhoPark\08.Team_Projects\06.10월 팀 프로젝트\project\docs\tests\results\2026-11-05-1226-cli-haiku.md
