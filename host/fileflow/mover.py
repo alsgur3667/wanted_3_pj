@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -74,17 +74,32 @@ def apply_plan(
     `on_progress(처리한 수, 전체 수)`는 한 건이 끝날 때마다 불린다. 화면에 진행률을
     보여주기 위한 것이다. 이 모듈이 화면을 알 필요는 없으니 함수로만 받는다.
     """
+    return apply_items(plan.root, plan.items, [plan.root], excluded, on_progress)
+
+
+def apply_items(
+    root: Path,
+    items: Sequence[MoveItem],
+    allowed: Sequence[Path],
+    excluded: Collection[str] = (),
+    on_progress: Callable[[int, int], None] | None = None,
+) -> MoveReport:
+    """항목을 실행한다. 목적지는 `allowed` 폴더 안이어야 한다.
+
+    `apply_plan`은 대상 폴더 하나만 허용하고, 고른 폴더 밖으로 옮길 때는 호출하는 쪽이
+    허용할 위치를 모두 넘긴다. 폴더도 파일과 같은 `rename`으로 옮긴다.
+    """
     excluded = {key.lower() for key in excluded}
-    total = len(plan.items)
+    total = len(items)
     outcomes = []
-    for index, item in enumerate(plan.items, 1):
-        outcomes.append(_apply_one(plan.root, item, excluded))
+    for index, item in enumerate(items, 1):
+        outcomes.append(_apply_one(item, allowed, excluded))
         if on_progress is not None:
             on_progress(index, total)
-    return MoveReport(root=plan.root, outcomes=tuple(outcomes))
+    return MoveReport(root=root, outcomes=tuple(outcomes))
 
 
-def _apply_one(root: Path, item: MoveItem, excluded: set[str]) -> MoveOutcome:
+def _apply_one(item: MoveItem, allowed: Sequence[Path], excluded: set[str]) -> MoveOutcome:
     def outcome(result: str, reason: str, destination: Path | None = None) -> MoveOutcome:
         return MoveOutcome(
             source=item.source,
@@ -106,7 +121,7 @@ def _apply_one(root: Path, item: MoveItem, excluded: set[str]) -> MoveOutcome:
         return outcome(RESULT_FAILED, "원본을 찾을 수 없다")
 
     # 계획 단계에서도 확인했지만 다시 본다. 이 검사를 통과해야만 디스크를 건드린다
-    if not is_inside(root, item.destination):
+    if not any(is_inside(a, item.destination) for a in allowed):
         return outcome(RESULT_FAILED, f"목적지가 대상 폴더 밖이다: {item.destination}")
 
     # 계획을 세운 뒤 실행까지 사이에 같은 이름이 생겼을 수 있다.
@@ -185,8 +200,8 @@ def undo_batch(batch) -> UndoReport:
     되돌린 뒤 비어 버린 카테고리 폴더는 **지우지 않는다.** 이 프로그램은 삭제를 하지
     않기로 했고, 빈 폴더 하나가 남는 것이 삭제 기능을 들이는 것보다 낫다.
     """
-    # 순서를 따로 맞추지 않는다. 한 번의 정리에서 원본은 모두 맨 위 파일이고
-    # 목적지는 모두 그 아래 카테고리 폴더라, 한 파일의 목적지가 다른 파일의 원본이
+    # 순서를 따로 맞추지 않는다. 한 번의 정리에서 원본은 모두 고른 폴더의 맨 위 항목이고
+    # 목적지는 그 밖이라, 한 항목의 목적지가 다른 항목의 원본이
     # 되는 경우가 없다. 순서가 결과를 바꾸지 않는다.
     outcomes = [_undo_one(move) for move in batch.moves]
     return UndoReport(batch_id=batch.batch_id, outcomes=tuple(outcomes))
