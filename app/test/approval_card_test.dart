@@ -123,6 +123,14 @@ void main() {
       expect(button(tester).onPressed, isNull);
     });
 
+    testWidgets('답한 뒤에는 위 요약도 새 구조의 요약을 보인다', (tester) async {
+      final card = ApprovalCard('a1', 'c1', '이동 3개 · 질문 1개(미리보기 때)', null)
+        ..layout = {...view(0), 'summary': '이동 2개 · 그대로 1개'};
+      await pump(tester, card);
+      expect(find.text('이동 2개 · 그대로 1개'), findsOneWidget);
+      expect(find.text('이동 3개 · 질문 1개(미리보기 때)'), findsNothing);
+    });
+
     testWidgets('layout 이 없는 카드는 예전 그대로 승인하고 실행', (tester) async {
       await pump(tester, ApprovalCard('a1', 'c1', '할 일을 만든다', null));
       expect(find.text('승인하고 실행'), findsOneWidget);

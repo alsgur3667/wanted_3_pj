@@ -57,7 +57,8 @@ class _ApprovalCardViewState extends State<ApprovalCardView> {
           Text('  ·  ${widget.agentName}', style: TextStyle(color: c.muted, fontSize: 13)),
         ]),
         const SizedBox(height: 8),
-        SelectableText(card.summary, style: TextStyle(fontSize: 14.5, color: c.text, height: 1.4)),
+        // 파일 정리 카드는 답할 때마다 구조가 바뀌므로 미리보기 때 요약 대신 지금 구조의 요약을 보인다
+        SelectableText(layout?['summary'] as String? ?? card.summary, style: TextStyle(fontSize: 14.5, color: c.text, height: 1.4)),
         if (layout != null) ...[
           const SizedBox(height: 10),
           LayoutView(
