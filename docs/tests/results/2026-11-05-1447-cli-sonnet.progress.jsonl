@@ -1,0 +1,32 @@
+{"at": "2026-11-05T14:48:14", "done": 1, "total": 32, "item": "S1-1", "passed": true, "passed_so_far": 1, "elapsed_sec": 23.4, "eta_sec": 725.4, "note": ""}
+{"at": "2026-11-05T14:48:58", "done": 2, "total": 32, "item": "S1-2", "passed": true, "passed_so_far": 2, "elapsed_sec": 67.8, "eta_sec": 1017.0, "note": ""}
+{"at": "2026-11-05T14:49:17", "done": 3, "total": 32, "item": "S1-3", "passed": true, "passed_so_far": 3, "elapsed_sec": 86.7, "eta_sec": 838.1, "note": ""}
+{"at": "2026-11-05T14:49:50", "done": 4, "total": 32, "item": "S1-4", "passed": false, "passed_so_far": 3, "elapsed_sec": 120.2, "eta_sec": 841.4, "note": "approval: 기대 False · 실제 True"}
+{"at": "2026-11-05T14:50:26", "done": 5, "total": 32, "item": "S1-qa-bug-02", "passed": true, "passed_so_far": 4, "elapsed_sec": 155.9, "eta_sec": 841.9, "note": ""}
+{"at": "2026-11-05T14:51:01", "done": 6, "total": 32, "item": "S1-biz-request-03", "passed": true, "passed_so_far": 5, "elapsed_sec": 191.0, "eta_sec": 827.7, "note": ""}
+{"at": "2026-11-05T14:52:02", "done": 7, "total": 32, "item": "S1-pm-bug-05", "passed": true, "passed_so_far": 6, "elapsed_sec": 251.5, "eta_sec": 898.2, "note": ""}
+{"at": "2026-11-05T14:52:20", "done": 8, "total": 32, "item": "S2-dev-meeting-01", "passed": true, "passed_so_far": 7, "elapsed_sec": 270.3, "eta_sec": 810.9, "note": ""}
+{"at": "2026-11-05T14:52:39", "done": 9, "total": 32, "item": "S2-pm-meeting-02", "passed": true, "passed_so_far": 8, "elapsed_sec": 288.4, "eta_sec": 737.0, "note": ""}
+{"at": "2026-11-05T14:53:12", "done": 10, "total": 32, "item": "S3-1", "passed": true, "passed_so_far": 9, "elapsed_sec": 321.4, "eta_sec": 707.1, "note": ""}
+{"at": "2026-11-05T14:53:32", "done": 11, "total": 32, "item": "S3-2", "passed": true, "passed_so_far": 10, "elapsed_sec": 342.2, "eta_sec": 653.3, "note": ""}
+{"at": "2026-11-05T14:54:00", "done": 12, "total": 32, "item": "S3-biz-status-02", "passed": false, "passed_so_far": 10, "elapsed_sec": 370.1, "eta_sec": 616.8, "note": "forbid: «%» 나옴"}
+{"at": "2026-11-05T14:54:24", "done": 13, "total": 32, "item": "S3-dev-status-03", "passed": true, "passed_so_far": 11, "elapsed_sec": 393.6, "eta_sec": 575.3, "note": ""}
+{"at": "2026-11-05T14:54:53", "done": 14, "total": 32, "item": "D-1", "passed": true, "passed_so_far": 12, "elapsed_sec": 422.7, "eta_sec": 543.5, "note": ""}
+{"at": "2026-11-05T14:55:12", "done": 15, "total": 32, "item": "S3P-dev-progress-01", "passed": true, "passed_so_far": 13, "elapsed_sec": 442.2, "eta_sec": 501.2, "note": ""}
+{"at": "2026-11-05T14:55:38", "done": 16, "total": 32, "item": "S3P-dev-progress-02", "passed": false, "passed_so_far": 13, "elapsed_sec": 467.4, "eta_sec": 467.4, "note": "must: «연결» 없음"}
+{"at": "2026-11-05T14:56:02", "done": 17, "total": 32, "item": "S4-1", "passed": true, "passed_so_far": 14, "elapsed_sec": 492.3, "eta_sec": 434.4, "note": ""}
+{"at": "2026-11-05T14:56:40", "done": 18, "total": 32, "item": "S4-biz-schedule-02", "passed": true, "passed_so_far": 15, "elapsed_sec": 530.0, "eta_sec": 412.2, "note": ""}
+{"at": "2026-11-05T14:57:07", "done": 19, "total": 32, "item": "S4-pm-explain-03", "passed": true, "passed_so_far": 16, "elapsed_sec": 556.6, "eta_sec": 380.8, "note": ""}
+{"at": "2026-11-05T14:57:38", "done": 20, "total": 32, "item": "S4-dev-explain-04", "passed": true, "passed_so_far": 17, "elapsed_sec": 587.4, "eta_sec": 352.4, "note": ""}
+{"at": "2026-11-05T14:57:52", "done": 21, "total": 32, "item": "U-1", "passed": true, "passed_so_far": 18, "elapsed_sec": 602.3, "eta_sec": 315.5, "note": ""}
+{"at": "2026-11-05T14:58:09", "done": 22, "total": 32, "item": "C-pm-advice-01", "passed": true, "passed_so_far": 19, "elapsed_sec": 618.9, "eta_sec": 281.3, "note": ""}
+{"at": "2026-11-05T14:58:22", "done": 23, "total": 32, "item": "C-design-chat-02", "passed": true, "passed_so_far": 20, "elapsed_sec": 631.8, "eta_sec": 247.2, "note": ""}
+{"at": "2026-11-05T14:58:33", "done": 24, "total": 32, "item": "C-dev-chat-03", "passed": true, "passed_so_far": 21, "elapsed_sec": 643.2, "eta_sec": 214.4, "note": ""}
+{"at": "2026-11-05T14:58:53", "done": 25, "total": 32, "item": "F-1", "passed": true, "passed_so_far": 22, "elapsed_sec": 662.5, "eta_sec": 185.5, "note": ""}
+{"at": "2026-11-05T14:59:04", "done": 26, "total": 32, "item": "O-biz-out-01", "passed": true, "passed_so_far": 23, "elapsed_sec": 673.7, "eta_sec": 155.5, "note": ""}
+{"at": "2026-11-05T14:59:18", "done": 27, "total": 32, "item": "O-pm-out-02", "passed": true, "passed_so_far": 24, "elapsed_sec": 687.4, "eta_sec": 127.3, "note": ""}
+{"at": "2026-11-05T14:59:18", "done": 28, "total": 32, "item": "E-1", "passed": true, "passed_so_far": 25, "elapsed_sec": 687.7, "eta_sec": 98.2, "note": ""}
+{"at": "2026-11-05T14:59:18", "done": 29, "total": 32, "item": "E-2", "passed": true, "passed_so_far": 26, "elapsed_sec": 687.9, "eta_sec": 71.2, "note": ""}
+{"at": "2026-11-05T14:59:46", "done": 30, "total": 32, "item": "S2-audio-01", "passed": true, "passed_so_far": 27, "elapsed_sec": 716.2, "eta_sec": 47.7, "note": ""}
+{"at": "2026-11-05T15:01:08", "done": 31, "total": 32, "item": "S2-audio-02", "passed": true, "passed_so_far": 28, "elapsed_sec": 797.8, "eta_sec": 25.7, "note": ""}
+{"at": "2026-11-05T15:01:31", "done": 32, "total": 32, "item": "S2-audio-03", "passed": true, "passed_so_far": 29, "elapsed_sec": 820.4, "eta_sec": 0.0, "note": ""}
