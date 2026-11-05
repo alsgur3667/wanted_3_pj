@@ -145,8 +145,16 @@ class Scrubber:
 
     def __init__(self, secrets: Iterable[str | None]) -> None:
         self._secrets = sorted({s for s in secrets if s}, key=len, reverse=True)
-        self._keep = max((len(s) for s in self._secrets), default=1) - 1
         self._buf = ""
+
+    def _partial_len(self) -> int:
+        """버퍼 끝이 어떤 값의 앞부분이면 그 길이. 값과 상관없는 글은 잡아 두지 않아야 글자가 바로 흐른다."""
+        longest = max((len(s) for s in self._secrets), default=1) - 1
+        for size in range(min(len(self._buf), longest), 0, -1):
+            tail = self._buf[-size:]
+            if any(s.startswith(tail) for s in self._secrets):
+                return size
+        return 0
 
     def clean(self, text: str) -> str:
         for s in self._secrets:
@@ -155,7 +163,7 @@ class Scrubber:
 
     def feed(self, text: str) -> str:
         self._buf = self.clean(self._buf + text)
-        cut = max(len(self._buf) - self._keep, 0)
+        cut = len(self._buf) - self._partial_len()
         out, self._buf = self._buf[:cut], self._buf[cut:]
         return out
 

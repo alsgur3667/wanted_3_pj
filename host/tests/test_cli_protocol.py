@@ -97,6 +97,13 @@ def test_값이_조각나도_가린다():
     assert s.clean('{"b":"me@example.invalid"}') == '{"b":"[가림]"}'
 
 
+def test_값의_앞부분이_아니면_글을_바로_내보낸다():
+    s = Scrubber(["C:/Users/매우/긴/작업/폴더/경로/cli-empty"])
+    assert s.feed("안녕") == "안녕"
+    assert s.feed(" C:/Us") == " "     # 값의 앞부분은 다음 조각까지 잡아 둔다
+    assert s.feed("er 끝") == "C:/User 끝"
+
+
 def test_빈_값은_가리지_않는다():
     s = Scrubber(["", None])
     assert s.feed("그대로") + s.flush() == "그대로"
