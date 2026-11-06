@@ -344,3 +344,49 @@ def test_알림이_고장_나도_밤은_계속된다(tmp_path):
 
     report = run_night(gh, "o/r", ME, runner(), tmp_path, on_event=broken)
     assert [r["number"] for r in report["done"]] == [1]
+
+
+class FlakyGitHub(FakeGitHub):
+    """이슈 읽기가 정해진 횟수만큼 끊긴다."""
+
+    def __init__(self, issues, failures):
+        super().__init__(issues)
+        self.failures = failures
+
+    def issue(self, repo, number):
+        if self.failures > 0:
+            self.failures -= 1
+            raise RuntimeError("gh 실패: connection aborted")
+        return super().issue(repo, number)
+
+
+def test_이슈_읽기가_잠깐_끊겨도_다시_읽어_처리한다(tmp_path):
+    # 11/06 #21: 연결이 끊긴 것을 «승인이 취소됐다»로 잘못 알고 건너뛰었다
+    waits = []
+    run = runner()
+    report = run_night(FlakyGitHub([issue(1)], failures=2), "o/r", ME, run, tmp_path, sleep=waits.append)
+    assert len(run.calls) == 1 and [r["number"] for r in report["done"]] == [1]
+    assert waits and not report["skipped"]
+
+
+def test_끝내_못_읽으면_취소라고_하지_않고_승인을_유지한다(tmp_path):
+    gh = FlakyGitHub([issue(1)], failures=99)
+    run = runner()
+    report = run_night(gh, "o/r", ME, run, tmp_path, sleep=lambda s: None)
+    assert not run.calls and report["left"] == [1]
+    assert not report["skipped"] and APPROVED in gh.issues[1]["labels"]
+    assert any("#1 읽기" in w for w in report["warnings"])
+
+
+def test_진짜_승인을_떼면_여전히_건너뛴다(tmp_path):
+    gh = FakeGitHub([issue(1)])
+    picked = gh.issues[1]
+
+    def remove_after_select(repo):
+        rows = [dict(picked, labels=[APPROVED])]
+        picked["labels"] = []
+        return rows
+
+    gh.approved_issues = remove_after_select
+    report = run_night(gh, "o/r", ME, runner(), tmp_path, sleep=lambda s: None)
+    assert report["skipped"][0]["number"] == 1 and "취소" in report["skipped"][0]["reason"]

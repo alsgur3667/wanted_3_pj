@@ -19,6 +19,7 @@ from agent_host.jobs.proc import run_cmd
 PROPOSED, APPROVED, RUNNING, WAITING, BLOCKED = "ai:제안", "ai:승인", "ai:진행중", "ai:확인대기", "ai:막힘"
 ALL_LABELS = (PROPOSED, APPROVED, RUNNING, WAITING, BLOCKED)
 NIGHT_LIMIT = 10
+READ_RETRY_WAITS = (5, 30, 120)
 FAILS_TO_STOP = 2    # 로그인 만료처럼 모든 작업이 실패할 때 대기열 전체를 막힘으로 만들지 않는다
 GH_TIMEOUT = 120
 
@@ -108,6 +109,15 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
             report["warnings"].append(f"{what}: {str(e)[:200]}")
             return None
 
+    def read_issue(number: int) -> dict | None:
+        """11/06: 연결이 잠깐 끊긴 것을 승인 취소로 잘못 알고 건너뛰었다. 몇 번 더 읽는다."""
+        for wait in (*READ_RETRY_WAITS, None):
+            now = safely(lambda: gh.issue(repo, number), f"#{number} 읽기")
+            if now is not None or wait is None:
+                return now
+            sleep(wait)
+        return None
+
     def block_changed(number: int) -> None:
         safely(lambda: gh.set_labels(repo, number, add=[BLOCKED], remove=[APPROVED]), f"#{number} 라벨")
         safely(lambda: gh.comment(repo, number, f"승인 뒤 내용이 바뀌었다. 확인하고 `{APPROVED}`를 다시 붙여 주세요."), f"#{number} 댓글")
@@ -140,13 +150,16 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
     fails = 0
     for index, item in enumerate(queue):
         if index >= limit:
-            report["left"] = [i["number"] for i in queue[index:]]
+            report["left"] += [i["number"] for i in queue[index:]]
             break
         number = item["number"]
         if not item.get("resuming"):
             # 시작할 때의 목록을 믿지 않는다. 밤 중에 라벨을 떼거나 내용을 고쳤을 수 있다
-            now = safely(lambda: gh.issue(repo, number), f"#{number} 읽기")
-            if not now or APPROVED not in now.get("labels", []):
+            now = read_issue(number)
+            if now is None:     # 끊긴 것과 취소된 것은 다르다. 승인을 그대로 두어 다음 실행이 처리한다
+                report["left"].append(number)
+                continue
+            if APPROVED not in now.get("labels", []):
                 report["skipped"].append({"number": number, "title": item["title"], "reason": "밤 중에 승인이 취소됐다"})
                 continue
             at, reason, changed = check_approval(gh, repo, number, me)
@@ -187,7 +200,7 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
             safely(lambda: gh.set_labels(repo, number, add=[APPROVED], remove=[RUNNING]), f"#{number} 라벨")
             running.pop(str(number), None)
             save_running()
-            report["left"] = [i["number"] for i in queue[index:]]
+            report["left"] += [i["number"] for i in queue[index:]]
             break
         running.pop(str(number), None)
         save_running()
@@ -213,7 +226,7 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
         _write_report(report_path, repo, report)
         if fails >= FAILS_TO_STOP:
             report["stopped"] = detail or status
-            report["left"] = [i["number"] for i in queue[index + 1:]]
+            report["left"] += [i["number"] for i in queue[index + 1:]]
             break
     _write_report(report_path, repo, report)
     return report
