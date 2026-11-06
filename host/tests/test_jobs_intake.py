@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from agent_host.jobs.cli_worker import WorkerResult
 from agent_host.jobs.intake import register, review_draft
@@ -90,3 +91,16 @@ def test_다음_날이면_다시_등록할_수_있다(tmp_path):
     w = Worker(verdict())
     register(gh, "o/r", DRAFT, w, OPEN, tmp_path, "haiku", daily_limit=1, today="2026-11-05")
     assert register(gh, "o/r", DRAFT, w, OPEN, tmp_path, "haiku", daily_limit=1, today="2026-11-06").number == 42
+
+
+def test_일부만_겹치는_것은_중복이_아니라고_알린다():
+    # 11/06 데모 앱: 화면 이슈 · 3차원 우주 이슈를 서버 · 풍경 이슈와 일부 겹친다는 이유로 네 번 거절했다
+    seen = []
+
+    class Seeing:
+        def run(self, prompt, cwd, model, role, max_turns):
+            seen.append(prompt)
+            return WorkerResult(True, '{"pass": true, "reason": "", "duplicate_of": null}')
+
+    assert review_draft(Seeing(), {"title": "t", "body": "b"}, [], Path("."), "m").passed
+    assert "일부" in seen[0] and "결과를 가져다 쓰" in seen[0] and "넓히" in seen[0]
