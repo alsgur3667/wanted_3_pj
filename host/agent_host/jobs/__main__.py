@@ -5,6 +5,7 @@
     python -m agent_host.jobs status <번호> --repo <경로>
     python -m agent_host.jobs decide <번호> approve|fix|discard --repo <경로>
     python -m agent_host.jobs night --repo <경로> --github <소유자/이름> [--publish] [--limit 10]   본인이 ai:승인 을 붙인 이슈를 모두 처리한다
+    python -m agent_host.jobs report <실행 번호>   실행 보고서를 기록에서 다시 만든다
 
 쓰는 조건: 본인이 맡긴 작업 · 본인 PC · 본인 로그인(설계 4절). 끝 코드 75 는 사용 한도로 멈춘 것이고 resume 으로 이어 간다.
 """
@@ -31,6 +32,7 @@ from agent_host.jobs.proc import run_cmd
 from agent_host.jobs.progress import ProgressLog
 from agent_host.jobs.queue import NIGHT_LIMIT, GhCli, run_night
 from agent_host.jobs.records import SUMMARY_LIMIT, JobRecords, RunRecords, crash_kind, default_masker, mark_dead_runs, private_dir_for
+from agent_host.jobs.report import write_report
 from agent_host.jobs.safety import deny_rules
 from agent_host.jobs.steps import JobSteps, Models
 
@@ -148,6 +150,10 @@ def night(a, models: Models) -> int:
         raise
     stop_beat.set()
     run.finish("stopped" if report["limit_reset_at"] or report["stopped"] else "done")
+    if write_report(run.dir, home):
+        print(f"실행 보고서: {run.dir / 'report.md'}")
+    else:
+        print(f"실행 보고서를 쓰지 못했다. 나중에 report {run.id} 로 다시 만든다")
     print(f"밤샘 끝: 완료 {len(report['done'])} · 포기 {len(report['gave_up'])} · 막힘 {len(report['blocked'])} · 실패 {len(report['failed'])} · "
           f"건너뜀 {len(report['skipped'])} · 보고 {report['path'] if Path(report['path']).exists() else '없음(처리할 이슈 없음)'}")
     return EXIT_LIMIT if report["limit_reset_at"] else 0
@@ -156,6 +162,7 @@ def night(a, models: Models) -> int:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="agent_host.jobs")
     sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("report").add_argument("run_id")
     for name in ("run", "resume", "status", "decide", "night"):
         p = sub.add_parser(name)
         p.add_argument("--repo", required=True, type=Path)
@@ -177,6 +184,13 @@ def main(argv: list[str] | None = None) -> int:
         if name == "decide":
             p.add_argument("answer", choices=["approve", "fix", "discard"])
     a = ap.parse_args(argv)
+    if a.cmd == "report":
+        run_dir = jobs_home() / "runs" / a.run_id
+        if not (run_dir / "run.json").exists() or not write_report(run_dir, jobs_home()):
+            print(f"실행 {a.run_id} 의 보고서를 만들지 못했다")
+            return 2
+        print(f"실행 보고서: {run_dir / 'report.md'}")
+        return 0
     # 인수 시험은 판정의 기준이라 설계자 모델로 쓴다. 11/06 작은 모델이 쓴 시험이 올바른 코드 셋을 떨어뜨렸다
     models = Models(a.designer_model or a.model, a.worker_model or a.model, a.judge_model or a.model, a.designer_model or a.model)
     if a.cmd == "night":
