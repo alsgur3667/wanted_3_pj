@@ -518,7 +518,7 @@ class Orchestrator:
                 ctx = ToolContext(settings=values, state=self.state_for(agent.id), services=self.workspace,
                                   **(place or {}))
                 if spec.requires_approval:
-                    preview = await self._call(spec.preview, ctx, kwargs) if spec.preview else _result(
+                    preview = await self._call(spec.preview, ctx, kwargs, keep_view=True) if spec.preview else _result(
                         True, summary=f"{spec.name} 실행"
                     )
                     if not preview["ok"]:
@@ -532,9 +532,14 @@ class Orchestrator:
                             "call_id": tool_call.id,
                             "summary": preview["summary"],
                             "table": preview["table"],
+                            "view": preview.get("view"),
                         }
-                        if not await future:
-                            result = _result(False, summary="사용자가 거절함", denied=True)
+                        decision = await future
+                        if not decision:
+                            # 거절에 고칠 말이 실려 오면 같은 턴 · 같은 단계에서 매니저가 그 말을 받는다
+                            note = getattr(decision, "note", None)
+                            summary = f"사용자가 거절하고 이렇게 고쳐 달라고 했다: {note}" if note else "사용자가 거절함"
+                            result = _result(False, summary=summary, denied=True)
 
                 if result is None:
                     started.add(tool_call.id)
@@ -548,14 +553,17 @@ class Orchestrator:
         yield {"type": "tool_result", "call_id": tool_call.id, **result}
 
     @staticmethod
-    async def _call(func, ctx: ToolContext, kwargs: dict) -> dict:
+    async def _call(func, ctx: ToolContext, kwargs: dict, keep_view: bool = False) -> dict:
         try:
             out = await asyncio.to_thread(func, ctx, **kwargs)
         except ToolError as e:
             return _fail(str(e))
         except Exception as e:  # 도구 버그가 호스트를 죽이면 안 된다
             return _fail(f"도구 오류: {type(e).__name__}: {e}")
-        return _result(True, summary=out.get("summary", ""), table=out.get("table"))
+        result = _result(True, summary=out.get("summary", ""), table=out.get("table"))
+        if keep_view and out.get("view") is not None:   # view는 승인 카드용이다. 기록 · 모델에는 싣지 않는다
+            result["view"] = out["view"]
+        return result
 
     def _save_result(self, conversation_id: str, call_id: str, result: dict) -> None:
         self.store.add_message(

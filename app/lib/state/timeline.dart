@@ -44,6 +44,15 @@ class ApprovalCard extends TimelineItem {
 
   /// null이면 아직 결정 전
   bool? decided;
+
+  /// 파일 정리 카드의 전후 구조 · 질문(호스트 layout.view). 다른 도구는 null
+  Map<String, dynamic>? layout;
+
+  /// 질문에 답을 보내는 중(그동안 보기 · 승인 버튼을 잠근다)
+  bool answering = false;
+
+  /// 답을 반영하지 못한 이유. 구조는 앞의 것을 그대로 둔다
+  String? layoutError;
 }
 
 class SettingsCard extends TimelineItem {
@@ -123,8 +132,8 @@ class Timeline {
         }
       case ToolCallEvent(:final callId, :final agent, :final tool, :final args):
         items.add(ToolCard(callId, agent, tool, args));
-      case ApprovalRequest(:final approvalId, :final callId, :final summary, :final table):
-        items.add(ApprovalCard(approvalId, callId, summary, table));
+      case ApprovalRequest(:final approvalId, :final callId, :final summary, :final table, :final view):
+        items.add(ApprovalCard(approvalId, callId, summary, table)..layout = view);
       case SettingsRequired(:final agent, :final missing):
         items.add(SettingsCard(agent, missing));
       case ToolResultEvent():

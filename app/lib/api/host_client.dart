@@ -311,7 +311,9 @@ class HostClient {
     return out.stream;
   }
 
-  Future<void> approve(String approvalId, bool approve) async {
-    await _json(_http.post(_u('/approvals/$approvalId'), headers: _headers, body: jsonEncode({'approve': approve})));
+  /// 승인 결정을 보낸다. note 는 거절에 실어 보내는 고칠 말(매니저가 같은 단계에서 반영한다)
+  Future<void> approve(String approvalId, bool approve, {String? note}) async {
+    await _json(_http.post(_u('/approvals/$approvalId'),
+        headers: _headers, body: jsonEncode({'approve': approve, 'note': ?note})));
   }
 }

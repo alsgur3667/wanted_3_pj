@@ -165,6 +165,8 @@ class _ChatViewState extends State<ChatView> {
         card: item,
         agentName: ctrl.agentName(_agentOf(item.callId)),
         onDecide: (approve) => ctrl.approve(item.approvalId, approve),
+        onAnswer: (question, option) => ctrl.answerLayout(item, question, option),
+        onRevise: (text) => ctrl.reviseLayout(item, text),
       ),
       SettingsCard() => SettingsRequiredCardView(
         card: item,

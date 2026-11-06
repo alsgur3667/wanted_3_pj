@@ -16,9 +16,12 @@ from fileflow.mover import (
     RESULT_FAILED,
     RESULT_MOVED,
     RESULT_SKIPPED,
+    apply_items,
     apply_plan,
+    undo_batch,
 )
-from fileflow.planner import build_plan
+from fileflow import journal
+from fileflow.planner import STATUS_OK, MoveItem, build_plan
 from fileflow.safety import taken_key
 from fileflow.scanner import scan
 
@@ -378,3 +381,69 @@ def test_코어_순수성_검사가_실제로_동작한다(tmp_path, monkeypatch
     ]
     for line in allowed:
         assert not pattern.match(line), f"설명 글을 위반으로 잡는다: {line!r}"
+
+
+# --- 고른 폴더 밖으로 옮기기 (apply_items) -----------------------------------
+
+
+def _item(source: Path, destination: Path) -> MoveItem:
+    return MoveItem(
+        source=source,
+        destination=destination,
+        category=destination.parent.name,
+        status=STATUS_OK,
+        reason="",
+        size_bytes=1,
+    )
+
+
+def test_apply_items_moves_folder_outside_root(tmp_path, monkeypatch):
+    monkeypatch.setenv("FILEFLOW_JOURNAL", str(tmp_path / "journal.jsonl"))
+    root = tmp_path / "Downloads"
+    docs = tmp_path / "Docs" / "dev"
+    (root / "my-app" / ".git").mkdir(parents=True)
+    (root / "my-app" / "main.py").write_text("x", encoding="utf-8")
+    docs.mkdir(parents=True)
+
+    report = apply_items(root, [_item(root / "my-app", docs / "my-app")], [docs])
+
+    assert len(report.moved) == 1
+    assert not (root / "my-app").exists()
+    assert (docs / "my-app" / ".git").is_dir()
+    assert (docs / "my-app" / "main.py").read_text(encoding="utf-8") == "x"
+
+    batch = journal.record(root, report.moved)
+    undo_batch(batch)
+    assert (root / "my-app" / ".git").is_dir()
+    assert not (docs / "my-app").exists()
+
+
+def test_apply_items_refuses_outside_allowed(tmp_path):
+    root = tmp_path / "Downloads"
+    root.mkdir()
+    allowed = tmp_path / "Docs"
+    allowed.mkdir()
+    elsewhere = tmp_path / "Elsewhere"
+    elsewhere.mkdir()
+    (root / "a.txt").write_text("x", encoding="utf-8")
+
+    report = apply_items(root, [_item(root / "a.txt", elsewhere / "a.txt")], [allowed])
+
+    assert report.outcomes[0].result == RESULT_FAILED
+    assert (root / "a.txt").exists()
+    assert not (elsewhere / "a.txt").exists()
+
+
+def test_apply_items_missing_source_continues(tmp_path):
+    root = tmp_path / "Downloads"
+    root.mkdir()
+    dest = tmp_path / "Docs"
+    dest.mkdir()
+    make(root, ["gone.txt", "kept.txt"])
+    items = [_item(root / "gone.txt", dest / "gone.txt"), _item(root / "kept.txt", dest / "kept.txt")]
+    (root / "gone.txt").unlink()
+
+    report = apply_items(root, items, [dest])
+
+    assert [o.result for o in report.outcomes] == [RESULT_FAILED, RESULT_MOVED]
+    assert (dest / "kept.txt").exists()

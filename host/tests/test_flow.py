@@ -121,6 +121,15 @@ def test_노드가_허용한_도구만():
     assert not allowed(NODES["chat"], "tracker__list_tasks")
 
 
+def test_파일_노드는_카드_전용_도구를_뺀_파일_도구를_모두_허용한다():
+    from agents.fileflow.agent import AGENT
+
+    names = {f"fileflow__{spec.name}" for spec in AGENT.tool_specs()}
+    assert "fileflow__answer_layout" in names
+    assert not allowed(NODES["files"], "fileflow__answer_layout")
+    assert {n for n in names if allowed(NODES["files"], n)} == names - {"fileflow__answer_layout"}
+
+
 def test_모든_노드는_근거_없는_일정을_쓰지_않게_한다():
     assert all("조회되지 않은" in node.prompt for node in NODES.values())
 
