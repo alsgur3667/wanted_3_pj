@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from agent_host.jobs.cli_worker import LimitReached
 from agent_host.jobs.queue import ALL_LABELS, APPROVED, BLOCKED, RUNNING, WAITING, run_night, select_approved
 
@@ -396,3 +398,54 @@ def test_진짜_승인을_떼면_여전히_건너뛴다(tmp_path):
     gh.approved_issues = remove_after_select
     report = run_night(gh, "o/r", ME, runner(), tmp_path, sleep=lambda s: None)
     assert report["skipped"][0]["number"] == 1 and "취소" in report["skipped"][0]["reason"]
+
+
+class _Done:
+    def __init__(self, rc=0, out="", err="", timed_out=False):
+        self.rc, self.out, self.err, self.timed_out = rc, out, err, timed_out
+
+
+def _gh(monkeypatch, answers):
+    from agent_host.jobs import queue
+    calls, naps = [], []
+
+    def fake(args, **kw):
+        calls.append(args)
+        return answers.pop(0)
+
+    monkeypatch.setattr(queue, "run_cmd", fake)
+    monkeypatch.setattr(queue.time, "sleep", naps.append)
+    return queue.GhCli(), calls, naps
+
+
+NET = "read tcp 1.2.3.4:5->6.7.8.9:443: wsarecv: An established connection was aborted by the software in your host machine."
+
+
+def test_연결이_잠깐_끊기면_gh_를_다시_부른다(monkeypatch):
+    gh, calls, naps = _gh(monkeypatch, [_Done(1, err=NET), _Done(1, err="connection reset by peer"), _Done(0, out="me\n")])
+    assert gh.me() == "me"
+    assert len(calls) == 3 and naps == [5, 30]
+
+
+def test_시간_초과도_다시_부른다(monkeypatch):
+    gh, calls, _ = _gh(monkeypatch, [_Done(1, timed_out=True), _Done(0, out="me\n")])
+    assert gh.me() == "me" and len(calls) == 2
+
+
+def test_계속_끊기면_마지막_오류를_낸다(monkeypatch):
+    gh, calls, naps = _gh(monkeypatch, [_Done(1, err=NET) for _ in range(4)])
+    with pytest.raises(RuntimeError, match="gh 실패"):
+        gh.me()
+    assert len(calls) == 4 and naps == [5, 30, 120]
+
+
+def test_권한_오류는_다시_부르지_않는다(monkeypatch):
+    gh, calls, naps = _gh(monkeypatch, [_Done(1, err="HTTP 403: Resource not accessible")])
+    with pytest.raises(RuntimeError):
+        gh.me()
+    assert len(calls) == 1 and naps == []
+
+
+def test_시작할_때_승인_확인이_끊겨도_재시도로_넘어간다(monkeypatch):
+    gh, calls, _ = _gh(monkeypatch, [_Done(1, err=NET), _Done(0, out="[]")])
+    assert gh.approved_issues("o/r") == []

@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections.abc import Callable
 from datetime import datetime
@@ -22,6 +23,7 @@ NIGHT_LIMIT = 10
 READ_RETRY_WAITS = (5, 30, 120)
 FAILS_TO_STOP = 2    # 로그인 만료처럼 모든 작업이 실패할 때 대기열 전체를 막힘으로 만들지 않는다
 GH_TIMEOUT = 120
+NET_ERRORS = re.compile(r"wsarecv|wsasend|connection (was )?(reset|refused|aborted)|connection.*aborted|timeout|timed out|TLS handshake|EOF|no such host|HTTP 50[234]", re.IGNORECASE)
 
 
 def _when(text: str) -> datetime:
@@ -235,10 +237,15 @@ class GhCli:
     """공식 gh CLI 로 GitHub 를 부른다. 토큰은 gh 가 관리한다."""
 
     def _run(self, *args: str) -> str:
-        done = run_cmd(["gh", *args], timeout=GH_TIMEOUT)
-        if done.rc != 0:
-            raise RuntimeError(f"gh 실패: {(done.err or ('시간 초과' if done.timed_out else ''))[:300]}")
-        return done.out
+        # 11/06: 연결이 몇 초 끊긴 것 때문에 승인 확인이 실패해 실행 전체가 이슈를 건너뛰었다
+        for wait in (*READ_RETRY_WAITS, None):
+            done = run_cmd(["gh", *args], timeout=GH_TIMEOUT)
+            if done.rc == 0:
+                return done.out
+            if wait is None or not (done.timed_out or NET_ERRORS.search(done.err or "")):
+                raise RuntimeError(f"gh 실패: {(done.err or ('시간 초과' if done.timed_out else ''))[:300]}")
+            time.sleep(wait)
+        raise AssertionError("도달하지 않는다")
 
     def me(self) -> str:
         return self._run("api", "user", "--jq", ".login").strip()
