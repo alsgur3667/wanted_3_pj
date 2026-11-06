@@ -140,6 +140,40 @@ void main() {
     expect(find.byType(StageBar), findsWidgets);
   });
 
+  testWidgets('넓은 창의 A+B 에서 칸반 네 열이 잘리지 않는다', (tester) async {
+    await pump(tester, world()..view = 'ab');
+    final last = tester.getTopRight(find.text('끝남').first);
+    expect(last.dx, lessThan(1400));
+    expect(tester.getRect(find.byKey(const Key('automation-board'))).right, lessThanOrEqualTo(1400));
+    final columns = tester.getTopLeft(find.text('끝남').first).dx - tester.getTopLeft(find.text('대기').first).dx;
+    expect(columns, greaterThan(0));
+    expect(tester.getBottomRight(find.byKey(const Key('board-column-3'))).dx, lessThanOrEqualTo(1400));
+  });
+
+  testWidgets('설계 중에는 시도 0 을 보이지 않는다', (tester) async {
+    await pump(tester, world(issues: [issue(7, 'job-7', 'running', step: 'design')..['attempts'] = 0]));
+    expect(find.text('시도 0'), findsNothing);
+  });
+
+  testWidgets('도는 호출에는 도는 중이 보인다', (tester) async {
+    final f = world()
+      ..jobs['job-7'] = {
+        ...job(),
+        'calls': [
+          {'call': 1, 'step': 'implement', 'requested': 'sonnet', 'running': true},
+        ],
+      };
+    await pump(tester, f);
+    await tester.tap(find.text('일감 7').first);
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    });
+    await tester.pump();
+    await tester.tap(find.textContaining('호출 1'));
+    await tester.pumpAndSettleBounded();
+    expect(find.textContaining('도는 중'), findsOneWidget);
+  });
+
   testWidgets('시작 중단 병합 단추가 없다', (tester) async {
     await pump(tester, world());
     for (final word in ['중단', '자동화 시작', '병합', '다시 시도']) {

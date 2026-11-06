@@ -286,11 +286,11 @@ class _BoardView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    Widget column(String title, List<Map<String, dynamic>> rows, Widget Function(Map<String, dynamic>) card) {
-      return SizedBox(
-        width: 250,
+    Widget column(int index, String title, List<Map<String, dynamic>> rows, Widget Function(Map<String, dynamic>) card) {
+      return Expanded(
         child: Padding(
-          padding: const EdgeInsets.only(right: 12),
+          key: Key('board-column-$index'),
+          padding: EdgeInsets.only(right: index == 3 ? 0 : 10),
           child: Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(color: c.sidebar, borderRadius: BorderRadius.circular(12)),
@@ -313,21 +313,27 @@ class _BoardView extends StatelessWidget {
       );
     }
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(28, 4, 16, 16),
-      child: SizedBox(
-        width: 1012,
-        child: Row(
+    return LayoutBuilder(
+      builder: (context, size) {
+        // 네 열이 주어진 폭에 들어가면 나눠 쓰고, 좁으면 옆으로 민다. 열이 잘려 보이지 않게 하려는 것이다
+        const side = 28.0 + 16.0;
+        final board = Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            column('대기', _inState(issues, ['queued']), (e) => _SmallCard(issue: e, flow: flow, onOpen: onOpen)),
-            column('진행 중', _inState(issues, ['running']), (e) => _RunningCard(issue: e, alive: alive, flow: flow, onOpen: onOpen, compact: true)),
-            column('내가 볼 것', _inState(issues, ['waiting', 'blocked']), (e) => _SmallCard(issue: e, flow: flow, onOpen: onOpen)),
-            column('끝남', _inState(issues, ['done']), (e) => _SmallCard(issue: e, flow: flow, onOpen: onOpen)),
+            column(0, '대기', _inState(issues, ['queued']), (e) => _SmallCard(issue: e, flow: flow, onOpen: onOpen)),
+            column(1, '진행 중', _inState(issues, ['running']), (e) => _RunningCard(issue: e, alive: alive, flow: flow, onOpen: onOpen, compact: true)),
+            column(2, '내가 볼 것', _inState(issues, ['waiting', 'blocked']), (e) => _SmallCard(issue: e, flow: flow, onOpen: onOpen)),
+            column(3, '끝남', _inState(issues, ['done']), (e) => _SmallCard(issue: e, flow: flow, onOpen: onOpen)),
           ],
-        ),
-      ),
+        );
+        const padding = EdgeInsets.fromLTRB(28, 4, 16, 16);
+        if (size.maxWidth - side >= 4 * 150) return Padding(padding: padding, child: board);
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: padding,
+          child: SizedBox(width: 4 * 170, height: size.maxHeight - 20, child: board),
+        );
+      },
     );
   }
 }
@@ -379,10 +385,10 @@ class _RunningCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          Row(
+          Wrap(
+            spacing: 8,
             children: [
-              Text('시도 ${issue['attempts'] ?? 0}', style: TextStyle(fontSize: 12.5, color: c.muted)),
-              const SizedBox(width: 8),
+              if (((issue['attempts'] as num?) ?? 0) > 0) Text('시도 ${issue['attempts']}', style: TextStyle(fontSize: 12.5, color: c.muted)),
               if (issue['started_at'] != null) Elapsed(from: issue['started_at'] as String, moving: moving),
             ],
           ),

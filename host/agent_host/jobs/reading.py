@@ -13,6 +13,7 @@ from pathlib import Path
 from agent_host.jobs.records import _pid_alive, _process_started
 
 SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+TREE_PART = re.compile(r"job-work[\\/]+[^\\/]+[\\/]+tree(?:[\\/]+|$)")
 PR_LINE = re.compile(r"초안 PR: (https?://\S+)")
 STEPS = ("design", "acceptance", "implement", "test", "review", "qa", "submit")
 PRIVATE_STEPS = ("acceptance", "arbitrate")
@@ -72,7 +73,16 @@ def _alive(run: dict) -> bool:
     return saved is None or _process_started(run.get("pid")) == saved
 
 
+def short_target(target: str) -> str:
+    """작업 폴더 안 경로는 저장소 기준으로 보인다. 그 앞은 작업마다 같아 읽는 데 방해만 된다."""
+    found = TREE_PART.search(target or "")
+    if not found:
+        return target or ""
+    return target[found.end():] or "."
+
+
 def describe_tool(tool: str, target: str) -> str:
+    target = short_target(target)
     if tool in EDIT_TOOLS:
         return f"{target} 고치는 중"
     if tool in READ_TOOLS:
@@ -133,11 +143,26 @@ def _pr_url(folder: Path) -> str | None:
     return found.group(1) if found else None
 
 
+def _with_open_calls(folder: Path) -> list[dict]:
+    """끝난 호출에 도는 호출을 더한다. 호출 기록은 끝날 때 쓰이므로 도는 동안은 구간 기록에만 있다."""
+    calls = _rows(folder / "calls.jsonl")
+    known = {c.get("call") for c in calls}
+    spans = _rows(folder / "spans.jsonl")
+    closed = {r.get("span_id") for r in spans if r.get("kind") == "call" and r.get("event") == "end"}
+    for row in spans:
+        span = str(row.get("span_id") or "")
+        if row.get("kind") != "call" or row.get("event") != "start" or span in closed or not span.startswith("call-") or not span[5:].isdigit():
+            continue
+        if int(span[5:]) not in known:
+            calls.append({"call": int(span[5:]), "step": row.get("name"), "requested": row.get("gen_ai.request.model"), "running": True, "at": row.get("at")})
+    return calls
+
+
 def job_detail(home: Path, job_id: str) -> dict | None:
     folder = _job_dir(home, job_id)
     if folder is None:
         return None
-    calls = _rows(folder / "calls.jsonl")
+    calls = _with_open_calls(folder)
     has_tokens = any(c.get("input_tokens") is not None for c in calls)
     return {"job": job_id, **_job_summary(folder), "url": _pr_url(folder), "progress": _rows(folder / "progress.jsonl"), "calls": calls, "calls_count": len(calls),
             "turns": sum(c.get("turns") or 0 for c in calls), "model_sec": round(sum(c.get("sec") or 0 for c in calls)),
@@ -158,6 +183,8 @@ def tools_after(home: Path, job_id: str, after: int, limit: int = 500) -> dict |
         except ValueError:
             continue
         if isinstance(row, dict):
+            if row.get("target"):
+                row["target"] = short_target(row["target"])
             rows.append(row)
     return {"rows": rows, "next": min(start + limit, max(len(lines), start))}
 
@@ -177,7 +204,7 @@ def call_text(home: Path, job_id: str, call: int, kind: str, limit: int = TEXT_L
         with path.open(encoding="utf-8", errors="replace") as f:
             text = f.read(limit + 1)
     except OSError:
-        row = next((c for c in _rows(folder / "calls.jsonl") if c.get("call") == call), None)
+        row = next((c for c in _with_open_calls(folder) if c.get("call") == call), None)
         if row and row.get("step") in PRIVATE_STEPS:
             return {"hidden": True, "text": "", "truncated": False}
         return None

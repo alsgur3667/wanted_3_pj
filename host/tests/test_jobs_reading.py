@@ -208,3 +208,45 @@ def test_PR_주소를_작업_보고에서_읽는다(tmp_path):
 def test_PR_이_없으면_주소도_없다(tmp_path):
     (tmp_path / "j").mkdir()
     assert reading.job_detail(tmp_path, "j")["url"] is None
+
+
+@pytest.mark.parametrize("target,want", [("[가림]\\AppData\\Local\\AgentHost\\job-work\\issue-41\\tree\\tests\\a.py", "tests\\a.py"),
+                                         ("C:/x/job-work/i/tree/web/space.js", "web/space.js"),
+                                         ("[가림]\\AppData\\Local\\AgentHost\\job-work\\issue-41\\tree", "."),
+                                         ("emissionColor|nebulaLook", "emissionColor|nebulaLook"),
+                                         ("**/*", "**/*")])
+def test_작업_폴더_경로를_짧게_보인다(target, want):
+    assert reading.short_target(target) == want
+
+
+def test_지금_도구는_짧은_경로로_보인다(tmp_path):
+    _lines(tmp_path / "j" / "spans.jsonl", [_span("implement", "start")])
+    _lines(tmp_path / "j" / "tools.jsonl", [{"tool": "Edit", "target": "C:/x/job-work/j/tree/web/space.js", "event": "start"}])
+    assert reading.job_detail(tmp_path, "j")["now"] == "web/space.js 고치는 중"
+
+
+def test_도구_기록의_대상도_짧게_보인다(tmp_path):
+    _lines(tmp_path / "j" / "tools.jsonl", [{"tool": "Read", "target": "C:/x/job-work/j/tree/a.py", "event": "start"}])
+    assert reading.tools_after(tmp_path, "j", 0)["rows"][0]["target"] == "a.py"
+
+
+def test_도는_호출도_호출_목록에_보인다(tmp_path):
+    _lines(tmp_path / "j" / "calls.jsonl", [{"call": 1, "step": "design", "ok": True, "turns": 2, "sec": 3}])
+    _lines(tmp_path / "j" / "spans.jsonl", [
+        {"at": "t", "span_id": "call-1", "kind": "call", "name": "design", "event": "start"},
+        {"at": "t", "span_id": "call-1", "kind": "call", "name": "design", "event": "end"},
+        {"at": "t", "span_id": "call-2", "kind": "call", "name": "implement", "event": "start", "gen_ai.request.model": "sonnet"}])
+    got = reading.job_detail(tmp_path, "j")
+    assert [c["call"] for c in got["calls"]] == [1, 2]
+    assert got["calls"][1]["running"] is True and got["calls"][1]["step"] == "implement" and got["calls_count"] == 2
+
+
+def test_도는_비공개_호출은_감춘다(tmp_path):
+    _lines(tmp_path / "j" / "spans.jsonl", [{"at": "t", "span_id": "call-2", "kind": "call", "name": "acceptance", "event": "start"}])
+    assert reading.call_text(tmp_path, "j", 2, "prompt")["hidden"] is True
+
+
+def test_끝난_호출의_구간이_깨져도_번호가_겹치지_않는다(tmp_path):
+    _lines(tmp_path / "j" / "calls.jsonl", [{"call": 2, "step": "design", "ok": True}])
+    _lines(tmp_path / "j" / "spans.jsonl", [{"at": "t", "span_id": "call-2", "kind": "call", "name": "design", "event": "start"}])
+    assert len(reading.job_detail(tmp_path, "j")["calls"]) == 1

@@ -286,7 +286,10 @@ class _CallsTabState extends State<_CallsTab> {
                 dense: true,
                 selected: call == _call,
                 title: Text('#$call · ${stageLabel(r['step'] as String?)}', style: TextStyle(color: r['ok'] == false ? c.danger : c.text, fontWeight: FontWeight.w700)),
-                subtitle: Text('${r['requested'] ?? ''} · 턴 ${r['turns'] ?? '-'} · ${r['sec'] ?? '-'}초', style: TextStyle(color: c.muted, fontSize: 12)),
+                subtitle: Text(
+                  r['running'] == true ? '${r['requested'] ?? ''} · 도는 중' : '${r['requested'] ?? ''} · 턴 ${r['turns'] ?? '-'} · ${r['sec'] ?? '-'}초',
+                  style: TextStyle(color: r['running'] == true ? c.accent : c.muted, fontSize: 12),
+                ),
                 onTap: () => setState(() {
                   _call = call;
                   _load();
