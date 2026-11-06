@@ -208,3 +208,21 @@ def test_승인하면_작업_폴더를_치운다(repo, tmp_path):
     graph, _ = open_graph(job, repo, MODELS, None, home=home, worker=Worker())
     decide(graph, job, "approve")
     assert not (tmp_path / "job-work" / job).exists()
+
+
+def test_auto_명령은_night_과_같은_함수다(monkeypatch, tmp_path):
+    import agent_host.jobs.__main__ as cli
+    seen = []
+    monkeypatch.setattr(cli, "night", lambda a, models: seen.append((a.cmd, a.github)) or 0)
+    assert cli.main(["auto", "--repo", str(tmp_path), "--github", "o/r"]) == 0
+    assert cli.main(["night", "--repo", str(tmp_path), "--github", "o/r"]) == 0
+    assert seen == [("auto", "o/r"), ("night", "o/r")]
+
+
+def test_사람이_읽는_글자에_옛_이름이_없다():
+    root = Path(__file__).resolve().parent.parent / "agent_host" / "jobs"
+    for name in ("queue.py", "__main__.py"):
+        for line in (root / name).read_text(encoding="utf-8").splitlines():
+            if line.lstrip().startswith(("#", '"""')):
+                continue
+            assert "밤샘" not in line, line

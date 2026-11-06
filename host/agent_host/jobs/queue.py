@@ -62,7 +62,7 @@ def _write_report(path: Path, repo: str, report: dict) -> None:
     # 30분마다 도는 회차가 빈 보고를 쌓으면 내용 있는 보고를 찾기 어렵다(11/05 밤 14개)
     if not path.exists() and not any(report[k] for k in ("done", "gave_up", "blocked", "failed", "skipped", "left", "warnings", "limit_reset_at", "stopped")):
         return
-    lines = [f"# 밤샘 작업 보고 {datetime.now():%Y-%m-%d %H:%M}", "", f"저장소 `{repo}`", ""]
+    lines = [f"# 자동화 작업 보고 {datetime.now():%Y-%m-%d %H:%M}", "", f"저장소 `{repo}`", ""]
     for key, title in (("done", "완료"), ("gave_up", "포기"), ("blocked", "막힘"), ("failed", "실패"), ("skipped", "건너뜀")):
         lines += [f"## {title} {len(report[key])}건", ""]
         lines += [" ".join(str(x) for x in (f"- #{r['number']}", r.get("title", ""), r.get("reason", ""), r.get("url", "")) if x) for r in report[key]] or ["- 없음"]
@@ -209,7 +209,7 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
         if status in ("done", "gave_up"):
             word = "완료" if status == "done" else "포기"
             safely(lambda: gh.set_labels(repo, number, add=[WAITING], remove=[RUNNING]), f"#{number} 라벨")
-            safely(lambda: gh.comment(repo, number, "\n".join(x for x in (f"밤샘 작업 {word}.", url, detail) if x)), f"#{number} 댓글")
+            safely(lambda: gh.comment(repo, number, "\n".join(x for x in (f"자동화 작업 {word}.", url, detail) if x)), f"#{number} 댓글")
             report[status].append(row)
             fails = 0
         elif status == "needs_info":

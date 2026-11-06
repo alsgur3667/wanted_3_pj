@@ -166,7 +166,7 @@ def night(a, models: Models) -> int:
         print(f"실행 보고서: {run.dir / 'report.md'}")
     else:
         print(f"실행 보고서를 쓰지 못했다. 나중에 report {run.id} 로 다시 만든다")
-    print(f"밤샘 끝: 완료 {len(report['done'])} · 포기 {len(report['gave_up'])} · 막힘 {len(report['blocked'])} · 실패 {len(report['failed'])} · "
+    print(f"자동화 작업 끝: 완료 {len(report['done'])} · 포기 {len(report['gave_up'])} · 막힘 {len(report['blocked'])} · 실패 {len(report['failed'])} · "
           f"건너뜀 {len(report['skipped'])} · 보고 {report['path'] if Path(report['path']).exists() else '없음(처리할 이슈 없음)'}")
     return EXIT_LIMIT if report["limit_reset_at"] else 0
 
@@ -175,7 +175,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="agent_host.jobs")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("report").add_argument("run_id")
-    for name in ("run", "resume", "status", "decide", "night"):
+    for name in ("run", "resume", "status", "decide", "night", "auto"):     # auto 가 새 이름이고 night 은 호환을 위해 남긴다
         p = sub.add_parser(name)
         p.add_argument("--repo", required=True, type=Path)
         p.add_argument("--model", default="haiku", help="모든 역할의 기본 모델")
@@ -186,7 +186,7 @@ def main(argv: list[str] | None = None) -> int:
         if name == "run":
             p.add_argument("--issue", required=True, type=Path)
             p.add_argument("--job-id")
-        elif name == "night":
+        elif name in ("night", "auto"):
             p.add_argument("--github", required=True, help="이슈를 읽을 저장소(소유자/이름)")
             p.add_argument("--limit", type=int, default=NIGHT_LIMIT)
             p.add_argument("--until-hours", type=float, default=10, help="이 시간 안에 한도가 풀리면 기다렸다 이어 간다")
@@ -205,7 +205,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     # 인수 시험은 판정의 기준이라 설계자 모델로 쓴다. 11/06 작은 모델이 쓴 시험이 올바른 코드 셋을 떨어뜨렸다
     models = Models(a.designer_model or a.model, a.worker_model or a.model, a.judge_model or a.model, a.designer_model or a.model)
-    if a.cmd == "night":
+    if a.cmd in ("night", "auto"):
         return night(a, models)
     job_id = a.job_id or datetime.now().strftime("%Y%m%d-%H%M%S")
     graph, job_dir = open_graph(job_id, a.repo, models, gh_draft_pr(a.repo) if a.publish else None, ready=gh_ready(a.repo))

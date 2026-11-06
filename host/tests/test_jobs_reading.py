@@ -197,3 +197,14 @@ def test_실행_목록은_새것부터_상한까지(tmp_path):
 def test_빈_폴더는_빈_값이다(tmp_path):
     assert reading.summary(tmp_path / "없음") == {"running": 0, "waiting": 0, "latest": None}
     assert reading.list_runs(tmp_path / "없음") == []
+
+
+def test_PR_주소를_작업_보고에서_읽는다(tmp_path):
+    (tmp_path / "j").mkdir()
+    (tmp_path / "j" / "report.md").write_text("# 보고\n\n- 초안 PR: https://example.invalid/pr/9\n", encoding="utf-8")
+    assert reading.job_detail(tmp_path, "j")["url"] == "https://example.invalid/pr/9"
+
+
+def test_PR_이_없으면_주소도_없다(tmp_path):
+    (tmp_path / "j").mkdir()
+    assert reading.job_detail(tmp_path, "j")["url"] is None

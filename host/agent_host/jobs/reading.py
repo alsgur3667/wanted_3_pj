@@ -13,6 +13,7 @@ from pathlib import Path
 from agent_host.jobs.records import _pid_alive, _process_started
 
 SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+PR_LINE = re.compile(r"초안 PR: (https?://\S+)")
 STEPS = ("design", "acceptance", "implement", "test", "review", "qa", "submit")
 PRIVATE_STEPS = ("acceptance", "arbitrate")
 HIDDEN_NOW = "시험 작성 중(세부는 끝난 뒤 공개)"
@@ -124,13 +125,21 @@ def _job_summary(folder: Path) -> dict:
             "ended_at": progress[-1].get("at") if submits else None}
 
 
+def _pr_url(folder: Path) -> str | None:
+    try:
+        found = PR_LINE.search((folder / "report.md").read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return None
+    return found.group(1) if found else None
+
+
 def job_detail(home: Path, job_id: str) -> dict | None:
     folder = _job_dir(home, job_id)
     if folder is None:
         return None
     calls = _rows(folder / "calls.jsonl")
     has_tokens = any(c.get("input_tokens") is not None for c in calls)
-    return {"job": job_id, **_job_summary(folder), "progress": _rows(folder / "progress.jsonl"), "calls": calls, "calls_count": len(calls),
+    return {"job": job_id, **_job_summary(folder), "url": _pr_url(folder), "progress": _rows(folder / "progress.jsonl"), "calls": calls, "calls_count": len(calls),
             "turns": sum(c.get("turns") or 0 for c in calls), "model_sec": round(sum(c.get("sec") or 0 for c in calls)),
             "tokens": {"input": sum(c.get("input_tokens") or 0 for c in calls), "output": sum(c.get("output_tokens") or 0 for c in calls)} if has_tokens else None}
 
