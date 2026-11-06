@@ -112,3 +112,23 @@ def test_설치_파일은_멈추지_않는_인자를_받는다():
 def test_README_는_파일_하나를_먼저_안내한다():
     text = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "`start_app.bat` 하나만" in text and "setup_host.bat" not in text
+
+
+def test_다트만_바뀐_빌드는_실행_파일_시각이_그대로여도_다시_빌드하지_않는다(tmp_path):
+    # 11/06 실제 실행: 빌드는 data/app.so 만 새로 쓰고 실행 파일은 건드리지 않아 켤 때마다 다시 빌드했다
+    _ready(tmp_path)
+    _put(tmp_path, "app/lib/ui/a.dart", age=100)
+    _put(tmp_path, "app/build/windows/x64/runner/Release/data/app.so", age=50)
+    assert _check(tmp_path) == ["open"]
+
+
+def test_빌드가_만드는_폴더는_빌드_이유가_아니다(tmp_path):
+    _ready(tmp_path)
+    _put(tmp_path, "app/windows/flutter/ephemeral/generated_config.cmake", age=0)
+    assert _check(tmp_path) == ["open"]
+
+
+def test_앱_창_설정이_바뀌면_빌드한다(tmp_path):
+    _ready(tmp_path)
+    _put(tmp_path, "app/windows/CMakeLists.txt", age=0)
+    assert _check(tmp_path) == ["build"]
