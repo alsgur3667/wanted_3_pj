@@ -64,6 +64,34 @@ class HostClient {
     return body;
   }
 
+  // 자동화 작업 기록(로컬 호스트). 읽기만 한다
+  Future<Map<String, dynamic>> automationSummary() async =>
+      await _json(_http.get(_u('/automation/summary'), headers: _headers)) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> automationRun(String id) async =>
+      await _json(_http.get(_u('/automation/runs/$id'), headers: _headers)) as Map<String, dynamic>;
+
+  Future<String> automationReport(String id) async =>
+      (await _json(_http.get(_u('/automation/runs/$id/report'), headers: _headers)) as Map<String, dynamic>)['text'] as String;
+
+  Future<Map<String, dynamic>> automationJob(String id) async =>
+      await _json(_http.get(_u('/automation/jobs/$id'), headers: _headers)) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> automationTools(String id, int after) async =>
+      await _json(_http.get(_u('/automation/jobs/$id/tools', {'after': '$after'}), headers: _headers)) as Map<String, dynamic>;
+
+  Future<List<Map<String, dynamic>>> automationProblems(String id) async =>
+      (await _json(_http.get(_u('/automation/jobs/$id/problems'), headers: _headers)) as List).cast<Map<String, dynamic>>();
+
+  Future<Map<String, dynamic>> automationCall(String id, int call, String kind) async =>
+      await _json(_http.get(_u('/automation/jobs/$id/calls/$call/$kind'), headers: _headers)) as Map<String, dynamic>;
+
+  Future<String> automationView() async =>
+      (await _json(_http.get(_u('/automation/view'), headers: _headers)) as Map<String, dynamic>)['view'] as String;
+
+  Future<void> automationSetView(String view) async =>
+      await _json(_http.put(_u('/automation/view'), headers: _headers, body: jsonEncode({'view': view})));
+
   Future<Map<String, dynamic>> agents([String? presetId]) async =>
       await _json(_http.get(_u('/agents', presetId == null ? null : {'preset_id': presetId}), headers: _headers))
           as Map<String, dynamic>;
