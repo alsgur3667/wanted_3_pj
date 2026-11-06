@@ -24,7 +24,7 @@ from pathlib import Path
 
 from defusedxml import ElementTree
 
-from agent_host.jobs.cli_worker import LimitReached
+from agent_host.jobs.cli_worker import LimitReached, WorkerResult
 from agent_host.jobs.graph import Acceptance, Arbitration, Check, Design, Submission
 from agent_host.jobs.proc import CmdResult, run_cmd, safe_env
 from agent_host.jobs.prompts import Prompt
@@ -199,6 +199,13 @@ class JobSteps:
             self.records.add_problem(kind, step, self._attempt, kind if private else r.error[:600], call=call)
         return r
 
+    def _ask_read_only(self, step: str, prompt: Prompt, model: str, role: str, max_turns: int, cwd=None) -> WorkerResult:
+        """읽기 역할이 없는 도구를 부르면 격리 검사가 호출을 끊는다(11/05 설계, 11/06 판정 · 리뷰). 시도를 쓰지 않고 한 번 더 묻는다."""
+        r = self._call(step, prompt, model, role, max_turns, cwd=cwd)
+        if not r.ok and "허용되지 않은 도구" in r.error:
+            r = self._call(step, prompt.fixed(READ_ONLY_NOTE), model, role, max_turns, cwd=cwd)
+        return r
+
     def _call_conditions(self, folder, model: str, role: str, max_turns: int) -> dict:
         """호출 조건 기록. 못 읽어도 호출은 진행한다."""
         found: dict = {}
@@ -366,7 +373,7 @@ class JobSteps:
             prompt = self._issue_into(Prompt("acceptance", marks=(self._mark,)).fixed("너는 QA 담당이다. 이슈의 요구를 확인하는 pytest 인수 시험을 쓴다. 파일은 고치지 않는다. 코드는 읽어도 된다.\n"), state).fixed(
                 "\n\n이슈에 적힌 조건과 경계를 모두 확인하라. 건너뛰는 시험과 xfail 은 쓰지 않는다. 파이썬 코드 블록 하나로만 답하라. 저장소의 모듈을 그대로 import 한다.\n"
                 f"{ACCEPTANCE_RULES}").data("hint", hint)
-            r = self._call("acceptance", prompt, self.models.acceptance, "designer", self.max_turns, cwd=cwd)
+            r = self._ask_read_only("acceptance", prompt, self.models.acceptance, "designer", self.max_turns, cwd=cwd)
             code, problem = self._check_acceptance(r)
             if not problem:
                 return Acceptance(code)
@@ -454,7 +461,7 @@ class JobSteps:
             "FIX 는 실제 결함을 파일과 동작으로 지목할 수 있을 때만 쓴다. 확인하지 못했다는 이유만으로 FIX 라고 하지 않는다.\n\n"
             "변경 파일:\n").data("files", files).fixed("\n\n변경 내용:\n").data("diff", diff[:DIFF_LIMIT], cut_from=len(diff) if cut else None).data("cut_note", cut).fixed(
             "\n\n첫 줄에 OK 또는 FIX 만 쓰고, 다음 줄부터 이유를 써라.")
-        r = self._call("review", prompt, self.models.judge, "reviewer", REVIEW_TURNS)
+        r = self._ask_read_only("review", prompt, self.models.judge, "reviewer", REVIEW_TURNS)
         text = (r.text or "").strip()
         first = text.splitlines()[0].strip().strip("*`#: ").upper() if text else ""
         if r.ok and first == "OK":
@@ -495,9 +502,7 @@ class JobSteps:
             f"시험이 틀린 경우: 이슈에 없는 동작을 요구한다, 특정 구현을 가정한다, 시험 실행 환경을 잘못 짐작했다. 시험의 실행 환경: {ACCEPTANCE_RULES}\n"
             "코드가 틀린 경우: 이슈에 적힌 동작을 코드가 지키지 않는다. 판단이 서지 않으면 코드가 틀렸다고 쓴다.\n"
             "첫 줄에 TEST 또는 CODE 만 쓰고, 다음 줄부터 이유를 쓴다. 이유에 시험 코드를 옮겨 적지 말고 요구와 동작으로 설명한다.")
-        r = self._call("arbitrate", prompt, self.models.designer, "designer", self.max_turns)
-        if not r.ok and "허용되지 않은 도구" in r.error:     # 11/06 #24: 없는 도구를 부르려다 격리 검사에 걸렸다. 설계처럼 한 번 더 묻는다
-            r = self._call("arbitrate", prompt.fixed(READ_ONLY_NOTE), self.models.designer, "designer", self.max_turns)
+        r = self._ask_read_only("arbitrate", prompt, self.models.designer, "designer", self.max_turns)
         text = (r.text or "").strip()
         found = _VERDICT.match(text) if r.ok else None
         if not found:

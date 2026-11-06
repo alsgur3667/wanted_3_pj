@@ -1056,3 +1056,34 @@ def test_변경_내용에_기록_폴더_흔적이_있으면_올리지_않는다(
     _, g = _outside(world, FakeWorker(codes=(GOOD + "\n# ../AgentHost/jobs/.job-private\n",)))
     run_job(g, "7", ISSUE)
     assert job_status(g, "7")["status"] == "unsafe"
+
+
+def _tool_once(marker, role_name="reviewer"):
+    class Tool(FakeWorker):
+        tries = 0
+
+        def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
+            if role == role_name and marker in prompt and self.tries == 0:
+                self.tries = 1
+                self.calls.append({"prompt": prompt, "cwd": str(cwd), "model": model, "role": role, "kind": "tool"})
+                return WorkerResult(False, error=f"{role} 역할이 허용되지 않은 도구를 썼어요: Bash")
+            return super().run(prompt, cwd, model, role, max_turns, timeout)
+    return Tool
+
+
+def test_리뷰어가_없는_도구를_부르면_시도를_쓰지_않고_한_번_더_묻는다(world):
+    # 11/06 #41: 마지막 시도의 리뷰어가 Bash 를 부른 것만으로 작업 전체를 포기했다
+    w = _tool_once("너는 리뷰어다")()
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    st = job_status(g, "7")
+    assert st["status"] == "done" and st["attempts"] == 1
+    again = [c for c in w.calls if c["role"] == "reviewer"]
+    assert len(again) == 2 and "명령 실행 도구는 없다" in again[1]["prompt"] and "명령 실행 도구는 없다" not in again[0]["prompt"]
+
+
+def test_인수_시험_작성자가_없는_도구를_부르면_한_번_더_묻는다(world):
+    w = _tool_once("인수 시험", "designer")()
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    assert job_status(g, "7")["status"] == "done"
