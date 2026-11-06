@@ -183,6 +183,48 @@ def test_작업_중에는_작업자가_인수_시험_원문을_볼_수_없다(wo
 - [ ] **구현한다.** html 은 표 · 제목 · 목록만 옮기는 작은 변환기로 만들고, 스타일은 파일 안에 넣는다. 외부 글꼴을 쓰지 않는다.
 - [ ] **통과를 확인하고 커밋한다.** `feat(jobs): 실행 보고서와 숫자를 자동으로 만든다`
 
+## 작업 6-1: 보낸 프롬프트를 호출 전에 남긴다
+
+**파일:** 새 `prompts.py`, `steps.py`, `records.py`, 시험
+
+**이유:** CLI 출력에는 보낸 프롬프트가 나오지 않는다(2.1.314 에서 확인). 호출이 멈추거나 죽어도 무엇을 보냈는지 남아야 한다.
+
+**만드는 것:**
+- `Prompt(name)`, `.fixed(text)`, `.data(part, text)`, `.text`, `.version`, `.parts`. `version` 은 고정 글만 합친 sha256 앞 12자다. 이슈 · 계획 · 지적 같은 자료가 바뀌어도 버전은 그대로이고, 틀을 고치면 저절로 바뀐다. 사람이 올리는 번호를 쓰지 않아 빠뜨릴 일이 없다.
+- `parts` 한 칸: `{"part","kind":"fixed"|"data","chars","sha256"}`. 잘린 자료는 `"cut_from": 원래 글자 수` 를 더한다.
+- 다섯 호출 지점(`design`, `acceptance`, `implement`, `review`, `arbitrate`)을 `Prompt` 로 옮긴다. **보내는 글은 한 글자도 바뀌지 않아야 한다.**
+- `JobRecords.save_prompt(call, prompt, private)`: 호출 전에 `prompts/<호출>.txt` 를 쓴다. `AGENT_JOBS_SAVE_PROMPTS=0` 이면 본문만 빼고 해시와 조각은 남긴다.
+- `calls.jsonl` 에 `prompt_template`, `prompt_version`, `prompt_sha256`, `prompt_chars`, `prompt_parts`, `prompt_saved` 를 더한다. 호출이 끝나기 전에도 볼 수 있게 `call_start` 줄을 `spans.jsonl` 에 쓴다.
+
+**시험:** 옮기기 전후 프롬프트 글자가 같다(가짜 작업자가 받은 글 비교). 고정 글을 바꾸면 버전이 바뀌고 자료를 바꾸면 안 바뀐다. 호출 도중 예외가 나도 프롬프트 파일이 있다. 인수 시험이 든 호출의 프롬프트는 작업 중 `job_dir` 에 없고 끝난 뒤 옮겨진다. 가리기가 적용된다. 설정을 끄면 본문이 없고 해시는 있다.
+
+## 작업 6-2: 나무 구조와 호출 조건
+
+**파일:** `records.py`, `steps.py`, `cli_worker.py`, `graph.py`, 시험
+
+**만드는 것:**
+- `spans.jsonl` 한 줄: `{"at","trace_id","span_id","parent_span_id","kind":"run"|"job"|"step"|"call"|"chat"|"tool","name","event":"start"|"end","ok","sec", ...}`. 칸 이름은 OpenTelemetry GenAI 규약에 맞춰 `gen_ai.operation.name`(`invoke_agent` · `chat` · `execute_tool`), `gen_ai.agent.name`, `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.conversation.id`, `gen_ai.tool.name`, `gen_ai.tool.call.id`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens` 를 쓴다. 규약이 개발 단계라 `schema: 1` 로 표시한다.
+- `trace_id` 는 작업 ID, 부모는 단계 → 호출 → 모델 응답 · 도구 순서다.
+- 호출 조건: 인자(프롬프트 제외), 금지 규칙 sha256, 작업 폴더, 그 시점 커밋, `session_id`, 첫 `request_id`.
+- 관찰자에 `meta(event)` 를 더해 `system` · `assistant` · `result` 사건에서 세션 · 요청 · 응답별 토큰, `total_cost_usd`, `duration_api_ms` 를 읽는다.
+- 도구 기록에 `parent_tool_use_id`(하위 에이전트), 결과 크기, 허용 · 차단 구분, 원문의 줄 위치를 더한다.
+
+**시험:** 가짜 CLI 대본으로 나무를 복원해 부모가 모두 있고 고아가 없다. 재시작 뒤에도 구간 ID 가 겹치지 않는다. 메시지 사건이 없어도 호출 구간은 끝난다. 큰 입력이 잘린다.
+
+## 작업 6-3: 에이전트 넘김 기록
+
+**파일:** `records.py`, `steps.py`, 시험
+
+**만드는 것:** `handoffs.jsonl` 한 줄: `{"at","from","to","reason","artifact","attempt","chars","sha256","prompt_call"}`.
+- 이슈 → 설계, 이슈 → 인수 시험, 계획 → 구현, 시험 실패 · 리뷰 지적 · QA 이름 → 구현, 변경 → 리뷰, 시험 실패 → 판정, 판정 → 인수 시험 또는 구현.
+- `reason` 은 `plan`, `test_fail`, `review_fix`, `qa_fail`, `arbitrate_test`, `arbitrate_code`, `retry_request` 다.
+
+**시험:** 리뷰 지적 뒤 구현 2회차의 프롬프트 조각 `feedback` 해시가 넘김 기록의 해시와 같다. 넘김 기록에 인수 시험 코드가 없다.
+
+## 작업 6-4: 보고서에 넣는다
+
+`report.py`: 프롬프트 틀 버전별 호출 · 토큰 · 지적 수, 가장 큰 프롬프트 조각, 재시도 때 넘어간 말, 비용 참고값. 구독은 실제 청구액이 아니라고 적는다. `metrics.json` 에 같은 값을 넣는다.
+
 ## 작업 7: 실제로 돌려 확인한다
 
 - [ ] 작업 시험 전체와 호스트 전체를 돌린다. 기존 `test_safety` 실패 외에 새 실패가 없어야 한다.

@@ -655,3 +655,49 @@ def test_리뷰_반려와_프로젝트_시험_실패를_나눠_센다(world):
     assert "test_fail" in kinds and "review_fix" in kinds
     row = next(r for r in _jsonl(world["job"] / "problems.jsonl") if r["kind"] == "review_fix")
     assert row["step"] == "review" and row["attempt"] == 2 and "경계가 틀렸다" in row["summary"]
+
+
+def test_보낸_프롬프트를_호출마다_남긴다(world):
+    w = FakeWorker(codes=(HALF, GOOD))
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    rows = _jsonl(world["job"] / "calls.jsonl")
+    impl = [r for r in rows if r["step"] == "implement"]
+    assert impl[0]["prompt_template"] == "implement" and impl[0]["prompt_chars"] > 0 and impl[0]["prompt_saved"] is True
+    assert impl[0]["prompt_version"] == impl[1]["prompt_version"]      # 지적이 늘어도 틀은 같다
+    assert impl[0]["prompt_sha256"] != impl[1]["prompt_sha256"]
+    assert {x["part"] for x in impl[1]["prompt_parts"]} >= {"issue", "plan", "feedback"}
+    sent = [c["prompt"] for c in w.calls if c["role"] == "worker"][1]
+    assert (world["job"] / "prompts" / f"{impl[1]['call']}.txt").read_text(encoding="utf-8") == sent
+
+
+def test_호출이_터져도_무엇을_보냈는지_남는다(world):
+    _, g, _ = make(world, FakeWorker(limit_at="implement"))
+    with pytest.raises(LimitReached):
+        run_job(g, "7", ISSUE)
+    assert ISSUE in (world["job"] / "prompts" / "3.txt").read_text(encoding="utf-8")
+
+
+def test_인수_시험이_든_프롬프트는_작업_중_작업_폴더에_없다(world):
+    seen = []
+
+    class Spy(FakeWorker):
+        def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
+            if role == "worker" and self.calls and [c for c in self.calls if c["role"] == "worker"]:
+                seen.append("discount(1000, 150)" in _job_text(world))
+            return super().run(prompt, cwd, model, role, max_turns, timeout)
+
+    _, g, _ = make(world, Spy(codes=(HALF, GOOD)))
+    run_job(g, "7", ISSUE)
+    assert seen and not any(seen)
+    numbers = [r["call"] for r in _jsonl(world["job"] / "calls.jsonl") if r["step"] == "arbitrate"]
+    assert "discount(1000, 150)" in (world["job"] / "prompts" / f"{numbers[0]}.txt").read_text(encoding="utf-8")
+
+
+def test_큰_변경은_잘렸다고_남긴다(world):
+    big = "X = '" + "가" * 70000 + "'\n" + GOOD
+    _, g, _ = make(world, FakeWorker(codes=(big,)))
+    run_job(g, "7", ISSUE)
+    row = next(r for r in _jsonl(world["job"] / "calls.jsonl") if r["step"] == "review")
+    diff = next(x for x in row["prompt_parts"] if x["part"] == "diff")
+    assert diff["cut_from"] > diff["chars"]

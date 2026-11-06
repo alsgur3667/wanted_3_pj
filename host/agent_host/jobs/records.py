@@ -209,6 +209,12 @@ class JobRecords:
         self._row(self.job_dir / "problems.jsonl", {"at": _now(), "kind": kind, "step": step, "attempt": attempt, "summary": summary,
                                                     "call": call, "handled": handled})
 
+    def save_prompt(self, call: int, prompt, private: bool = False) -> bool:
+        """호출 전에 부른다. 호출이 멈추거나 죽어도 무엇을 보냈는지 남는다. 저장했으면 True."""
+        if os.environ.get("AGENT_JOBS_SAVE_PROMPTS", "1") == "0":
+            return False
+        return self._append((self.private_dir if private else self.job_dir) / "prompts" / f"{call}.txt", self.masker.clean(prompt.text))
+
     def tool(self, row: dict, private: bool = False) -> None:
         self._row((self.private_dir if private else self.job_dir) / "tools.jsonl", {"at": _now(), **row})
 
