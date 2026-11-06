@@ -28,6 +28,7 @@ from agent_host.jobs.graph import build_graph, decide, job_status, resume_job, r
 from agent_host.jobs.proc import run_cmd
 from agent_host.jobs.progress import ProgressLog
 from agent_host.jobs.queue import NIGHT_LIMIT, GhCli, run_night
+from agent_host.jobs.records import JobRecords, default_masker, private_dir_for
 from agent_host.jobs.safety import deny_rules
 from agent_host.jobs.steps import JobSteps, Models
 
@@ -78,8 +79,10 @@ def open_graph(job_id: str, repo: Path, models: Models, publish, home: Path | No
     home = home or jobs_home()
     job_dir = home / str(job_id)
     job_dir.mkdir(parents=True, exist_ok=True)
-    worker = worker or CliWorker(settings=deny_rules(job_dir, Path.home(), repo))
-    steps = JobSteps(repo, job_dir, str(job_id), worker, models, test_cmd=test_cmd, publish=publish, ready=ready)
+    private = private_dir_for(job_dir)
+    worker = worker or CliWorker(settings=deny_rules(job_dir, Path.home(), repo, private_dir=private))
+    records = JobRecords(job_dir, private, default_masker(extra=[str(Path(repo).resolve())]))
+    steps = JobSteps(repo, job_dir, str(job_id), worker, models, test_cmd=test_cmd, publish=publish, ready=ready, records=records)
     conn = sqlite3.connect(home / "checkpoints.db", check_same_thread=False)
     return build_graph(steps, SqliteSaver(conn), log=ProgressLog(job_dir)), job_dir
 

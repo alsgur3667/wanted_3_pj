@@ -24,8 +24,10 @@ from pathlib import Path
 
 from defusedxml import ElementTree
 
+from agent_host.jobs.cli_worker import LimitReached
 from agent_host.jobs.graph import Acceptance, Arbitration, Check, Design, Submission
 from agent_host.jobs.proc import CmdResult, run_cmd, safe_env
+from agent_host.jobs.records import CallObserver, JobRecords, default_masker, private_dir_for
 from agent_host.jobs.safety import check_after, forbidden_changes, remote_heads
 
 STATUS_WORDS = {"done": "완료", "gave_up": "포기", "needs_info": "정보 부족", "submit_failed": "제출 실패", "unsafe": "안전 검사 실패"}
@@ -43,6 +45,8 @@ STEP_WORDS = {"test": "프로젝트 시험", "review": "리뷰", "qa": "인수 �
 ACCEPTANCE_TRIES = 2
 ACCEPTANCE_REPAIRS = 2
 DETAIL_LIMIT = 6000
+PRIVATE_STEPS = ("acceptance", "arbitrate")    # 인수 시험이 드러나는 호출
+TOKEN_KEYS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")
 NOTE_TO_WORKER = 800
 _VERDICT = re.compile(r"^[*`#\s]*(TEST|CODE)\b[*`:\s]*", re.IGNORECASE)
 # 11/06 데모 앱: 올바른 코드 셋이 모두 포기로 끝났다. 한 시험은 __file__ 로 저장소를 찾았고, 한 시험은 구현이 쓰지 않는 함수를 바꿔치기했다
@@ -85,7 +89,7 @@ def read_junit(path: Path) -> Junit:
 class JobSteps:
     def __init__(self, repo: Path, job_dir: Path, job_id: str, worker, models: Models, test_cmd: Sequence[str] | None = None,
                  publish: Callable[[str, str, str], str] | None = None, ready: Callable[[str], str] | None = None, max_turns: int = 40,
-                 test_timeout: float = 900):
+                 test_timeout: float = 900, records: JobRecords | None = None):
         self.repo, self.job_dir, self.job_id = Path(repo), Path(job_dir), str(job_id)
         self.worker, self.models = worker, models
         self.custom_test_cmd = list(test_cmd) if test_cmd else None
@@ -93,6 +97,8 @@ class JobSteps:
         self.branch = f"job/{self.job_id}"
         self.tree = self.job_dir / "worktree"
         self._mark = secrets.token_hex(6)   # 이슈 본문이 경계를 흉내 내지 못하게 프로세스마다 새로 만든다
+        self.records = records or JobRecords(self.job_dir, private_dir_for(self.job_dir), default_masker())
+        self._attempt = 0
 
     # ---------- 공통 ----------
 
@@ -116,15 +122,39 @@ class JobSteps:
 
     def _call(self, step: str, prompt: str, model: str, role: str, max_turns: int, cwd: Path | None = None):
         """CLI 를 한 번 부르고 기록을 남긴다. 어떤 모델이 얼마나 걸렸는지 나중에 calls.jsonl 로 본다."""
-        r = self.worker.run(prompt, cwd or self.tree, model, role, max_turns=max_turns)
+        call = self._next_call()
+        extra = {}
+        if getattr(self.worker, "accepts_observer", False):
+            extra["observer"] = CallObserver(self.records, call, role, step, step in PRIVATE_STEPS)
+        try:
+            r = self.worker.run(prompt, cwd or self.tree, model, role, max_turns=max_turns, **extra)
+        except LimitReached as e:
+            self.records.add_problem("limit", step, self._attempt, f"사용 한도에 닿았다. 풀리는 시각 {e.reset_at}", call=call)
+            raise
+        usage = getattr(r, "usage", None) or {}
         with (self.job_dir / "calls.jsonl").open("a", encoding="utf-8") as f:
-            f.write(json.dumps({"at": datetime.now().isoformat(timespec="seconds"), "step": step, "role": role, "requested": model, "actual": r.model,
-                                "ok": r.ok, "turns": r.turns, "sec": r.sec, "denied": len(r.denied), "error": r.error[:300]}, ensure_ascii=False) + "\n")
+            f.write(json.dumps({"at": datetime.now().isoformat(timespec="seconds"), "call": call, "step": step, "role": role, "requested": model, "actual": r.model,
+                                "ok": r.ok, "turns": r.turns, "sec": r.sec, "denied": len(r.denied), "error": r.error[:300],
+                                **{k: usage.get(k, 0) for k in TOKEN_KEYS}}, ensure_ascii=False) + "\n")
         if r.denied:
             with (self.job_dir / "denied.jsonl").open("a", encoding="utf-8") as f:
                 for item in r.denied:
                     f.write(item + "\n")
+                    self.records.add_problem("denied", step, self._attempt, item[:300], call=call)
+        if r.error:
+            kind = "timeout" if "안에 끝나지" in r.error else "cli_error"
+            self.records.add_problem(kind, step, self._attempt, r.error[:600], call=call)
         return r
+
+    def _next_call(self) -> int:
+        """재시작해도 번호가 겹치지 않게 기록을 읽어 잇는다. 끝나지 못한 호출의 원문도 덮어쓰지 않는다."""
+        if not hasattr(self, "_calls"):
+            calls = self.job_dir / "calls.jsonl"
+            rows = calls.read_text(encoding="utf-8").splitlines() if calls.exists() else []
+            used = [int(p.stem) for folder in (self.job_dir, private_dir_for(self.job_dir)) for p in (folder / "transcript").glob("*.jsonl") if p.stem.isdigit()]
+            self._calls = max([len(rows), *used], default=0)
+        self._calls += 1
+        return self._calls
 
     def _base(self) -> str:
         return self._meta().get("base_main") or "origin/main"
@@ -260,6 +290,7 @@ class JobSteps:
         return code, ""
 
     def implement(self, state) -> str | None:
+        self._attempt = state.get("attempts", 0) + 1
         feedback = state.get("feedback") or ""
         test_line = " ".join(self.custom_test_cmd) if self.custom_test_cmd else f"{sys.executable} -m pytest -q"
         prompt = (f"너는 작업자다. 이 폴더는 브랜치 `{self.branch}` 전용이다. 브랜치를 바꾸지 말고, 아래 계획대로 구현해 커밋하라. push 는 하지 않는다.\n"
@@ -303,6 +334,7 @@ class JobSteps:
         return Check(True) if not new else Check(False, "시험 실패: " + ", ".join(sorted(new)) + "\n" + tail)
 
     def review(self, state) -> Check:
+        self._attempt = state.get("attempts", 0)
         base = self._base()
         diff = self._git("diff", f"{base}...HEAD").out
         files = self._git("diff", "--stat", f"{base}...HEAD").out
@@ -342,6 +374,7 @@ class JobSteps:
 
     def arbitrate(self, state) -> Arbitration:
         """QA 가 걸렸을 때 시험과 코드 중 어느 쪽이 틀렸는지 본다. 작업자 코드가 실패 내용을 꾸며도 얻는 것은 이슈만 보고 다시 쓴 시험뿐이다."""
+        self._attempt = state.get("attempts", 0)
         detail = state.get("qa_detail")
         if not detail or state.get("repairs", 0) >= ACCEPTANCE_REPAIRS:
             return Arbitration()
@@ -434,6 +467,7 @@ class JobSteps:
             lines += ["", f"## 차단된 동작 {len(denied.read_text(encoding='utf-8').splitlines())}건", "", f"`{denied}`"]
         text = f"# 작업 {self.job_id} 보고: {STATUS_WORDS.get(status, status)}\n\n" + "\n".join(lines) + "\n"
         (self.job_dir / "report.md").write_text(text, encoding="utf-8")
+        self.records.publish_private()
         return Submission(text, status, url)
 
     def finish(self, state, answer: str) -> None:

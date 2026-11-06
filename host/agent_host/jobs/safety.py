@@ -40,7 +40,10 @@ def _read_rules(path: Path, is_dir: bool) -> list[str]:
     return [f"Read({target})", f"Edit({target})"]
 
 
-def deny_rules(job_dir: Path, home: Path, repo: Path | None = None) -> dict:
+PRIVATE_DIR_NAME = ".job-private"
+
+
+def deny_rules(job_dir: Path, home: Path, repo: Path | None = None, private_dir: Path | None = None) -> dict:
     """홈의 인증 파일과 원본 저장소의 .env 를 막는다. job_dir 은 작업 기록 폴더로 작업자가 건드릴 일이 없다."""
     deny: list[str] = ["Read(**/.env)", "Read(**/.env.*)", "Edit(**/.env)", "Edit(**/.env.*)", "WebFetch", "WebSearch"]
     deny += [f"Bash({c}*)" for c in BLOCKED_COMMANDS]
@@ -49,6 +52,8 @@ def deny_rules(job_dir: Path, home: Path, repo: Path | None = None) -> dict:
         deny += _read_rules(Path(home) / name, name not in HOME_FILES)
     if repo is not None:
         deny += _read_rules(Path(repo) / ".env", False)
+    if private_dir is not None:     # 인수 시험이 든 호출의 기록
+        deny += [*_read_rules(Path(private_dir), True), f"Bash(*{PRIVATE_DIR_NAME}*)"]
     return {"permissions": {"deny": deny}}
 
 

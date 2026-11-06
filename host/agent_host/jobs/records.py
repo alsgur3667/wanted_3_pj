@@ -10,15 +10,18 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import time
 from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime
 from pathlib import Path
 
 from agent_host.cli_protocol import MASKED, Scrubber
-from agent_host.jobs.safety import SECRET_TEXT
+from agent_host.jobs.safety import PRIVATE_DIR_NAME, SECRET_TEXT
 
 TRANSCRIPT_LIMIT = 20_000_000
 MIN_MASK_LENGTH = 3
+TARGET_LIMIT = 200
+TARGET_KEYS = ("file_path", "path", "pattern", "command", "url", "query")
 
 
 class Masker:
@@ -37,6 +40,43 @@ def default_masker(home: Path | None = None, env: Mapping[str, str] = os.environ
 
 def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
+
+
+def private_dir_for(job_dir: Path) -> Path:
+    job_dir = Path(job_dir)
+    return job_dir.parent / PRIVATE_DIR_NAME / job_dir.name
+
+
+def tool_target(tool_input) -> str:
+    """도구를 어디에 썼는지 한 줄로. 입력 전체를 남기면 기록이 커진다."""
+    if not isinstance(tool_input, dict):
+        return ""
+    for key in TARGET_KEYS:
+        if tool_input.get(key):
+            return str(tool_input[key])[:TARGET_LIMIT]
+    return json.dumps(tool_input, ensure_ascii=False)[:TARGET_LIMIT]
+
+
+class CallObserver:
+    """CLI 호출 하나의 줄과 도구 사용을 기록으로 옮긴다."""
+
+    def __init__(self, records: "JobRecords", call: int, role: str, step: str, private: bool):
+        self.records, self.private = records, private
+        self.base = {"call": call, "role": role, "step": step}
+        self._write = records.transcript_writer(call, private=private)
+        self._started: dict = {}
+
+    def line(self, text: str) -> None:
+        self._write(text)
+
+    def tool_start(self, tool_id, name: str, tool_input) -> None:
+        self._started[tool_id] = (name, time.monotonic())
+        self.records.tool({**self.base, "id": tool_id, "tool": name, "target": tool_target(tool_input), "event": "start"}, private=self.private)
+
+    def tool_end(self, tool_id, ok: bool) -> None:
+        name, started = self._started.pop(tool_id, ("", None))
+        sec = round(time.monotonic() - started, 2) if started is not None else None
+        self.records.tool({**self.base, "id": tool_id, "tool": name, "event": "end", "ok": ok, "sec": sec}, private=self.private)
 
 
 class JobRecords:

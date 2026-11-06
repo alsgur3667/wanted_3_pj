@@ -89,3 +89,9 @@ def test_팀원이_main에_병합한_것은_문제가_아니다(tmp_path):
     _git(mate, "commit", "-qm", "팀원")
     _git(mate, "push", "-q", "origin", "main")
     assert check_after(repo, base, "job/1") == []
+
+
+def test_비공개_기록_폴더를_막는다():
+    deny = deny_rules(Path("C:/jobs/7"), Path("C:/Users/me"), private_dir=Path("C:/jobs/.job-private/7"))["permissions"]["deny"]
+    assert "Read(//c/jobs/.job-private/7/**)" in deny and "Edit(//c/jobs/.job-private/7/**)" in deny
+    assert "Bash(*.job-private*)" in deny

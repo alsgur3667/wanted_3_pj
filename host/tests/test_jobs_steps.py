@@ -482,3 +482,122 @@ def test_작업자에게_사용자_정보를_지어내지_말라고_한다(world
     _, g, _ = make(world, w)
     run_job(g, "7", ISSUE)
     assert "지어내지" in prompts(w, "worker")[0] and "실행기가 대신 커밋" in prompts(w, "worker")[0]
+
+
+class ObservingWorker(FakeWorker):
+    """실제 CLI 처럼 관찰자에게 답과 도구 사용을 알린다."""
+
+    accepts_observer = True
+
+    def run(self, prompt, cwd, model, role, max_turns, timeout=1800, observer=None):
+        r = super().run(prompt, cwd, model, role, max_turns, timeout)
+        if observer:
+            observer.line(json.dumps({"text": r.text}, ensure_ascii=False) + "\n")
+            observer.tool_start("t1", "Read", {"file_path": "shop.py"})
+            observer.tool_end("t1", True)
+        return r
+
+
+def _jsonl(path):
+    return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
+
+
+def _job_text(world):
+    return "".join(p.read_text(encoding="utf-8", errors="ignore") for p in world["job"].rglob("*")
+                   if p.is_file() and ".git" not in p.parts and p.name != ".git")
+
+
+def test_작업_중에는_작업_폴더_쪽에서_인수_시험_원문을_볼_수_없다(world):
+    seen = []
+
+    class Spy(ObservingWorker):
+        def run(self, prompt, cwd, model, role, max_turns, timeout=1800, observer=None):
+            if role == "worker":
+                seen.append("discount(1000, 150)" in _job_text(world))
+            return super().run(prompt, cwd, model, role, max_turns, timeout, observer)
+
+    _, g, _ = make(world, Spy())
+    run_job(g, "7", ISSUE)
+    assert seen and not any(seen)
+    assert "discount(1000, 150)" in (world["job"] / "transcript" / "2.jsonl").read_text(encoding="utf-8")
+    assert not (world["job"].parent / ".job-private" / "7").exists()
+
+
+def test_호출마다_번호와_토큰을_남긴다(world):
+    class Tokens(ObservingWorker):
+        def run(self, prompt, cwd, model, role, max_turns, timeout=1800, observer=None):
+            r = super().run(prompt, cwd, model, role, max_turns, timeout, observer)
+            r.usage = {"input_tokens": 3, "output_tokens": 4, "cache_read_tokens": 5, "cache_write_tokens": 6}
+            return r
+
+    _, g, _ = make(world, Tokens())
+    run_job(g, "7", ISSUE)
+    rows = _jsonl(world["job"] / "calls.jsonl")
+    assert [r["call"] for r in rows] == list(range(1, len(rows) + 1))
+    assert rows[0]["input_tokens"] == 3 and rows[0]["cache_write_tokens"] == 6
+
+
+def test_옛_작업자는_토큰_칸이_0이다(world):
+    _, g, _ = make(world, FakeWorker())
+    run_job(g, "7", ISSUE)
+    assert _jsonl(world["job"] / "calls.jsonl")[0]["input_tokens"] == 0
+
+
+def test_도구_기록은_시작과_끝이_짝을_이루고_대상을_적는다(world):
+    _, g, _ = make(world, ObservingWorker())
+    run_job(g, "7", ISSUE)
+    rows = _jsonl(world["job"] / "tools.jsonl")
+    start = next(r for r in rows if r["event"] == "start" and r["step"] == "implement")
+    end = next(r for r in rows if r["event"] == "end" and r["call"] == start["call"])
+    assert start["tool"] == "Read" and start["target"] == "shop.py" and start["role"] == "worker"
+    assert end["ok"] is True and end["sec"] >= 0
+
+
+def test_차단된_동작은_문제로_남는다(world):
+    _, g, _ = make(world, FakeWorker())
+    run_job(g, "7", ISSUE)
+    rows = _jsonl(world["job"] / "problems.jsonl")
+    denied = [r for r in rows if r["kind"] == "denied"]
+    assert denied and denied[0]["step"] == "implement" and denied[0]["call"] == 3
+
+
+def test_한도에_닿으면_문제를_남기고_그대로_올라간다(world):
+    _, g, _ = make(world, FakeWorker(limit_at="implement"))
+    with pytest.raises(LimitReached):
+        run_job(g, "7", ISSUE)
+    assert any(r["kind"] == "limit" for r in _jsonl(world["job"] / "problems.jsonl"))
+
+
+def test_호출_실패와_시간_초과를_구분한다(world):
+    class Failing(FakeWorker):
+        errors = ["3초 안에 끝나지 않았어요", "Claude CLI 오류: 고장"]
+
+        def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
+            if role == "worker":
+                self.calls.append({"prompt": prompt, "cwd": str(cwd), "model": model, "role": role})
+                return WorkerResult(False, error=self.errors.pop(0) if self.errors else "Claude CLI 오류: 또 고장")
+            return super().run(prompt, cwd, model, role, max_turns, timeout)
+
+    _, g, _ = make(world, Failing())
+    run_job(g, "7", ISSUE)
+    kinds = [r["kind"] for r in _jsonl(world["job"] / "problems.jsonl")]
+    assert "timeout" in kinds and "cli_error" in kinds
+
+
+def test_재시작해도_호출_번호가_겹치지_않는다(world):
+    worker = ObservingWorker(limit_at="implement")
+    _, g, _ = make(world, worker)
+    with pytest.raises(LimitReached):
+        run_job(g, "7", ISSUE)
+    _, g2, _ = make(world, ObservingWorker())
+    resume_job(g2, "7")
+    numbers = [r["call"] for r in _jsonl(world["job"] / "calls.jsonl")]
+    assert len(numbers) == len(set(numbers))
+
+
+def test_기록_실패로_작업_결과가_바뀌지_않는다(world, monkeypatch):
+    from agent_host.jobs import records
+    monkeypatch.setattr(records.JobRecords, "_append", lambda self, path, text: False)
+    _, g, _ = make(world, ObservingWorker())
+    run_job(g, "7", ISSUE)
+    assert job_status(g, "7")["status"] == "done"
