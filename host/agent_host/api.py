@@ -29,6 +29,7 @@ from agent_host.approvals import ApprovalBroker
 from agent_host.attachments import MAX_IMAGES, AttachmentError, Attachments
 from agent_host.picker import pick
 from agent_host import attachments as att_mod
+from agent_host.cli_llm import ALIASES as CLI_ALIASES
 from agent_host.diarize import diarizer_from_env
 from agent_host.embed import embedder_from_env
 from agent_host import demo_reset
@@ -54,6 +55,7 @@ from agent_host.trackers import (CREDENTIAL_FIELDS, ENV_KEYS, KINDS, TARGET_HINT
 
 HEADER = "X-Agent-Host"
 ACCOUNT = "X-Agency-Account"  # 지금 앱을 쓰는 사람(데모 계정 id). 비밀번호 없이 고르기만 한다
+HOST_SETTINGS = "_host"   # 호스트 자체 설정(고른 모델 · CLI 모델)을 settings 표에 넣을 때 쓰는 이름
 LOCAL_ORIGIN = r"^http://(localhost|127\.0\.0\.1)(:\d+)?$"
 REPO_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
@@ -63,7 +65,11 @@ class SummarySetting(BaseModel):
 
 
 class ModelChoice(BaseModel):
-    choice: str   # server · gpt · auto
+    choice: str   # cli · server · gpt · auto
+
+
+class CliModel(BaseModel):
+    alias: str   # haiku · sonnet · opus
 
 
 class DemoReset(BaseModel):
@@ -201,6 +207,25 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     if embedder is not None:
         embedder.log = call_log   # 호출 기록(#187, call_log.ServiceLog). 없으면 남기지 않는다
     workspace = Workspace(store, teams, env=env, http=tracker_http, embedder=embedder)
+
+    # 앱에서 고른 모델을 다음 실행에도 쓴다. LLM_FORCE(demo-host.bat 인자)만 그보다 앞선다
+    def save_host_setting(key: str, value: str) -> None:
+        store.save_settings(HOST_SETTINGS, {**store.saved_settings(HOST_SETTINGS), key: value})
+
+    def cli_model():
+        return (getattr(llm, "models", None) or {}).get("cli")
+
+    saved_host = store.saved_settings(HOST_SETTINGS)
+    if hasattr(llm, "options") and saved_host.get("model_choice") and not env.get("LLM_FORCE"):
+        try:
+            llm.set_choice(saved_host["model_choice"])
+        except ValueError:
+            pass   # 저장한 모델을 지금은 쓸 수 없다
+    if cli_model() is not None and saved_host.get("cli_alias"):
+        try:
+            cli_model().set_alias(saved_host["cli_alias"])
+        except ValueError:
+            pass
     restore_team_project(store, teams, DEFAULT_PRESET)
     # 경로 기록(턴마다 한 줄): DB 옆 trace.jsonl. 시나리오 채점 · 대시보드가 읽는다(설계 2026-10-26 5절)
     # turn_sink(#188): 같은 줄을 게이트웨이 turns 표로도 보낸다(로컬 · 서버 호스트 모두, CALL_LOG_URL 이 있을 때)
@@ -336,7 +361,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
 
     @app.get("/health")
     async def health():
-        return {"ok": True}
+        return {"ok": True, "service": "agent-host"}
 
     @app.get("/agents")
     async def agents(preset_id: str = DEFAULT_PRESET):
@@ -443,7 +468,28 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
             llm.set_choice(body.choice)
         except ValueError as e:
             raise HTTPException(422, str(e)) from e
+        save_host_setting("model_choice", body.choice)
         return {"choice": llm.choice, "options": llm.options(), "used": llm.used}
+
+    def cli_model_view() -> dict:
+        cli = cli_model()
+        return {"available": cli is not None, "alias": cli.alias if cli is not None else None, "options": list(CLI_ALIASES)}
+
+    @app.get("/model/cli")
+    async def get_cli_model():
+        """앱 «모델 관리»의 CLI 모델 드롭다운."""
+        return cli_model_view()
+
+    @app.put("/model/cli")
+    async def set_cli_model(body: CliModel):
+        if cli_model() is None:
+            raise HTTPException(409, "이 호스트에는 CLI 모델이 없다")
+        try:
+            cli_model().set_alias(body.alias)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        save_host_setting("cli_alias", body.alias)
+        return cli_model_view()
 
     @app.get("/conversations/{conversation_id}")
     async def get_conversation(conversation_id: str):

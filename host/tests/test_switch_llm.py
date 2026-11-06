@@ -7,7 +7,9 @@ import asyncio
 import pytest
 from fastapi.testclient import TestClient
 
+from agent_host.cli_llm import CliLLM, cli_from_env
 from agent_host.llm import FakeLLM, LLMError, OpenAILLM, SwitchLLM, TurnEnd, models_from_env
+from agent_host.status import probe_model
 
 
 class Down:
@@ -158,3 +160,178 @@ def test_main_builds_switch_and_logs_only_gpt_calls(tmp_path):
     assert isinstance(llm.models["gpt"], RecordingLLM) and not isinstance(llm.models["server"], RecordingLLM)
     old, _ = llm_from_env({"OPENAI_API_KEY": "sk-x", "OPENAI_MODEL": "gpt-5.6-luna"}, tmp_path / "host.db")
     assert isinstance(old, OpenAILLM)             # 새 값이 없으면 예전 그대로
+
+
+# ---------- 내 PC CLI(11/05, 설계 7-2) ----------
+
+class _Cli(FakeLLM):
+    """CliLLM 의 이름 · 별칭만 흉내 낸 대역."""
+
+    where = "내 PC"
+    base_url = None
+    api_key = None
+
+    def __init__(self, alias="haiku"):
+        super().__init__([TurnEnd("CLI 답", [])] * 3)
+        self.alias = alias
+
+    @property
+    def model(self):
+        return f"claude-cli/{self.alias}"
+
+    def set_alias(self, alias):
+        if alias not in ("haiku", "sonnet", "opus"):
+            raise ValueError(alias)
+        self.alias = alias
+
+
+def _found(_):
+    return "C:/x/claude.exe"
+
+
+def test_cli는_찾으면_켜고_서버_호스트와_끔_설정에서는_끈다():
+    assert cli_from_env({}, which=_found).model == "claude-cli/sonnet"
+    assert cli_from_env({"LLM_CLI_MODEL": "haiku"}, which=_found).model == "claude-cli/haiku"
+    assert cli_from_env({"LLM_CLI": "off"}, which=_found) is None
+    assert cli_from_env({"AGENT_HOST_BIND": "0.0.0.0"}, which=_found) is None
+    assert cli_from_env({"AGENT_HOST_BIND": "127.0.0.1"}, which=_found) is not None
+    assert cli_from_env({}, which=lambda _: None) is None
+
+
+def test_LLM_CLI_MODEL이_목록_밖이면_시작할_때_알린다():
+    with pytest.raises(ValueError):
+        cli_from_env({"LLM_CLI_MODEL": "gpt"}, which=_found)
+
+
+def test_키가_없어도_cli가_있으면_모델_목록이_생긴다(monkeypatch):
+    monkeypatch.setattr(CliLLM, "logged_in", lambda self: True)
+    models, choice = models_from_env({}, which=_found)
+    assert list(models) == ["cli"] and choice == "cli"
+
+
+def test_which를_주지_않으면_cli를_찾지_않는다():
+    assert models_from_env({"OPENAI_MODEL": "gpt-5.6-luna"}) is None
+
+
+def test_기본값은_LLM_DEFAULT가_먼저고_다음이_로그인된_cli다(monkeypatch):
+    monkeypatch.setattr(CliLLM, "logged_in", lambda self: True)
+    env = {"LLM_SERVER_BASE_URL": "http://x/v1"}
+    assert models_from_env(env, which=_found)[1] == "cli"
+    assert models_from_env({**env, "LLM_DEFAULT": "server"}, which=_found)[1] == "server"
+    monkeypatch.setattr(CliLLM, "logged_in", lambda self: False)
+    assert models_from_env(env, which=_found)[1] == "server"
+
+
+def test_자동_순서는_cli_서버_gpt다():
+    cli, server = Down(), Down()
+    sw = SwitchLLM({"gpt": _gpt(), "server": server, "cli": cli}, "auto")
+    assert _drain(sw)[-1].text == "GPT 답" and sw.used == "gpt"
+    assert cli.calls == 1 and server.calls == 1
+
+
+def test_자동은_두_모델부터_고를_수_있다():
+    assert "auto" not in [o["id"] for o in SwitchLLM({"cli": _Cli()}, "cli").options()]
+    assert "auto" in [o["id"] for o in SwitchLLM({"cli": _Cli(), "gpt": _gpt()}, "cli").options()]
+
+
+def test_cli_옵션은_내_PC로_표시한다():
+    option = SwitchLLM({"cli": _Cli()}, "cli").options()[0]
+    assert option["where"] == "내 PC" and option["label"] == "내 Claude CLI" and option["model"] == "claude-cli/haiku"
+
+
+def test_상태는_probe가_있으면_그것을_쓴다():
+    class Probing:
+        def probe(self):
+            return {"name": "c", "where": "내 PC", "ok": True, "message": "로그인됨"}
+
+    assert probe_model(Probing())["where"] == "내 PC"
+
+
+def test_스위치도_고른_모델의_probe를_쓴다():
+    cli = _Cli()
+    cli.probe = lambda: {"name": cli.model, "where": "내 PC", "ok": False, "message": "로그인 필요"}
+    assert probe_model(SwitchLLM({"cli": cli}, "cli"))["message"] == "로그인 필요"
+
+
+def _app_env(tmp_path, llm, env=None):
+    from pathlib import Path
+
+    from agent_host.api import create_app
+
+    return TestClient(create_app(Path(__file__).resolve().parent.parent, llm, tmp_path / "h.db", tracker_env=env or {},
+                                 require_token=False, model_probe=lambda: {"name": "x", "ok": True}),
+                      base_url="http://127.0.0.1:8765")
+
+
+H = {"X-Agent-Host": "1"}
+
+
+def test_고른_모델을_저장해_다음_시작에_쓴다(tmp_path):
+    _app_env(tmp_path, SwitchLLM({"server": _server(), "gpt": _gpt()}, "server")).put(
+        "/model/choice", json={"choice": "gpt"}, headers=H)
+    again = SwitchLLM({"server": _server(), "gpt": _gpt()}, "server")
+    _app_env(tmp_path, again)
+    assert again.choice == "gpt"
+
+
+def test_LLM_FORCE만_저장값보다_앞선다(tmp_path):
+    _app_env(tmp_path, SwitchLLM({"server": _server(), "gpt": _gpt()}, "server")).put(
+        "/model/choice", json={"choice": "gpt"}, headers=H)
+    forced = SwitchLLM({"server": _server(), "gpt": _gpt()}, "server")
+    _app_env(tmp_path, forced, {"LLM_FORCE": "server"})
+    assert forced.choice == "server"
+
+
+def test_env의_LLM_DEFAULT는_저장값을_덮지_않는다(tmp_path):
+    _app_env(tmp_path, SwitchLLM({"server": _server(), "gpt": _gpt()}, "server")).put(
+        "/model/choice", json={"choice": "gpt"}, headers=H)
+    again = SwitchLLM({"server": _server(), "gpt": _gpt()}, "server")
+    _app_env(tmp_path, again, {"LLM_DEFAULT": "server"})
+    assert again.choice == "gpt"
+
+
+def test_시작_값은_LLM_FORCE가_LLM_DEFAULT보다_앞선다():
+    env = {"LLM_SERVER_BASE_URL": "http://x/v1", "LLM_GPT_API_KEY": "k", "LLM_DEFAULT": "server", "LLM_FORCE": "gpt"}
+    assert models_from_env(env)[1] == "gpt"
+
+
+def test_OPENAI_한_벌은_cli가_있어도_쓸_수_있고_기본값이다(monkeypatch):
+    monkeypatch.setattr(CliLLM, "logged_in", lambda self: False)
+    models, choice = models_from_env({"OPENAI_API_KEY": "k", "OPENAI_MODEL": "m"}, which=_found)
+    assert set(models) == {"cli", "gpt"} and choice == "gpt" and models["gpt"].model == "m"
+    models, choice = models_from_env({"OPENAI_API_KEY": "k", "OPENAI_MODEL": "m", "OPENAI_BASE_URL": "http://x/v1"}, which=_found)
+    assert set(models) == {"cli", "server"} and choice == "server" and models["server"].base_url == "http://x/v1"
+
+
+def test_LLM_설정이_있으면_OPENAI_한_벌은_더하지_않는다():
+    models, _ = models_from_env({"LLM_GPT_API_KEY": "k", "OPENAI_API_KEY": "o", "OPENAI_MODEL": "m"}, which=_found)
+    assert set(models) == {"cli", "gpt"} and models["gpt"].api_key == "k"
+
+
+def test_저장값이_지금_없는_모델이면_무시하고_켠다(tmp_path):
+    _app_env(tmp_path, SwitchLLM({"server": _server(), "gpt": _gpt()}, "server")).put(
+        "/model/choice", json={"choice": "gpt"}, headers=H)
+    again = SwitchLLM({"server": _server()}, "server")
+    _app_env(tmp_path, again)
+    assert again.choice == "server"
+
+
+def test_CLI_모델을_앱에서_바꾸고_저장한다(tmp_path):
+    from agent_host.call_log import RecordingLLM
+
+    cli = _Cli()
+    c = _app_env(tmp_path, SwitchLLM({"cli": RecordingLLM(cli, lambda row: None, "t")}, "cli"))
+    got = c.get("/model/cli", headers=H).json()
+    assert got == {"available": True, "alias": "haiku", "options": ["haiku", "sonnet", "opus"]}
+    assert c.put("/model/cli", json={"alias": "sonnet"}, headers=H).json()["alias"] == "sonnet"
+    assert cli.model == "claude-cli/sonnet"
+    assert c.put("/model/cli", json={"alias": "gpt"}, headers=H).status_code == 422
+    next_cli = _Cli()
+    _app_env(tmp_path, SwitchLLM({"cli": next_cli}, "cli"))
+    assert next_cli.model == "claude-cli/sonnet"
+
+
+def test_CLI가_없는_호스트의_CLI_모델_API(tmp_path):
+    c = _app_env(tmp_path, SwitchLLM({"gpt": _gpt()}, "gpt"))
+    assert c.get("/model/cli", headers=H).json()["available"] is False
+    assert c.put("/model/cli", json={"alias": "sonnet"}, headers=H).status_code == 409

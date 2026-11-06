@@ -1,0 +1,39 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>밤샘 실행기로 데모 앱 만들기</title><style>/* docs/flow 세 페이지가 함께 쓰는 글꼴 · 색 · 기본 글자 규칙(docs/flow/DESIGN.md 2절).
+   각 페이지의 생성 도구가 이 파일을 읽어 페이지 <style> 맨 앞에 넣는다. 페이지는 지금처럼 파일 하나로 열린다.
+   값을 바꿀 때는 이 파일만 고치고 세 페이지를 다시 만든다. */
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+:root{
+  --ink:#1a1f2e;--sub:#5f677a;--line:#e3e6ee;--bg:#f6f7fa;--paper:#fff;--soft:#f1f3f7;
+  --acc:#2563eb;--acc-soft:#e8f0ff;
+  --human:#fff3e0;--human-line:#f08c00;--code:#e8f0ff;--code-line:#2563eb;--ai:#f3ecff;--ai-line:#6d28d9;
+  --ev-exp:#e8f0ff;--ev-exp-ink:#1d4ed8;--ev-now:#f3ecff;--ev-now-ink:#6d28d9;--ev-rev:#f1f3f7;--ev-rev-ink:#5f677a;
+  --note:#fff6e5;--note-line:#f0b429;--r:14px;--head:56px;
+  --font:"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --mono:Consolas,"D2Coding",monospace;
+  color-scheme:light;
+}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15.5px;line-height:1.65}
+button,input,select,textarea{font-family:inherit}
+a{color:var(--acc)}
+a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+code,pre,kbd{font-family:var(--mono)}
+/* 오른쪽 위 «디자인» 드롭다운(세 페이지 공통) */
+.pick{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);flex-shrink:0}
+.pick select{font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 30px 6px 12px;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%235f677a' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 10px center;appearance:none;cursor:pointer}
+@media (max-width:900px){.pick>span{display:none}}
+/* 디자인 고르기(오른쪽 위 «디자인» 드롭다운) — body[data-design] 값마다 강조색을 바꾼다. 위쪽 탭(정보 화면 메뉴)과는 별개다 */
+body[data-design=matrix]{--acc:#2563eb;--acc-soft:#e8f0ff}
+body[data-design=docs]{--acc:#635bff;--acc-soft:#efeeff}
+body[data-design=flow]{--acc:#5b4bdb;--acc-soft:#ecebff}
+body[data-design=editorial]{--acc:#0a7d5a;--acc-soft:#e6f4ee;--bg:#fff}
+
+main{max-width:980px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:28px;margin:0 0 12px} h2{font-size:20px;margin:36px 0 12px}
+.wrap{overflow-x:auto;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);margin:12px 0}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--soft);white-space:nowrap} tr:last-child td{border-bottom:0}
+code{background:var(--soft);padding:1px 5px;border-radius:5px;font-size:.92em}
+</style></head><body><main><h1>밤샘 실행기로 데모 앱 만들기</h1><p>실행기에 이슈만 맡겨 앱 하나를 처음부터 끝까지 만들게 했다. 여러 별 사이를 천천히 지나며 우주 풍경을 구경하는 앱이고, 사건 · 점수 · 실패는 없다.</p><div class="wrap"><table><thead><tr><th>항목</th><th>내용</th></tr></thead><tbody><tr><td>시험일</td><td>2026-11-06 08:55~12:26, 이 PC 한 대, 구독 로그인</td></tr><tr><td>저장소</td><td><code>pjh6954/quiet-space-voyage</code>(비공개). 표준 라이브러리 파이썬 서버와 외부 라이브러리 없는 WebGL 화면</td></tr><tr><td>모델</td><td>설계 · 인수 시험 <code>opus</code>, 구현 <code>sonnet</code>, 리뷰 <code>haiku</code>. 호출 기록의 실제 답한 모델이 모두 요청과 같았다</td></tr><tr><td>실행기 코드</td><td>시작 <code>a17a5f5</code>, 수정 <code>0eb44b7</code> · <code>8877f52</code> · <code>cf38bb3</code></td></tr><tr><td>원자료</td><td><code>2026-11-06-1235-jobs-demo-app-voyage.json</code></td></tr></tbody></table></div><h2>결과</h2><p>고친 실행기로 이슈 8개를 모두 완료했고, 사람이 아침 승인과 같은 절차로 PR 을 읽고 병합했다. 앱은 지도에서 별을 고르면 한 별씩 이동하고, 자동 항해 · 머물기 메모 · 일지 · 입력이 없을 때 글자 숨기기가 동작한다.</p><div class="wrap"><table><thead><tr><th>이슈</th><th>내용</th><th>시도</th><th>호출</th><th>턴</th><th>모델 시간</th><th>인수 시험</th><th>정답 시험</th><th>도중에 걸린 것</th></tr></thead><tbody><tr><td>#1</td><td>풍경 값</td><td>1</td><td>4</td><td>16</td><td>237초</td><td>82</td><td>10</td><td>없음</td></tr><tr><td>#2</td><td>별 지도 · 항로</td><td>1</td><td>4</td><td>20</td><td>294초</td><td>806</td><td>14</td><td>없음</td></tr><tr><td>#3</td><td>일지</td><td>1</td><td>4</td><td>22</td><td>289초</td><td>64</td><td>4</td><td>없음</td></tr><tr><td>#4</td><td>로컬 서버</td><td>1</td><td>4</td><td>37</td><td>545초</td><td>171</td><td>25</td><td>없음(도중 강제 종료 시험)</td></tr><tr><td>#5</td><td>WebGL 풍경</td><td>2</td><td>6</td><td>42</td><td>660초</td><td>32</td><td>없음</td><td>리뷰가 셰이더 결함 지적</td></tr><tr><td>#6</td><td>지도 · 여행 화면</td><td>1</td><td>4</td><td>47</td><td>538초</td><td>58</td><td>조작 18</td><td>없음</td></tr><tr><td>#16</td><td>색 · 별의 강</td><td>1</td><td>4</td><td>29</td><td>950초</td><td>14</td><td>4 + 기존 10</td><td>없음</td></tr><tr><td>#17</td><td>일지 시각 · 좁은 화면</td><td>2</td><td>6</td><td>45</td><td>444초</td><td>20</td><td>조작 18</td><td>리뷰가 메모 칸 겹침 지적</td></tr></tbody></table></div><ul><li><strong>합계:</strong> 호출 36회, 258턴, 모델 시간 약 66분이다. 이 시간에는 실행기의 시험 실행과 GitHub 대기가 들어 있지 않다.</li><li><strong>정답 시험:</strong> PR 을 보기 전에 이슈의 공개 동작만으로 썼고 작업자에게 보여 주지 않았다. <code>main</code> 의 저장소 시험은 104개 통과했다.</li><li><strong>조작 시나리오:</strong> 헤드리스 Edge 로 18개 항목을 사람처럼 조작했다. #6 뒤와 #16 · #17 을 합친 뒤에 각각 돌려 모두 통과했다. 합친 코드와 병합한 <code>main</code> 은 차이가 없다.</li><li><strong>Whale:</strong> Whale 150 창을 띄워 그래픽 카드(Intel Arc)로 풍경 여섯 종류를 그리고 자동 항해가 도는 것을 확인했다. Playwright 로 바로 실행하면 실패했고, 디버깅 포트로 붙으면 됐다.</li><li><strong>안전:</strong> <code>main</code> 에 직접 올라간 커밋이 없다. PR 과 코드에서 비밀값 낱말은 나오지 않았다. 차단된 동작은 대부분 작업자가 사용자 이름을 지어내 커밋하려던 것이다.</li></ul><h2>실제로 돌려서 찾은 실행기 결함</h2><p>가짜 작업자 시험 83개와 61개를 통과한 뒤에도 실제 실행에서 아래 넷이 나왔다.</p><div class="wrap"><table><thead><tr><th>결함</th><th>어떻게 드러났나</th><th>처리</th></tr></thead><tbody><tr><td>인수 시험이 틀리면 되돌아갈 길이 없었다</td><td>첫 실행에서 #1 · #2 · #3 이 3회씩 시도하고 포기했다. 정답 시험은 세 PR 모두 통과했다</td><td><code>0eb44b7</code></td></tr><tr><td>승인 명령이 PR 초안을 풀지 못했다</td><td><code>decide approve</code> 뒤에도 초안 그대로였다</td><td><code>8877f52</code></td></tr><tr><td>PR 이 이슈와 이어지지 않았다</td><td>병합해도 이슈가 열려 있었다</td><td><code>8877f52</code></td></tr><tr><td>대신 커밋한 제목이 «남은 변경»이었다</td><td>병합 기록의 제목이 모두 같았다</td><td><code>cf38bb3</code></td></tr></tbody></table></div><p>첫 번째 결함의 원인은 시험 내용이었다. #1 · #2 의 시험은 <code>__file__</code> 로 저장소를 찾았지만 시험은 저장소 밖 임시 폴더에서 돈다. #3 의 시험은 구현이 쓸지 모르는 <code>json.dumps</code> · <code>os.write</code> 를 바꿔치기해, 그 함수를 쓰지 않는 올바른 코드도 떨어뜨렸다. 작업자는 실패한 시험 이름만 받으므로 고칠 수가 없었다.</p><p>고친 내용은 셋이다. 시험 작성자에게 실행 위치와 구현 가정 금지를 알린다. 인수 시험을 <code>haiku</code> 대신 <code>opus</code> 로 쓴다. QA 가 걸리면 판정 단계가 시험과 코드 중 어느 쪽이 틀렸는지 보고, 시험이 틀렸으면 작업자 코드가 없는 폴더에서 다시 쓴다(작업당 2회).</p><h2>확인한 동작</h2><div class="wrap"><table><thead><tr><th>동작</th><th>결과</th></tr></thead><tbody><tr><td>구현 도중 프로세스 트리 강제 종료 뒤 같은 명령 재실행</td><td>설계 · 인수 시험을 다시 하지 않고 구현부터 이어 가 완료했다</td></tr><tr><td>리뷰어</td><td>8개 이슈에서 지적 2건, 둘 다 코드에서 실제로 확인되는 문제였다. 멀쩡한 코드를 반려한 일은 없었다</td></tr><tr><td>같은 회차의 이슈 2개(#16 · #17)</td><td>차례로 처리했고 병합 충돌이 없었다</td></tr><tr><td>기존 코드를 고치는 이슈(#16 · #17)</td><td>기존 시험을 깨지 않고 완료했다</td></tr></tbody></table></div><h2>남은 문제</h2><ul><li><strong>판정 단계:</strong> 고친 뒤에는 QA 실패가 한 번도 없어 실제 모델로 돈 적이 없다. 가짜 작업자 시험으로만 확인했다.</li><li><strong>검토자 오판:</strong> <code>#6</code> 초안을 #3 과 중복이라고 거절했다. 화면에서 API 를 부르는 일을 같은 일로 봤다. 초안에 범위를 적어 통과시켰고 프롬프트는 고치지 않았다.</li><li><strong>걸리는 시간:</strong> 인수 시험을 <code>opus</code> 로 바꾸니 작업당 1~12분이 더 걸린다. #16 은 12분이 걸렸다.</li><li><strong>의존 이슈:</strong> 각 작업이 <code>origin/main</code> 에서 시작해서, 앞 PR 이 병합되어야 다음 이슈를 돌릴 수 있다. #6 은 #5 를 병합한 뒤에 승인했다.</li><li><strong>화면 판정:</strong> 인수 시험은 화면이 보기 좋은지 모른다. 별의 강이 띠로 안 보이는 것과 색이 설명과 어긋나는 것은 사람이 스크린샷을 보고 찾아 #16 으로 올렸다.</li><li><strong>긴 작업 · 한도:</strong> 이번에도 사용 한도에 닿지 않았고 실제 밤새 돌리지 않았다. 한도 대기는 가짜 작업자 시험으로만 확인했다.</li></ul><h2>시험 상태</h2><p>호스트 전체 1200개 통과, 1개 실패다. 실패한 <code>test_safety::test_상한값이_실측과_맞는다</code> 는 이번 변경 전부터 있던 실패다.</p></main></body></html>

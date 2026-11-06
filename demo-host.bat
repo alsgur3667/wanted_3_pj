@@ -2,15 +2,16 @@
 rem Demo host: opens the server tunnels that are not open yet, then starts the host with the chosen model.
 rem   demo-host.bat            server model (team server Qwen), the default
 rem   demo-host.bat gpt        GPT
-rem   demo-host.bat auto       server first, GPT when the server does not answer
-rem The choice is only the start value. Switch any time in the app: Model management (drop-down).
+rem   demo-host.bat auto       the models that work, in order: CLI, server, GPT
+rem   demo-host.bat cli        Claude CLI logged in on this PC
+rem This choice wins over the saved one for this run. Switch any time in the app: Model management (drop-down).
 rem Needs LLM_SERVER_BASE_URL and LLM_GPT_API_KEY in host\.env (see host\.env.example and docs\demo\README.md).
 setlocal
 set "ROOT=%~dp0"
 set "CHOICE=%~1"
 if "%CHOICE%"=="" set "CHOICE=server"
-if /i not "%CHOICE%"=="server" if /i not "%CHOICE%"=="gpt" if /i not "%CHOICE%"=="auto" (
-  echo Unknown model "%CHOICE%". Use server, gpt or auto.
+if /i not "%CHOICE%"=="server" if /i not "%CHOICE%"=="gpt" if /i not "%CHOICE%"=="auto" if /i not "%CHOICE%"=="cli" (
+  echo Unknown model "%CHOICE%". Use server, gpt, cli or auto.
   pause & exit /b 1
 )
 
@@ -26,7 +27,7 @@ call :tunnel stt 8230
 call :tunnel dashboard 8240
 
 echo Starting the host with model: %CHOICE%
-set "LLM_DEFAULT=%CHOICE%"
+set "LLM_FORCE=%CHOICE%"
 call "%ROOT%run_host.bat"
 exit /b %errorlevel%
 

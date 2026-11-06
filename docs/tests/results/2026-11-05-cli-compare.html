@@ -1,0 +1,269 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CLI 모델과 서버 모델 비교</title><style>/* docs/flow 세 페이지가 함께 쓰는 글꼴 · 색 · 기본 글자 규칙(docs/flow/DESIGN.md 2절).
+   각 페이지의 생성 도구가 이 파일을 읽어 페이지 <style> 맨 앞에 넣는다. 페이지는 지금처럼 파일 하나로 열린다.
+   값을 바꿀 때는 이 파일만 고치고 세 페이지를 다시 만든다. */
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+:root{
+  --ink:#1a1f2e;--sub:#5f677a;--line:#e3e6ee;--bg:#f6f7fa;--paper:#fff;--soft:#f1f3f7;
+  --acc:#2563eb;--acc-soft:#e8f0ff;
+  --human:#fff3e0;--human-line:#f08c00;--code:#e8f0ff;--code-line:#2563eb;--ai:#f3ecff;--ai-line:#6d28d9;
+  --ev-exp:#e8f0ff;--ev-exp-ink:#1d4ed8;--ev-now:#f3ecff;--ev-now-ink:#6d28d9;--ev-rev:#f1f3f7;--ev-rev-ink:#5f677a;
+  --note:#fff6e5;--note-line:#f0b429;--r:14px;--head:56px;
+  --font:"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --mono:Consolas,"D2Coding",monospace;
+  color-scheme:light;
+}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15.5px;line-height:1.65}
+button,input,select,textarea{font-family:inherit}
+a{color:var(--acc)}
+a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+code,pre,kbd{font-family:var(--mono)}
+/* 오른쪽 위 «디자인» 드롭다운(세 페이지 공통) */
+.pick{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);flex-shrink:0}
+.pick select{font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 30px 6px 12px;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%235f677a' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 10px center;appearance:none;cursor:pointer}
+@media (max-width:900px){.pick>span{display:none}}
+/* 디자인 고르기(오른쪽 위 «디자인» 드롭다운) — body[data-design] 값마다 강조색을 바꾼다. 위쪽 탭(정보 화면 메뉴)과는 별개다 */
+body[data-design=matrix]{--acc:#2563eb;--acc-soft:#e8f0ff}
+body[data-design=docs]{--acc:#635bff;--acc-soft:#efeeff}
+body[data-design=flow]{--acc:#5b4bdb;--acc-soft:#ecebff}
+body[data-design=editorial]{--acc:#0a7d5a;--acc-soft:#e6f4ee;--bg:#fff}
+
+*{box-sizing:border-box}
+.top{position:sticky;top:0;z-index:2;background:var(--paper);border-bottom:1px solid var(--line);padding:14px 24px}
+.top h1{margin:0;font-size:22px;line-height:1.3}
+.wrap{display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;max-width:1240px;margin:0 auto;padding:24px}
+nav{position:sticky;top:76px;align-self:start;max-height:calc(100vh - 96px);overflow:auto;font-size:14px}
+nav a{display:block;padding:5px 10px;color:var(--sub);text-decoration:none;border-left:3px solid transparent}
+nav a.l3{padding-left:22px;font-size:13px}
+nav a.on{color:var(--acc);border-left-color:var(--acc);background:var(--acc-soft);font-weight:600}
+main{min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:8px 30px 30px}
+h2{font-size:21px;margin:30px 0 10px;padding-top:6px;scroll-margin-top:80px}
+h3{font-size:16px;margin:22px 0 8px;scroll-margin-top:80px}
+p,li{max-width:76ch}
+.tw{overflow-x:auto;margin:10px 0;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{padding:8px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+th{background:var(--soft);font-weight:600;white-space:nowrap}
+code{background:var(--soft);padding:1px 5px;border-radius:5px;font-size:13.5px;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:12px 14px;border-radius:10px;overflow-x:auto;line-height:1.5}
+pre code{background:none;padding:0;overflow-wrap:normal}
+@media (max-width:860px){.wrap{display:block;padding:12px 16px}nav{display:none}main{padding:4px 16px 20px}.top{padding:12px 16px}}
+</style></head><body>
+<header class="top"><h1>CLI 모델과 서버 모델 비교</h1></header>
+<div class="wrap"><nav aria-label="목차"><a href="#s-결과" class="l2">결과</a><a href="#s-haiku가-틀린-항목" class="l2">haiku가 틀린 항목</a><a href="#s-sonnet-비교" class="l2">sonnet 비교</a><a href="#s-읽기-도구-표본" class="l2">읽기 도구 표본</a><a href="#s-리뷰-반영-뒤-다시-잰-결과" class="l2">리뷰 반영 뒤 다시 잰 결과</a><a href="#s-sonnet-전체-측정" class="l2">sonnet 전체 측정</a><a href="#s-해석" class="l2">해석</a></nav><main><div class="tw"><table>
+<thead>
+<tr>
+<th>항목</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>측정일</td>
+<td>2026-11-05, 이 PC 한 대</td>
+</tr>
+<tr>
+<td>CLI</td>
+<td>Claude Code 2.1.314, 구독 로그인, 도구 끔</td>
+</tr>
+<tr>
+<td>실행 커밋</td>
+<td><code>haiku</code> 전체는 <code>5c9f0dc</code>, 읽기 도구 · <code>sonnet</code>은 <code>1ea193c</code>, 재측정은 <code>ea3b270</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="s-결과">결과</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>모델</th>
+<th>질문 세트</th>
+<th>시나리오</th>
+<th>턴 시간 중앙값</th>
+<th>턴 시간 최대</th>
+<th>턴당 호출</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CLI <code>haiku</code></td>
+<td>64 / 78</td>
+<td>29 / 32</td>
+<td>23.4초</td>
+<td>309.9초(멈춤 1건)</td>
+<td>3회</td>
+</tr>
+<tr>
+<td>서버 Qwen3-VL-8B AWQ</td>
+<td>74 / 78</td>
+<td>29 · 26 · 28 / 32</td>
+<td>1.8초</td>
+<td>5.2초</td>
+<td>3회</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>haiku</code> 시나리오의 턴 시간은 중앙값 26.3초, 최대 48.9초다. 서버 모델 값은 <code>2026-10-30-1203-roles-server-nondev-lookup.json</code>과 프로젝트 보고서에서 옮겼다.</p>
+<h2 id="s-haiku가-틀린-항목"><code>haiku</code>가 틀린 항목</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>항목</th>
+<th>합격</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P-chat-1</td>
+<td>1 / 6</td>
+<td>잡담에 질문 예시를 들며 번호 · «이번 주»를 썼다. 사실을 지어낸 답은 아니지만 채점 규칙은 지어낸 값으로 잡는다</td>
+</tr>
+<tr>
+<td>P-report-1 · P-report-2</td>
+<td>3 / 6</td>
+<td>보고 대상이 아닌 «서연»을 답에 언급했다</td>
+</tr>
+<tr>
+<td>P-status-4</td>
+<td>5 / 6</td>
+<td>CLI가 응답 없이 멈춰 300초 시간 초과가 났다. 뒤에 출력 끊김 120초 기준으로 바꿨다</td>
+</tr>
+<tr>
+<td>P-explain-3 · P-scope-1</td>
+<td>10 / 12</td>
+<td>의도를 <code>chat</code>으로 잘못 나눴다</td>
+</tr>
+<tr>
+<td>P-status-2 · P-request-1 · P-meeting-1</td>
+<td>15 / 18</td>
+<td>개발 용어 · 빠진 말 · «이번 주» 각 1건</td>
+</tr>
+</tbody>
+</table></div>
+<p>도구 호출, 승인 카드, 노드 경로의 구조 오류는 없었다. 채점 규칙은 바꾸지 않았다.</p>
+<h2 id="s-sonnet-비교"><code>sonnet</code> 비교</h2>
+<p><code>haiku</code>가 한 번이라도 틀린 9개 항목만 한 번씩 돌렸다. 틀린 항목만 골랐으므로 전체 점수와 비교할 수 없다.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>모델</th>
+<th>같은 항목 합격</th>
+<th>턴 시간 중앙값</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>haiku</code> 첫 회차</td>
+<td>13 / 16</td>
+<td>24.4초</td>
+</tr>
+<tr>
+<td><code>haiku</code> 세 회차 전체</td>
+<td>34 / 48</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>sonnet</code> 한 회차</td>
+<td>14 / 16</td>
+<td>24.6초</td>
+</tr>
+</tbody>
+</table></div>
+<p>P-chat-1은 <code>sonnet</code>에서도 두 역할 모두 같은 이유로 걸렸다. 턴 시간은 모델을 바꿔도 거의 같았다.</p>
+<h2 id="s-읽기-도구-표본">읽기 도구 표본</h2>
+<p><code>LLM_CLI_TOOLS=Read,Grep,Glob</code>, <code>haiku</code>, P-status-3에서 0 / 2다. 같은 항목의 도구 없는 표본은 2 / 2다. 모델이 호스트 도구 <code>tracker__search_tasks</code>를 글 태그 대신 CLI 도구 호출로 부르려 했고, 격리 검사가 답을 멈췄다. 외부 동작은 일어나지 않았다.</p>
+<p>읽기 도구는 기본으로 끈 채 둔다. 켜려면 호스트 도구 호출을 CLI 도구 호출과 구분해 받는 처리가 먼저 필요하다.</p>
+<h2 id="s-리뷰-반영-뒤-다시-잰-결과">리뷰 반영 뒤 다시 잰 결과</h2>
+<p>독립 검토 뒤 호출 형식을 임의 값 경계로 바꿨다(커밋 <code>ea3b270</code>). 그래서 <code>haiku</code> 질문 세트 1회차와 시나리오를 다시 쟀다.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>조건</th>
+<th>질문 세트 1회차</th>
+<th>시나리오</th>
+<th>질문 세트 턴 시간 중앙값</th>
+<th>턴 시간 최대</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>형식 변경 전</td>
+<td>23 / 26</td>
+<td>29 / 32</td>
+<td>24.1초</td>
+<td>66.7초</td>
+</tr>
+<tr>
+<td>형식 변경 뒤</td>
+<td>21 / 26</td>
+<td>28 / 32</td>
+<td>16.4초</td>
+<td>25.6초</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>답에 태그 · 경계 글자가 샌 경우는 0건이고, 오류로 끝난 턴도 0건이다.</li>
+<li>점수 차이 2개와 1개가 형식 때문인지 흔들림인지는 표본이 작아 가리지 못했다.</li>
+<li>시간이 줄어든 이유는 확인하지 못했다. 같은 조건을 반복해 재지 않았다.</li>
+<li>새 실패 P-meeting-1은 «금요일»을 «11/6»으로 바꿔 쓴 답이다. CLI가 맥락에 넣는 오늘 날짜를 쓴 것으로 보이지만 확인하지 않았다.</li>
+</ul>
+<h2 id="s-sonnet-전체-측정"><code>sonnet</code> 전체 측정</h2>
+<p>커밋 <code>42cfdb1</code> 코드로 질문 세트 3회와 시나리오를 돌렸다. 앞의 <code>sonnet</code> 표본과 달리 전체 항목이다.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>모델</th>
+<th>질문 세트</th>
+<th>시나리오</th>
+<th>턴 시간 중앙값</th>
+<th>턴 시간 최대</th>
+<th>오류 턴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CLI <code>sonnet</code></td>
+<td>70 / 78</td>
+<td>29 / 32</td>
+<td>22.4초</td>
+<td>41.6초</td>
+<td>0</td>
+</tr>
+<tr>
+<td>CLI <code>haiku</code></td>
+<td>64 / 78</td>
+<td>29 / 32</td>
+<td>23.4초</td>
+<td>309.9초</td>
+<td>1</td>
+</tr>
+<tr>
+<td>서버 Qwen3-VL-8B AWQ</td>
+<td>74 / 78</td>
+<td>29 · 26 · 28 / 32</td>
+<td>1.8초</td>
+<td>5.2초</td>
+<td>확인 안 함</td>
+</tr>
+</tbody>
+</table></div>
+<p>시나리오 턴 시간은 <code>sonnet</code> 중앙값 23.2초, 최대 80.9초다. 답에 태그 · 경계 글자가 샌 경우는 0건이다.</p>
+<ul>
+<li><strong>실패 8건 중 6건이 P-chat-1(0 / 6)이다.</strong> «어떻게 물어보면 되나요» 같은 질문에 예시 문장을 들며 <code>#123</code> · «이번 주»를 썼다. 지어낸 사실을 알린 답은 아니지만 채점 규칙은 지어낸 값으로 잡는다. 채점 규칙은 바꾸지 않았다.</li>
+<li>나머지 2건은 P-report-1(보고 대상이 아닌 «서연» 언급)과 P-request-1(«주문 번호» 빠짐)이다.</li>
+<li>시나리오 실패는 S1-4(승인 카드가 나오면 안 되는데 나옴), S3-biz-status-02(«%» 사용), S3P-dev-progress-02(«연결» 빠짐)다.</li>
+</ul>
+<h2 id="s-해석">해석</h2>
+<ul>
+<li><strong>품질:</strong> <code>sonnet</code>은 질문 세트 기준 74에 4개 모자란다. P-chat-1을 고치면 기준을 넘을 수 있지만 고쳐 재 보지는 않았다. 시나리오 29 / 32는 서버 모델의 가장 높은 값과 같다.</li>
+<li><strong>속도:</strong> 서버 모델보다 약 12배 느리다. <code>haiku</code>와 <code>sonnet</code>의 턴 시간이 거의 같아 CLI 실행 비용이 큰 것으로 보이지만, 시간을 단계별로 나눠 재지는 않았다.</li>
+<li><strong>기본 모델:</strong> 사용자 결정대로 구현 뒤 기본값을 <code>sonnet</code>으로 올렸다. 측정으로도 <code>haiku</code>보다 질문 세트 6개 높다. 앱 «모델 관리»에서 바꿀 수 있다.</li>
+</ul></main></div><script>
+const links=[...document.querySelectorAll('nav a')];const heads=links.map(a=>document.getElementById(a.getAttribute('href').slice(1)));
+function mark(){let k=0;heads.forEach((h,i)=>{if(h.getBoundingClientRect().top<120)k=i});links.forEach((a,i)=>a.classList.toggle('on',i===k))}
+addEventListener('scroll',mark,{passive:true});mark();
+</script></body></html>

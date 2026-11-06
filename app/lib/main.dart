@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'api/host_client.dart';
+import 'host/host_supervisor.dart';
 import 'state/chat_controller.dart';
 import 'ui/home_page.dart';
 import 'ui/settings_page.dart';
@@ -10,7 +11,8 @@ void main() {
   // 팀 호스트(HOST_URL)와 내 PC 호스트(LOCAL_HOST_URL)가 다르면 둘을 나눠 쓴다. 기본은 둘 다 127.0.0.1:8765
   final team = HostClient();
   final local = HostClient.localUrl == HostClient.defaultUrl ? team : HostClient(baseUrl: HostClient.localUrl);
-  runApp(AgentDesktopApp(controller: ChatController(team, local: local)));
+  // 내 PC 호스트는 앱이 켠다. 이미 떠 있으면 그대로 쓴다
+  runApp(AgentDesktopApp(controller: ChatController(team, local: local, supervisor: HostSupervisor.forDesktop(HostClient.localUrl))));
 }
 
 class AgentDesktopApp extends StatelessWidget {

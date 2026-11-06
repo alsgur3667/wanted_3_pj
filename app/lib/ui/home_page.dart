@@ -844,10 +844,21 @@ class _ConnectionBanner extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              '호스트에 연결할 수 없음 — run_host.bat을 실행했는지 확인해 주세요',
+              ctrl.hostMessage ?? '호스트에 연결할 수 없음 — run_host.bat을 실행했는지 확인해 주세요',
               style: TextStyle(color: c.text, fontSize: 13),
             ),
           ),
+          if (ctrl.hostLogTail != null)
+            TextButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => AlertDialog(
+                  title: const Text('호스트 기록'),
+                  content: SizedBox(width: 640, child: SingleChildScrollView(child: SelectableText(ctrl.hostLogTail!))),
+                ),
+              ),
+              child: const Text('자세히'),
+            ),
           TextButton(
             onPressed: ctrl.checking ? null : ctrl.checkHost,
             child: Text(ctrl.checking ? '확인 중…' : '다시 시도'),

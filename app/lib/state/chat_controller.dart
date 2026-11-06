@@ -1,3 +1,4 @@
+import '../host/host_supervisor.dart';
 import 'dart:async';
 import 'dart:io' show File;
 
@@ -18,7 +19,23 @@ enum Screen { home, chat, files, agents, models }
 /// 채널 여러 개와 팀원끼리 대화하는 팀 채팅 하나가 있다. 세 계정이 호스트 하나를 같이 쓰므로,
 /// 열린 대화를 주기적으로 다시 불러 다른 사람이 쓴 글을 반영한다.
 class ChatController extends ChangeNotifier {
-  ChatController(this.client, {HostClient? local, this.pollEvery = const Duration(seconds: 1)}) : local = local ?? client;
+  ChatController(this.client, {HostClient? local, this.pollEvery = const Duration(seconds: 1), this.supervisor}) : local = local ?? client;
+
+  /// 앱이 켜는 내 PC 호스트 관리자. 없으면(시험 · 팀 호스트만) 켜지 않는다
+  final HostSupervisor? supervisor;
+
+  /// 연결 안 됨 띠의 문구. 없으면 기본 문구
+  String? get hostMessage {
+    final s = supervisor;
+    if (s == null) return null;
+    if (s.state == HostState.starting || s.state == HostState.checking) return '호스트를 켜는 중이에요…';
+    return s.message;
+  }
+
+  String? get hostLogTail {
+    final tail = supervisor?.logTail;
+    return tail == null || tail.isEmpty ? null : tail;
+  }
 
   /// 팀 호스트: 로그인 · 프로젝트 · 채널 · 팀 채팅 · 매니저 · 모델 상태. 서버 호스트에 붙이면 여러 PC 가 같은 팀 채팅을 본다
   final HostClient client;
@@ -51,6 +68,8 @@ class ChatController extends ChangeNotifier {
 
   /// 모델 관리 드롭다운: {choice, options, used}. options 가 비면(바꿀 수 없는 호스트) 드롭다운을 숨긴다
   Map<String, dynamic>? modelChoice;
+  Map<String, dynamic>? cliModel;
+  bool get canPickCliModel => cliModel?['available'] == true;
   bool switchingModel = false;
   bool get canSwitchModel => ((modelChoice?['options'] as List?) ?? const []).isNotEmpty;
   Timer? _statusPoll;
@@ -132,6 +151,12 @@ class ChatController extends ChangeNotifier {
   Future<void> checkHost() async {
     checking = true;
     notifyListeners();
+    final s = supervisor;
+    if (s != null) {
+      s.removeListener(notifyListeners);
+      s.addListener(notifyListeners);   // 켜는 중 문구가 바로 보이게
+      await s.ensureRunning();
+    }
     connected = await client.health() && (!split || await local.health());
     if (connected) {
       try {
@@ -279,8 +304,29 @@ class ChatController extends ChangeNotifier {
     } on Exception {
       modelChoice = null; // 예전 호스트(이 API 가 없음)면 드롭다운을 숨긴다
     }
+    try {
+      cliModel = await client.cliModel();
+    } on Exception {
+      cliModel = null;
+    }
     checkingStatus = false;
     notifyListeners();
+  }
+
+  /// CLI 모델을 고른다. 다음 호출부터 쓴다
+  Future<void> setCliModel(String alias) async {
+    switchingModel = true;
+    notifyListeners();
+    try {
+      cliModel = await client.setCliModel(alias);
+    } on Exception catch (e) {
+      status = {
+        ...?status,
+        'model': {...?(status?['model'] as Map?)?.cast<String, dynamic>(), 'ok': false, 'message': 'CLI 모델을 바꾸지 못했어요: $e'},
+      };
+    }
+    switchingModel = false;
+    await refreshStatus();
   }
 
   /// 드롭다운에서 모델을 고른다. 호스트에 저장한 뒤 상태를 다시 읽는다(예전 이름이 남지 않게)

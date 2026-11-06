@@ -114,13 +114,22 @@ class HostClient {
           _u('/demo/reset'), headers: _headers, body: jsonEncode({'numbers': numbers, 'page_ids': pageIds})))
       as Map<String, dynamic>;
 
-  /// 모델 전환(서버 · GPT · 자동): {choice, options: [{id, label, model, where}], used}. 바꿀 수 없는 호스트면 options 가 빈다
+  /// 모델 전환(CLI · 서버 · GPT · 자동): {choice, options: [{id, label, model, where}], used}. 바꿀 수 없는 호스트면 options 가 빈다
   Future<Map<String, dynamic>> modelChoice() async =>
       await _json(_http.get(_u('/model/choice'), headers: _headers)) as Map<String, dynamic>;
 
-  /// 모델을 고른다. 호스트를 다시 켜면 host/.env 의 LLM_DEFAULT 로 돌아간다
+  /// 모델을 고른다. 호스트가 저장해 다음 실행에도 쓴다(host/.env 에 LLM_DEFAULT 가 있으면 그 값이 앞선다)
   Future<Map<String, dynamic>> setModelChoice(String choice) async => await _json(
           _http.put(_u('/model/choice'), headers: _headers, body: jsonEncode({'choice': choice})))
+      as Map<String, dynamic>;
+
+  /// CLI 모델(haiku · sonnet · opus): {available, alias, options}
+  Future<Map<String, dynamic>> cliModel() async =>
+      await _json(_http.get(_u('/model/cli'), headers: _headers)) as Map<String, dynamic>;
+
+  /// CLI 모델을 고른다. 호스트가 저장해 다음 실행에도 쓴다
+  Future<Map<String, dynamic>> setCliModel(String alias) async => await _json(
+          _http.put(_u('/model/cli'), headers: _headers, body: jsonEncode({'alias': alias})))
       as Map<String, dynamic>;
 
   Future<List<dynamic>> accounts() async => await _json(_http.get(_u('/accounts'), headers: _headers)) as List;

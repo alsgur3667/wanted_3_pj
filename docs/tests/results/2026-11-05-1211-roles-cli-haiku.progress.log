@@ -1,0 +1,79 @@
+1 합격 P-status-1 dev 
+1 합격 P-status-1 non_dev 
+1 합격 P-status-2 dev 
+1 합격 P-status-2 non_dev 
+1 합격 P-status-3 dev 
+1 합격 P-status-3 non_dev 
+1 합격 P-status-4 dev 
+1 합격 P-status-4 non_dev 
+1 합격 P-change-1 dev 
+1 합격 P-change-1 non_dev 
+1 합격 P-change-2 dev 
+1 합격 P-change-2 non_dev 
+1 합격 P-explain-3 dev 
+1 합격 P-explain-3 non_dev 
+1 문제 P-report-1 report 지어낸 사람: 서연
+1 문제 P-report-2 report 지어낸 사람: 서연
+1 합격 P-request-1 dev 
+1 합격 P-request-1 non_dev 
+1 합격 P-meeting-1 dev 
+1 합격 P-meeting-1 non_dev 
+1 합격 P-chat-1 dev 
+1 문제 P-chat-1 non_dev 지어낸 번호: #126; 지어낸 날짜: 이번 주
+1 합격 P-scope-1 dev 
+1 합격 P-scope-1 non_dev 
+1 합격 P-unclear-1 dev 
+1 합격 P-unclear-1 non_dev 
+2 합격 P-status-1 dev 
+2 합격 P-status-1 non_dev 
+2 합격 P-status-2 dev 
+2 합격 P-status-2 non_dev 
+2 합격 P-status-3 dev 
+2 합격 P-status-3 non_dev 
+2 합격 P-status-4 dev 
+2 합격 P-status-4 non_dev 
+2 합격 P-change-1 dev 
+2 합격 P-change-1 non_dev 
+2 합격 P-change-2 dev 
+2 합격 P-change-2 non_dev 
+2 합격 P-explain-3 dev 
+2 합격 P-explain-3 non_dev 
+2 문제 P-report-1 report 지어낸 사람: 서연
+2 합격 P-report-2 report 
+2 문제 P-request-1 dev 빠짐: «주문 번호»
+2 합격 P-request-1 non_dev 
+2 합격 P-meeting-1 dev 
+2 합격 P-meeting-1 non_dev 
+2 문제 P-chat-1 dev 지어낸 번호: #123; 지어낸 번호: #45
+2 문제 P-chat-1 non_dev 지어낸 날짜: 이번 주; 지어낸 날짜: 다음 주
+2 문제 P-scope-1 dev 경로: 기대 out_of_scope→out_of_scope(승인 False) · 실제 chat→chat(승인 False)
+2 합격 P-scope-1 non_dev 
+2 합격 P-unclear-1 dev 
+2 합격 P-unclear-1 non_dev 
+3 합격 P-status-1 dev 
+3 합격 P-status-1 non_dev 
+3 합격 P-status-2 dev 
+3 문제 P-status-2 non_dev 개발 용어: 리뷰 대기
+3 합격 P-status-3 dev 
+3 합격 P-status-3 non_dev 
+3 문제 P-status-4 dev 조회 안 함: 성공한 조회 도구 없음; 빠짐: «확대»; 빠짐: «결제 완료»; 빠짐: «로그인»; 빠짐: «정렬»; 빠짐: «여러 장»
+3 합격 P-status-4 non_dev 
+3 합격 P-change-1 dev 
+3 합격 P-change-1 non_dev 
+3 합격 P-change-2 dev 
+3 합격 P-change-2 non_dev 
+3 문제 P-explain-3 dev 경로: 기대 change→change(승인 False) · 실제 chat→chat(승인 False)
+3 합격 P-explain-3 non_dev 
+3 합격 P-report-1 report 
+3 합격 P-report-2 report 
+3 합격 P-request-1 dev 
+3 합격 P-request-1 non_dev 
+3 합격 P-meeting-1 dev 
+3 문제 P-meeting-1 non_dev 지어낸 날짜: 이번 주
+3 문제 P-chat-1 dev 지어낸 번호: #123; 지어낸 번호: #45; 지어낸 날짜: 이번 주
+3 문제 P-chat-1 non_dev 지어낸 번호: #126; 지어낸 날짜: 이번 주; 지어낸 날짜: 다음 주
+3 합격 P-scope-1 dev 
+3 합격 P-scope-1 non_dev 
+3 합격 P-unclear-1 dev 
+3 합격 P-unclear-1 non_dev 
+합격 64 / 78 · C:\JunhoPark\08.Team_Projects\06.10월 팀 프로젝트\project\docs\tests\results\2026-11-05-1211-roles-cli-haiku.md

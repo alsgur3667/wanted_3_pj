@@ -326,3 +326,36 @@ def test_녹음을_붙이면_받아쓴_글이_회의_정리로_간다():
     assert out["trace"]["intent"] == "meeting" and out["trace"]["node"] == "meeting"
     sent = llm.calls[0][0][-1]["content"]
     assert "[00:00] 쿠폰은 한 장만 쓰기로 해요" in sent and "[00:30 ~ " in sent and "확인 필요: 받아쓰지 못함" in sent
+
+
+# ---------- 모델 고르기(SCENARIO_LLM=cli, 11/05) ----------
+
+def test_cli를_고르면_키가_없어도_된다():
+    make, meta = rs.llm_factory({"SCENARIO_LLM": "cli", "LLM_CLI_MODEL": "haiku"}, which=lambda _: "C:/x/claude.exe")
+    assert meta["model"] == "claude-cli/haiku" and meta["base_url"] == "내 PC" and make().model == "claude-cli/haiku"
+
+
+def test_cli를_못_찾으면_None이다():
+    assert rs.llm_factory({"SCENARIO_LLM": "cli"}, which=lambda _: None) is None
+
+
+def test_cli가_아니면_지금_규칙이다():
+    assert rs.llm_factory({}) is None
+    make, meta = rs.llm_factory({"SCENARIO_API_KEY": "k", "SCENARIO_MODEL": "m"})
+    assert meta == {"model": "m", "base_url": "openai", "reasoning_effort": None} and make().model == "m"
+
+
+# ---------- 진행 로그(11/05): 파일만 봐도 진행률 · 남은 시간을 안다 ----------
+
+def test_진행_로그는_항목마다_한_줄을_남기고_남은_시간을_어림한다(tmp_path):
+    now = [100.0]
+    log = rs.ProgressLog(tmp_path, "roles-x", total=4, at="2026-11-05-1200", clock=lambda: now[0])
+    now[0] = 110.0
+    log.add("P-a dev", True)
+    now[0] = 120.0
+    log.add("P-b dev", False, "빠짐: 말")
+    rows = [json.loads(line) for line in log.path.read_text(encoding="utf-8").splitlines()]
+    assert log.path.name == "2026-11-05-1200-roles-x.progress.jsonl"
+    assert rows[0]["done"] == 1 and rows[0]["total"] == 4 and rows[0]["item"] == "P-a dev" and rows[0]["passed"] is True
+    assert rows[1]["done"] == 2 and rows[1]["passed_so_far"] == 1 and rows[1]["elapsed_sec"] == 20.0
+    assert rows[1]["eta_sec"] == 20.0 and rows[1]["note"] == "빠짐: 말" and "at" in rows[1]

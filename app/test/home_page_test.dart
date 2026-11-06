@@ -1,3 +1,4 @@
+import 'package:agent_desktop/host/host_supervisor.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -179,6 +180,71 @@ void main() {
     expect(host.modelChoice['choice'], 'gpt');
     expect(find.text('gpt-5.6-luna'), findsWidgets);        // 카드 · 왼쪽 상태 줄의 모델 이름도 바로 바뀐다
     expect(find.text('qwen'), findsNothing);
+  });
+
+  testWidgets('CLI가 있으면 CLI 모델 드롭다운이 보이고 고르면 호스트에 저장한다', (tester) async {
+    final host = FakeHost()..cliModel = {'available': true, 'alias': 'haiku', 'options': ['haiku', 'sonnet', 'opus']};
+    final ctrl = await pump(tester, host);
+    await ctrl.chooseAccount('hyunwoo');
+    await tester.pumpAndSettle();
+    expect(find.text('CLI 모델'), findsOneWidget);
+    await tester.tap(find.text('빠르고 작음 (haiku)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('기본 (sonnet)').last);
+    await tester.pumpAndSettle();
+    expect(host.cliModel['alias'], 'sonnet');
+  });
+
+  testWidgets('CLI가 없으면 CLI 모델 드롭다운이 없다', (tester) async {
+    final ctrl = await pump(tester, FakeHost());
+    await ctrl.chooseAccount('hyunwoo');
+    await tester.pumpAndSettle();
+    expect(find.text('CLI 모델'), findsNothing);
+  });
+
+  testWidgets('자동에서 CLI가 답했으면 마지막 답에 CLI가 보인다', (tester) async {
+    final host = FakeHost()..modelChoice = {
+      'choice': 'auto',
+      'used': 'cli',
+      'options': [
+        {'id': 'cli', 'label': '내 Claude CLI', 'model': 'claude-cli/haiku', 'where': '내 PC'},
+        {'id': 'auto', 'label': '자동', 'model': null, 'where': null},
+      ],
+    };
+    final ctrl = await pump(tester, host);
+    await ctrl.chooseAccount('hyunwoo');
+    await tester.pumpAndSettle();
+    expect(find.text('마지막 답: CLI'), findsOneWidget);
+  });
+
+  testWidgets('호스트를 못 켜면 이유가 띠에 보이고 자세히에서 기록을 본다', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final host = FakeHost()..healthy = false;
+    final ctrl = ChatController(
+      HostClient(client: host.client),
+      pollEvery: null,
+      supervisor: HostSupervisor(
+        'http://127.0.0.1:8765',
+        probe: () async => HostProbe.down,
+        findHost: () => 'C:/h',
+        pythonExists: (_) => true,
+        start: (_, __) async {},
+        readLog: () async => 'Traceback: 원인',
+        delay: () async {},
+        attempts: 1,
+      ),
+    );
+    await tester.pumpWidget(MaterialApp(
+      theme: buildTheme(Brightness.light),
+      home: HomePage(controller: ctrl, openSettings: (_) async {}),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('제때 켜지지'), findsOneWidget);
+    await tester.tap(find.text('자세히'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Traceback: 원인'), findsOneWidget);
   });
 
   testWidgets('모델을 바꿀 수 없는 호스트면 드롭다운이 없다', (tester) async {

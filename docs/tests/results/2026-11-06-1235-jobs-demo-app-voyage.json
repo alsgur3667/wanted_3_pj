@@ -1,0 +1,710 @@
+{
+ "at": "2026-11-06-1235",
+ "repo": "pjh6954/quiet-space-voyage",
+ "condition": {
+  "designer": "opus",
+  "worker": "sonnet",
+  "judge": "haiku",
+  "acceptance_first_run": "haiku",
+  "acceptance_after_fix": "opus"
+ },
+ "runner_commits": {
+  "first_run": "a17a5f5",
+  "acceptance_fix": "0eb44b7",
+  "approve_and_link": "8877f52",
+  "commit_title": "cf38bb3"
+ },
+ "main_log": [
+  "8f221c9 [작업 issue-17-d81d7639] 완료: 지도 · 일지 · 좁은 화면의 글자를 다듬는다 (#19)",
+  "15e826f 풍경 색을 설명과 맞추고 별의 강을 띠로 그린다 (#18)",
+  "3346bc4 지도에서 별을 골라 천천히 여행한다 (#15)",
+  "345ed49 [작업 issue-5-b82500bc] 완료: 풍경을 WebGL 로 그린다 (#14)",
+  "7769412 작업 issue-4-9d71dc6b: 남은 변경 (#13)",
+  "1ea9d9d 작업 issue-3-66703f19: 남은 변경 (#12)",
+  "169dde3 작업 issue-2-c4864d14: 남은 변경 (#11)",
+  "424bc08 작업 issue-1-ba0ebe37: 남은 변경 (#10)",
+  "e32d495 뼈대를 올린다"
+ ],
+ "jobs": [
+  {
+   "issue": 1,
+   "job": "issue-1-e92c10ef",
+   "status": "gave_up",
+   "attempts": 3,
+   "pr": 7,
+   "pr_state": "CLOSED",
+   "qa_total": null,
+   "calls": 8,
+   "turns": 29,
+   "model_sec": 228,
+   "wall_sec": 254,
+   "caught": [
+    {
+     "attempt": 1,
+     "step": "qa",
+     "note": "QA 실패: test_output_is_identical_across_processes_with_different_hash_seeds"
+    },
+    {
+     "attempt": 2,
+     "step": "qa",
+     "note": "QA 실패: test_output_is_identical_across_processes_with_different_hash_seeds"
+    },
+    {
+     "attempt": 3,
+     "step": "qa",
+     "note": "QA 실패: test_output_is_identical_across_processes_with_different_hash_seeds"
+    }
+   ],
+   "arbitrated": 0,
+   "denied": [
+    "{\"tool_name\": \"Bash\", \"tool_use_id\": \"toolu_01YLFurdB2htf6ysSQaHmQQA\", \"tool_input\": {\"command\": \"git -c user.email=pjh6954@gmail.com -c user.name=user commit -",
+    "{\"tool_name\": \"Bash\", \"tool_use_id\": \"toolu_01DG6fEVSfZBDQAjWjomcpYp\", \"tool_input\": {\"command\": \"git -c user.name=agent-host -c user.email=agent-host@example.i"
+   ],
+   "models": {
+    "design": {
+     "requested": "opus",
+     "actual": "claude-opus-5-5",
+     "calls": 1,
+     "turns": 7,
+     "sec": 43.4
+    },
+    "acceptance": {
+     "requested": "haiku",
+     "actual": "claude-haiku-5-5",
+     "calls": 1,
+     "turns": 4,
+     "sec": 38.6
+    },
+    "implement": {
+     "requested": "sonnet",
+     "actual": "claude-sonnet-5-5",
+     "calls": 3,
+     "turns": 14,
+     "sec": 95.6
+    },
+    "review": {
+     "requested": "haiku",
+     "actual": "claude-haiku-5-5",
+     "calls": 3,
+     "turns": 4,
+     "sec": 50.7
+    }
+   }
+  },
+  {
+   "issue": 1,
+   "job": "issue-1-ba0ebe37",
+   "status": "done",
+   "attempts": 1,
+   "pr": 10,
+   "pr_state": "MERGED",
+   "qa_total": 82,
+   "calls": 4,
+   "turns": 16,
+   "model_sec": 237,
+   "wall_sec": 1197,
+   "caught": [],
+   "arbitrated": 0,
+   "denied": [
+    "{\"tool_name\": \"Bash\", \"tool_use_id\": \"toolu_01KqngRgwcVx8ZnUEm1djspK\", \"tool_input\": {\"command\": \"git -c user.email=pjh6954@gmail.com -c user.name=user commit -"
+   ],
+   "models": {
+    "design": {
+     "requested": "opus",
+     "actual": "claude-opus-5-5",
+     "calls": 1,
+     "turns": 7,
+     "sec": 48.3
+    },
+    "acceptance": {
+     "requested": "opus",
+     "actual": "claude-opus-5-5",
+     "calls": 1,
+     "turns": 3,
+     "sec": 116.6
+    },
+    "implement": {
+     "requested": "sonnet",
+     "actual": "claude-sonnet-5-5",
+     "calls": 1,
+     "turns": 5,
+     "sec": 51.0
+    },
+    "review": {
+     "requested": "haiku",
+     "actual": "claude-haiku-5-5",
+     "calls": 1,
+     "turns": 1,
+     "sec": 20.8
+    }
+   }
+  },
+  {
+   "issue": 2,
+   "job": "issue-2-25ea4d12",
+   "status": "gave_up",
+   "attempts": 3,
+   "pr": 8,
+   "pr_state": "CLOSED",
+   "qa_total": null,
+   "calls": 8,
+   "turns": 30,
+   "model_sec": 336,
+   "wall_sec": 412,
+   "caught": [
+    {
+     "attempt": 1,
+     "step": "qa",
+     "note": "QA 실패: test_same_seed_same_result_across_processes"
+    },
+    {
+     "attempt": 2,
+     "step": "qa",
+     "note": "QA 실패: test_same_seed_same_result_across_processes"
+    },
+    {
+     "attempt": 3,
+     "step": "qa",
+     "note": "QA 실패: test_same_seed_same_result_across_processes"
+    }
+   ],
+   "arbitrated": 0,
+   "denied": [
+    "{\"tool_name\": \"Bash\", \"tool_use_id\": \"toolu_0177HKc9CywniBUR6azDj8EU\", \"tool_input\": {\"command\": \"git -c user.email=pjh6954@gmail.com -c user.name=user commit -"
+   ],
+   "models": {
+    "design": {
+     "requested": "opus",
+     "actual": "claude-opus-5-5",
+     "calls": 1,
+     "turns": 8,
+     "sec": 49.3
+    },
+    "acceptance": {
+     "requested": "haiku",
+     "actual": "claude-haiku-5-5",
+     "calls": 1,
+     "turns": 2,
+     "sec": 24.4
+    },
+    "implement": {
+     "requested": "sonnet",
+     "actual": "claude-sonnet-5-5",
+     "calls": 3,
+     "turns": 15,
+     "sec": 162.8
+    },
+    "review": {
+     "requested": "haiku",
+     "actual": "claude-haiku-5-5",
+     "calls": 3,
+     "turns": 5,
+     "sec": 99.0
+    }
+   }
+  },
+  {
+   "issue": 2,
+   "job": "issue-2-c4864d14",
+   "status": "done",
+   "attempts": 1,
+   "pr": 11,
+   "pr_state": "MERGED",
+   "qa_total": 806,
+   "calls": 4,
+   "turns": 20,
+   "model_sec": 294,
+   "wall_sec": 893,
+   "caught": [],
+   "arbitrated": 0,
+   "denied": [
+    "{\"tool_name\": \"Bash\", \"tool_use_id\": \"toolu_01BkTJ8u5f6rt5Xf53AXDDEh\", \"tool_input\": {\"command\": \"git -c user.email=pjh6954@gmail.com -c user.name=worker commit"
+   ],
+   "models": {
+    "design": {
+     "requested": "opus",
+     "actual": "claude-opus-5-5",
+     "calls": 1,
+     "turns": 7,
+     "sec": 60.5
+    },
+    "acceptance": {
+     "requested": "opus",
+     "actual": "claude-opus-5-5",
+     "calls": 1,
+     "turns": 6,
+     "sec": 128.6
+    },
+    "implement": {
+     "requested": "sonnet",
+     "actual": "claude-sonnet-5-5",
+     "calls": 1,
+     "turns": 6,
+     "sec": 66.5
+    },
+    "review": {
+     "requested": "haiku",
+     "actual": "claude-haiku-5-5",
+     "calls": 1,
+     "turns": 1,
+     "sec": 38.2
+    }
+   }
+  },
+  {
+   "issue": 3,
+   "job": "issue-3-091f2032",
+   "status": "gave_up",
+   "attempts": 3,
+   "pr": 9,
+   "pr_state": "CLOSED",
+   "qa_total": null,
+   "calls": 8,
+   "turns": 33,
+   "model_sec": 288,
+   "wall_sec": 353,
+   "caught": [
+    {
+     "attempt": 1,
+     "step": "qa",
+     "note": "QA 실패: test_failed_write_keeps_old_file_and_leaves_no_temp[json.dumps], test_failed_write_keeps_old_file_and_leaves_no_temp[os.write]"
+    },
+    {
+     "attempt": 2,
+     "step": "qa",
+     "note": "QA 실패: test_failed_write_keeps_old_file_and_leaves_no_temp[json.dump]"
+    },
+    {
+     "attempt": 3,
+     "step": "qa",
+     "note": "QA 실패: test_failed_write_keeps_old_file_and_leaves_no_temp[json.dumps], test_failed_write_keeps_old_file_and_leaves_no_temp[os.write]"
+    }
+   ],
+   "arbitrated": 0,
+   "denied": [
+    "{\"tool_name\": \"Bash\", \"tool_use_id\": \"toolu_01FBgsuA8qk6xXWieo1PoHLK\", \"tool_input\": {\"command\": \"git -c user.email=pjh6954@gmail.com -c user.name=user commit -",
+    "{\"tool_name\": \"Bash\", \"tool_use_id\": \"toolu_01EwEK5tMoAgdjLAMxXhMBk8\", \"tool_input\": {\"command\": \"git -c user.email=pjh6954@gmail.com -c user.name=user commit -",
+    "{\"tool_name\": \"Bash\", \"tool_use_id\": \"toolu_018EYrXRYkTQKzC8odVCNxQk\", \"tool_input\": {\"command\": \"git -c user.email=pjh6954@gmail.com -c user.name=user commit -"
+   ],
+   "models": {
+    "design": {
+     "requested": "opus",
+     "actual": "claude-opus-5-5",
+     "calls": 1,
+     "turns": 8,
+     "sec": 37.8
+    },
+    "acceptance": {
+     "requested": "haiku",
+     "actual": "claude-haiku-5-5",
+     "calls": 1,
+     "turns": 5,
+     "sec": 45.9
+    },
+    "implement": {
+     "requested": "sonnet",
+     "actual": "claude-sonnet-5-5",
+     "calls": 3,
+     "turns": 17,
+     "sec": 147.1
+    },
+    "review": {
+     "requested": "haiku",
+     "actual": "claude-haiku-5-5",
+     "calls": 3,
+     "turns": 3,
+     "sec": 57.1
+    }
+   }
+  },
+  {
+   "issue": 3,
+   "job": "issue-3-66703f19",
+   "status": "done",
+   "attempts": 1,
+   "pr": 12,
+   "pr_state": "MERGED",
+   "qa_total": 64,
+   "calls": 4,
+   "turns": 22,
+   "model_sec": 289,
+   "wall_sec": 508,
+   "caught": [],
+   "arbitrated": 0,
+   "denied": [
+    "{\"tool_name\": \"Bash\", \"tool_use_id\": \"toolu_0119WsWqMxHuterfevZqJcq7\", \"tool_input\": {\"command\": \"git -c user.email=pjh6954@gmail.com -c user.name=user commit -"
+   ],
+   "models": {
+    "design": {
+     "requested": "opus",
+     "actual": "claude-opus-5-5",
+     "calls": 1,
+     "turns": 7,
+     "sec": 36.2
+    },
+    "acceptance": {
+     "requested": "opus",
+     "actual": "claude-opus-5-5",
+     "calls": 1,
+     "turns": 7,
+     "sec": 169.9
+    },
+    "implement": {
+     "requested": "sonnet",
+     "actual": "claude-sonnet-5-5",
+     "calls": 1,
+     "turns": 7,
+     "sec": 65.0
+    },
+    "review": {
+     "requested": "haiku",
+     "actual": "claude-haiku-5-5",
+     "calls": 1,
+     "turns": 1,
+     "sec": 17.8
+    }
+   }
+  },
+  {
+   "issue": 4,
+   "job": "issue-4-9d71dc6b",
+   "status": "done",
+   "attempts": 1,
+   "pr": 13,
+   "pr_state": "MERGED",
+   "qa_total": 171,
+   "calls": 4,
+   "turns": 37,
+   "model_sec": 545,
+   "wall_sec": 954,
+   "caught": [],
+   "arbitrated": 0,
+   "denied": [
+    "{\"tool_name\": \"Bash\", \"tool_use_id\": \"toolu_01N1oPAeUVMFEPHm6sZzuizP\", \"tool_input\": {\"command\": \"git -c user.email=pjh6954@gmail.com -c user.name=\\\"pjh6954\\\" c"
+   ],
+   "models": {
+    "design": {
+     "requested": "opus",
+     "actual": "claude-opus-5-5",
+     "calls": 1,
+     "turns": 10,
+     "sec": 76.3
+    },
+    "acceptance": {
+     "requested": "opus",
+     "actual": "claude-opus-5-5",
+     "calls": 1,
+     "turns": 9,
+     "sec": 227.6
+    },
+    "implement": {
+     "requested": "sonnet",
+     "actual": "claude-sonnet-5-5",
+     "calls": 1,
+     "turns": 13,
+     "sec": 196.0
+    },
+    "review": {
+     "requested": "haiku",
+     "actual": "claude-haiku-5-5",
+     "calls": 1,
+     "turns": 5,
+     "sec": 45.3
+    }
+   }
+  },
+  {
+   "issue": 5,
+   "job": "issue-5-b82500bc",
+   "status": "done",
+   "attempts": 2,
+   "pr": 14,
+   "pr_state": "MERGED",
+   "qa_total": 32,
+   "calls": 6,
+   "turns": 42,
+   "model_sec": 660,
+   "wall_sec": 1002,
+   "caught": [
+    {
+     "attempt": 1,
+     "step": "review",
+     "note": "리뷰 지적: FIX\n`web/scene.js` 의 `ringed_planet` 분기에서 고리 감쇠 식이 GLSL 정의역을 벗어난다.\n\n- **위치:** `web/scene.js` 의 `ring *= 1.0 - 0.8 * exp(-pow((e - 1.78) / 0.03, 2.0));` 줄.\n- **문제:** `e < 1.78` 인 구간, 즉 고리 안쪽 절반(`e` 1.35~1.78)에서 `pow` 의 밑이 음수가 된다. GLSL ES 1.00 에서 음수 밑의 `pow` 결과는 정의되지 않는다. 드라이버가 NaN 을 내면 그 픽셀이 N"
+    }
+   ],
+   "arbitrated": 0,
+   "denied": [],
+   "models": {
+    "design": {
+     "requested": "opus",
+     "actual": "claude-opus-5-5",
+     "calls": 1,
+     "turns": 10,
+     "sec": 76.4
+    },
+    "acceptance": {
+     "requested": "opus",
+     "actual": "claude-opus-5-5",
+     "calls": 1,
+     "turns": 9,
+     "sec": 197.0
+    },
+    "implement": {
+     "requested": "sonnet",
+     "actual": "claude-sonnet-5-5",
+     "calls": 2,
+     "turns": 13,
+     "sec": 263.4
+    },
+    "review": {
+     "requested": "haiku",
+     "actual": "claude-haiku-5-5",
+     "calls": 2,
+     "turns": 10,
+     "sec": 123.1
+    }
+   }
+  },
+  {
+   "issue": 6,
+   "job": "issue-6-587d7f71",
+   "status": "done",
+   "attempts": 1,
+   "pr": 15,
+   "pr_state": "MERGED",
+   "qa_total": 58,
+   "calls": 4,
+   "turns": 47,
+   "model_sec": 538,
+   "wall_sec": 1028,
+   "caught": [],
+   "arbitrated": 0,
+   "denied": [],
+   "models": {
+    "design": {
+     "requested": "opus",
+     "actual": "claude-opus-5-5",
+     "calls": 1,
+     "turns": 13,
+     "sec": 53.5
+    },
+    "acceptance": {
+     "requested": "opus",
+     "actual": "claude-opus-5-5",
+     "calls": 1,
+     "turns": 13,
+     "sec": 188.8
+    },
+    "implement": {
+     "requested": "sonnet",
+     "actual": "claude-sonnet-5-5",
+     "calls": 1,
+     "turns": 13,
+     "sec": 264.0
+    },
+    "review": {
+     "requested": "haiku",
+     "actual": "claude-haiku-5-5",
+     "calls": 1,
+     "turns": 8,
+     "sec": 31.9
+    }
+   }
+  },
+  {
+   "issue": 16,
+   "job": "issue-16-39fc70e0",
+   "status": "done",
+   "attempts": 1,
+   "pr": 18,
+   "pr_state": "MERGED",
+   "qa_total": 14,
+   "calls": 4,
+   "turns": 29,
+   "model_sec": 950,
+   "wall_sec": 2051,
+   "caught": [],
+   "arbitrated": 0,
+   "denied": [],
+   "models": {
+    "design": {
+     "requested": "opus",
+     "actual": "claude-opus-5-5",
+     "calls": 1,
+     "turns": 11,
+     "sec": 93.2
+    },
+    "acceptance": {
+     "requested": "opus",
+     "actual": "claude-opus-5-5",
+     "calls": 1,
+     "turns": 8,
+     "sec": 741.7
+    },
+    "implement": {
+     "requested": "sonnet",
+     "actual": "claude-sonnet-5-5",
+     "calls": 1,
+     "turns": 6,
+     "sec": 69.1
+    },
+    "review": {
+     "requested": "haiku",
+     "actual": "claude-haiku-5-5",
+     "calls": 1,
+     "turns": 4,
+     "sec": 46.2
+    }
+   }
+  },
+  {
+   "issue": 17,
+   "job": "issue-17-d81d7639",
+   "status": "done",
+   "attempts": 2,
+   "pr": 19,
+   "pr_state": "MERGED",
+   "qa_total": 20,
+   "calls": 6,
+   "turns": 45,
+   "model_sec": 444,
+   "wall_sec": 1013,
+   "caught": [
+    {
+     "attempt": 1,
+     "step": "review",
+     "note": "리뷰 지적: FIX\n- 결함: `web/index.html:41-42` 에서 `#info` 와 `#memo` 가 둘 다 `left:16px; right:16px; bottom:96px` 로 같은 자리에 놓인다. `#memo` 는 `web/app.js:203-206` 의 `머물기` 단추로 열린다. 600px 이하 화면에서 `머물기` 를 누르면 `남기기` 단추와 입력칸이 풍경 설명(`#star-desc`)의 마지막 줄 위에 겹친다. 두 요소 모두 `position: fixed` 이고 z-index 가 없어 뒤에 있는 `#memo` 가 "
+    }
+   ],
+   "arbitrated": 0,
+   "denied": [
+    "{\"tool_name\": \"Glob\", \"tool_use_id\": \"toolu_01UD8JQoJxt94BPy8HuntNXr\", \"tool_input\": {\"pattern\": \"node*.exe\", \"path\": \"C:\\\\Program Files\\\\nodejs\"}}",
+    "{\"tool_name\": \"Glob\", \"tool_use_id\": \"toolu_01Dnd5QX9T286UNfzgQd9BgP\", \"tool_input\": {\"pattern\": \"**/node.exe\", \"path\": \"C:\\\\Users\\\\user\\\\AppData\\\\Local\"}}",
+    "{\"tool_name\": \"Glob\", \"tool_use_id\": \"toolu_01CEbQSrcqznVigz4T8DzqDA\", \"tool_input\": {\"pattern\": \"**/site-packages/playwright/__init__.py\", \"path\": \"C:\\\\Users\\\\"
+   ],
+   "models": {
+    "design": {
+     "requested": "opus",
+     "actual": "claude-opus-5-5",
+     "calls": 1,
+     "turns": 11,
+     "sec": 48.5
+    },
+    "acceptance": {
+     "requested": "opus",
+     "actual": "claude-opus-5-5",
+     "calls": 1,
+     "turns": 13,
+     "sec": 220.4
+    },
+    "implement": {
+     "requested": "sonnet",
+     "actual": "claude-sonnet-5-5",
+     "calls": 2,
+     "turns": 15,
+     "sec": 119.4
+    },
+    "review": {
+     "requested": "haiku",
+     "actual": "claude-haiku-5-5",
+     "calls": 2,
+     "turns": 6,
+     "sec": 55.8
+    }
+   }
+  }
+ ],
+ "e2e": [
+  {
+   "name": "첫 화면에 별 이름과 설명",
+   "ok": true,
+   "extra": "솔누"
+  },
+  {
+   "name": "지도에 별 24개",
+   "ok": true,
+   "extra": "24"
+  },
+  {
+   "name": "지도에 항로",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "name": "지금 위치 표시",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "name": "경로를 따라 한 별씩 이동",
+   "ok": true,
+   "extra": "솔누>다우>숲서>름빛>을겨>구구>비숲>다을>모아 기대 솔누>다우>숲서>름빛>을겨>구구>비숲>다을>모아"
+  },
+  {
+   "name": "별마다 약 8초",
+   "ok": true,
+   "extra": "398,7807,7904,8339,7766,8050,8005,8241"
+  },
+  {
+   "name": "머물기 메모가 201",
+   "ok": true,
+   "extra": "[201]"
+  },
+  {
+   "name": "일지에 메모와 별 이름",
+   "ok": true,
+   "extra": "모아 — 초록 고리가 고요했다11월 6일 12:28"
+  },
+  {
+   "name": "새로 고쳐도 일지가 남는다",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "name": "자동 항해가 이웃 별로 계속 이동",
+   "ok": true,
+   "extra": "솔누,바서,새나,아울"
+  },
+  {
+   "name": "다시 누르면 머문다",
+   "ok": true,
+   "extra": "아울"
+  },
+  {
+   "name": "10초 입력이 없으면 글자와 단추가 사라진다",
+   "ok": true,
+   "extra": "1>0"
+  },
+  {
+   "name": "움직이면 다시 보인다",
+   "ok": true,
+   "extra": "1"
+  },
+  {
+   "name": "이동 중 다른 별을 누르면 그 별로 간다",
+   "ok": true,
+   "extra": "숲래"
+  },
+  {
+   "name": "그 뒤 이전 경로로 튀지 않는다",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "name": "콘솔 오류 없음",
+   "ok": true,
+   "extra": "[]"
+  },
+  {
+   "name": "scene.js 가 없어도 지도가 나온다",
+   "ok": true,
+   "extra": "[]"
+  },
+  {
+   "name": "전화기 폭에서 단추가 화면 안",
+   "ok": true,
+   "extra": "{\"left\":16,\"right\":374,\"width\":390,\"info\":748}"
+  }
+ ],
+ "secret_like_text": false
+}

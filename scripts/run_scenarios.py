@@ -15,6 +15,8 @@
 from __future__ import annotations
 
 import argparse
+import time
+import shutil
 import json
 import os
 import sys
@@ -387,6 +389,50 @@ class _ModelOff:
         yield  # pragma: no cover
 
 
+class ProgressLog:
+    """측정 진행을 항목마다 한 줄씩 남긴다(결과 파일 옆 .progress.jsonl). 도중에 봐도 진행률 · 남은 시간을 안다."""
+
+    def __init__(self, folder: Path, name: str, total: int, at: str | None = None, clock=time.monotonic):
+        at = at or datetime.now().strftime("%Y-%m-%d-%H%M")
+        self.path = Path(folder) / f"{at}-{name}.progress.jsonl"
+        self.total, self.done, self.passed, self._clock = total, 0, 0, clock
+        self._start = clock()
+
+    def add(self, item: str, passed: bool, note: str = "") -> None:
+        self.done += 1
+        self.passed += bool(passed)
+        elapsed = round(self._clock() - self._start, 1)
+        row = {"at": datetime.now().isoformat(timespec="seconds"), "done": self.done, "total": self.total, "item": item,
+               "passed": bool(passed), "passed_so_far": self.passed, "elapsed_sec": elapsed,
+               "eta_sec": round(elapsed / self.done * (self.total - self.done), 1), "note": note}
+        with self.path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def llm_factory(environ, which=shutil.which):
+    """(모델 만들기, 결과에 남길 조건). 쓸 모델이 없으면 None. SCENARIO_LLM=cli 면 키 없이 내 PC CLI, 아니면 SCENARIO_* · OPENAI_*."""
+    if str(HOST) not in sys.path:
+        sys.path.insert(0, str(HOST))
+    if (environ.get("SCENARIO_LLM") or "") == "cli":
+        from agent_host.cli_llm import cli_from_env
+
+        cli = cli_from_env({**environ, "LLM_CLI": ""}, which)
+        if cli is None:
+            return None
+        return (lambda: cli), {"model": cli.model, "base_url": cli.where, "reasoning_effort": None}
+    from agent_host.llm import OpenAILLM
+
+    base = environ.get("SCENARIO_BASE_URL") or environ.get("OPENAI_BASE_URL") or None
+    key = environ.get("SCENARIO_API_KEY") or environ.get("OPENAI_API_KEY")
+    model = environ.get("SCENARIO_MODEL") or environ.get("OPENAI_MODEL")
+    # 추론 모델(예: gpt-5.6-luna)은 chat completions 에서 도구를 쓰려면 none 이어야 한다
+    effort = environ.get("SCENARIO_REASONING_EFFORT") or environ.get("OPENAI_REASONING_EFFORT") or None
+    if not key or not model:
+        return None
+    return (lambda: OpenAILLM(key, model, base, effort)), {"model": model, "base_url": base or "openai",
+                                                            "reasoning_effort": effort}
+
+
 def main(argv: list[str] | None = None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
@@ -402,31 +448,26 @@ def main(argv: list[str] | None = None) -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     sys.path.insert(0, str(HOST))
     import scenarios
-    from agent_host.llm import OpenAILLM
-
-    base = os.environ.get("SCENARIO_BASE_URL") or os.environ.get("OPENAI_BASE_URL") or None
-    key = os.environ.get("SCENARIO_API_KEY") or os.environ.get("OPENAI_API_KEY")
-    model = os.environ.get("SCENARIO_MODEL") or os.environ.get("OPENAI_MODEL")
-    # 추론 모델(예: gpt-5.6-luna)은 chat completions 에서 도구를 쓰려면 none 이어야 한다
-    effort = os.environ.get("SCENARIO_REASONING_EFFORT") or os.environ.get("OPENAI_REASONING_EFFORT") or None
-    if not key or not model:
-        print("SCENARIO_API_KEY · SCENARIO_MODEL(또는 OPENAI_*)를 넣어 주세요")
+    picked = llm_factory(os.environ)
+    if picked is None:
+        print("SCENARIO_API_KEY · SCENARIO_MODEL(또는 OPENAI_*)를 넣거나 SCENARIO_LLM=cli 로 고르고 Claude CLI 를 설치해 주세요")
         return 2
+    make_llm, meta = picked
     items, problems = scenarios.load()
     if problems:
         print("시나리오 형식 문제:", *problems, sep="\n  ")
         return 2
     only = {x for x in a.only.split(",") if x}
+    items = [sc for sc in items if not only or sc["id"] in only]
+    progress = ProgressLog(RESULTS, a.label, len(items))
     scores = []
     for sc in items:
-        if only and sc["id"] not in only:
-            continue
-        llm = _ModelOff() if scenarios.model_off(sc) else OpenAILLM(key, model, base, effort)
+        llm = _ModelOff() if scenarios.model_off(sc) else make_llm()
         result = score(sc, run_one(sc, llm, a.flow))
         scores.append(result)
+        progress.add(sc["id"], result["passed"], "; ".join(result["failures"]))
         print(f"{'통과' if result['passed'] else '실패'} {sc['id']} {'; '.join(result['failures'])}", flush=True)
-    paths = write_results(RESULTS, a.label, scores, {"model": model, "flow": a.flow, "base_url": base or "openai",
-                                                     "reasoning_effort": effort})
+    paths = write_results(RESULTS, a.label, scores, {**meta, "flow": a.flow})
     s = summarize(scores)
     print(f"통과 {s['passed']} / {s['total']} · {paths['md']}")
     if a.upload:

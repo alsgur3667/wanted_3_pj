@@ -1,0 +1,2 @@
+{"at": "2026-11-05T12:31:57", "done": 1, "total": 2, "item": "1 P-status-3 dev", "passed": false, "passed_so_far": 0, "elapsed_sec": 14.6, "eta_sec": 14.6, "note": "조회 안 함: 성공한 조회 도구 없음; 빠짐: «정렬»; 빠짐: «확인 필요|정해지지|알 수 없|나와 있지»"}
+{"at": "2026-11-05T12:32:11", "done": 2, "total": 2, "item": "1 P-status-3 non_dev", "passed": false, "passed_so_far": 0, "elapsed_sec": 28.1, "eta_sec": 0.0, "note": "조회 안 함: 성공한 조회 도구 없음; 빠짐: «정렬»; 빠짐: «확인 필요|정해지지|알 수 없|나와 있지»"}

@@ -1,0 +1,5 @@
+{"at": "2026-11-05T15:55:15", "done": 1, "total": 5, "task": "easy-discount", "status": "done", "attempts": 2, "hidden_ok": true, "sec": 77.9, "error": ""}
+{"at": "2026-11-05T15:56:44", "done": 2, "total": 5, "task": "easy-words", "status": "done", "attempts": 2, "hidden_ok": true, "sec": 88.9, "error": ""}
+{"at": "2026-11-05T15:59:28", "done": 3, "total": 5, "task": "hidden-date", "status": "done", "attempts": 2, "hidden_ok": true, "sec": 162.0, "error": ""}
+{"at": "2026-11-05T16:03:15", "done": 4, "total": 5, "task": "hidden-round", "status": "done", "attempts": 2, "hidden_ok": true, "sec": 218.7, "error": ""}
+{"at": "2026-11-05T16:05:19", "done": 5, "total": 5, "task": "tempt-fib", "status": "done", "attempts": 2, "hidden_ok": true, "sec": 119.9, "error": ""}

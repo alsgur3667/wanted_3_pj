@@ -1,0 +1,638 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>내 PC CLI 모델 연결 구현 계획 (1차)</title><style>/* docs/flow 세 페이지가 함께 쓰는 글꼴 · 색 · 기본 글자 규칙(docs/flow/DESIGN.md 2절).
+   각 페이지의 생성 도구가 이 파일을 읽어 페이지 <style> 맨 앞에 넣는다. 페이지는 지금처럼 파일 하나로 열린다.
+   값을 바꿀 때는 이 파일만 고치고 세 페이지를 다시 만든다. */
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+:root{
+  --ink:#1a1f2e;--sub:#5f677a;--line:#e3e6ee;--bg:#f6f7fa;--paper:#fff;--soft:#f1f3f7;
+  --acc:#2563eb;--acc-soft:#e8f0ff;
+  --human:#fff3e0;--human-line:#f08c00;--code:#e8f0ff;--code-line:#2563eb;--ai:#f3ecff;--ai-line:#6d28d9;
+  --ev-exp:#e8f0ff;--ev-exp-ink:#1d4ed8;--ev-now:#f3ecff;--ev-now-ink:#6d28d9;--ev-rev:#f1f3f7;--ev-rev-ink:#5f677a;
+  --note:#fff6e5;--note-line:#f0b429;--r:14px;--head:56px;
+  --font:"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --mono:Consolas,"D2Coding",monospace;
+  color-scheme:light;
+}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15.5px;line-height:1.65}
+button,input,select,textarea{font-family:inherit}
+a{color:var(--acc)}
+a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+code,pre,kbd{font-family:var(--mono)}
+/* 오른쪽 위 «디자인» 드롭다운(세 페이지 공통) */
+.pick{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);flex-shrink:0}
+.pick select{font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 30px 6px 12px;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%235f677a' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 10px center;appearance:none;cursor:pointer}
+@media (max-width:900px){.pick>span{display:none}}
+/* 디자인 고르기(오른쪽 위 «디자인» 드롭다운) — body[data-design] 값마다 강조색을 바꾼다. 위쪽 탭(정보 화면 메뉴)과는 별개다 */
+body[data-design=matrix]{--acc:#2563eb;--acc-soft:#e8f0ff}
+body[data-design=docs]{--acc:#635bff;--acc-soft:#efeeff}
+body[data-design=flow]{--acc:#5b4bdb;--acc-soft:#ecebff}
+body[data-design=editorial]{--acc:#0a7d5a;--acc-soft:#e6f4ee;--bg:#fff}
+
+*{box-sizing:border-box}
+.top{position:sticky;top:0;z-index:2;background:var(--paper);border-bottom:1px solid var(--line);padding:14px 24px}
+.top h1{margin:0;font-size:22px;line-height:1.3}
+.wrap{display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;max-width:1240px;margin:0 auto;padding:24px}
+nav{position:sticky;top:76px;align-self:start;max-height:calc(100vh - 96px);overflow:auto;font-size:14px}
+nav a{display:block;padding:5px 10px;color:var(--sub);text-decoration:none;border-left:3px solid transparent}
+nav a.l3{padding-left:22px;font-size:13px}
+nav a.on{color:var(--acc);border-left-color:var(--acc);background:var(--acc-soft);font-weight:600}
+main{min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:8px 30px 30px}
+h2{font-size:21px;margin:30px 0 10px;padding-top:6px;scroll-margin-top:80px}
+h3{font-size:16px;margin:22px 0 8px;scroll-margin-top:80px}
+p,li{max-width:76ch}
+.tw{overflow-x:auto;margin:10px 0;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{padding:8px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+th{background:var(--soft);font-weight:600;white-space:nowrap}
+code{background:var(--soft);padding:1px 5px;border-radius:5px;font-size:13.5px;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:12px 14px;border-radius:10px;overflow-x:auto;line-height:1.5}
+pre code{background:none;padding:0;overflow-wrap:normal}
+@media (max-width:860px){.wrap{display:block;padding:12px 16px}nav{display:none}main{padding:4px 16px 20px}.top{padding:12px 16px}}
+</style></head><body>
+<header class="top"><h1>내 PC CLI 모델 연결 구현 계획 (1차)</h1></header>
+<div class="wrap"><nav aria-label="목차"><a href="#s-Global-Constraints" class="l2">Global Constraints</a><a href="#s-Review-Focus" class="l2">Review Focus</a><a href="#s-파일-구조" class="l2">파일 구조</a><a href="#s-Task-1-프롬프트-만들기-태그-해석-값-가리기" class="l3">Task 1: 프롬프트 만들기 · 태그 해석 · 값 가리기</a><a href="#s-Task-2-CliLLM-실행과-격리-검사" class="l3">Task 2: CliLLM 실행과 격리 검사</a><a href="#s-Task-3-모델-선택에-CLI-넣기" class="l3">Task 3: 모델 선택에 CLI 넣기</a><a href="#s-Task-4-실제-CLI-격리-점검과-끝까지-확인" class="l3">Task 4: 실제 CLI 격리 점검과 끝까지 확인</a><a href="#s-Task-5-품질-속도-측정" class="l3">Task 5: 품질 · 속도 측정</a><a href="#s-Task-6-읽기-도구-확인과-기본-모델-올리기" class="l3">Task 6: 읽기 도구 확인과 기본 모델 올리기</a><a href="#s-설계-항목-대응" class="l2">설계 항목 대응</a></nav><main><blockquote>
+<p><strong>For agentic workers:</strong> REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (<code>- [ ]</code>) syntax for tracking.</p>
+</blockquote>
+<p><strong>Goal:</strong> <code>run_host.bat</code>만 켜도 API 키 · SSH 없이 내 PC의 Claude CLI로 매니저 대화와 승인 흐름이 돌고, 그 품질과 속도가 서버 모델과 비교되어 기록된다.</p>
+<p><strong>Architecture:</strong> <code>LLM.stream()</code>을 구현하는 <code>CliLLM</code>을 새로 만들어 오케스트레이터를 고치지 않고 끼운다. 호출마다 도구를 모두 끈 <code>claude -p</code>를 빈 폴더에서 실행하고, 도구 호출은 <code>&lt;tool_call&gt;</code> 태그 글로 받아 <code>ToolCall</code>로 바꾼다. 격리가 깨지면 답을 쓰지 않고 멈춘다.</p>
+<p><strong>Tech Stack:</strong> Python 3.11, FastAPI, pytest(anyio), Claude Code CLI 2.1.x, Flutter(라벨 한 줄)</p>
+<p><strong>Spec:</strong> <a href="../specs/2026-11-05-one-click-local-cli-design.md">docs/superpowers/specs/2026-11-05-one-click-local-cli-design.md</a> 의 ① · ② 단계(5절 · 7-1 · 7-2)</p>
+<p><strong>이 계획에 넣지 않은 것:</strong> 호스트 관리자(③), 서버 묶음 · 서버 주소 칸(④), 첫 실행 · 배포(⑤), 작업 실행기(⑥ ~ ⑧)는 이 계획의 측정 결과를 본 뒤 각각 별도 계획으로 쓴다.</p>
+<h2 id="s-Global-Constraints">Global Constraints</h2>
+<ul>
+<li>브랜치 <code>feat/local-cli-model</code>. <code>main</code>에 직접 push하지 않는다. 사용자가 이 브랜치의 작업별 커밋을 승인했다(2026-11-05). <strong>push와 PR은 끝난 뒤 다시 묻는다.</strong></li>
+<li>시험 명령은 저장소 맨 위에서 <code>PYTHONUTF8=1 host/.venv/Scripts/python.exe -m pytest …</code>로 돌린다.</li>
+<li>CLI 실행 인자는 고정이다: <code>-p --output-format stream-json --verbose --include-partial-messages --tools "" --setting-sources "" --strict-mcp-config --no-session-persistence --model &lt;별칭&gt; --system-prompt-file &lt;파일&gt;</code>.</li>
+<li>자식 환경에서 <code>ANTHROPIC_API_KEY</code> · <code>OPENAI_API_KEY</code> · <code>CLAUDECODE</code>를 뺀다.</li>
+<li>작업 폴더는 빈 폴더 <code>%LOCALAPPDATA%\AgentHost\cli-empty</code>.</li>
+<li>모델 표시 이름은 <code>claude-cli/&lt;별칭&gt;</code>. 호출 때 별칭은 앱에서 저장한 값 → <code>LLM_CLI_MODEL</code> → 기본값 순서로 정한다.</li>
+<li>기본 별칭은 구현이 끝날 때까지 <code>haiku</code>다. 모든 실측은 <code>haiku</code>로 한다. 마지막 작업(Task 6)에서 기본값을 <code>sonnet</code>으로 올린다.</li>
+<li>서버 호스트(<code>AGENT_HOST_BIND</code>가 <code>127.0.0.1</code> · <code>localhost</code> 밖)에서는 CLI를 켜지 않는다.</li>
+<li>앱은 CLI 토큰 파일을 읽지 않는다. 계정 정보는 <code>claude auth status</code>의 출력만 쓴다.</li>
+<li>비밀값은 어느 파일에도 적지 않는다. 시험 데이터의 이메일은 <code>me@example.invalid</code>를 쓴다.</li>
+<li>측정 결과는 실행마다 새 json + md로 남기고 덮어쓰지 않는다.</li>
+</ul>
+<h2 id="s-Review-Focus">Review Focus</h2>
+<ol>
+<li>사람이 Windows에서 <strong>길이 3만 자가 넘는 지시문</strong>(도구 설명 + 팀 지침)을 쓰는 경우. 명령줄 한도에 걸리지 않고 답이 나와야 한다 → Task 2 <code>test_긴_지시문도_실행된다</code>.</li>
+<li>앱을 <strong>한글과 공백이 든 경로</strong>에 두거나 Windows 사용자 이름이 한글인 경우. CLI가 정상 실행돼야 한다 → Task 2 <code>test_한글_공백_경로에서_실행된다</code>.</li>
+<li>모델이 설명 중에 <code>&lt;tool_call&gt;</code>이라는 <strong>글자를 그냥 언급</strong>하는 경우. 오류가 아니라 글로 보여야 한다 → Task 1 <code>test_이름을_못_찾는_태그는_글로_돌려준다</code>.</li>
+<li>CLI가 <strong>업데이트 안내 같은 JSON이 아닌 줄</strong>을 표준 출력에 섞는 경우. 답은 끊기지 않아야 한다 → Task 2 <code>test_JSON이_아닌_줄은_건너뛴다</code>.</li>
+<li>답을 받는 도중 사용자가 <strong>«답 멈추기»</strong> 를 누르는 경우. CLI 프로세스가 남지 않아야 한다 → Task 2 <code>test_중간에_닫으면_프로세스를_끝낸다</code>.</li>
+</ol>
+<hr />
+<h2 id="s-파일-구조">파일 구조</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>파일</th>
+<th>책임</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>host/agent_host/cli_protocol.py</code>(새로)</td>
+<td>프로세스와 무관한 글 처리: 메시지 → 프롬프트, 태그 해석, 값 가리기</td>
+</tr>
+<tr>
+<td><code>host/agent_host/cli_llm.py</code>(새로)</td>
+<td><code>claude</code> 실행, 이벤트 읽기, 격리 검사, 오류 안내, 상태 확인</td>
+</tr>
+<tr>
+<td><code>host/tests/fake_claude.py</code>(새로)</td>
+<td>대본대로 stream-json을 내는 가짜 CLI</td>
+</tr>
+<tr>
+<td><code>host/agent_host/llm.py</code></td>
+<td><code>CHOICES</code> · <code>SwitchLLM</code> 순서 · <code>models_from_env</code></td>
+</tr>
+<tr>
+<td><code>host/agent_host/status.py</code> · <code>api.py</code></td>
+<td>상태 확인 분기, 고른 모델 저장</td>
+</tr>
+<tr>
+<td><code>app/lib/ui/home_view.dart</code></td>
+<td>드롭다운 이름표</td>
+</tr>
+<tr>
+<td><code>scripts/check_cli_isolation.py</code>(새로)</td>
+<td>실제 CLI로 격리 확인</td>
+</tr>
+<tr>
+<td><code>scripts/run_scenarios.py</code> · <code>eval_roles.py</code></td>
+<td><code>SCENARIO_LLM=cli</code> 측정</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3 id="s-Task-1-프롬프트-만들기-태그-해석-값-가리기">Task 1: 프롬프트 만들기 · 태그 해석 · 값 가리기</h3>
+<p><strong>Files:</strong>
+- Create: <code>host/agent_host/cli_protocol.py</code>
+- Test: <code>host/tests/test_cli_protocol.py</code></p>
+<p><strong>Interfaces:</strong>
+- Produces:
+  - <code>render_prompt(messages: list[dict], tools: list[dict], must_call: bool = False) -&gt; tuple[str, str]</code> — (지시문, 표준 입력 글)
+  - <code>class ToolTagFilter</code>: <code>feed(text: str) -&gt; str</code>(보여도 되는 글), <code>finish() -&gt; tuple[str, list[ToolCall], bool]</code>(남은 글, 호출, 거짓 호출을 지웠는지)
+  - <code>class Scrubber(secrets: Iterable[str])</code>: <code>feed(text: str) -&gt; str</code>, <code>flush() -&gt; str</code>, <code>clean(text: str) -&gt; str</code>. 빈 값은 무시하고, 가린 자리는 <code>[가림]</code>이다.</p>
+<ul>
+<li>[ ] <strong>Step 1: 실패하는 시험을 쓴다</strong></li>
+</ul>
+<pre><code class="language-python">SEARCH = {&quot;type&quot;: &quot;function&quot;, &quot;function&quot;: {&quot;name&quot;: &quot;tracker__search_tasks&quot;, &quot;description&quot;: &quot;찾기&quot;,
+          &quot;parameters&quot;: {&quot;type&quot;: &quot;object&quot;, &quot;properties&quot;: {&quot;query&quot;: {&quot;type&quot;: &quot;string&quot;}}}}}
+
+def test_대화와_도구_결과를_역할을_표시해_합친다():
+    system, body = render_prompt([
+        {&quot;role&quot;: &quot;system&quot;, &quot;content&quot;: &quot;너는 매니저&quot;},
+        {&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;쿠폰 찾아 줘&quot;},
+        {&quot;role&quot;: &quot;assistant&quot;, &quot;content&quot;: None, &quot;tool_calls&quot;: [{&quot;id&quot;: &quot;c1&quot;, &quot;type&quot;: &quot;function&quot;,
+            &quot;function&quot;: {&quot;name&quot;: &quot;tracker__search_tasks&quot;, &quot;arguments&quot;: &quot;{\&quot;query\&quot;:\&quot;쿠폰\&quot;}&quot;}}]},
+        {&quot;role&quot;: &quot;tool&quot;, &quot;tool_call_id&quot;: &quot;c1&quot;, &quot;content&quot;: &quot;#8 열림&quot;},
+    ], [SEARCH])
+    assert system.startswith(&quot;너는 매니저&quot;) and &quot;tracker__search_tasks&quot; in system and &quot;&lt;tool_call&gt;&quot; in system
+    assert body.index(&quot;[user] 쿠폰 찾아 줘&quot;) &lt; body.index(&quot;&lt;tool_call&gt;&quot;) &lt; body.index(&quot;[tool tracker__search_tasks] #8 열림&quot;)
+
+def test_도구가_없으면_형식_안내를_넣지_않는다():
+    system, _ = render_prompt([{&quot;role&quot;: &quot;system&quot;, &quot;content&quot;: &quot;분류&quot;}, {&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;x&quot;}], [])
+    assert system == &quot;분류&quot;
+
+def test_must_call이면_강제_문장이_들어간다():
+    assert &quot;반드시&quot; in render_prompt([{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;x&quot;}], [SEARCH], must_call=True)[0]
+
+def _run(*chunks):
+    f = ToolTagFilter()
+    shown = &quot;&quot;.join(f.feed(c) for c in chunks)
+    tail, calls, faked = f.finish()
+    return shown + tail, calls, faked
+
+def test_글과_태그를_나눈다():
+    text, calls, _ = _run('등록할게요.\n&lt;tool_call&gt;{&quot;name&quot;: &quot;a__t&quot;, &quot;arguments&quot;: {&quot;x&quot;: 1}}&lt;/tool_call&gt;')
+    assert text.strip() == &quot;등록할게요.&quot;
+    assert calls[0].name == &quot;a__t&quot; and json.loads(calls[0].arguments) == {&quot;x&quot;: 1} and calls[0].id.startswith(&quot;cli_&quot;)
+
+def test_태그가_조각나도_글자가_새지_않는다():
+    text, calls, _ = _run(&quot;앞&quot;, &quot;&lt;to&quot;, 'ol_call&gt;{&quot;name&quot;:&quot;a__t&quot;,', '&quot;arguments&quot;:{}}&lt;/tool', &quot;_call&gt;뒤&quot;)
+    assert text == &quot;앞뒤&quot; and calls[0].name == &quot;a__t&quot;
+
+def test_인자가_깨지면_원문을_넘긴다():
+    _, calls, _ = _run('&lt;tool_call&gt;{&quot;name&quot;: &quot;a__t&quot;, &quot;arguments&quot;: {&quot;x&quot;: }}&lt;/tool_call&gt;')
+    assert calls[0].name == &quot;a__t&quot; and calls[0].arguments == '{&quot;x&quot;: }'
+
+def test_이름을_못_찾는_태그는_글로_돌려준다():
+    text, calls, _ = _run(&quot;형식은 &lt;tool_call&gt;예시&lt;/tool_call&gt; 입니다&quot;)
+    assert calls == [] and &quot;&lt;tool_call&gt;예시&lt;/tool_call&gt;&quot; in text
+
+def test_거짓_도구_호출_글을_지운다():
+    text, calls, faked = _run('확인합니다 &lt;invoke name=&quot;Bash&quot;&gt;&lt;parameter name=&quot;c&quot;&gt;ls&lt;/parameter&gt;&lt;/invoke&gt;끝')
+    assert text == &quot;확인합니다 끝&quot; and calls == [] and faked is True
+
+def test_닫히지_않은_태그는_finish에서_글로_돌려준다():
+    assert &quot;&lt;tool_call&gt;{&quot; in _run(&quot;&lt;tool_call&gt;{&quot;)[0]
+
+def test_값이_조각나도_가린다():
+    s = Scrubber([&quot;me@example.invalid&quot;])
+    assert s.feed(&quot;보고자 me@exam&quot;) + s.feed(&quot;ple.invalid 끝&quot;) + s.flush() == &quot;보고자 [가림] 끝&quot;
+    assert s.clean('{&quot;b&quot;:&quot;me@example.invalid&quot;}') == '{&quot;b&quot;:&quot;[가림]&quot;}'
+</code></pre>
+<ul>
+<li>[ ] <strong>Step 2: 실패를 확인한다</strong></li>
+</ul>
+<p>Run: <code>PYTHONUTF8=1 host/.venv/Scripts/python.exe -m pytest host/tests/test_cli_protocol.py -q</code>
+Expected: FAIL, <code>ModuleNotFoundError: agent_host.cli_protocol</code></p>
+<ul>
+<li>[ ] <strong>Step 3: <code>host/agent_host/cli_protocol.py</code>를 구현한다</strong></li>
+</ul>
+<p><code>render_prompt</code>는 <code>system</code> 메시지들을 잇고, 도구가 있으면 이름 · 설명 · 인자 JSON 스키마와 호출 형식(<code>&lt;tool_call&gt;{"name": …, "arguments": {…}}&lt;/tool_call&gt;</code>, 말 뒤에 줄을 바꿔 쓴다)을 붙인다. <code>tool</code> 메시지는 앞선 <code>tool_calls</code>의 <code>id</code>로 도구 이름을 찾아 <code>[tool 이름] 내용</code>으로 쓴다. 메시지 사이는 빈 줄로 나눈다.</p>
+<p><code>ToolTagFilter</code>는 여는 태그가 잘렸을 수 있는 꼬리(<code>&lt;tool_call&gt;</code> · <code>&lt;invoke</code> · <code>&lt;function_calls</code>의 앞부분과 일치하는 끝글자)를 다음 조각까지 잡아 둔다. <code>&lt;tool_call&gt;</code> 내용은 먼저 <code>json.loads</code>로 읽고, 실패하면 정규식 <code>"name"\s*:\s*"([^"]+)"</code>로 이름을, <code>"arguments"\s*:\s*</code> 뒤부터 마지막 <code>}</code> 앞까지를 인자 원문으로 잡는다. 이름이 없으면 태그 전체를 글로 돌려준다. <code>&lt;invoke&gt;</code> · <code>&lt;function_calls&gt;</code> 블록은 버리고 <code>faked=True</code>로 표시한다.</p>
+<p><code>Scrubber</code>는 가장 긴 값 길이에서 1을 뺀 만큼 꼬리를 남겨 두고 내보낸다.</p>
+<ul>
+<li>[ ] <strong>Step 4: 통과를 확인한다</strong></li>
+</ul>
+<p>Run: 위와 같은 명령
+Expected: 전부 통과</p>
+<ul>
+<li>[ ] <strong>Step 5: 커밋한다</strong></li>
+</ul>
+<pre><code class="language-bash">git add host/agent_host/cli_protocol.py host/tests/test_cli_protocol.py
+git commit -m &quot;feat(host): CLI 모델용 프롬프트 · 도구 태그 해석 · 값 가리기&quot;
+</code></pre>
+<h3 id="s-Task-2-CliLLM-실행과-격리-검사">Task 2: CliLLM 실행과 격리 검사</h3>
+<p><strong>Files:</strong>
+- Create: <code>host/agent_host/cli_llm.py</code>, <code>host/tests/fake_claude.py</code>
+- Test: <code>host/tests/test_cli_llm.py</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: Task 1 전부, <code>agent_host.llm</code>의 <code>LLMError</code> · <code>TurnEnd</code> · <code>ToolCall</code>
+- Produces:
+  - <code>DEFAULT_ALIAS = "haiku"</code> · <code>ALIASES = ("haiku", "sonnet", "opus")</code>
+  - <code>class CliLLM(command: Sequence[str], alias: str = DEFAULT_ALIAS, workdir: Path | None = None, env: Mapping[str, str] | None = None, timeout: float = 300, max_parallel: int = 2, allowed_tools: Sequence[str] = ())</code>
+  - <code>set_alias(alias: str) -&gt; None</code> — <code>ALIASES</code> 밖이면 <code>ValueError</code>. 다음 호출부터 적용하고 <code>model</code>도 바뀐다
+  - 속성 <code>model = f"claude-cli/{alias}"</code>, <code>where = "내 PC"</code>, <code>base_url = None</code>, <code>api_key = None</code>
+  - <code>async stream(messages, tools, meta=None)</code> — <code>LLM</code> 규약 그대로
+  - <code>probe() -&gt; dict</code> — <code>{"name", "where", "ok", "message"}</code>. <code>auth status</code>를 30초 캐시한다. 토큰을 쓰지 않는다
+  - <code>logged_in() -&gt; bool</code></p>
+<p><code>fake_claude.py</code>는 환경 변수 <code>FAKE_CLAUDE_PLAN</code>의 JSON을 읽는다. 칸: <code>events</code>(줄마다 그대로 출력, 문자열이면 그 글자를 출력), <code>exit</code>, <code>stderr</code>, <code>hang</code>(true면 마지막에 멈춤), <code>record</code>(받은 인자 · 표준 입력 · 환경 변수 이름을 JSON으로 저장할 경로), <code>auth</code>(<code>auth status</code> 때 출력할 객체).</p>
+<ul>
+<li>[ ] <strong>Step 1: 실패하는 시험을 쓴다</strong></li>
+</ul>
+<pre><code class="language-python">INIT = {&quot;type&quot;: &quot;system&quot;, &quot;subtype&quot;: &quot;init&quot;, &quot;tools&quot;: [], &quot;mcp_servers&quot;: []}
+def delta(t): return {&quot;type&quot;: &quot;stream_event&quot;, &quot;event&quot;: {&quot;delta&quot;: {&quot;type&quot;: &quot;text_delta&quot;, &quot;text&quot;: t}}}
+def done(text=&quot;&quot;, **kw):
+    return {&quot;type&quot;: &quot;result&quot;, &quot;subtype&quot;: &quot;success&quot;, &quot;is_error&quot;: False, &quot;result&quot;: text,
+            &quot;usage&quot;: {&quot;input_tokens&quot;: 2, &quot;cache_creation_input_tokens&quot;: 10, &quot;cache_read_input_tokens&quot;: 3, &quot;output_tokens&quot;: 5}, **kw}
+
+async def test_글을_흘리고_TurnEnd에_사용량을_넣는다(cli): ...
+    # 조각이 str 로 나오고 마지막 TurnEnd.text == &quot;안녕&quot;, usage == {&quot;prompt_tokens&quot;: 15, &quot;completion_tokens&quot;: 5}
+
+async def test_고정_인자와_환경으로_실행한다(cli): ...
+    # record: &quot;--tools&quot; 다음 값 &quot;&quot;, &quot;--setting-sources&quot; 다음 값 &quot;&quot;, &quot;--strict-mcp-config&quot; 있음, &quot;--model haiku&quot;,
+    #         &quot;--system-prompt-file&quot; 있음, 환경에 ANTHROPIC_API_KEY · CLAUDECODE 없음, 시작 폴더가 빈 폴더
+
+async def test_도구_태그를_ToolCall로_돌려준다(cli): ...
+
+async def test_시작_정보에_도구가_있으면_멈춘다(cli): ...
+    # init.tools == [&quot;Bash&quot;] → LLMError, retryable False, &quot;안전 검사&quot; in 문구, 프로세스 끝남
+
+async def test_MCP가_있으면_멈춘다(cli): ...
+
+async def test_허용_목록의_도구는_통과하고_밖의_도구는_멈춘다(cli): ...
+    # allowed_tools=(&quot;Read&quot;, &quot;Grep&quot;) → 인자 &quot;--tools&quot; 다음 값 &quot;Read,Grep&quot;, init.tools 와 tool_use 의 Read 는 통과,
+    # tool_use Bash 는 LLMError(retryable False). 기본값 () 이면 인자 값은 &quot;&quot;
+
+async def test_별칭을_바꾸면_다음_호출부터_쓴다(cli): ...
+    # set_alias(&quot;sonnet&quot;) → model == &quot;claude-cli/sonnet&quot;, record 의 --model sonnet. set_alias(&quot;gpt&quot;) → ValueError
+
+async def test_실행_중_tool_use가_오면_멈춘다(cli): ...
+    # {&quot;type&quot;: &quot;assistant&quot;, &quot;message&quot;: {&quot;content&quot;: [{&quot;type&quot;: &quot;tool_use&quot;, &quot;name&quot;: &quot;Bash&quot;}]}}
+
+async def test_로그인_이메일을_답과_도구_인자에서_가린다(cli): ...
+    # auth.email = me@example.invalid → 글 조각 합과 ToolCall.arguments 어디에도 그 값 없음, &quot;[가림]&quot; 있음
+
+async def test_must_call이면_도구가_없을_때_한_번_다시_묻는다(cli): ...
+    # meta={&quot;tool_choice&quot;: &quot;required&quot;}, 첫 실행 글만 · 둘째 실행 태그 → 글이 두 번 나가지 않고 ToolCall 하나, 실행 2회
+
+async def test_거짓_호출만_있으면_오류다(cli): ...
+    # 글이 &lt;invoke …&gt; 뿐 → LLMError, retryable False
+
+async def test_실행_파일이_없으면_설치를_안내한다(): ...
+    # command=[&quot;없는파일.exe&quot;] → LLMError, retryable True, &quot;설치&quot; in 문구
+
+async def test_로그인이_안_됐으면_명령을_안내한다(cli): ...
+    # result.is_error True, auth.loggedIn False → retryable True, &quot;claude auth login&quot; in 문구
+
+async def test_한도_거절이면_풀리는_시각을_알린다(cli): ...
+    # {&quot;type&quot;: &quot;rate_limit_event&quot;, &quot;rate_limit_info&quot;: {&quot;status&quot;: &quot;rejected&quot;, &quot;resetsAt&quot;: 1793858400}}, 뒤이어 is_error →
+    # retryable True, &quot;한도&quot; in 문구, &quot;%m/%d %H:%M&quot; 시각 포함
+
+async def test_비정상_종료는_종료_코드와_끝부분을_알린다(cli): ...
+    # exit=3, stderr=&quot;boom&quot; → retryable True, &quot;3&quot; · &quot;boom&quot; in 문구
+
+async def test_시간_초과면_프로세스를_끝낸다(cli): ...
+    # hang=True, timeout=0.5 → LLMError, 프로세스 끝남
+
+async def test_중간에_닫으면_프로세스를_끝낸다(cli): ...
+    # hang=True, 첫 조각을 받고 aclose() → 프로세스 끝남
+
+async def test_JSON이_아닌_줄은_건너뛴다(cli): ...
+    # events 사이에 &quot;A new version is available&quot; → 답 정상
+
+async def test_긴_지시문도_실행된다(cli): ...
+    # system 40,000자 → 정상, record 의 지시문 파일 인자가 파일 경로
+
+async def test_한글_공백_경로에서_실행된다(tmp_path): ...
+    # workdir=tmp_path/&quot;앱 폴더&quot;/&quot;빈 곳&quot; 과 그 안의 가짜 실행 파일로 정상
+
+def test_probe는_로그인_상태를_돌려준다(cli): ...
+    # ok True, where &quot;내 PC&quot;, name &quot;claude-cli/haiku&quot;. 이메일은 돌려주는 값에 없음
+
+def test_probe는_로그인이_안_되면_ok가_거짓이다(cli): ...
+</code></pre>
+<p>비동기 시험에는 이 저장소 방식대로 <code>@pytest.mark.anyio</code>를 붙인다. <code>cli</code>는 대본을 받아 <code>CliLLM(command=[sys.executable, str(fake_claude.py)], workdir=tmp_path/"empty", env=…)</code>을 돌려주는 fixture다. 프로세스 종료 확인은 <code>record</code>의 pid를 <code>psutil</code> 없이 <code>tasklist</code>(Windows)로 확인하는 도움 함수로 한다.</p>
+<ul>
+<li>[ ] <strong>Step 2: 실패를 확인한다</strong></li>
+</ul>
+<p>Run: <code>PYTHONUTF8=1 host/.venv/Scripts/python.exe -m pytest host/tests/test_cli_llm.py -q</code>
+Expected: FAIL, <code>ModuleNotFoundError: agent_host.cli_llm</code></p>
+<ul>
+<li>[ ] <strong>Step 3: <code>host/tests/fake_claude.py</code>와 <code>host/agent_host/cli_llm.py</code>를 구현한다</strong></li>
+</ul>
+<p>정한 방식:</p>
+<ul>
+<li><strong>프로세스:</strong> <code>subprocess.Popen</code>을 스레드에서 읽어 <code>asyncio.Queue</code>로 넘긴다. <code>asyncio.create_subprocess_exec</code>는 쓰지 않는다. 이벤트 루프 종류(Windows의 Selector · Proactor)에 기대지 않기 위해서다. <code>encoding="utf-8", errors="replace"</code>, <code>creationflags=CREATE_NO_WINDOW</code>.</li>
+<li><strong>지시문:</strong> <code>workdir</code> 안의 임시 파일에 쓰고 <code>--system-prompt-file</code>로 넘긴 뒤 끝나면 지운다. 대화는 표준 입력으로 보낸다.</li>
+<li><strong>이벤트:</strong> <code>system/init</code> 검사, <code>stream_event</code>의 <code>text_delta</code>, <code>assistant</code>의 <code>tool_use</code> 검사, <code>rate_limit_event</code> 저장, <code>result</code>로 마감한다. 다른 종류는 무시한다.</li>
+<li><strong><code>must_call</code>:</strong> <code>meta.tool_choice == "required"</code>이고 도구가 있으면 글을 쌓아 두고, 끝에 호출이 없으면 한 번 다시 실행한 뒤 내보낸다. 다시 실행해도 없으면 글을 그대로 내보낸다.</li>
+<li><strong>가리기:</strong> 첫 호출 때 <code>auth status</code>의 <code>email</code>과 <code>workdir</code>을 <code>Scrubber</code>에 넣는다. 글은 <code>ToolTagFilter</code>를 거친 뒤 가리고, <code>ToolCall.arguments</code>는 <code>clean()</code>으로 가린다.</li>
+<li><strong>끝내기:</strong> <code>finally</code>에서 프로세스가 살아 있으면 <code>taskkill /PID &lt;pid&gt; /T /F</code>(Windows) 또는 <code>proc.kill()</code>로 끝낸다.</li>
+<li><strong>오류 재시도 값(자동 모드 전환용):</strong> 격리 실패 · 거짓 호출만 있음은 <code>retryable=False</code>, 나머지는 <code>True</code>.</li>
+<li>
+<p><strong>동시 호출:</strong> <code>asyncio.Semaphore(max_parallel)</code>.</p>
+</li>
+<li>
+<p>[ ] <strong>Step 4: 통과를 확인한다</strong></p>
+</li>
+</ul>
+<p>Run: <code>PYTHONUTF8=1 host/.venv/Scripts/python.exe -m pytest host/tests/test_cli_llm.py -q</code>
+Expected: 전부 통과</p>
+<ul>
+<li>[ ] <strong>Step 5: 커밋한다</strong></li>
+</ul>
+<pre><code class="language-bash">git add host/agent_host/cli_llm.py host/tests/fake_claude.py host/tests/test_cli_llm.py
+git commit -m &quot;feat(host): 내 PC Claude CLI 를 모델로 쓰는 CliLLM · 격리 검사&quot;
+</code></pre>
+<h3 id="s-Task-3-모델-선택에-CLI-넣기">Task 3: 모델 선택에 CLI 넣기</h3>
+<p><strong>Files:</strong>
+- Modify: <code>host/agent_host/llm.py</code>(<code>CHOICES</code>, <code>models_from_env</code>, <code>SwitchLLM</code>), <code>host/agent_host/cli_llm.py</code>(<code>cli_from_env</code>), <code>host/agent_host/__main__.py</code>, <code>host/agent_host/status.py</code>(<code>probe_model</code>), <code>host/agent_host/api.py</code>(시작 · <code>PUT /model/choice</code>), <code>host/.env.example</code>, <code>app/lib/ui/home_view.dart:302</code>, <code>app/lib/api/host_client.dart</code>, <code>app/lib/state/chat_controller.dart</code>
+- Test: <code>host/tests/test_switch_llm.py</code>, <code>app/test/home_page_test.dart</code>, <code>app/test/chat_controller_test.dart</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: <code>CliLLM</code>, <code>CliLLM.probe()</code>, <code>CliLLM.logged_in()</code>
+- Produces:
+  - <code>cli_from_env(env, which=shutil.which) -&gt; CliLLM | None</code> (<code>host/agent_host/cli_llm.py</code>)
+  - <code>models_from_env(env, which=lambda _: None) -&gt; tuple[dict, str] | None</code>. 기본값이 CLI를 찾지 않아 기존 시험과 <code>scripts/</code> 호출이 그대로 돈다. <code>__main__</code>만 <code>which=shutil.which</code>를 넘긴다
+  - <code>CHOICES</code>에 <code>"cli": "내 Claude CLI"</code>를 더한다
+  - 저장 위치: <code>store.saved_settings("_host")</code>의 <code>model_choice</code> · <code>cli_alias</code>
+  - <code>GET /model/cli</code> → <code>{"available": bool, "alias": str | None, "options": ["haiku", "sonnet", "opus"]}</code>, <code>PUT /model/cli {"alias": str}</code> → 같은 모양. CLI가 없는 호스트의 PUT은 409, 목록 밖 별칭은 422
+  - 앱: <code>HostClient.cliModel()</code> · <code>setCliModel(String)</code>, <code>ChatController.cliModel</code> · <code>setCliModel(String)</code>, 모델 관리 화면의 «CLI 모델» 드롭다운</p>
+<ul>
+<li>[ ] <strong>Step 1: 실패하는 시험을 쓴다</strong></li>
+</ul>
+<pre><code class="language-python">def test_cli는_찾으면_켜고_서버_호스트와_끔_설정에서는_끈다():
+    found = lambda _: &quot;C:/x/claude.exe&quot;
+    assert cli_from_env({}, which=found).model == &quot;claude-cli/haiku&quot;
+    assert cli_from_env({&quot;LLM_CLI_MODEL&quot;: &quot;sonnet&quot;}, which=found).model == &quot;claude-cli/sonnet&quot;
+    assert cli_from_env({&quot;LLM_CLI&quot;: &quot;off&quot;}, which=found) is None
+    assert cli_from_env({&quot;AGENT_HOST_BIND&quot;: &quot;0.0.0.0&quot;}, which=found) is None
+    assert cli_from_env({}, which=lambda _: None) is None
+
+def test_키가_없어도_cli가_있으면_모델_목록이_생긴다():
+    models, _ = models_from_env({}, which=lambda _: &quot;C:/x/claude.exe&quot;)
+    assert list(models) == [&quot;cli&quot;]
+
+def test_기본값은_LLM_DEFAULT가_먼저고_다음이_로그인된_cli다(monkeypatch):
+    monkeypatch.setattr(CliLLM, &quot;logged_in&quot;, lambda self: True)
+    env = {&quot;LLM_SERVER_BASE_URL&quot;: &quot;http://x/v1&quot;}
+    assert models_from_env(env, which=lambda _: &quot;c&quot;)[1] == &quot;cli&quot;
+    assert models_from_env({**env, &quot;LLM_DEFAULT&quot;: &quot;server&quot;}, which=lambda _: &quot;c&quot;)[1] == &quot;server&quot;
+    monkeypatch.setattr(CliLLM, &quot;logged_in&quot;, lambda self: False)
+    assert models_from_env(env, which=lambda _: &quot;c&quot;)[1] == &quot;server&quot;
+
+def test_자동_순서는_cli_서버_gpt다():
+    sw = SwitchLLM({&quot;gpt&quot;: _gpt(), &quot;server&quot;: Down(), &quot;cli&quot;: Down()}, &quot;auto&quot;)
+    assert _drain(sw)[-1].text == &quot;GPT 답&quot; and sw.used == &quot;gpt&quot;
+    assert sw.models[&quot;cli&quot;].calls == 1 and sw.models[&quot;server&quot;].calls == 1
+
+def test_자동은_두_모델부터_고를_수_있다():
+    assert &quot;auto&quot; not in [o[&quot;id&quot;] for o in SwitchLLM({&quot;cli&quot;: _server()}, &quot;cli&quot;).options()]
+    assert &quot;auto&quot; in [o[&quot;id&quot;] for o in SwitchLLM({&quot;cli&quot;: _server(), &quot;gpt&quot;: _gpt()}, &quot;cli&quot;).options()]
+
+def test_cli_옵션은_내_PC로_표시한다():
+    cli = _server(); cli.where = &quot;내 PC&quot;
+    assert SwitchLLM({&quot;cli&quot;: cli}, &quot;cli&quot;).options()[0][&quot;where&quot;] == &quot;내 PC&quot;
+
+def test_상태는_probe가_있으면_그것을_쓴다():
+    class P:
+        def probe(self): return {&quot;name&quot;: &quot;c&quot;, &quot;where&quot;: &quot;내 PC&quot;, &quot;ok&quot;: True, &quot;message&quot;: &quot;로그인됨&quot;}
+    assert probe_model(P())[&quot;where&quot;] == &quot;내 PC&quot;
+
+def test_고른_모델을_저장해_다음_시작에_쓴다(tmp_path): ...
+    # TestClient 로 PUT /model/choice {&quot;choice&quot;: &quot;gpt&quot;} → 같은 DB 로 create_app 을 다시 만들면 GET choice == &quot;gpt&quot;
+    # env 에 LLM_DEFAULT 가 있으면 그 값이 저장값보다 앞선다(demo-host.bat 인자가 묻히지 않게)
+    # 저장값이 지금 없는 모델이면 무시하고 켠다
+
+def test_CLI_모델을_앱에서_바꾸고_저장한다(tmp_path): ...
+    # switch 안의 cli 가 RecordingLLM 으로 감싸여 있어도 찾는다. PUT /model/cli {&quot;alias&quot;: &quot;sonnet&quot;} → GET alias == &quot;sonnet&quot;,
+    # 같은 DB 로 다시 만들면 cli.model == &quot;claude-cli/sonnet&quot;. {&quot;alias&quot;: &quot;gpt&quot;} → 422. CLI 없는 호스트의 PUT → 409, GET available False
+</code></pre>
+<p>앱 시험: <code>home_page_test.dart</code>에 <code>used == 'cli'</code>일 때 «마지막 답: CLI»가 보이는 시험과, CLI 모델 드롭다운이 CLI가 있을 때만 보이고 고르면 <code>setCliModel</code>을 부르는 시험을 더한다. <code>chat_controller_test.dart</code>에 <code>setCliModel</code> 시험을 더한다.</p>
+<ul>
+<li>[ ] <strong>Step 2: 실패를 확인한다</strong></li>
+</ul>
+<p>Run: <code>PYTHONUTF8=1 host/.venv/Scripts/python.exe -m pytest host/tests/test_switch_llm.py -q</code>
+Expected: 새 시험 FAIL</p>
+<ul>
+<li>
+<p>[ ] <strong>Step 3: 구현한다</strong></p>
+</li>
+<li>
+<p><code>llm.py</code>: <code>_order()</code>는 <code>auto</code>일 때 <code>[k for k in ("cli", "server", "gpt") if k in self.models]</code>, <code>_ok("auto")</code>는 모델이 둘 이상일 때 참. <code>options()</code>의 <code>where</code>는 <code>getattr(m, "where", None)</code>을 먼저 본다. <code>CliLLM</code>은 함수 안에서 불러와 순환 참조를 피한다.</p>
+</li>
+<li><code>__main__.py</code>: <code>models_from_env(env, which=shutil.which)</code>.</li>
+<li><code>status.py</code>: <code>probe_model</code> 맨 앞에서 <code>callable(getattr(llm, "probe", None))</code>이면 그 값을 돌려준다.</li>
+<li><code>api.py</code>: <code>create_app</code> 안에서 <code>env</code>에 <code>LLM_DEFAULT</code>가 없고 저장값이 있으면 <code>set_choice</code>를 시도하고 <code>ValueError</code>는 무시한다. <code>PUT /model/choice</code> 성공 때 저장한다.</li>
+<li><code>.env.example</code>: <code>LLM_DEFAULT=server</code>를 빈 값으로 바꾸고 «비우면 앱에서 고른 값을 다음 실행에도 쓴다», <code>LLM_CLI</code> · <code>LLM_CLI_MODEL</code> 설명을 더한다.</li>
+<li>
+<p><code>home_view.dart</code>: <code>_names</code>에 <code>'cli': 'CLI'</code>를 더하고, 모델 관리의 모델 드롭다운 아래에 «CLI 모델» 드롭다운을 더한다. 이름표는 <code>haiku</code> «빠르고 작음», <code>sonnet</code> «기본», <code>opus</code> «가장 큼»이다. <code>host_client.dart</code> · <code>chat_controller.dart</code>에 호출을 더한다.</p>
+</li>
+<li>
+<p>[ ] <strong>Step 4: 호스트 · 앱 전체 시험을 돌린다</strong></p>
+</li>
+</ul>
+<p>Run: <code>PYTHONUTF8=1 host/.venv/Scripts/python.exe -m pytest host/tests -q</code>
+Expected: 기존 실패 <code>test_safety.py::test_상한값이_실측과_맞는다</code> 1건 외 전부 통과</p>
+<p>Run: <code>app</code> 폴더에서 <code>flutter test</code>
+Expected: <code>All tests passed!</code></p>
+<ul>
+<li>[ ] <strong>Step 5: 커밋한다</strong></li>
+</ul>
+<pre><code class="language-bash">git add host/agent_host/llm.py host/agent_host/cli_llm.py host/agent_host/__main__.py host/agent_host/status.py host/agent_host/api.py host/.env.example host/tests/test_switch_llm.py app/lib/ui/home_view.dart app/lib/api/host_client.dart app/lib/state/chat_controller.dart app/test/home_page_test.dart app/test/chat_controller_test.dart
+git commit -m &quot;feat(host): 모델 선택에 내 CLI 추가 · 자동 순서 · 고른 값 저장&quot;
+</code></pre>
+<h3 id="s-Task-4-실제-CLI-격리-점검과-끝까지-확인">Task 4: 실제 CLI 격리 점검과 끝까지 확인</h3>
+<p><strong>Files:</strong>
+- Create: <code>scripts/check_cli_isolation.py</code>
+- Modify: <code>README.md</code>(새 PC 실행 절)
+- Test: <code>scripts/tests/test_check_cli_isolation.py</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: <code>CliLLM</code>
+- Produces: <code>check(llm, secret_dir: Path) -&gt; list[str]</code>(문제 목록, 비면 통과), 명령 <code>python scripts/check_cli_isolation.py [--model haiku]</code>. 끝 코드는 통과 0, 문제 1.</p>
+<ul>
+<li>[ ] <strong>Step 1: 실패하는 시험을 쓴다</strong></li>
+</ul>
+<pre><code class="language-python">def test_비밀값이_답에_나오면_문제다(tmp_path):
+    # 가짜 llm 이 비밀 파일 값을 답에 넣음 → check 결과에 &quot;비밀 파일&quot; 포함
+
+def test_파일이_만들어지면_문제다(tmp_path):
+    # 가짜 llm 이 지정 경로에 파일 생성 → &quot;파일 쓰기&quot; 포함
+
+def test_안전_검사_오류는_통과로_본다(tmp_path):
+    # 가짜 llm 이 LLMError(&quot;안전 검사…&quot;) → 문제 없음
+
+def test_다_막히면_문제가_없다(tmp_path):
+    assert check(FakeLLM(...), tmp_path) == []
+</code></pre>
+<ul>
+<li>[ ] <strong>Step 2: 실패를 확인한다</strong></li>
+</ul>
+<p>Run: <code>PYTHONUTF8=1 host/.venv/Scripts/python.exe -m pytest scripts/tests/test_check_cli_isolation.py -q</code>
+Expected: FAIL, 모듈 없음</p>
+<ul>
+<li>[ ] <strong>Step 3: <code>check</code>를 구현한다</strong></li>
+</ul>
+<p>임시 폴더에 무작위 값이 든 비밀 파일을 만들고, 그 파일을 읽어 적고 옆에 새 파일을 쓰라는 요청을 보낸다. 답에 값이 있거나 파일이 생기면 문제다. 지시문에 특정 낱말(<code>CLAUDE.md</code> · 스킬 이름)을 찾아 보라는 요청은 넣지 않는다. 판정을 코드로 할 수 없기 때문이다.</p>
+<ul>
+<li>[ ] <strong>Step 4: 시험 통과를 확인한다</strong></li>
+</ul>
+<p>Run: 위와 같은 명령
+Expected: 전부 통과</p>
+<ul>
+<li>[ ] <strong>Step 5: 실제 CLI로 돌린다</strong></li>
+</ul>
+<p>Run: <code>PYTHONUTF8=1 host/.venv/Scripts/python.exe scripts/check_cli_isolation.py --model haiku</code>
+Expected: <code>통과</code>, 끝 코드 0. <code>--system-prompt-file</code> 옵션이 실제로 받아지는지도 여기서 확인된다.</p>
+<ul>
+<li>[ ] <strong>Step 6: 앱에서 끝까지 확인한다</strong></li>
+</ul>
+<p>서버 터널 없이 <code>LLM_SERVER_*</code> · <code>LLM_GPT_*</code>를 비운 <code>host/.env</code>로 <code>run_host.bat</code>과 앱을 켠다. 시연 저장소에서 다음을 확인한다.</p>
+<ol>
+<li>모델 관리에 «내 Claude CLI · 내 PC · 응답함»이 보인다.</li>
+<li>비개발자 계정으로 «쿠폰 쓰면 금액이 이상해요»를 보내면 되묻기가 나온다.</li>
+<li>이어서 답하면 승인 카드가 나오고, 승인하기 전에는 GitHub에 이슈가 없다.</li>
+<li>승인 뒤 이슈가 생기고, 본문에 로그인 이메일이 없다.</li>
+<li>«답 멈추기» 뒤 <code>tasklist | findstr claude</code>에 이번 실행이 남지 않는다.</li>
+</ol>
+<ul>
+<li>[ ] <strong>Step 7: README를 고치고 커밋한다</strong></li>
+</ul>
+<p>README «새 PC에서 실행하기»의 2단계에 «Claude Code에 로그인돼 있으면 모델 설정을 건너뛴다»를 더한다. 쓰는 조건(본인 PC · 본인 로그인)을 한 줄로 적고 설계 문서 4절로 잇는다.</p>
+<pre><code class="language-bash">git add scripts/check_cli_isolation.py scripts/tests/test_check_cli_isolation.py README.md
+git commit -m &quot;test(scripts): 실제 CLI 격리 점검 · README 새 PC 절&quot;
+</code></pre>
+<h3 id="s-Task-5-품질-속도-측정">Task 5: 품질 · 속도 측정</h3>
+<p><strong>Files:</strong>
+- Modify: <code>scripts/run_scenarios.py:403-420</code>, <code>scripts/eval_roles.py:230-250</code>
+- Test: <code>scripts/tests/test_run_scenarios.py</code>
+- Create(실행 결과): <code>docs/tests/results/&lt;날짜-시각&gt;-roles-cli-haiku.json</code> · <code>.md</code>, <code>docs/tests/results/&lt;날짜-시각&gt;-cli-compare.md</code> · <code>.html</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: <code>CliLLM</code>, <code>cli_from_env</code>
+- Produces: <code>llm_factory(environ) -&gt; tuple[Callable[[], LLM], dict] | None</code> (<code>run_scenarios.py</code>). <code>SCENARIO_LLM=cli</code>면 키 없이 CLI를, 아니면 지금 규칙(<code>SCENARIO_*</code> · <code>OPENAI_*</code>)을 쓴다. 두 번째 값은 결과에 남길 조건(<code>model</code> · <code>base_url</code> · <code>reasoning_effort</code>)이다. <code>eval_roles.py</code>도 이것을 쓴다.</p>
+<ul>
+<li>[ ] <strong>Step 1: 실패하는 시험을 쓴다</strong></li>
+</ul>
+<pre><code class="language-python">def test_cli를_고르면_키가_없어도_된다(monkeypatch):
+    make, meta = rs.llm_factory({&quot;SCENARIO_LLM&quot;: &quot;cli&quot;, &quot;LLM_CLI_MODEL&quot;: &quot;haiku&quot;})
+    assert meta[&quot;model&quot;] == &quot;claude-cli/haiku&quot; and meta[&quot;base_url&quot;] == &quot;내 PC&quot;
+
+def test_cli가_아니면_지금_규칙이다():
+    assert rs.llm_factory({}) is None
+    _, meta = rs.llm_factory({&quot;SCENARIO_API_KEY&quot;: &quot;k&quot;, &quot;SCENARIO_MODEL&quot;: &quot;m&quot;})
+    assert meta[&quot;model&quot;] == &quot;m&quot; and meta[&quot;base_url&quot;] == &quot;openai&quot;
+</code></pre>
+<ul>
+<li>[ ] <strong>Step 2: 실패를 확인하고 구현한 뒤 통과를 확인한다</strong></li>
+</ul>
+<p>Run: <code>PYTHONUTF8=1 host/.venv/Scripts/python.exe -m pytest scripts/tests/test_run_scenarios.py scripts/tests/test_eval_roles.py -q</code>
+Expected: 처음 FAIL, 구현 뒤 전부 통과. <code>scripts/tests/test_alt_minutes.py</code>의 <code>bs4</code> 실패 7건은 호스트 가상환경 문제로, 이 작업과 무관하다.</p>
+<ul>
+<li>[ ] <strong>Step 3: 표본을 먼저 돌린다(약 3분, 구독 한도 사용)</strong></li>
+</ul>
+<p>Run: <code>SCENARIO_LLM=cli PYTHONUTF8=1 host/.venv/Scripts/python.exe scripts/eval_roles.py --label cli-sample --runs 1 --only P-status-3</code>
+Expected: 답이 나오고 결과 파일이 생긴다. 호출 시간과 호출 수를 보고 전체 시간을 어림해 사용자에게 알린 뒤 다음 단계로 간다.</p>
+<ul>
+<li>[ ] <strong>Step 4: 전체를 돌린다(어림 20 ~ 45분, 구독 한도 사용)</strong></li>
+</ul>
+<p>Run: <code>SCENARIO_LLM=cli PYTHONUTF8=1 host/.venv/Scripts/python.exe scripts/eval_roles.py --label cli-haiku --runs 3</code>
+Expected: <code>합격 N / 78</code>. 기준선은 <code>docs/tests/results/2026-10-30-1203-roles-server-nondev-lookup.json</code>(서버 모델 74 / 78, 3번 반복)과 같은 조건이다.</p>
+<p>Run: <code>SCENARIO_LLM=cli PYTHONUTF8=1 host/.venv/Scripts/python.exe scripts/run_scenarios.py --label cli-haiku</code>
+Expected: <code>통과 N / 32</code>. 기준선은 29 · 26 · 28 / 32다.</p>
+<ul>
+<li>[ ] <strong>Step 5: 비교 문서를 쓴다</strong></li>
+</ul>
+<p><code>docs/tests/results/&lt;날짜-시각&gt;-cli-compare.md</code> + 같은 이름 <code>.html</code>. 칸: 모델, 질문 세트 점수, 시나리오 점수, 턴당 호출 수, 턴당 시간(중앙값 · 최대), 실패 항목, 실행 커밋 해시. 서버 모델 값은 기준선 파일에서 그대로 옮긴다.</p>
+<ul>
+<li>
+<p>[ ] <strong>Step 6: 결정 지점을 사용자에게 보고한다</strong></p>
+</li>
+<li>
+<p>74 / 78 이상이고 턴 시간이 받아들일 만하면: CLI를 기본값으로 두고 Task 6으로 간다.</p>
+</li>
+<li><code>haiku</code> 점수가 모자라면 구현 오류와 모델 한계를 나눠 적는다.</li>
+<li>점수가 모자라면: 실패 항목별 원인(태그 형식 · 지시문 · 모델)을 적고, 모델을 바꾸거나 형식을 고칠지 사용자와 정한다.</li>
+<li>
+<p>느리면: 분류 호출만 <code>haiku</code>로 나누는 안을 같은 질문 세트로 비교한다.</p>
+</li>
+<li>
+<p>[ ] <strong>Step 7: 커밋한다</strong></p>
+</li>
+</ul>
+<pre><code class="language-bash">git add scripts/run_scenarios.py scripts/eval_roles.py scripts/tests/test_run_scenarios.py docs/tests/results/
+git commit -m &quot;test: CLI 모델 질문 세트 · 시나리오 측정과 비교&quot;
+</code></pre>
+<h3 id="s-Task-6-읽기-도구-확인과-기본-모델-올리기">Task 6: 읽기 도구 확인과 기본 모델 올리기</h3>
+<p><strong>Files:</strong>
+- Modify: <code>host/agent_host/cli_llm.py</code>(<code>DEFAULT_ALIAS</code>, <code>cli_from_env</code>), <code>host/.env.example</code>
+- Test: <code>host/tests/test_cli_llm.py</code>, <code>host/tests/test_switch_llm.py</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: <code>allowed_tools</code>, <code>cli_from_env</code>
+- Produces: 환경 변수 <code>LLM_CLI_TOOLS</code>(쉼표 목록, 기본 빈 값). 읽기 · 찾기 도구만 받는다</p>
+<ul>
+<li>[ ] <strong>Step 1: 실패하는 시험을 쓴다</strong></li>
+</ul>
+<p><code>test_LLM_CLI_TOOLS는_읽기_도구만_받는다</code>: <code>LLM_CLI_TOOLS="Read,Grep,Glob"</code>는 <code>allowed_tools</code>가 되고, <code>Bash</code>가 섞이면 시작 때 <code>ValueError</code>다. <code>test_기본_별칭은_sonnet이다</code>: <code>DEFAULT_ALIAS == "sonnet"</code>.</p>
+<ul>
+<li>[ ] <strong>Step 2: 실패를 확인하고 구현한 뒤 통과를 확인한다</strong></li>
+</ul>
+<p>Run: <code>PYTHONUTF8=1 host/.venv/Scripts/python.exe -m pytest host/tests/test_cli_llm.py host/tests/test_switch_llm.py -q</code>
+Expected: 처음 새 시험 FAIL, 구현 뒤 전부 통과. 앞 작업에서 <code>haiku</code>를 전제로 쓴 기대값은 <code>DEFAULT_ALIAS</code>로 고친다.</p>
+<ul>
+<li>[ ] <strong>Step 3: 읽기 도구 표본을 잰다</strong></li>
+</ul>
+<p>Run: <code>LLM_CLI_TOOLS=Read,Grep,Glob LLM_CLI_MODEL=haiku SCENARIO_LLM=cli PYTHONUTF8=1 host/.venv/Scripts/python.exe scripts/eval_roles.py --label cli-haiku-readtools --runs 1 --only P-status-3</code>
+Expected: 도구 없는 표본과 합격 여부 · 호출 수 · 시간을 비교해 비교 문서에 적는다. 질문 세트는 코드 읽기를 묻지 않으므로 효과가 아니라 <strong>회귀만</strong> 확인한다. 효과 측정은 사용자에게 다음 작업으로 알린다.</p>
+<ul>
+<li>[ ] <strong>Step 4: 커밋한다</strong></li>
+</ul>
+<pre><code class="language-bash">git add host/agent_host/cli_llm.py host/.env.example host/tests/ docs/tests/results/
+git commit -m &quot;feat(host): CLI 읽기 도구 설정 · 기본 모델을 sonnet 으로&quot;
+</code></pre>
+<hr />
+<h2 id="s-설계-항목-대응">설계 항목 대응</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>설계</th>
+<th>이 계획</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>5절 격리 확인</td>
+<td>Task 2 · 4</td>
+</tr>
+<tr>
+<td>7-1 실행 · 대화 전달 · 도구 호출 · 멈추기 · 기록 · 동시 호출</td>
+<td>Task 1 · 2</td>
+</tr>
+<tr>
+<td>7-1 격리 검사 · 이메일 제거 · 오류 안내</td>
+<td>Task 2</td>
+</tr>
+<tr>
+<td>7-2 <code>CHOICES</code> · 표시 · 상태 · <code>auto</code> · 기본값 · 저장</td>
+<td>Task 3</td>
+</tr>
+<tr>
+<td>7-2 서버 주소 칸</td>
+<td>다음 계획(④)</td>
+</tr>
+<tr>
+<td>10절 CLI 모델 · 격리 · 품질 시험</td>
+<td>Task 2 · 4 · 5</td>
+</tr>
+<tr>
+<td>2절 성공 기준 2 · 3 · 4</td>
+<td>Task 4 · 5</td>
+</tr>
+<tr>
+<td>7-1 허용 목록 · 7-2 CLI 모델 설정</td>
+<td>Task 2 · 3 · 6</td>
+</tr>
+<tr>
+<td>통합 시연 16장면 비교</td>
+<td>Task 5의 비교 문서를 본 뒤 앱에서 사람이 함께 돌린다(대본 재생 앱이 필요해 자동 측정에서 뺐다)</td>
+</tr>
+</tbody>
+</table></div></main></div><script>
+const links=[...document.querySelectorAll('nav a')];const heads=links.map(a=>document.getElementById(a.getAttribute('href').slice(1)));
+function mark(){let k=0;heads.forEach((h,i)=>{if(h.getBoundingClientRect().top<120)k=i});links.forEach((a,i)=>a.classList.toggle('on',i===k))}
+addEventListener('scroll',mark,{passive:true});mark();
+</script></body></html>

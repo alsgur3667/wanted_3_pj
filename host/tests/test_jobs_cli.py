@@ -1,0 +1,132 @@
+"""밤 일괄 실행 명령의 작업 실행 함수: 새 작업과 멈췄던 작업을 구분한다."""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from agent_host.jobs import __main__ as cli
+from agent_host.jobs.__main__ import job_id_for, link_issue, make_night_runner, repo_slug
+from agent_host.jobs.cli_worker import LimitReached, WorkerResult
+from agent_host.jobs.steps import Models
+
+ACCEPT = "```python\nfrom m import v\n\ndef test_v():\n    assert v() == 2\n```"
+
+
+def git(cwd, *a):
+    return subprocess.run(["git", *a], cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip()
+
+
+class Worker:
+    def __init__(self, limit_once=False, blocked=False):
+        self.limit_once, self.blocked, self.calls = limit_once, blocked, []
+
+    def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
+        self.calls.append(role)
+        if role == "designer":
+            if self.blocked:
+                return WorkerResult(True, "BLOCKED: 모르겠다")
+            return WorkerResult(True, ACCEPT if "인수 시험" in prompt else "계획")
+        if role == "reviewer":
+            return WorkerResult(True, "OK")
+        if self.limit_once:
+            self.limit_once = False
+            raise LimitReached(123)
+        Path(cwd, "m.py").write_text("def v():\n    return 2\n", encoding="utf-8")
+        return WorkerResult(True, "고침")
+
+
+@pytest.fixture
+def repo(tmp_path):
+    bare, repo = tmp_path / "r.git", tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "config", "user.name", "p")
+    git(repo, "config", "user.email", "p@example.invalid")
+    git(repo, "remote", "add", "origin", str(bare))
+    (repo / "m.py").write_text("def v():\n    return 1\n", encoding="utf-8")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "start")
+    git(repo, "push", "-q", "origin", "main")
+    return repo
+
+
+MODELS = Models("haiku", "haiku", "haiku", "haiku")
+ITEM = {"number": 5, "title": "t", "text": "t\n\n값을 2로", "approved_at": "2026-11-05T10:00:00Z"}
+
+
+def test_새_이슈를_돌려_끝_상태를_돌려준다(repo, tmp_path):
+    run = make_night_runner(repo, MODELS, tmp_path / "jobs", worker=Worker())
+    assert run(ITEM)["status"] == "done"
+    job = job_id_for(ITEM, "")
+    assert git(tmp_path / "jobs" / job / "worktree", "branch", "--show-current") == f"job/{job}"
+
+
+def test_정보_부족을_돌려준다(repo, tmp_path):
+    r = make_night_runner(repo, MODELS, tmp_path / "jobs", worker=Worker(blocked=True))(ITEM)
+    assert r["status"] == "needs_info" and "모르겠다" in r["detail"]
+
+
+def test_한도로_멈췄던_작업은_처음부터_하지_않고_이어_간다(repo, tmp_path):
+    w = Worker(limit_once=True)
+    run = make_night_runner(repo, MODELS, tmp_path / "jobs", worker=w)
+    with pytest.raises(LimitReached):
+        run(ITEM)
+    designs = w.calls.count("designer")
+    assert run(ITEM)["status"] == "done"
+    assert w.calls.count("designer") == designs
+
+
+def test_답을_적고_다시_승인하면_새로_돈다(repo, tmp_path):
+    w = Worker(blocked=True)
+    run = make_night_runner(repo, MODELS, tmp_path / "jobs", worker=w)
+    assert run(ITEM)["status"] == "needs_info"
+    w.blocked = False
+    again = {**ITEM, "text": "t\n\n값을 2로. 답: 설정 화면", "approved_at": "2026-11-05T12:00:00Z"}
+    assert run(again)["status"] == "done"
+
+
+def test_끝난_뒤_같은_승인으로_다시_불러도_일을_반복하지_않는다(repo, tmp_path):
+    w = Worker()
+    run = make_night_runner(repo, MODELS, tmp_path / "jobs", worker=w)
+    assert run(ITEM)["status"] == "done"
+    count = len(w.calls)
+    assert run(ITEM)["status"] == "done" and len(w.calls) == count
+
+
+def test_저장소가_다르면_같은_번호도_다른_작업이다():
+    assert job_id_for(ITEM, "a/x") != job_id_for(ITEM, "b/x")
+
+
+def test_원격_주소에서_저장소_이름을_읽는다(tmp_path):
+    (tmp_path / "w").mkdir()
+    git(tmp_path / "w", "init", "-q")
+    git(tmp_path / "w", "remote", "add", "origin", "https://github.com/alsgur3667/wanted_3_pj.git")
+    assert repo_slug(tmp_path / "w") == "alsgur3667/wanted_3_pj"
+
+
+def test_아침_승인_명령은_PR_초안을_푼다(repo, tmp_path, monkeypatch):
+    # 11/06 데모 앱: decide approve 가 끝났는데 PR 이 초안 그대로였다
+    home = tmp_path / "jobs"
+    monkeypatch.setenv("AGENT_JOBS_DIR", str(home))
+    readied = []
+    monkeypatch.setattr(cli, "gh_ready", lambda folder: lambda branch: readied.append(branch))
+    make_night_runner(repo, MODELS, home, worker=Worker())(ITEM)
+    job = job_id_for(ITEM, "")
+    assert cli.main(["decide", job, "approve", "--repo", str(repo)]) == 0
+    assert readied == [f"job/{job}"]
+
+
+def test_완료한_PR은_병합하면_이슈를_닫는다():
+    publish = link_issue(lambda branch, title, body: body, 5)
+    assert publish("b", "t", "상태: 완료\n시도 1회").startswith("Closes #5\n\n상태: 완료")
+
+
+def test_완료가_아닌_PR은_이슈를_닫지_않는다():
+    publish = link_issue(lambda branch, title, body: body, 5)
+    body = publish("b", "t", "상태: 포기\n시도 3회")
+    assert body.startswith("관련 이슈: #5\n\n상태: 포기") and "Closes" not in body
