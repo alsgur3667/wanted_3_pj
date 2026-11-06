@@ -35,6 +35,9 @@ class Prompt:
     def text(self) -> str:
         return "".join(x[2] for x in self._parts if x[4])
 
+    def part_text(self, name: str) -> str:
+        return "".join(x[2] for x in self._parts if x[0] == name and x[4])
+
     @property
     def chars(self) -> int:
         return len(self.text)

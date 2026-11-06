@@ -126,21 +126,42 @@ class JobSteps:
         """CLI 를 한 번 부르고 기록을 남긴다. 어떤 모델이 얼마나 걸렸는지 나중에 calls.jsonl 로 본다."""
         call = self._next_call()
         saved = self.records.save_prompt(call, prompt, private=step in PRIVATE_STEPS)
+        span_id = f"call-{call}"
+        step_span = f"step-{step}-{self._attempt}"
+        self.records.open_once("job", None, "job", self.job_id)
+        self.records.open_once(step_span, "job", "step", step, attempt=self._attempt)
+        self._handoffs(step, prompt, call)
+        folder = cwd or self.tree
+        describe = getattr(self.worker, "describe", None)
+        self.records.span({"span_id": span_id, "parent_span_id": step_span, "kind": "call", "name": step, "event": "start", "attempt": self._attempt,
+                           "gen_ai.operation.name": "invoke_agent", "gen_ai.agent.name": role, "gen_ai.request.model": model, "gen_ai.provider.name": "anthropic",
+                           "prompt_template": prompt.name, "prompt_version": prompt.version, "prompt_sha256": prompt.sha256, "cwd": str(folder),
+                           "commit": self._git("rev-parse", "HEAD", cwd=Path(folder)).out.strip() if Path(folder).exists() else "",
+                           **(describe(model, role, max_turns) if describe else {})})
         extra = {}
+        observer = None
         if getattr(self.worker, "accepts_observer", False):
-            extra["observer"] = CallObserver(self.records, call, role, step, step in PRIVATE_STEPS)
+            observer = CallObserver(self.records, call, role, step, step in PRIVATE_STEPS)
+            extra["observer"] = observer
+        seen = observer.summary if observer else {}
         try:
-            r = self.worker.run(prompt.text, cwd or self.tree, model, role, max_turns=max_turns, **extra)
+            r = self.worker.run(prompt.text, folder, model, role, max_turns=max_turns, **extra)
         except LimitReached as e:
             self.records.add_problem("limit", step, self._attempt, f"사용 한도에 닿았다. 풀리는 시각 {e.reset_at}", call=call)
+            self.records.span({"span_id": span_id, "parent_span_id": step_span, "kind": "call", "name": step, "event": "end", "ok": False, "error": "limit", **seen})
             raise
+        except Exception as e:
+            self.records.span({"span_id": span_id, "parent_span_id": step_span, "kind": "call", "name": step, "event": "end", "ok": False, "error": str(e)[:300], **seen})
+            raise
+        self.records.span({"span_id": span_id, "parent_span_id": step_span, "kind": "call", "name": step, "event": "end", "ok": r.ok, "sec": r.sec, "turns": r.turns, "error": r.error[:300],
+                           "gen_ai.response.model": r.model, **seen})
         usage = getattr(r, "usage", None) or {}
         with (self.job_dir / "calls.jsonl").open("a", encoding="utf-8") as f:
             f.write(json.dumps({"at": datetime.now().isoformat(timespec="seconds"), "call": call, "step": step, "role": role, "requested": model, "actual": r.model,
                                 "ok": r.ok, "turns": r.turns, "sec": r.sec, "denied": len(r.denied), "error": r.error[:300],
                                 **{k: usage.get(k, 0) for k in TOKEN_KEYS},
                                 "prompt_template": prompt.name, "prompt_version": prompt.version, "prompt_sha256": prompt.sha256, "prompt_chars": prompt.chars,
-                                "prompt_saved": saved, "prompt_parts": prompt.parts}, ensure_ascii=False) + "\n")
+                                "prompt_saved": saved, "prompt_parts": prompt.parts, "cost_usd": seen.get("cost_usd"), "api_ms": seen.get("api_ms")}, ensure_ascii=False) + "\n")
         if r.denied:
             with (self.job_dir / "denied.jsonl").open("a", encoding="utf-8") as f:
                 for item in r.denied:
@@ -151,12 +172,44 @@ class JobSteps:
             self.records.add_problem(kind, step, self._attempt, r.error[:600], call=call)
         return r
 
+    def _handoffs(self, step: str, prompt: Prompt, call: int) -> None:
+        for part in prompt.parts:
+            name = part["part"]
+            if name == "issue":
+                self.records.handoff("issue", step, "issue", self._attempt, part, call)
+            elif name == "plan":
+                self.records.handoff("design", step, "plan", self._attempt, part, call)
+            elif name == "diff":
+                self.records.handoff("implement", step, "change", self._attempt, part, call)
+            elif name == "qa_detail":
+                self.records.handoff("qa", step, "qa_detail", self._attempt, part, call)
+            elif name == "acceptance":
+                self.records.handoff("acceptance", step, "acceptance_test", self._attempt, part, call)
+            elif name == "hint" and part["chars"]:
+                self.records.handoff("arbitrate", step, "arbitrate_test", self._attempt, part, call)
+            elif name == "feedback":
+                source, reason = self._feedback_source(prompt)
+                self.records.handoff(source, step, reason, self._attempt, part, call)
+
+    @staticmethod
+    def _feedback_source(prompt: Prompt) -> tuple[str, str]:
+        text = prompt.part_text("feedback")
+        if "\n판정: " in text:
+            return "arbitrate", "arbitrate_code"
+        if text.startswith("리뷰 지적"):
+            return "review", "review_fix"
+        if text.startswith("QA 실패"):
+            return "qa", "qa_fail"
+        if text.startswith("시험 실패"):
+            return "test", "test_fail"
+        return "implement", "retry"
+
     def _next_call(self) -> int:
         """재시작해도 번호가 겹치지 않게 기록을 읽어 잇는다. 끝나지 못한 호출의 원문도 덮어쓰지 않는다."""
         if not hasattr(self, "_calls"):
             calls = self.job_dir / "calls.jsonl"
             rows = calls.read_text(encoding="utf-8").splitlines() if calls.exists() else []
-            used = [int(p.stem) for folder in (self.job_dir, private_dir_for(self.job_dir)) for p in (folder / "transcript").glob("*.jsonl") if p.stem.isdigit()]
+            used = [int(p.stem) for folder in (self.job_dir, private_dir_for(self.job_dir)) for sub, pattern in (("transcript", "*.jsonl"), ("prompts", "*.txt")) for p in (folder / sub).glob(pattern) if p.stem.isdigit()]
             self._calls = max([len(rows), *used], default=0)
         self._calls += 1
         return self._calls

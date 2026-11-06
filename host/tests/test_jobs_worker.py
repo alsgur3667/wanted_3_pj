@@ -226,3 +226,22 @@ def test_허용되지_않은_도구로_멈출_때도_시작을_알린다(rig):
 
 def test_관찰자를_받는_작업자라고_표시한다():
     assert CliWorker.accepts_observer is True
+
+
+def test_관찰자에게_사건_전체를_알린다(rig):
+    seen = []
+
+    class Events(Seen):
+        def event(self, event):
+            seen.append(event.get("type"))
+
+    rig.make([{"events": [INIT, _tool_use("t1", "Read", {}), _tool_result("t1"), done()]}]).run("고쳐라", rig.tmp / "work", "haiku", "worker", max_turns=5, observer=Events())
+    assert seen == ["system", "assistant", "user", "result"]
+
+
+def test_호출_조건을_설명한다_프롬프트와_규칙_본문은_빼고(rig):
+    w = rig.make([{"events": [INIT, done()]}], settings={"permissions": {"deny": ["Bash(git push*)"]}})
+    d = w.describe("haiku", "worker", 7)
+    assert d["args"][:2] == ["-p", "--output-format"] and "--max-turns" in d["args"] and "7" in d["args"]
+    assert "Bash(git push*)" not in " ".join(d["args"]) and len(d["settings_sha256"]) == 64
+    assert w.describe("haiku", "reviewer", 7)["args"] != d["args"]

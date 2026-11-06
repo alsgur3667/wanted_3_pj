@@ -71,6 +71,26 @@ def build_metrics(run_dir: Path, home: Path) -> dict:
         row, bad = _issue(number, job, home, roles, kinds)
         issues.append(row)
         missing += bad
+    prompts: dict = {}
+    parts: list = []
+    cost = 0.0
+    cut = 0
+    for row in issues:
+        rows, _ = _rows(home / row["job"] / "calls.jsonl")
+        for x in rows:
+            cost += x.get("cost_usd") or 0
+            if x.get("prompt_template"):
+                key = f"{x['prompt_template']}@{x.get('prompt_version')}"
+                p = prompts.setdefault(key, {"calls": 0, "chars": 0, "tokens": 0, "sec": 0})
+                p["calls"] += 1
+                p["chars"] += x.get("prompt_chars") or 0
+                p["tokens"] += (x.get("input_tokens") or 0) + (x.get("output_tokens") or 0)
+                p["sec"] += x.get("sec") or 0
+            for part in x.get("prompt_parts") or []:
+                cut += "cut_from" in part
+                if part.get("kind") == "data":
+                    parts.append({"issue": row["number"], "step": x.get("step"), "part": part.get("part"), "chars": part.get("chars", 0)})
+    prompts = {k: {"calls": v["calls"], "avg_chars": round(v["chars"] / v["calls"]), "tokens": v["tokens"], "avg_sec": round(v["sec"] / v["calls"])} for k, v in prompts.items()}
     for role in roles.values():
         role["sec"] = round(role["sec"])
         role["avg_sec"] = round(role["sec"] / role["calls"])
@@ -79,6 +99,7 @@ def build_metrics(run_dir: Path, home: Path) -> dict:
         counts[row["status"]] = counts.get(row["status"], 0) + 1
     return {"id": run.get("id"), "repo": run.get("repo"), "status": run.get("status"), "started_at": run.get("started_at"), "sec": _seconds(run.get("started_at"), run.get("ended_at")),
             "issues": issues, "counts": counts, "first_try": sum(r["status"] == "done" and r["attempts"] == 1 for r in issues),
+            "prompts": prompts, "largest_parts": sorted(parts, key=lambda x: -x["chars"])[:5], "cut_parts": cut, "cost_usd": round(cost, 4),
             "roles": roles, "problems": kinds, "limit_waits": sum(e.get("kind") == "limit_wait" for e in events), "missing": missing}
 
 
@@ -134,6 +155,15 @@ def render_report(run: dict, m: dict, home: Path) -> str:
         lines.append("기록된 문제가 없다.")
     lines += ["", "## 성능", "", "| 단계 · 모델 | 호출 | 합계(초) | 평균(초) | 입출력 토큰 |", "|---|---|---|---|---|"]
     lines += [f"| {_cell(k)} | {v['calls']} | {v['sec']} | {v['avg_sec']} | {v['tokens']:,} |" for k, v in m["roles"].items()]
+    if m.get("prompts"):
+        lines += ["", "## 프롬프트", "", "| 틀@버전 | 호출 | 평균 글자 | 입출력 토큰 | 평균(초) |", "|---|---|---|---|---|"]
+        lines += [f"| `{k}` | {v['calls']} | {v['avg_chars']:,} | {v['tokens']:,} | {v['avg_sec']} |" for k, v in m["prompts"].items()]
+        if m.get("largest_parts"):
+            lines += ["", "가장 큰 자료: " + " · ".join(f"#{x['issue']} {x['step']}.{x['part']} {x['chars']:,}자" for x in m["largest_parts"][:3])]
+        if m.get("cut_parts"):
+            lines += ["", f"잘린 자료 {m['cut_parts']}건: 모델이 전체를 받지 못한 호출이 있다."]
+    if m.get("cost_usd"):
+        lines += ["", f"비용 참고값 ${m['cost_usd']}. CLI 가 계산한 값이고 구독의 실제 청구액이 아니다."]
     if plan and plan.get("next"):
         lines += ["", "## 총괄의 다음 제안", ""] + [f"- {_one_line(x)}" for x in plan["next"]]
     lines += ["", "## 실행 조건", "", f"- 시작 커밋 `{run.get('start_commit')}`", f"- 실행기 커밋 `{run.get('runner_commit')}`", f"- 역할별 모델 `{json.dumps(run.get('models') or {}, ensure_ascii=False)}`", ""]

@@ -135,3 +135,18 @@ def test_없는_실행은_알린다(home, monkeypatch, capsys):
     monkeypatch.setenv("AGENT_JOBS_DIR", str(home))
     assert main(["report", "없음"]) == 2
     assert "없음" in capsys.readouterr().out
+
+
+def test_프롬프트_버전과_큰_조각과_비용을_센다(home):
+    rows = [{**_call("implement", "worker", "sonnet", 20, 3, i=10, o=1), "prompt_template": "implement", "prompt_version": "abc", "prompt_chars": 100,
+             "prompt_parts": [{"part": "diff", "kind": "data", "chars": 90, "sha256": "x", "cut_from": 500}], "cost_usd": 0.25},
+            {**_call("implement", "worker", "sonnet", 40, 3, i=30, o=1), "prompt_template": "implement", "prompt_version": "abc", "prompt_chars": 300,
+             "prompt_parts": [{"part": "plan", "kind": "data", "chars": 250, "sha256": "x"}], "cost_usd": 0.25}]
+    _lines(home / "job-1" / "calls.jsonl", rows)
+    m = build_metrics(home / "runs" / "r1", home)
+    v = m["prompts"]["implement@abc"]
+    assert v == {"calls": 2, "avg_chars": 200, "tokens": 42, "avg_sec": 30}
+    assert m["largest_parts"][0]["part"] == "plan" and m["largest_parts"][0]["chars"] == 250
+    assert m["cut_parts"] == 1 and m["cost_usd"] == 0.5
+    text = render_report(json.loads((home / "runs" / "r1" / "run.json").read_text(encoding="utf-8")), m, home)
+    assert "implement@abc" in text and "청구액이 아니" in text and "잘린 자료 1건" in text

@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import queue
 import shutil
@@ -83,8 +84,14 @@ class CliWorker:
             return [*args, "--permission-mode", "auto", "--permission-prompts", "none"]
         return [*args, "--tools", ",".join(READ_TOOLS) if role in READ_ROLES else ""]
 
+    def describe(self, model: str, role: str, max_turns: int) -> dict:
+        """호출 조건 기록. 금지 규칙은 길어서 해시만 남긴다."""
+        args = self._args(model, role, max_turns)[len(self.command):]
+        at = args.index("--settings")
+        return {"args": [*args[:at], *args[at + 2:]], "settings_sha256": hashlib.sha256(json.dumps(self.settings, sort_keys=True).encode()).hexdigest()}
+
     def run(self, prompt: str, cwd: Path, model: str, role: str, max_turns: int, timeout: float = 1800, observer=None) -> WorkerResult:
-        """observer 는 line(글) · tool_start(id, 이름, 입력) · tool_end(id, 성공) 을 받는다. 없어도 된다."""
+        """observer 는 line(글) · event(사건) · tool_start(id, 이름, 입력) · tool_end(id, 성공) 을 받는다. 없어도 된다."""
         if role not in ROLES:
             raise ValueError(f"모르는 역할: {role}")
         allowed = None if role == "worker" else (READ_TOOLS if role in READ_ROLES else ())
@@ -138,6 +145,7 @@ class CliWorker:
                     continue
                 if not isinstance(event, dict):
                     continue
+                _safely(getattr(observer, "event", None), event)
                 kind = event.get("type")
                 if kind == "assistant":
                     result.model = (event.get("message") or {}).get("model") or result.model

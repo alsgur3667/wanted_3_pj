@@ -162,26 +162,68 @@ def tool_target(tool_input) -> str:
     return json.dumps(tool_input, ensure_ascii=False)[:TARGET_LIMIT]
 
 
+def _result_chars(block: dict) -> int:
+    content = block.get("content")
+    return len(content) if isinstance(content, str) else len(json.dumps(content, ensure_ascii=False))
+
+
 class CallObserver:
-    """CLI 호출 하나의 줄과 도구 사용을 기록으로 옮긴다."""
+    """CLI 호출 하나의 줄 · 사건 · 도구 사용을 기록으로 옮긴다. 인수 시험이 드러나는 호출의 세부는 비공개로 쓴다."""
 
     def __init__(self, records: "JobRecords", call: int, role: str, step: str, private: bool):
         self.records, self.private = records, private
         self.base = {"call": call, "role": role, "step": step}
+        self.span = f"call-{call}"
         self._write = records.transcript_writer(call, private=private)
         self._started: dict = {}
+        self._lines = 0
+        self._chats = 0
+        self._parent = None
+        self._sizes: dict = {}
+        self.summary: dict = {}
 
     def line(self, text: str) -> None:
+        self._lines += 1
         self._write(text)
+
+    def event(self, event: dict) -> None:
+        kind = event.get("type")
+        if event.get("session_id"):
+            self.summary["gen_ai.conversation.id"] = event["session_id"]
+        if kind == "assistant":
+            self._parent = event.get("parent_tool_use_id")
+            message = event.get("message") or {}
+            self.summary.setdefault("request_id", event.get("request_id"))
+            if message.get("model"):
+                self.summary["gen_ai.response.model"] = message["model"]
+            usage = message.get("usage") or {}
+            if usage:
+                self._chats += 1
+                self.records.span({"span_id": f"{self.span}-m{self._chats}", "parent_span_id": self.span, "kind": "chat", "name": "chat", "event": "end", "step": self.base["step"],
+                                   "gen_ai.operation.name": "chat", "gen_ai.response.model": message.get("model"), "message_id": message.get("id"),
+                                   "gen_ai.usage.input_tokens": usage.get("input_tokens", 0), "gen_ai.usage.output_tokens": usage.get("output_tokens", 0),
+                                   "cache_read_tokens": usage.get("cache_read_input_tokens", 0), "cache_write_tokens": usage.get("cache_creation_input_tokens", 0)}, private=self.private)
+        elif kind == "user":
+            for block in (event.get("message") or {}).get("content") or []:
+                if isinstance(block, dict) and block.get("type") == "tool_result":
+                    self._sizes[block.get("tool_use_id")] = _result_chars(block)
+        elif kind == "result":
+            self.summary.update(cost_usd=event.get("total_cost_usd"), api_ms=event.get("duration_api_ms"))
 
     def tool_start(self, tool_id, name: str, tool_input) -> None:
         self._started[tool_id] = (name, time.monotonic())
-        self.records.tool({**self.base, "id": tool_id, "tool": name, "target": tool_target(tool_input), "event": "start"}, private=self.private)
+        target = tool_target(tool_input)
+        self.records.tool({**self.base, "id": tool_id, "tool": name, "target": target, "event": "start", "parent_tool_use_id": self._parent, "transcript_line": self._lines}, private=self.private)
+        self.records.span({"span_id": f"{self.span}-t{tool_id}", "parent_span_id": self.span, "kind": "tool", "name": f"execute_tool {name}", "event": "start", "step": self.base["step"],
+                           "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": name, "gen_ai.tool.call.id": tool_id, "target": target}, private=self.private)
 
     def tool_end(self, tool_id, ok: bool) -> None:
         name, started = self._started.pop(tool_id, ("", None))
         sec = round(time.monotonic() - started, 2) if started is not None else None
-        self.records.tool({**self.base, "id": tool_id, "tool": name, "event": "end", "ok": ok, "sec": sec}, private=self.private)
+        size = self._sizes.pop(tool_id, None)
+        self.records.tool({**self.base, "id": tool_id, "tool": name, "event": "end", "ok": ok, "sec": sec, "result_chars": size}, private=self.private)
+        self.records.span({"span_id": f"{self.span}-t{tool_id}", "parent_span_id": self.span, "kind": "tool", "name": f"execute_tool {name}", "event": "end", "step": self.base["step"], "ok": ok, "sec": sec,
+                           "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": name, "gen_ai.tool.call.id": tool_id, "result_chars": size}, private=self.private)
 
 
 class JobRecords:
@@ -191,6 +233,8 @@ class JobRecords:
         self.job_dir, self.private_dir = Path(job_dir), Path(private_dir)
         self.masker, self.transcript_limit = masker, transcript_limit
         self.failures = 0
+        self.trace_id = self.job_dir.name
+        self._opened: set[str] | None = None
 
     def _append(self, path: Path, text: str) -> bool:
         try:
@@ -214,6 +258,30 @@ class JobRecords:
         if os.environ.get("AGENT_JOBS_SAVE_PROMPTS", "1") == "0":
             return False
         return self._append((self.private_dir if private else self.job_dir) / "prompts" / f"{call}.txt", self.masker.clean(prompt.text))
+
+    def span(self, row: dict, private: bool = False) -> None:
+        """나무 구조 한 줄. 칸 이름은 OpenTelemetry GenAI 규약을 따른다(개발 단계라 schema 를 적는다)."""
+        self._row((self.private_dir if private else self.job_dir) / "spans.jsonl", {"at": _now(), "schema": 1, "trace_id": self.trace_id, **row})
+
+    def open_once(self, span_id: str, parent: str | None, kind: str, name: str, **attrs) -> None:
+        """재시작해도 같은 뿌리 · 단계 구간을 두 번 열지 않는다."""
+        if self._opened is None:
+            path = self.job_dir / "spans.jsonl"
+            self._opened = set()
+            if path.exists():
+                for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+                    try:
+                        self._opened.add(json.loads(line).get("span_id"))
+                    except ValueError:
+                        pass
+        if span_id not in self._opened:
+            self._opened.add(span_id)
+            self.span({"span_id": span_id, "parent_span_id": parent, "kind": kind, "name": name, "event": "start", **attrs})
+
+    def handoff(self, source: str, target: str, reason: str, attempt: int, part: dict, call: int) -> None:
+        """누가 누구에게 무엇을 넘겼나. 본문은 넣지 않고 해시와 크기만 둔다. 내용은 그 호출의 프롬프트에 있다."""
+        self._row(self.job_dir / "handoffs.jsonl", {"at": _now(), "from": source, "to": target, "reason": reason, "artifact": part["part"], "attempt": attempt,
+                                                    "chars": part["chars"], "sha256": part["sha256"], "prompt_call": call})
 
     def tool(self, row: dict, private: bool = False) -> None:
         self._row((self.private_dir if private else self.job_dir) / "tools.jsonl", {"at": _now(), **row})

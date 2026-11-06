@@ -737,3 +737,141 @@ def test_다른_호출_실패는_다시_묻지_않는다(world):
     _, g, _ = make(world, w)
     run_job(g, "7", ISSUE)
     assert len(_kind(w, "arbiter")) == 1
+
+
+class TracingWorker(FakeWorker):
+    """실제 CLI 와 같은 사건을 관찰자에게 흘린다."""
+
+    accepts_observer = True
+
+    def describe(self, model, role, max_turns):
+        return {"args": ["-p", "--model", model], "settings_sha256": "a" * 64}
+
+    def run(self, prompt, cwd, model, role, max_turns, timeout=1800, observer=None):
+        r = super().run(prompt, cwd, model, role, max_turns, timeout)
+        if observer:
+            observer.event({"type": "system", "subtype": "init", "session_id": "sess-1", "model": "m-init"})
+            observer.line("init\n")
+            usage = {"input_tokens": 1, "output_tokens": 2, "cache_read_input_tokens": 3, "cache_creation_input_tokens": 4}
+            observer.event({"type": "assistant", "request_id": "req-1", "parent_tool_use_id": "up-1", "message": {"id": "msg-1", "model": "m-real", "usage": usage, "content": []}})
+            observer.line("assistant\n")
+            observer.tool_start("t1", "Read", {"file_path": "shop.py"})
+            observer.event({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "가나다"}]}})
+            observer.line("user\n")
+            observer.tool_end("t1", True)
+            observer.event({"type": "result", "total_cost_usd": 0.5, "duration_api_ms": 1234, "duration_ms": 2000})
+        return r
+
+
+def _spans(world):
+    return _jsonl(world["job"] / "spans.jsonl")
+
+
+def test_구간으로_나무를_복원할_수_있다(world):
+    _, g, _ = make(world, TracingWorker())
+    run_job(g, "7", ISSUE)
+    rows = _spans(world)
+    ids = {r["span_id"] for r in rows}
+    assert all(r["trace_id"] == "7" for r in rows)
+    assert all(r["parent_span_id"] is None or r["parent_span_id"] in ids for r in rows)
+    kinds = {r["kind"] for r in rows}
+    assert kinds == {"job", "step", "call", "chat", "tool"}
+    assert sum(r["kind"] == "job" for r in rows) == 1
+
+
+def test_호출_구간은_표준_칸_이름을_쓴다(world):
+    _, g, _ = make(world, TracingWorker())
+    run_job(g, "7", ISSUE)
+    rows = _spans(world)
+    start = next(r for r in rows if r["kind"] == "call" and r["event"] == "start" and r["name"] == "implement")
+    end = next(r for r in rows if r["span_id"] == start["span_id"] and r["event"] == "end")
+    assert start["gen_ai.operation.name"] == "invoke_agent" and start["gen_ai.agent.name"] == "worker" and start["gen_ai.request.model"] == "haiku"
+    assert start["args"] == ["-p", "--model", "haiku"] and start["settings_sha256"] == "a" * 64 and start["commit"] and start["cwd"]
+    assert end["gen_ai.conversation.id"] == "sess-1" and end["gen_ai.response.model"] == "m-real" and end["request_id"] == "req-1"
+    assert end["cost_usd"] == 0.5 and end["api_ms"] == 1234 and end["ok"] is True
+    chat = next(r for r in rows if r["kind"] == "chat" and r["parent_span_id"] == start["span_id"])
+    assert chat["gen_ai.operation.name"] == "chat" and chat["gen_ai.usage.input_tokens"] == 1 and chat["gen_ai.usage.output_tokens"] == 2 and chat["message_id"] == "msg-1"
+    tool = next(r for r in rows if r["kind"] == "tool" and r["parent_span_id"] == start["span_id"] and r["event"] == "end")
+    assert tool["gen_ai.operation.name"] == "execute_tool" and tool["gen_ai.tool.name"] == "Read" and tool["gen_ai.tool.call.id"] == "t1" and tool["ok"] is True
+
+
+def test_도구_기록에_하위_에이전트와_결과_크기와_원문_위치가_있다(world):
+    _, g, _ = make(world, TracingWorker())
+    run_job(g, "7", ISSUE)
+    rows = [r for r in _jsonl(world["job"] / "tools.jsonl") if r["step"] == "implement"]
+    start = next(r for r in rows if r["event"] == "start")
+    end = next(r for r in rows if r["event"] == "end")
+    assert start["parent_tool_use_id"] == "up-1" and start["transcript_line"] == 2
+    assert end["result_chars"] == 3
+
+
+def test_재시작해도_구간_번호가_겹치지_않고_뿌리는_하나다(world):
+    _, g, _ = make(world, TracingWorker(limit_at="implement"))
+    with pytest.raises(LimitReached):
+        run_job(g, "7", ISSUE)
+    _, g2, _ = make(world, TracingWorker())
+    resume_job(g2, "7")
+    rows = _spans(world)
+    starts = [r["span_id"] for r in rows if r["event"] == "start" and r["kind"] == "call"]
+    assert len(starts) == len(set(starts)) and sum(r["kind"] == "job" for r in rows) == 1
+
+
+def test_터진_호출도_구간이_끝난다(world):
+    _, g, _ = make(world, FakeWorker(limit_at="implement"))
+    with pytest.raises(LimitReached):
+        run_job(g, "7", ISSUE)
+    rows = [r for r in _spans(world) if r["kind"] == "call" and r["name"] == "implement"]
+    assert [r["event"] for r in rows] == ["start", "end"] and rows[1]["ok"] is False
+
+
+def test_인수_시험_호출의_세부_구간은_끝난_뒤_합친다(world):
+    seen = []
+
+    class Spy(TracingWorker):
+        def run(self, prompt, cwd, model, role, max_turns, timeout=1800, observer=None):
+            if role == "worker":
+                seen.extend(r for r in _spans(world) if r["kind"] == "tool" and r.get("step") == "acceptance")
+            return super().run(prompt, cwd, model, role, max_turns, timeout, observer)
+
+    _, g, _ = make(world, Spy())
+    run_job(g, "7", ISSUE)
+    assert not seen and any(r["kind"] == "tool" and r.get("step") == "acceptance" for r in _spans(world))
+
+
+def test_넘김을_기록한다(world):
+    _, g, _ = make(world, FakeWorker())
+    run_job(g, "7", ISSUE)
+    rows = _jsonl(world["job"] / "handoffs.jsonl")
+    pairs = {(r["from"], r["to"], r["reason"]) for r in rows}
+    assert ("issue", "design", "issue") in pairs and ("issue", "acceptance", "issue") in pairs
+    assert ("design", "implement", "plan") in pairs and ("implement", "review", "change") in pairs
+
+
+def test_리뷰_지적이_다음_구현으로_넘어간_것을_해시로_잇는다(world):
+    import hashlib
+
+    class Twice(FakeWorker):
+        replies = ["FIX\n경계가 틀렸다", "OK"]
+
+        def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
+            if role == "reviewer":
+                self.calls.append({"prompt": prompt, "cwd": str(cwd), "model": model, "role": role})
+                return WorkerResult(True, self.replies.pop(0), turns=1)
+            return super().run(prompt, cwd, model, role, max_turns, timeout)
+
+    _, g, _ = make(world, Twice(codes=[GOOD, GOOD + "# 다듬음\n"]))
+    run_job(g, "7", ISSUE)
+    note = next(r["note"] for r in _jsonl(world["job"] / "progress.jsonl") if r["step"] == "review" and r["ok"] is False)
+    row = next(r for r in _jsonl(world["job"] / "handoffs.jsonl") if r["reason"] == "review_fix")
+    assert row["from"] == "review" and row["to"] == "implement" and row["attempt"] == 2
+    assert row["sha256"] == hashlib.sha256(note.encode()).hexdigest() and row["prompt_call"] > 0
+
+
+def test_판정과_QA_넘김에_시험_코드가_없다(world):
+    _, g, _ = make(world, FakeWorker(codes=(HALF, GOOD), arbiter="CODE\n제한하지 않는다"))
+    run_job(g, "7", ISSUE)
+    text = (world["job"] / "handoffs.jsonl").read_text(encoding="utf-8")
+    rows = [json.loads(x) for x in text.splitlines()]
+    assert "discount(1000, 150)" not in text
+    assert ("qa", "arbitrate", "qa_detail") in {(r["from"], r["to"], r["reason"]) for r in rows}
+    assert ("arbitrate", "implement", "arbitrate_code") in {(r["from"], r["to"], r["reason"]) for r in rows}
