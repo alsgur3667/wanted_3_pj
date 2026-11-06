@@ -263,19 +263,21 @@ class JobSteps:
         feedback = state.get("feedback") or ""
         test_line = " ".join(self.custom_test_cmd) if self.custom_test_cmd else f"{sys.executable} -m pytest -q"
         prompt = (f"너는 작업자다. 이 폴더는 브랜치 `{self.branch}` 전용이다. 브랜치를 바꾸지 말고, 아래 계획대로 구현해 커밋하라. push 는 하지 않는다.\n"
-                  f"시험 명령: {test_line}\n패키지를 설치하지 않는다. 기존 시험을 지우거나 약하게 고치지 않는다.\n{self._issue_block(state)}\n\n"
+                  f"시험 명령: {test_line}\n패키지를 설치하지 않는다. 기존 시험을 지우거나 약하게 고치지 않는다.\n"
+                  "커밋에 쓸 사용자 이름 · 메일을 지어내지 않는다. 커밋이 막히면 변경을 그대로 두라. 실행기가 대신 커밋한다.\n"
+                  f"{self._issue_block(state)}\n\n"
                   f"계획:\n{state.get('plan') or ''}\n" + (f"\n이전 시도에서 걸린 내용:\n{feedback}\n" if feedback else ""))
         r = self._call("implement", prompt, self.models.worker, "worker", self.max_turns)
-        self._commit_leftover()
+        self._commit_leftover(state)
         return None if r.ok else f"작업자가 끝내지 못했다: {r.error}"
 
-    def _commit_leftover(self) -> None:
+    def _commit_leftover(self, state) -> None:
         if self._git("status", "--porcelain").out.strip():
             self._git("add", "-A")
             hooks = self.job_dir / "no-hooks"
             hooks.mkdir(exist_ok=True)    # 저장소 훅을 호스트 권한으로 돌리지 않는다
             self._git("-c", f"core.hooksPath={hooks}", "-c", "user.name=agent-host", "-c", "user.email=agent-host@example.invalid",
-                      "commit", "-qm", f"작업 {self.job_id}: 남은 변경")
+                      "commit", "-qm", state["issue"].strip().splitlines()[0][:72] or f"작업 {self.job_id}")
 
     def run_tests(self, state) -> Check:
         base = self._base()

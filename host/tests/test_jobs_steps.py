@@ -468,3 +468,17 @@ def test_포기하면_PR에_실패_내용이_남는다(world):
 def test_PR_본문에_인수_시험을_고친_일이_남는다(world):
     bodies, _ = _bodies(world, FakeWorker(acceptance=[WRONG_ACCEPT, ACCEPT], arbiter="TEST\n없는 동작을 요구한다는판정"))
     assert "상태: 완료" in bodies[0] and "인수 시험 판정" in bodies[0] and "없는 동작을 요구한다는판정" in bodies[0]
+
+
+def test_남은_변경_커밋은_이슈_제목을_쓴다(world):
+    # 11/06 데모 앱: 작업자의 커밋이 막혀 실행기가 대신 커밋했고, 병합 제목이 전부 «남은 변경»이 됐다
+    _, g, _ = make(world, FakeWorker(commit=False))
+    run_job(g, "7", "별 지도를 만든다\n\n본문")
+    assert git(world["job"] / "worktree", "log", "-1", "--format=%s") == "별 지도를 만든다"
+
+
+def test_작업자에게_사용자_정보를_지어내지_말라고_한다(world):
+    w = FakeWorker()
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    assert "지어내지" in prompts(w, "worker")[0] and "실행기가 대신 커밋" in prompts(w, "worker")[0]
