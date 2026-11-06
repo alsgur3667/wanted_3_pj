@@ -449,3 +449,26 @@ def test_권한_오류는_다시_부르지_않는다(monkeypatch):
 def test_시작할_때_승인_확인이_끊겨도_재시도로_넘어간다(monkeypatch):
     gh, calls, _ = _gh(monkeypatch, [_Done(1, err=NET), _Done(0, out="[]")])
     assert gh.approved_issues("o/r") == []
+
+
+def test_댓글은_끊겨도_다시_보내지_않는다(monkeypatch):
+    # 반영된 뒤 응답만 끊겼을 수 있다. 다시 보내면 같은 댓글이 둘이 된다
+    gh, calls, naps = _gh(monkeypatch, [_Done(1, timed_out=True)])
+    with pytest.raises(RuntimeError):
+        gh.comment("me/repo", 7, "글")
+    assert len(calls) == 1 and naps == []
+
+
+def test_라벨은_여러_번_붙여도_같으니_다시_부른다(monkeypatch):
+    gh, calls, _ = _gh(monkeypatch, [_Done(1, err=NET), _Done(0)])
+    gh.set_labels("me/repo", 7, add=["a"], remove=["b"])
+    assert len(calls) == 2
+
+
+def test_EOF_는_낱말일_때만_끊김이다(monkeypatch):
+    gh, calls, _ = _gh(monkeypatch, [_Done(1, err="HTTP 422: geofence rule failed")])
+    with pytest.raises(RuntimeError):
+        gh.me()
+    assert len(calls) == 1
+    gh, calls, _ = _gh(monkeypatch, [_Done(1, err="Post https://api.github.com: EOF"), _Done(0, out="me\n")])
+    assert gh.me() == "me" and len(calls) == 2

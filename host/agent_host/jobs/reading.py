@@ -19,6 +19,8 @@ STEPS = ("design", "acceptance", "implement", "test", "review", "qa", "submit")
 PRIVATE_STEPS = ("acceptance", "arbitrate")
 PREPARING = "작업 폴더를 준비하는 중"
 HIDDEN_NOW = "시험 작성 중(세부는 끝난 뒤 공개)"
+LIMIT_WAIT = "사용 한도가 풀리기를 기다리는 중"
+CUT_CALL = "실행이 끊겨 끝나지 않은 호출"
 TEXT_LIMIT = 2_000_000
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 READ_TOOLS = ("Read", "Grep", "Glob", "LS")
@@ -94,11 +96,11 @@ def describe_tool(tool: str, target: str) -> str:
 
 
 def _current(spans: list[dict]) -> dict | None:
-    """닫히지 않은 마지막 호출. 호출 사이에는 없다."""
+    """마지막으로 시작한 호출이 아직 안 닫혔을 때만. 호출 사이에는 없다. 그 앞의 닫히지 않은 호출은 실행이 죽어 끊긴 것이다."""
     closed = {r.get("span_id") for r in spans if r.get("kind") == "call" and r.get("event") == "end"}
     for row in reversed(spans):
-        if row.get("kind") == "call" and row.get("event") == "start" and row.get("span_id") not in closed:
-            return {"step": row.get("name"), "started_at": row.get("at")}
+        if row.get("kind") == "call" and row.get("event") == "start":
+            return None if row.get("span_id") in closed else {"step": row.get("name"), "started_at": row.get("at")}
     return None
 
 
@@ -150,12 +152,15 @@ def _with_open_calls(folder: Path) -> list[dict]:
     known = {c.get("call") for c in calls}
     spans = _rows(folder / "spans.jsonl")
     closed = {r.get("span_id") for r in spans if r.get("kind") == "call" and r.get("event") == "end"}
+    starts = [r.get("span_id") for r in spans if r.get("kind") == "call" and r.get("event") == "start"]
+    last = starts[-1] if starts else None
     for row in spans:
         span = str(row.get("span_id") or "")
         if row.get("kind") != "call" or row.get("event") != "start" or span in closed or not span.startswith("call-") or not span[5:].isdigit():
             continue
         if int(span[5:]) not in known:
-            calls.append({"call": int(span[5:]), "step": row.get("name"), "requested": row.get("gen_ai.request.model"), "running": True, "at": row.get("at")})
+            base = {"call": int(span[5:]), "step": row.get("name"), "requested": row.get("gen_ai.request.model"), "at": row.get("at")}
+            calls.append({**base, "running": True} if span == last else {**base, "running": False, "ok": False, "error": CUT_CALL})
     return calls
 
 
@@ -187,7 +192,7 @@ def tools_after(home: Path, job_id: str, after: int, limit: int = 500) -> dict |
             if row.get("target"):
                 row["target"] = short_target(row["target"])
             rows.append(row)
-    return {"rows": rows, "next": min(start + limit, max(len(lines), start))}
+    return {"rows": rows, "next": min(start + limit, max(len(lines), start)), "more": start + limit < len(lines)}
 
 
 def problems(home: Path, job_id: str) -> list[dict] | None:
@@ -212,19 +217,53 @@ def call_text(home: Path, job_id: str, call: int, kind: str, limit: int = TEXT_L
     return {"hidden": False, "text": text[:limit], "truncated": len(text) > limit}
 
 
+def _after_events(row: dict, number: int, events: list[dict], alive: bool) -> dict:
+    """실행 기록으로 작업 기록의 빈틈을 메운다. 예외로 끝난 작업은 제출 줄이 없어 작업 기록만 보면 계속 도는 것처럼 보인다."""
+    mine = [e for e in events if e.get("issue") == number]
+    ended = next((e.get("note") for e in reversed(mine) if e.get("kind") == "job_end"), None)
+    if ended and row["state"] in ("running", "queued"):
+        return {**row, "state": "blocked", "status": ended, "current": None, "now": ""}
+    if alive and mine and mine[-1].get("kind") == "limit_wait" and row["state"] == "running":
+        return {**row, "current": None, "now": LIMIT_WAIT}
+    return row
+
+
+def _waiting_elsewhere(home: Path, run_id: str, have: set[str]) -> list[dict]:
+    """지난 실행에 남은 확인 대기. 사이드바가 세는 수와 목록을 맞춘다. 사람이 결정하면 빠진다."""
+    found = []
+    seen = set(have)
+    names = sorted((p.name for p in (Path(home) / "runs").iterdir() if p.is_dir() and p.name != run_id), reverse=True)
+    for name in names:
+        run = _read_run(home, name)
+        if not run:
+            continue
+        for number, job in sorted((run.get("jobs") or {}).items(), key=lambda kv: int(kv[0])):
+            if job in seen:
+                continue
+            seen.add(job)
+            folder = _job_dir(home, job)
+            row = _job_summary(folder) if folder else None
+            if row and row["state"] == "waiting":
+                found.append({"number": int(number), "job": job, "title": (run.get("titles") or {}).get(number, ""), **row})
+    return found
+
+
 def run_detail(home: Path, run_id: str) -> dict | None:
     run = _read_run(home, run_id)
     if run is None:
         return None
     issues = []
     alive = _alive(run)
+    events = _rows(Path(home) / "runs" / run_id / "events.jsonl")
     titles = run.get("titles") or {}
     for number, job in sorted((run.get("jobs") or {}).items(), key=lambda kv: int(kv[0])):
         folder = _job_dir(home, job)
         row = _job_summary(folder) if folder else {"status": None, "state": "queued", "current": None, "now": "", "done_steps": [], "attempts": 0, "started_at": None, "ended_at": None}
         if alive and row["state"] == "queued":     # 실행기가 맡았고 첫 호출 전이다. 기다리는 것이 아니라 작업 폴더를 만드는 중이다
             row = {**row, "state": "running", "now": PREPARING}
+        row = _after_events(row, int(number), events, alive)
         issues.append({"number": int(number), "job": job, "title": titles.get(number, ""), **row})
+    issues += _waiting_elsewhere(home, run_id, {i["job"] for i in issues})
     keep = ("id", "repo", "status", "started_at", "ended_at", "heartbeat", "models", "start_commit", "runner_commit")
     return {**{k: run.get(k) for k in keep}, "alive": alive, "issues": issues, "has_report": (Path(home) / "runs" / run_id / "report.md").exists()}
 

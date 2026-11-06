@@ -21,9 +21,10 @@ PROPOSED, APPROVED, RUNNING, WAITING, BLOCKED = "ai:제안", "ai:승인", "ai:�
 ALL_LABELS = (PROPOSED, APPROVED, RUNNING, WAITING, BLOCKED)
 NIGHT_LIMIT = 10
 READ_RETRY_WAITS = (5, 30, 120)
+NOT_REPEATABLE = (("issue", "comment"), ("issue", "create"), ("pr", "comment"), ("pr", "create"))     # 반영된 뒤 응답만 끊겼으면 다시 보낼 때 둘이 된다
 FAILS_TO_STOP = 2    # 로그인 만료처럼 모든 작업이 실패할 때 대기열 전체를 막힘으로 만들지 않는다
 GH_TIMEOUT = 120
-NET_ERRORS = re.compile(r"wsarecv|wsasend|connection (was )?(reset|refused|aborted)|connection.*aborted|timeout|timed out|TLS handshake|EOF|no such host|HTTP 50[234]", re.IGNORECASE)
+NET_ERRORS = re.compile(r"wsarecv|wsasend|connection (was )?(reset|refused|aborted)|connection.*aborted|timeout|timed out|TLS handshake|\bEOF\b|no such host|HTTP 50[234]", re.IGNORECASE)
 
 
 def _when(text: str) -> datetime:
@@ -242,7 +243,7 @@ class GhCli:
             done = run_cmd(["gh", *args], timeout=GH_TIMEOUT)
             if done.rc == 0:
                 return done.out
-            if wait is None or not (done.timed_out or NET_ERRORS.search(done.err or "")):
+            if wait is None or args[:2] in NOT_REPEATABLE or not (done.timed_out or NET_ERRORS.search(done.err or "")):
                 raise RuntimeError(f"gh 실패: {(done.err or ('시간 초과' if done.timed_out else ''))[:300]}")
             time.sleep(wait)
         raise AssertionError("도달하지 않는다")

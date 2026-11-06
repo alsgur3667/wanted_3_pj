@@ -270,3 +270,71 @@ def test_죽은_실행의_작업은_준비_중이_아니다(tmp_path):
     (tmp_path / "job-7").mkdir()
     issue = reading.run_detail(tmp_path, "r1")["issues"][0]
     assert issue["state"] == "queued" and issue["now"] == ""
+
+
+def _event(home, run_id, kind, issue=None, note=""):
+    path = home / "runs" / run_id / "events.jsonl"
+    with path.open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"at": "2026-11-06T10:10:00", "kind": kind, "issue": issue, "note": note}) + "\n")
+
+
+def test_실패하고_넘어간_작업은_움직이지_않고_내가_볼_것이다(tmp_path):
+    _run(tmp_path, jobs={"7": "job-7", "8": "job-8"})
+    _lines(tmp_path / "job-7" / "progress.jsonl", [{"at": "2026-11-06T10:00:00", "step": "design", "attempt": 0, "ok": True, "note": ""}])
+    _lines(tmp_path / "job-8" / "progress.jsonl", [{"at": "2026-11-06T10:11:00", "step": "design", "attempt": 0, "ok": True, "note": ""}])
+    _event(tmp_path, "r1", "job_start", 7)
+    _event(tmp_path, "r1", "crash", 7, "터졌다")
+    _event(tmp_path, "r1", "job_end", 7, "error")
+    _event(tmp_path, "r1", "job_start", 8)
+    a, b = reading.run_detail(tmp_path, "r1")["issues"]
+    assert (a["state"], a["status"], a["current"], a["now"]) == ("blocked", "error", None, "")
+    assert b["state"] == "running"
+
+
+def test_한도를_기다리는_동안_그렇게_보인다(tmp_path):
+    _run(tmp_path, jobs={"7": "job-7"})
+    _lines(tmp_path / "job-7" / "progress.jsonl", [{"at": "2026-11-06T10:00:00", "step": "design", "attempt": 0, "ok": True, "note": ""}])
+    _event(tmp_path, "r1", "job_start", 7)
+    _event(tmp_path, "r1", "limit_wait", 7, "1762400000")
+    issue = reading.run_detail(tmp_path, "r1")["issues"][0]
+    assert issue["state"] == "running" and issue["now"] == reading.LIMIT_WAIT
+
+
+def test_끊긴_호출은_다음_호출이_시작되면_도는_중이_아니다(tmp_path):
+    _lines(tmp_path / "job-7" / "spans.jsonl", [_span("5", "start"), _span("6", "start"), _span("6", "end")])
+    (tmp_path / "job-7" / "calls.jsonl").write_text('{"call": 6, "step": "acceptance", "ok": true}\n', encoding="utf-8")
+    row = reading.job_detail(tmp_path, "job-7")
+    assert row["current"] is None and row["now"] == ""
+    cut = next(c for c in row["calls"] if c["call"] == 5)
+    assert cut["running"] is False and cut["ok"] is False and cut["error"]
+
+
+def test_마지막_호출이_닫히지_않았으면_도는_중이다(tmp_path):
+    _lines(tmp_path / "job-7" / "spans.jsonl", [_span("5", "start"), _span("5", "end"), _span("6", "start")])
+    row = reading.job_detail(tmp_path, "job-7")
+    assert row["current"]["step"] == "6"
+    assert next(c for c in row["calls"] if c["call"] == 6)["running"] is True
+
+
+def test_지난_실행의_확인_대기도_목록에_나온다(tmp_path):
+    _run(tmp_path, "r2", status="done", jobs={})
+    _run(tmp_path, "r1", status="done", jobs={"7": "job-7", "8": "job-8"}, titles={"7": "성운"})
+    _submit(tmp_path, "job-7")
+    _submit(tmp_path, "job-8", decided=True)
+    sm = reading.summary(tmp_path)
+    assert sm["latest"] == "r2" and sm["waiting"] == 1
+    issues = reading.run_detail(tmp_path, "r2")["issues"]
+    assert [(i["number"], i["job"], i["title"], i["state"]) for i in issues] == [(7, "job-7", "성운", "waiting")]
+
+
+def test_같은_작업을_두_번_세지_않는다(tmp_path):
+    _run(tmp_path, "r2", status="done", jobs={"7": "job-7"})
+    _run(tmp_path, "r1", status="crashed", jobs={"7": "job-7"})
+    _submit(tmp_path, "job-7")
+    assert [i["job"] for i in reading.run_detail(tmp_path, "r2")["issues"]] == ["job-7"]
+
+
+def test_도구가_더_남았는지_알려_준다(tmp_path):
+    _lines(tmp_path / "job-7" / "tools.jsonl", [{"id": i, "event": "start"} for i in range(3)])
+    assert reading.tools_after(tmp_path, "job-7", 0, limit=2)["more"] is True
+    assert reading.tools_after(tmp_path, "job-7", 2, limit=2)["more"] is False
