@@ -62,6 +62,91 @@ def crash_kind(message: str) -> str:
     return "github_error" if text.startswith(("gh ", "gh:")) else "crash"
 
 
+def _pid_alive(pid) -> bool:
+    if not isinstance(pid, int) or pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+        handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)     # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        code = ctypes.c_ulong()
+        ok = ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+        ctypes.windll.kernel32.CloseHandle(handle)
+        return bool(ok) and code.value == 259     # STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+        return True
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+class RunRecords:
+    """실행 하나의 상태와 사건. 화면은 이 파일만 읽어 진행 중인지 판단한다. 쓰지 못해도 실행을 멈추지 않는다."""
+
+    def __init__(self, home: Path, run_id: str, masker: Masker):
+        self.dir = Path(home) / "runs" / run_id
+        self.id, self.masker = run_id, masker
+        self.data: dict = {"id": run_id}
+        self.failures = 0
+
+    def _save(self) -> None:
+        try:
+            self.dir.mkdir(parents=True, exist_ok=True)
+            temp = self.dir / f"run.json.{os.getpid()}.tmp"
+            temp.write_text(self.masker.clean(json.dumps(self.data, ensure_ascii=False)), encoding="utf-8")
+            os.replace(temp, self.dir / "run.json")     # 읽는 쪽이 반쯤 쓴 파일을 보지 않는다
+        except OSError:
+            self.failures += 1
+
+    def start(self, repo: str, models: dict, start_commit: str, runner_commit: str) -> None:
+        self.data.update(repo=repo, status="running", pid=os.getpid(), heartbeat=_now(), started_at=_now(), ended_at=None,
+                         start_commit=start_commit, runner_commit=runner_commit, models=models, jobs={})
+        self._save()
+        self.event("run_start")
+
+    def beat(self) -> None:
+        self.data["heartbeat"] = _now()
+        self._save()
+
+    def event(self, kind: str, issue: int | None = None, note: str = "") -> None:
+        try:
+            self.dir.mkdir(parents=True, exist_ok=True)
+            with (self.dir / "events.jsonl").open("a", encoding="utf-8") as f:
+                f.write(self.masker.clean(json.dumps({"at": _now(), "kind": kind, "issue": issue, "note": note}, ensure_ascii=False)) + "\n")
+        except OSError:
+            self.failures += 1
+
+    def link_job(self, number: int, job_id: str) -> None:
+        self.data.setdefault("jobs", {})[str(number)] = job_id
+        self._save()
+
+    def finish(self, status: str) -> None:
+        self.data.update(status=status, ended_at=_now(), heartbeat=_now())
+        self._save()
+        self.event("run_end", note=status)
+
+
+def mark_dead_runs(home: Path) -> list[str]:
+    """프로세스가 사라졌는데 진행 중으로 남은 실행을 crashed 로 고친다. 고친 실행 번호를 돌려준다."""
+    fixed = []
+    for path in sorted((Path(home) / "runs").glob("*/run.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if data.get("status") != "running" or _pid_alive(data.get("pid")):
+            continue
+        run = RunRecords(home, path.parent.name, Masker([]))
+        run.data = data
+        run.finish("crashed")
+        run.event("crash", note="프로세스가 사라졌다")
+        fixed.append(path.parent.name)
+    return fixed
+
+
 def private_dir_for(job_dir: Path) -> Path:
     job_dir = Path(job_dir)
     return job_dir.parent / PRIVATE_DIR_NAME / job_dir.name

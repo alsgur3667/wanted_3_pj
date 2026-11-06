@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -150,3 +151,16 @@ def test_한도는_터진_것으로_세지_않는다(repo, tmp_path, monkeypatch
     with pytest.raises(LimitReached):
         make_night_runner(repo, MODELS, home, worker=Worker())(ITEM)
     assert not (home / job_id_for(ITEM, "") / "problems.jsonl").exists()
+
+
+def test_실행_기록에_작업을_잇는다(repo, tmp_path):
+    from agent_host.jobs.records import Masker, RunRecords
+    run = RunRecords(tmp_path / "jobs", "r1", Masker([]))
+    run.start("o/r", {}, "", "")
+    make_night_runner(repo, MODELS, tmp_path / "jobs", worker=Worker(), run_records=run)(ITEM)
+    data = json.loads((tmp_path / "jobs" / "runs" / "r1" / "run.json").read_text(encoding="utf-8"))
+    assert data["jobs"] == {str(ITEM["number"]): job_id_for(ITEM, "")}
+
+
+def test_실행_번호는_시각과_임의_글자다():
+    assert re.fullmatch(r"\d{8}-\d{6}-[0-9a-f]{4}", cli.new_run_id())

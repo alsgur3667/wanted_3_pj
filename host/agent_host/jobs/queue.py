@@ -82,7 +82,8 @@ def _normalize(result) -> dict:
 
 
 def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_dir: Path, limit: int = NIGHT_LIMIT,
-              until: float | None = None, clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep) -> dict:
+              until: float | None = None, clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep,
+              on_event: Callable[..., None] | None = None) -> dict:
     """runner(이슈) 는 끝 상태(문자열이나 status · detail · url 사전)를 돌려준다. 사용 한도면 LimitReached 를 낸다.
     until(유닉스 초) 전에 한도가 풀리면 기다렸다 이어 가고, 아니면 멈춘다."""
     state_dir = Path(state_dir)
@@ -90,6 +91,14 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
     report_path = state_dir / "reports" / f"{datetime.now():%Y-%m-%d-%H%M%S}.md"
     report: dict = {"done": [], "gave_up": [], "blocked": [], "failed": [], "skipped": [], "left": [], "limit_reset_at": None, "stopped": "",
                     "warnings": [], "path": str(report_path)}
+
+    def notify(kind: str, issue: int | None = None, note: str = "") -> None:
+        """기록이 고장 나도 밤은 계속된다."""
+        if on_event:
+            try:
+                on_event(kind, issue, note)
+            except Exception:  # noqa: BLE001
+                pass
 
     def safely(call: Callable, what: str):
         """라벨 · 댓글 실패로 밤을 끝내지 않는다. 보고에 남긴다."""
@@ -155,6 +164,7 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
             safely(lambda: gh.set_labels(repo, number, add=[RUNNING], remove=[APPROVED]), f"#{number} 라벨")
         else:
             job = {k: item[k] for k in ("number", "title", "text", "approved_at")}
+        notify("job_start", number)
         while True:
             try:
                 result = _normalize(runner(job))
@@ -162,12 +172,15 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
             except LimitReached as e:
                 reset = e.reset_at
                 if reset and until and reset < until:
+                    notify("limit_wait", number, str(reset))
                     sleep(max(reset - clock(), 0) + 60)
                     continue
+                notify("limit_stop", number, str(reset))
                 result = None
                 report["limit_reset_at"] = reset
                 break
             except Exception as e:  # noqa: BLE001 — 한 작업이 터져도 다음 작업은 한다
+                notify("crash", number, str(e)[:300])
                 result = {"status": "error", "detail": str(e)[:300], "url": ""}
                 break
         if result is None:
@@ -179,6 +192,7 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
         running.pop(str(number), None)
         save_running()
         status, detail, url = result["status"], result["detail"], result["url"]
+        notify("job_end", number, status)
         row = {"number": number, "title": item["title"], **({"reason": detail} if detail else {}), **({"url": url} if url else {})}
         if status in ("done", "gave_up"):
             word = "완료" if status == "done" else "포기"

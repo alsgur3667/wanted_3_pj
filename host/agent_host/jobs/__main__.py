@@ -15,8 +15,10 @@ import argparse
 import hashlib
 import os
 import re
+import secrets
 import sqlite3
 import sys
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -28,11 +30,16 @@ from agent_host.jobs.graph import build_graph, decide, job_status, resume_job, r
 from agent_host.jobs.proc import run_cmd
 from agent_host.jobs.progress import ProgressLog
 from agent_host.jobs.queue import NIGHT_LIMIT, GhCli, run_night
-from agent_host.jobs.records import SUMMARY_LIMIT, JobRecords, crash_kind, default_masker, private_dir_for
+from agent_host.jobs.records import SUMMARY_LIMIT, JobRecords, RunRecords, crash_kind, default_masker, mark_dead_runs, private_dir_for
 from agent_host.jobs.safety import deny_rules
 from agent_host.jobs.steps import JobSteps, Models
 
 EXIT_LIMIT = 75
+HEARTBEAT_SEC = 15
+
+
+def new_run_id() -> str:
+    return f"{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(2)}"
 
 
 def jobs_home(env=os.environ) -> Path:
@@ -87,10 +94,12 @@ def open_graph(job_id: str, repo: Path, models: Models, publish, home: Path | No
     return build_graph(steps, SqliteSaver(conn), log=ProgressLog(job_dir, records=records)), job_dir
 
 
-def make_night_runner(repo: Path, models: Models, home: Path, publish=None, worker=None, test_cmd=None, ready=None, slug: str = ""):
+def make_night_runner(repo: Path, models: Models, home: Path, publish=None, worker=None, test_cmd=None, ready=None, slug: str = "", run_records=None):
     """이슈 하나를 끝 상태까지 돌리는 함수. 같은 승인으로 멈췄던 작업은 처음부터 하지 않고 이어 가고, 끝난 작업은 다시 돌리지 않는다."""
     def run(item: dict) -> dict:
         job_id = job_id_for(item, slug)
+        if run_records:
+            run_records.link_job(item["number"], job_id)
         linked = link_issue(publish, item["number"]) if publish else None
         graph, job_dir = open_graph(job_id, repo, models, linked, home=home, worker=worker, test_cmd=test_cmd, ready=ready)
         st = job_status(graph, job_id)
@@ -118,9 +127,27 @@ def night(a, models: Models) -> int:
     if slug is None or slug.lower() != a.github.lower():
         print(f"--repo 의 원격({slug})과 --github({a.github})이 다르다. 다른 저장소의 이슈를 이 폴더에서 처리하지 않는다")
         return 2
+    mark_dead_runs(home)
+    run = RunRecords(home, new_run_id(), default_masker(extra=[str(a.repo.resolve())]))
+    start_commit = run_cmd(["git", "rev-parse", "origin/main"], cwd=a.repo, timeout=30).out.strip()
+    runner_commit = run_cmd(["git", "rev-parse", "HEAD"], cwd=Path(__file__).parent, timeout=30).out.strip()
+    run.start(a.github, {"designer": models.designer, "worker": models.worker, "judge": models.judge, "acceptance": models.acceptance}, start_commit, runner_commit)
+    stop_beat = threading.Event()
+
+    def beat() -> None:
+        while not stop_beat.wait(HEARTBEAT_SEC):
+            run.beat()
+    threading.Thread(target=beat, daemon=True).start()
     runner = make_night_runner(a.repo, models, home, gh_draft_pr(a.repo) if a.publish else None, test_cmd=a.test_cmd.split() if a.test_cmd else None,
-                               ready=gh_ready(a.repo), slug=slug)
-    report = run_night(gh, a.github, gh.me(), runner, home, limit=a.limit, until=time.time() + a.until_hours * 3600)
+                               ready=gh_ready(a.repo), slug=slug, run_records=run)
+    try:
+        report = run_night(gh, a.github, gh.me(), runner, home, limit=a.limit, until=time.time() + a.until_hours * 3600, on_event=run.event)
+    except BaseException:
+        stop_beat.set()
+        run.finish("crashed")
+        raise
+    stop_beat.set()
+    run.finish("stopped" if report["limit_reset_at"] or report["stopped"] else "done")
     print(f"밤샘 끝: 완료 {len(report['done'])} · 포기 {len(report['gave_up'])} · 막힘 {len(report['blocked'])} · 실패 {len(report['failed'])} · "
           f"건너뜀 {len(report['skipped'])} · 보고 {report['path'] if Path(report['path']).exists() else '없음(처리할 이슈 없음)'}")
     return EXIT_LIMIT if report["limit_reset_at"] else 0

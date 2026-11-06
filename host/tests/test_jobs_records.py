@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from agent_host.jobs.records import JobRecords, Masker, classify_step, default_masker
+from agent_host.jobs.records import JobRecords, Masker, RunRecords, classify_step, default_masker, mark_dead_runs
 
 
 def _rows(path):
@@ -107,3 +107,92 @@ def test_단계와_판정을_문제_종류로_나눈다():
     assert classify_step("test", "x", True) is None
     assert classify_step("give_up", "x", False) is None
     assert classify_step("implement", "작업자가 끝내지 못했다", False) is None    # 호출 기록이 이미 남긴다
+
+
+def _run(tmp_path, run_id="r1"):
+    return RunRecords(tmp_path, run_id, Masker(["secret-home"]))
+
+
+def test_실행_기록은_상태와_조건을_남긴다(tmp_path):
+    run = _run(tmp_path)
+    run.start("me/repo", {"worker": "sonnet"}, "abc", "def")
+    data = json.loads((tmp_path / "runs" / "r1" / "run.json").read_text(encoding="utf-8"))
+    assert data["id"] == "r1" and data["repo"] == "me/repo" and data["status"] == "running" and data["pid"] > 0
+    assert data["models"] == {"worker": "sonnet"} and data["start_commit"] == "abc" and data["runner_commit"] == "def" and data["heartbeat"]
+
+
+def test_사건은_순서대로_쌓이고_가려진다(tmp_path):
+    run = _run(tmp_path)
+    run.start("me/repo", {}, "", "")
+    run.event("job_start", 7)
+    run.event("crash", 7, "secret-home 폴더에서 터짐")
+    rows = _rows(tmp_path / "runs" / "r1" / "events.jsonl")
+    assert [r["kind"] for r in rows] == ["run_start", "job_start", "crash"] and rows[1]["issue"] == 7
+    assert "secret-home" not in rows[2]["note"]
+
+
+def test_작업_연결과_끝_상태(tmp_path):
+    run = _run(tmp_path)
+    run.start("me/repo", {}, "", "")
+    run.link_job(7, "issue-7-abc")
+    run.finish("done")
+    data = json.loads((tmp_path / "runs" / "r1" / "run.json").read_text(encoding="utf-8"))
+    assert data["jobs"] == {"7": "issue-7-abc"} and data["status"] == "done" and data["ended_at"]
+    assert _rows(tmp_path / "runs" / "r1" / "events.jsonl")[-1]["kind"] == "run_end"
+
+
+def test_살아_있음_표시가_갱신된다(tmp_path):
+    run = _run(tmp_path)
+    run.start("me/repo", {}, "", "")
+    path = tmp_path / "runs" / "r1" / "run.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["heartbeat"] = "옛날"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    run.beat()
+    assert json.loads(path.read_text(encoding="utf-8"))["heartbeat"] != "옛날"
+
+
+def test_임시_파일이_남지_않는다(tmp_path):
+    run = _run(tmp_path)
+    run.start("me/repo", {}, "", "")
+    for _ in range(20):
+        run.beat()
+        json.loads((tmp_path / "runs" / "r1" / "run.json").read_text(encoding="utf-8"))
+    assert sorted(x.name for x in (tmp_path / "runs" / "r1").iterdir()) == ["events.jsonl", "run.json"]
+
+
+def test_기록_폴더를_못_만들어도_멈추지_않는다(tmp_path):
+    (tmp_path / "runs").write_text("막음", encoding="utf-8")
+    run = _run(tmp_path)
+    run.start("me/repo", {}, "", "")
+    run.event("job_start", 1)
+    run.beat()
+    run.finish("done")
+    assert run.failures >= 3
+
+
+def test_죽은_실행을_표시한다(tmp_path):
+    dead, alive = RunRecords(tmp_path, "dead", Masker([])), RunRecords(tmp_path, "alive", Masker([]))
+    dead.start("me/repo", {}, "", "")
+    alive.start("me/repo", {}, "", "")
+    path = tmp_path / "runs" / "dead" / "run.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["pid"] = 999999
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert mark_dead_runs(tmp_path) == ["dead"]
+    assert json.loads(path.read_text(encoding="utf-8"))["status"] == "crashed"
+    assert json.loads((tmp_path / "runs" / "alive" / "run.json").read_text(encoding="utf-8"))["status"] == "running"
+    assert _rows(tmp_path / "runs" / "dead" / "events.jsonl")[-1]["kind"] == "crash"
+
+
+def test_끝난_실행은_죽은_것으로_세지_않고_깨진_파일도_넘어간다(tmp_path):
+    run = _run(tmp_path)
+    run.start("me/repo", {}, "", "")
+    path = tmp_path / "runs" / "r1" / "run.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["pid"] = 999999
+    path.write_text(json.dumps(data), encoding="utf-8")
+    run.finish("done")
+    (tmp_path / "runs" / "broken").mkdir()
+    (tmp_path / "runs" / "broken" / "run.json").write_text("{깨짐", encoding="utf-8")
+    assert mark_dead_runs(tmp_path) == []

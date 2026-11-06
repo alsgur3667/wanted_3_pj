@@ -299,3 +299,48 @@ def test_할_일이_없던_회차는_보고서를_만들지_않는다(tmp_path):
     """11/05 밤: 30분마다 빈 보고가 14개 쌓여 내용 있는 보고를 찾기 어려웠다."""
     report = run_night(FakeGitHub([]), "o/r", ME, runner(), tmp_path)
     assert not Path(report["path"]).exists() and list((tmp_path / "reports").glob("*.md")) == []
+
+
+def _events(tmp_path, gh, runner, **kw):
+    seen = []
+    run_night(gh, "o/r", "me", runner, tmp_path, on_event=lambda kind, issue=None, note="": seen.append((kind, issue, note)), **kw)
+    return seen
+
+
+def test_작업_시작과_끝을_알린다(tmp_path):
+    gh = FakeGitHub([issue(1), issue(2)])
+    seen = _events(tmp_path, gh, runner({1: "done", 2: "gave_up"}))
+    assert [(k, i) for k, i, _ in seen] == [("job_start", 1), ("job_end", 1), ("job_start", 2), ("job_end", 2)]
+    assert seen[1][2] == "done" and seen[3][2] == "gave_up"
+
+
+def test_터진_작업은_crash_로_알린다(tmp_path):
+    seen = _events(tmp_path, FakeGitHub([issue(1)]), runner({1: RuntimeError("터짐")}))
+    assert ("crash", 1, "터짐") in seen and seen[-1][:2] == ("job_end", 1)
+
+
+def test_한도_대기를_알린다(tmp_path):
+    results = {1: LimitReached(2_000)}
+
+    def hook(item):
+        if len(run.calls) > 1:
+            results[1] = "done"
+
+    run = runner(results, hook)
+    seen = _events(tmp_path, FakeGitHub([issue(1)]), run, until=9_000, clock=lambda: 1_000, sleep=lambda s: None)
+    assert ("limit_wait", 1, "2000") in seen and seen[-1] == ("job_end", 1, "done")
+
+
+def test_한도로_멈추면_대기_대신_멈춤을_알린다(tmp_path):
+    seen = _events(tmp_path, FakeGitHub([issue(1)]), runner({1: LimitReached(2_000)}))
+    assert ("limit_stop", 1, "2000") in seen
+
+
+def test_알림이_고장_나도_밤은_계속된다(tmp_path):
+    gh = FakeGitHub([issue(1)])
+
+    def broken(kind, issue=None, note=""):
+        raise RuntimeError("기록 고장")
+
+    report = run_night(gh, "o/r", ME, runner(), tmp_path, on_event=broken)
+    assert [r["number"] for r in report["done"]] == [1]
