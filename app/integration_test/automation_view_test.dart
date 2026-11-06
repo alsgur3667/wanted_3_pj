@@ -59,7 +59,8 @@ void main() {
         await wait(tester);
         await shot(key, '$word-job');
         for (final tab in ['도구', '문제', '호출', '성능']) {
-          final found = find.textContaining(tab);
+          // 요약 칸의 «호출» 이 아니라 탭을 누른다
+          final found = find.descendant(of: find.byType(TabBar), matching: find.textContaining(tab));
           if (found.evaluate().isEmpty) continue;
           await tester.tap(found.first);
           await wait(tester, 500);

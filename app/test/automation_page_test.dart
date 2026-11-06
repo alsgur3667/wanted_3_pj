@@ -174,6 +174,11 @@ void main() {
     expect(find.textContaining('도는 중'), findsOneWidget);
   });
 
+  testWidgets('끝난 카드에도 시도 0 을 보이지 않는다', (tester) async {
+    await pump(tester, world(issues: [issue(9, 'job-9', 'queued')..['attempts'] = 0]));
+    expect(find.textContaining('시도 0'), findsNothing);
+  });
+
   testWidgets('시작 중단 병합 단추가 없다', (tester) async {
     await pump(tester, world());
     for (final word in ['중단', '자동화 시작', '병합', '다시 시도']) {

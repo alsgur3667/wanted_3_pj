@@ -17,6 +17,7 @@ TREE_PART = re.compile(r"job-work[\\/]+[^\\/]+[\\/]+tree(?:[\\/]+|$)")
 PR_LINE = re.compile(r"초안 PR: (https?://\S+)")
 STEPS = ("design", "acceptance", "implement", "test", "review", "qa", "submit")
 PRIVATE_STEPS = ("acceptance", "arbitrate")
+PREPARING = "작업 폴더를 준비하는 중"
 HIDDEN_NOW = "시험 작성 중(세부는 끝난 뒤 공개)"
 TEXT_LIMIT = 2_000_000
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
@@ -216,13 +217,16 @@ def run_detail(home: Path, run_id: str) -> dict | None:
     if run is None:
         return None
     issues = []
+    alive = _alive(run)
     titles = run.get("titles") or {}
     for number, job in sorted((run.get("jobs") or {}).items(), key=lambda kv: int(kv[0])):
         folder = _job_dir(home, job)
         row = _job_summary(folder) if folder else {"status": None, "state": "queued", "current": None, "now": "", "done_steps": [], "attempts": 0, "started_at": None, "ended_at": None}
+        if alive and row["state"] == "queued":     # 실행기가 맡았고 첫 호출 전이다. 기다리는 것이 아니라 작업 폴더를 만드는 중이다
+            row = {**row, "state": "running", "now": PREPARING}
         issues.append({"number": int(number), "job": job, "title": titles.get(number, ""), **row})
     keep = ("id", "repo", "status", "started_at", "ended_at", "heartbeat", "models", "start_commit", "runner_commit")
-    return {**{k: run.get(k) for k in keep}, "alive": _alive(run), "issues": issues, "has_report": (Path(home) / "runs" / run_id / "report.md").exists()}
+    return {**{k: run.get(k) for k in keep}, "alive": alive, "issues": issues, "has_report": (Path(home) / "runs" / run_id / "report.md").exists()}
 
 
 def report_text(home: Path, run_id: str) -> str | None:

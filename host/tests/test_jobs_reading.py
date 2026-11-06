@@ -250,3 +250,23 @@ def test_끝난_호출의_구간이_깨져도_번호가_겹치지_않는다(tmp_
     _lines(tmp_path / "j" / "calls.jsonl", [{"call": 2, "step": "design", "ok": True}])
     _lines(tmp_path / "j" / "spans.jsonl", [{"at": "t", "span_id": "call-2", "kind": "call", "name": "design", "event": "start"}])
     assert len(reading.job_detail(tmp_path, "j")["calls"]) == 1
+
+
+def test_도는_실행에_연결된_작업은_준비_중으로_보인다(tmp_path):
+    _run(tmp_path, jobs={"7": "job-7"}, titles={"7": "성운"})
+    (tmp_path / "job-7").mkdir()
+    issue = reading.run_detail(tmp_path, "r1")["issues"][0]
+    assert issue["state"] == "running" and issue["now"] == "작업 폴더를 준비하는 중"
+
+
+def test_아직_폴더도_없는_작업도_준비_중이다(tmp_path):
+    _run(tmp_path, jobs={"7": "job-7"})
+    issue = reading.run_detail(tmp_path, "r1")["issues"][0]
+    assert issue["state"] == "running" and issue["now"] == "작업 폴더를 준비하는 중"
+
+
+def test_죽은_실행의_작업은_준비_중이_아니다(tmp_path):
+    _run(tmp_path, pid=999999, jobs={"7": "job-7"})
+    (tmp_path / "job-7").mkdir()
+    issue = reading.run_detail(tmp_path, "r1")["issues"][0]
+    assert issue["state"] == "queued" and issue["now"] == ""

@@ -439,7 +439,7 @@ class _SmallCard extends StatelessWidget {
         children: [
           _Title(issue: issue),
           const SizedBox(height: 4),
-          Text('$word · 시도 ${issue['attempts'] ?? 0}', style: TextStyle(fontSize: 12.5, color: status == 'done' || status == null ? c.muted : c.danger)),
+          Text(((issue['attempts'] as num?) ?? 0) > 0 ? '$word · 시도 ${issue['attempts']}' : word, style: TextStyle(fontSize: 12.5, color: status == 'done' || status == null ? c.muted : c.danger)),
         ],
       ),
     );
