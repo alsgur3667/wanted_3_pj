@@ -649,7 +649,7 @@ def test_리뷰_반려와_프로젝트_시험_실패를_나눠_센다(world):
                 return WorkerResult(True, self.replies.pop(0), turns=1)
             return super().run(prompt, cwd, model, role, max_turns, timeout)
 
-    bad = "def discount(p, r):\n    return 1\n"
+    bad = "def discount(:\n"     # 고치기 전에도 실패하던 시험은 새 실패로 세지 않으므로 수집부터 깨뜨린다
     run_job(_graph_with_problems(world, Twice(codes=[bad, GOOD, GOOD + "# 다듬음\n"])), "7", ISSUE)
     kinds = _kinds(world)
     assert "test_fail" in kinds and "review_fix" in kinds
