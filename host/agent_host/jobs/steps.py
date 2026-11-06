@@ -44,6 +44,7 @@ PLAN_IN_PR = 4000
 NOTE_IN_PR = 600
 STEP_WORDS = {"test": "프로젝트 시험", "review": "리뷰", "qa": "인수 시험", "arbitrate": "인수 시험 판정"}
 ACCEPTANCE_TRIES = 2
+READ_ONLY_NOTE = "\n\n읽기 · 찾기 도구만 쓸 수 있다. 명령 실행 도구는 없다."
 ACCEPTANCE_REPAIRS = 2
 DETAIL_LIMIT = 6000
 PRIVATE_STEPS = ("acceptance", "arbitrate")    # 인수 시험이 드러나는 호출
@@ -242,7 +243,7 @@ class JobSteps:
             "정보가 모자라 구현할 수 없을 때만 첫 줄에 `BLOCKED: 이유와 사람에게 물을 말`을 써라. 구현할 수 있으면 BLOCKED 라는 낱말을 쓰지 않는다.")
         r = self._call("design", prompt, self.models.designer, "designer", self.max_turns)
         if not r.ok:     # 모델이 없는 도구를 부르려다 격리 검사에 걸리는 일이 있다(11/05 실측). 한 번 더 묻는다
-            r = self._call("design", prompt.fixed("\n\n읽기 · 찾기 도구만 쓸 수 있다. 명령 실행 도구는 없다."), self.models.designer, "designer", self.max_turns)
+            r = self._call("design", prompt.fixed(READ_ONLY_NOTE), self.models.designer, "designer", self.max_turns)
         if not r.ok:
             raise RuntimeError(f"설계에 실패했다: {r.error}")    # 시스템 실패는 «정보 부족»이 아니다
         (self.job_dir / "design.txt").write_text(r.text or "", encoding="utf-8")
@@ -393,6 +394,8 @@ class JobSteps:
             "코드가 틀린 경우: 이슈에 적힌 동작을 코드가 지키지 않는다. 판단이 서지 않으면 코드가 틀렸다고 쓴다.\n"
             "첫 줄에 TEST 또는 CODE 만 쓰고, 다음 줄부터 이유를 쓴다. 이유에 시험 코드를 옮겨 적지 말고 요구와 동작으로 설명한다.")
         r = self._call("arbitrate", prompt, self.models.designer, "designer", self.max_turns)
+        if not r.ok and "허용되지 않은 도구" in r.error:     # 11/06 #24: 없는 도구를 부르려다 격리 검사에 걸렸다. 설계처럼 한 번 더 묻는다
+            r = self._call("arbitrate", prompt.fixed(READ_ONLY_NOTE), self.models.designer, "designer", self.max_turns)
         text = (r.text or "").strip()
         found = _VERDICT.match(text) if r.ok else None
         if not found:

@@ -701,3 +701,39 @@ def test_큰_변경은_잘렸다고_남긴다(world):
     row = next(r for r in _jsonl(world["job"] / "calls.jsonl") if r["step"] == "review")
     diff = next(x for x in row["prompt_parts"] if x["part"] == "diff")
     assert diff["cut_from"] > diff["chars"]
+
+
+def test_판정자가_없는_도구를_부르면_한_번_더_묻는다(world):
+    # 11/06 #24: opus 판정자가 Bash 를 부르려다 격리 검사에 걸려 판정이 무효가 됐다
+    class Tool(FakeWorker):
+        tries = 0
+
+        def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
+            if role != "worker" and "시험이 틀렸는지" in prompt and self.tries == 0:
+                self.tries = 1
+                self.calls.append({"prompt": prompt, "cwd": str(cwd), "model": model, "role": role, "kind": "arbiter"})
+                return WorkerResult(False, error="designer 역할이 허용되지 않은 도구를 썼어요: Bash")
+            return super().run(prompt, cwd, model, role, max_turns, timeout)
+
+    w = Tool(acceptance=[WRONG_ACCEPT, ACCEPT], arbiter="TEST\n시험이 틀렸다")
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    st = job_status(g, "7")
+    assert st["status"] == "done" and st["attempts"] == 1
+    arbiters = _kind(w, "arbiter")
+    assert len(arbiters) == 2 and "명령 실행 도구는 없다" in arbiters[1]["prompt"]
+    assert "명령 실행 도구는 없다" not in arbiters[0]["prompt"]
+
+
+def test_다른_호출_실패는_다시_묻지_않는다(world):
+    class Down(FakeWorker):
+        def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
+            if role != "worker" and "시험이 틀렸는지" in prompt:
+                self.calls.append({"prompt": prompt, "cwd": str(cwd), "model": model, "role": role, "kind": "arbiter"})
+                return WorkerResult(False, error="Claude CLI 오류: 고장")
+            return super().run(prompt, cwd, model, role, max_turns, timeout)
+
+    w = Down(codes=(HALF, GOOD))
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    assert len(_kind(w, "arbiter")) == 1
