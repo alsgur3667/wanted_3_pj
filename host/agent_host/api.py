@@ -26,6 +26,8 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, ValidationError, field_validator
 
 from agent_host.approvals import ApprovalBroker
+from agent_host.automation_api import create_automation_router
+from agent_host.jobs.records import jobs_home
 from agent_host.attachments import MAX_IMAGES, AttachmentError, Attachments
 from agent_host.picker import pick
 from agent_host import attachments as att_mod
@@ -296,6 +298,9 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         allow_methods=["GET", "POST", "PUT"],
         allow_headers=[HEADER, ACCOUNT, "Authorization", "Content-Type"],
     )
+
+    if not require_token:   # 자동화 기록은 이 PC 의 것이다. 서버 호스트에는 경로를 만들지 않는다
+        app.include_router(create_automation_router(jobs_home, store))
 
     def agent_view(agent: Agent, preset_id: str) -> dict:
         preset = presets.get(preset_id) or presets[DEFAULT_PRESET]

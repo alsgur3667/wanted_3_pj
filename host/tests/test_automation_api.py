@@ -1,0 +1,119 @@
+"""자동화 작업 읽기 API. 로컬 호스트에서만 켜고, 기록을 고치지 않는다."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from agent_host.api import create_app
+from agent_host.llm import FakeLLM
+
+HOST = Path(__file__).resolve().parent.parent
+H = {"X-Agent-Host": "1"}
+
+
+def _lines(path, rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    folder = tmp_path / "jobs"
+    monkeypatch.setenv("AGENT_JOBS_DIR", str(folder))
+    run = folder / "runs" / "r1"
+    run.mkdir(parents=True)
+    (run / "run.json").write_text(json.dumps({"id": "r1", "repo": "me/repo", "status": "done", "started_at": "2026-11-06T10:00:00",
+                                              "jobs": {"7": "job-7"}, "titles": {"7": "성운"}}, ensure_ascii=False), encoding="utf-8")
+    (run / "report.md").write_text("# 보고서\n", encoding="utf-8")
+    _lines(folder / "job-7" / "progress.jsonl", [{"at": "2026-11-06T10:00:00", "step": "submit", "attempt": 1, "ok": None, "note": "done"}])
+    _lines(folder / "job-7" / "calls.jsonl", [{"call": 1, "step": "implement", "turns": 2, "sec": 3, "ok": True}])
+    _lines(folder / "job-7" / "tools.jsonl", [{"tool": "Read", "target": "a.py", "event": "start"}])
+    _lines(folder / "job-7" / "problems.jsonl", [{"kind": "review_fix", "step": "review", "attempt": 1, "summary": "고쳐라"}])
+    (folder / "job-7" / "prompts").mkdir()
+    (folder / "job-7" / "prompts" / "1.txt").write_text("구현해라", encoding="utf-8")
+    (folder / "job-7" / "transcript").mkdir()
+    (folder / "job-7" / "transcript" / "1.jsonl").write_text('{"type":"system"}\n', encoding="utf-8")
+    (folder / ".job-key").write_bytes(b"secret")
+    (folder / ".job-private").mkdir()
+    return folder
+
+
+def _client(tmp_path, **kw):
+    return TestClient(create_app(HOST, FakeLLM([]), tmp_path / "t.db", **kw), base_url="http://127.0.0.1")
+
+
+def test_요약(tmp_path, home):
+    got = _client(tmp_path).get("/automation/summary", headers=H).json()
+    assert got == {"running": 0, "waiting": 1, "latest": "r1"}
+
+
+def test_실행_목록과_상세(tmp_path, home):
+    c = _client(tmp_path)
+    assert c.get("/automation/runs", headers=H).json()[0]["id"] == "r1"
+    run = c.get("/automation/runs/r1", headers=H).json()
+    assert run["issues"][0]["title"] == "성운" and run["has_report"] is True
+
+
+def test_보고서는_글자로_돌려준다(tmp_path, home):
+    got = _client(tmp_path).get("/automation/runs/r1/report", headers=H)
+    assert got.status_code == 200 and got.json()["text"] == "# 보고서\n"
+
+
+def test_작업_상세와_기록(tmp_path, home):
+    c = _client(tmp_path)
+    assert c.get("/automation/jobs/job-7", headers=H).json()["calls_count"] == 1
+    assert c.get("/automation/jobs/job-7/tools?after=0", headers=H).json()["next"] == 1
+    assert c.get("/automation/jobs/job-7/tools?after=1", headers=H).json()["rows"] == []
+    assert c.get("/automation/jobs/job-7/problems", headers=H).json()[0]["summary"] == "고쳐라"
+    assert c.get("/automation/jobs/job-7/calls/1/prompt", headers=H).json()["text"] == "구현해라"
+    assert c.get("/automation/jobs/job-7/calls/1/transcript", headers=H).json()["text"] == '{"type":"system"}\n'
+
+
+@pytest.mark.parametrize("path", ["/automation/runs/없음", "/automation/runs/없음/report", "/automation/jobs/없음", "/automation/jobs/없음/tools",
+                                  "/automation/jobs/없음/problems", "/automation/jobs/job-7/calls/9/prompt"])
+def test_없는_것은_404(tmp_path, home, path):
+    assert _client(tmp_path).get(path, headers=H).status_code == 404
+
+
+@pytest.mark.parametrize("path", ["/automation/jobs/.job-private", "/automation/jobs/.job-key", "/automation/jobs/..%2F..%2Fx", "/automation/runs/..%2Fjob-7",
+                                  "/automation/jobs/.job-private/calls/1/prompt"])
+def test_비공개_경로는_읽지_못한다(tmp_path, home, path):
+    got = _client(tmp_path).get(path, headers=H)
+    assert got.status_code in (400, 404) and "secret" not in got.text
+
+
+def test_호출_번호가_숫자가_아니면_거절한다(tmp_path, home):
+    assert _client(tmp_path).get("/automation/jobs/job-7/calls/x/prompt", headers=H).status_code == 422
+
+
+def test_서버_호스트에는_경로가_없다(tmp_path, home):
+    app = create_app(HOST, FakeLLM([]), tmp_path / "t.db", require_token=True)
+    assert not [r.path for r in app.routes if getattr(r, "path", "").startswith("/automation")]
+    # 토큰 없이는 경로가 있는지도 알 수 없다
+    assert TestClient(app, base_url="http://127.0.0.1").get("/automation/summary", headers=H).status_code in (401, 404)
+
+
+def test_머리글이_없으면_거절한다(tmp_path, home):
+    assert _client(tmp_path).get("/automation/summary").status_code in (401, 403)
+
+
+def test_보기를_기억한다(tmp_path, home):
+    c = _client(tmp_path)
+    assert c.get("/automation/view", headers=H).json() == {"view": "a"}
+    assert c.put("/automation/view", headers=H, json={"view": "ab"}).status_code == 200
+    assert c.get("/automation/view", headers=H).json() == {"view": "ab"}
+
+
+def test_없는_보기는_거절한다(tmp_path, home):
+    assert _client(tmp_path).put("/automation/view", headers=H, json={"view": "c"}).status_code == 422
+
+
+def test_기록이_없어도_빈_값이다(tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENT_JOBS_DIR", str(tmp_path / "없음"))
+    c = _client(tmp_path)
+    assert c.get("/automation/summary", headers=H).json() == {"running": 0, "waiting": 0, "latest": None}
+    assert c.get("/automation/runs", headers=H).json() == []
