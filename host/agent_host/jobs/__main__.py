@@ -32,7 +32,7 @@ from agent_host.jobs.proc import run_cmd
 from agent_host.jobs.progress import ProgressLog
 from agent_host.jobs.queue import NIGHT_LIMIT, GhCli, run_night
 from agent_host.jobs.sealing import checkpoint_serde, load_sealer
-from agent_host.jobs.records import SUMMARY_LIMIT, JobRecords, RunRecords, crash_kind, default_masker, mark_dead_runs, private_dir_for
+from agent_host.jobs.records import SUMMARY_LIMIT, JobRecords, RunRecords, crash_kind, default_masker, jobs_home, mark_dead_runs, private_dir_for
 from agent_host.jobs.report import write_report
 from agent_host.jobs.safety import deny_rules
 from agent_host.jobs.steps import JobSteps, Models
@@ -44,10 +44,6 @@ WORK_FOLDER = "job-work"
 
 def new_run_id() -> str:
     return f"{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(2)}"
-
-
-def jobs_home(env=os.environ) -> Path:
-    return Path(env.get("AGENT_JOBS_DIR") or Path(env.get("LOCALAPPDATA") or Path.home()) / "AgentHost" / "jobs")
 
 
 def gh_draft_pr(repo: Path):
@@ -107,7 +103,7 @@ def make_night_runner(repo: Path, models: Models, home: Path, publish=None, work
     def run(item: dict) -> dict:
         job_id = job_id_for(item, slug)
         if run_records:
-            run_records.link_job(item["number"], job_id)
+            run_records.link_job(item["number"], job_id, item.get("title", ""))
         linked = link_issue(publish, item["number"]) if publish else None
         graph, job_dir = open_graph(job_id, repo, models, linked, home=home, worker=worker, test_cmd=test_cmd, ready=ready, run_records=run_records)
         st = job_status(graph, job_id)

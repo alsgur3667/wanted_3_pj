@@ -1,0 +1,237 @@
+"""기록 읽기: 호스트 API 가 화면에 줄 값을 기록 파일에서 계산한다. 실행 상태를 고치지 않는다.
+
+실행기가 쓰는 도중에도 읽는다. 반쯤 쓴 마지막 줄은 세지 않고 다음 읽기에서 받는다.
+비공개 기록(`.job-private`)과 열쇠 · 체크포인트는 어떤 경로로도 읽지 않는다.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from agent_host.jobs.records import _pid_alive, _process_started
+
+SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+STEPS = ("design", "acceptance", "implement", "test", "review", "qa", "submit")
+PRIVATE_STEPS = ("acceptance", "arbitrate")
+HIDDEN_NOW = "시험 작성 중(세부는 끝난 뒤 공개)"
+TEXT_LIMIT = 2_000_000
+EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
+READ_TOOLS = ("Read", "Grep", "Glob", "LS")
+UNDECIDED = ("done", "gave_up", "unsafe", "submit_failed")
+BLOCKED = ("needs_info",)
+
+
+def _complete_lines(path: Path) -> list[str]:
+    """줄바꿈으로 끝난 줄만. 없는 파일과 못 읽는 파일은 빈 목록이다."""
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return []
+    end = data.rfind(b"\n")
+    if end < 0:
+        return []
+    return data[:end].decode("utf-8", errors="replace").split("\n")
+
+
+def _rows(path: Path) -> list[dict]:
+    rows = []
+    for line in _complete_lines(path):
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict):
+            rows.append(row)
+    return rows
+
+
+def _job_dir(home: Path, job_id: str) -> Path | None:
+    if not isinstance(job_id, str) or not SAFE_ID.match(job_id):
+        return None
+    folder = Path(home) / job_id
+    return folder if folder.is_dir() else None
+
+
+def _read_run(home: Path, run_id: str) -> dict | None:
+    if not isinstance(run_id, str) or not SAFE_ID.match(run_id):
+        return None
+    try:
+        data = json.loads((Path(home) / "runs" / run_id / "run.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _alive(run: dict) -> bool:
+    if run.get("status") != "running" or not _pid_alive(run.get("pid")):
+        return False
+    saved = run.get("pid_started")
+    return saved is None or _process_started(run.get("pid")) == saved
+
+
+def describe_tool(tool: str, target: str) -> str:
+    if tool in EDIT_TOOLS:
+        return f"{target} 고치는 중"
+    if tool in READ_TOOLS:
+        return f"{target} 읽는 중"
+    if tool == "Bash":
+        return "명령 실행 중"
+    return f"{tool} 쓰는 중"
+
+
+def _current(spans: list[dict]) -> dict | None:
+    """닫히지 않은 마지막 호출. 호출 사이에는 없다."""
+    closed = {r.get("span_id") for r in spans if r.get("kind") == "call" and r.get("event") == "end"}
+    for row in reversed(spans):
+        if row.get("kind") == "call" and row.get("event") == "start" and row.get("span_id") not in closed:
+            return {"step": row.get("name"), "started_at": row.get("at")}
+    return None
+
+
+def _now(folder: Path, current: dict | None) -> str:
+    if not current:
+        return ""
+    if current["step"] in PRIVATE_STEPS:
+        return HIDDEN_NOW
+    for row in reversed(_rows(folder / "tools.jsonl")):
+        if row.get("event") == "start":
+            return describe_tool(row.get("tool", ""), row.get("target", ""))
+    return f"{current['step']} 시작하는 중"
+
+
+def _state(status: str | None, decided: bool, current: dict | None, seen: bool) -> str:
+    """칸반의 열: queued · running · waiting · blocked · done"""
+    if decided:
+        return "done"
+    if status in BLOCKED:
+        return "blocked"
+    if status in UNDECIDED:
+        return "waiting"
+    return "running" if current or seen else "queued"
+
+
+def _job_summary(folder: Path) -> dict:
+    progress = _rows(folder / "progress.jsonl")
+    current = _current(_rows(folder / "spans.jsonl"))
+    submits = [r.get("note") for r in progress if r.get("step") == "submit"]
+    decided = any(r.get("step") == "decision" for r in progress)
+    status = submits[-1] if submits else None
+    done_steps = list(dict.fromkeys(r.get("step") for r in progress if r.get("step") in STEPS and (r.get("ok") or r.get("step") == "submit")))
+    return {"status": status, "state": _state(status, decided, current, bool(progress)), "current": current, "now": _now(folder, current), "done_steps": done_steps,
+            "attempts": max((r.get("attempt") or 0 for r in progress), default=0), "started_at": progress[0].get("at") if progress else None,
+            "ended_at": progress[-1].get("at") if submits else None}
+
+
+def job_detail(home: Path, job_id: str) -> dict | None:
+    folder = _job_dir(home, job_id)
+    if folder is None:
+        return None
+    calls = _rows(folder / "calls.jsonl")
+    has_tokens = any(c.get("input_tokens") is not None for c in calls)
+    return {"job": job_id, **_job_summary(folder), "progress": _rows(folder / "progress.jsonl"), "calls": calls, "calls_count": len(calls),
+            "turns": sum(c.get("turns") or 0 for c in calls), "model_sec": round(sum(c.get("sec") or 0 for c in calls)),
+            "tokens": {"input": sum(c.get("input_tokens") or 0 for c in calls), "output": sum(c.get("output_tokens") or 0 for c in calls)} if has_tokens else None}
+
+
+def tools_after(home: Path, job_id: str, after: int, limit: int = 500) -> dict | None:
+    """after 번째 줄부터 limit 줄. next 를 다음 after 로 넘긴다. 깨진 줄은 건너뛰되 번호는 센다."""
+    folder = _job_dir(home, job_id)
+    if folder is None:
+        return None
+    lines = _complete_lines(folder / "tools.jsonl")
+    start = max(after, 0)
+    rows = []
+    for line in lines[start:start + limit]:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict):
+            rows.append(row)
+    return {"rows": rows, "next": min(start + limit, max(len(lines), start))}
+
+
+def problems(home: Path, job_id: str) -> list[dict] | None:
+    folder = _job_dir(home, job_id)
+    return None if folder is None else _rows(folder / "problems.jsonl")
+
+
+def call_text(home: Path, job_id: str, call: int, kind: str, limit: int = TEXT_LIMIT) -> dict | None:
+    """호출 하나의 프롬프트나 CLI 원문. 비공개 호출은 끝나서 옮겨지기 전까지 감춘다."""
+    folder = _job_dir(home, job_id)
+    if folder is None or kind not in ("prompt", "transcript"):
+        return None
+    path = folder / ("prompts" if kind == "prompt" else "transcript") / f"{int(call)}.{'txt' if kind == 'prompt' else 'jsonl'}"
+    try:
+        with path.open(encoding="utf-8", errors="replace") as f:
+            text = f.read(limit + 1)
+    except OSError:
+        row = next((c for c in _rows(folder / "calls.jsonl") if c.get("call") == call), None)
+        if row and row.get("step") in PRIVATE_STEPS:
+            return {"hidden": True, "text": "", "truncated": False}
+        return None
+    return {"hidden": False, "text": text[:limit], "truncated": len(text) > limit}
+
+
+def run_detail(home: Path, run_id: str) -> dict | None:
+    run = _read_run(home, run_id)
+    if run is None:
+        return None
+    issues = []
+    titles = run.get("titles") or {}
+    for number, job in sorted((run.get("jobs") or {}).items(), key=lambda kv: int(kv[0])):
+        folder = _job_dir(home, job)
+        row = _job_summary(folder) if folder else {"status": None, "state": "queued", "current": None, "now": "", "done_steps": [], "attempts": 0, "started_at": None, "ended_at": None}
+        issues.append({"number": int(number), "job": job, "title": titles.get(number, ""), **row})
+    keep = ("id", "repo", "status", "started_at", "ended_at", "heartbeat", "models", "start_commit", "runner_commit")
+    return {**{k: run.get(k) for k in keep}, "alive": _alive(run), "issues": issues, "has_report": (Path(home) / "runs" / run_id / "report.md").exists()}
+
+
+def report_text(home: Path, run_id: str) -> str | None:
+    if _read_run(home, run_id) is None:
+        return None
+    try:
+        return (Path(home) / "runs" / run_id / "report.md").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+
+
+def list_runs(home: Path, limit: int = 20) -> list[dict]:
+    folder = Path(home) / "runs"
+    if not folder.is_dir():
+        return []
+    rows = []
+    for path in sorted((p for p in folder.iterdir() if p.is_dir()), key=lambda p: p.name, reverse=True)[:limit]:
+        run = _read_run(home, path.name)
+        if run:
+            rows.append({k: run.get(k) for k in ("id", "repo", "status", "started_at", "ended_at")} | {"alive": _alive(run), "issues": len(run.get("jobs") or {})})
+    return rows
+
+
+def summary(home: Path) -> dict:
+    """사이드바 · 홈 카드. 끝난 작업 중 사람이 아직 결정하지 않은 것을 확인 대기로 센다."""
+    folder = Path(home) / "runs"
+    running = waiting = 0
+    latest = newest = None
+    if not folder.is_dir():
+        return {"running": 0, "waiting": 0, "latest": None}
+    names = sorted((p.name for p in folder.iterdir() if p.is_dir()), reverse=True)
+    seen: set[str] = set()
+    for name in names:
+        run = _read_run(home, name)
+        if not run:
+            continue
+        newest = newest or name
+        if _alive(run):
+            running += 1
+            latest = latest or name     # 도는 실행을 먼저 보여 준다
+        for job in (run.get("jobs") or {}).values():
+            if job in seen:
+                continue
+            seen.add(job)
+            job_folder = _job_dir(home, job)
+            if job_folder and _job_summary(job_folder)["state"] == "waiting":
+                waiting += 1
+    return {"running": running, "waiting": waiting, "latest": latest or newest}

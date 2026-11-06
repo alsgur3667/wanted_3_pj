@@ -138,6 +138,10 @@ def _pid_alive(pid) -> bool:
 REPLACE_WAITS = (0.05, 0.1, 0.2, 0.5, 1)
 
 
+def jobs_home(env: Mapping[str, str] = os.environ) -> Path:
+    return Path(env.get("AGENT_JOBS_DIR") or Path(env.get("LOCALAPPDATA") or Path.home()) / "AgentHost" / "jobs")
+
+
 class RunRecords:
     """실행 하나의 상태와 사건. 화면은 이 파일만 읽어 진행 중인지 판단한다. 쓰지 못해도 실행을 멈추지 않는다."""
 
@@ -191,9 +195,10 @@ class RunRecords:
         with self._lock:
             self.failures += 1
 
-    def link_job(self, number: int, job_id: str) -> None:
+    def link_job(self, number: int, job_id: str, title: str = "") -> None:
         with self._lock:
             self.data.setdefault("jobs", {})[str(number)] = job_id
+            self.data.setdefault("titles", {})[str(number)] = title
             self._save()
 
     def finish(self, status: str, at: str | None = None) -> None:

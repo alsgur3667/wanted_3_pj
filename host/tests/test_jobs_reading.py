@@ -1,0 +1,199 @@
+"""기록 읽기: 손으로 만든 기록 폴더로 화면에 줄 값을 본다. 실행 상태는 고치지 않는다."""
+
+from __future__ import annotations
+
+import json
+import os
+
+import pytest
+
+from agent_host.jobs import reading
+
+NOW_PID = os.getpid()
+
+
+def _lines(path, rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+
+
+def _run(home, run_id="r1", status="running", pid=NOW_PID, jobs=None, titles=None):
+    folder = home / "runs" / run_id
+    folder.mkdir(parents=True, exist_ok=True)
+    data = {"id": run_id, "repo": "me/repo", "status": status, "pid": pid, "pid_started": None, "started_at": "2026-11-06T10:00:00",
+            "heartbeat": "2026-11-06T10:05:00", "ended_at": None if status == "running" else "2026-11-06T11:00:00",
+            "jobs": jobs or {}, "titles": titles or {}}
+    (folder / "run.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    return folder / "run.json"
+
+
+def _submit(home, job, status="done", decided=False):
+    rows = [{"at": "2026-11-06T10:00:00", "step": "design", "attempt": 0, "ok": True, "note": ""},
+            {"at": "2026-11-06T10:30:00", "step": "submit", "attempt": 1, "ok": None, "note": status}]
+    if decided:
+        rows.append({"at": "2026-11-06T12:00:00", "step": "decision", "attempt": 1, "ok": None, "note": "approve"})
+    _lines(home / job / "progress.jsonl", rows)
+
+
+def _span(step, event, kind="call", at="2026-11-06T10:01:00"):
+    return {"at": at, "span_id": f"call-{step}", "kind": kind, "name": step, "event": event}
+
+
+def test_도는_실행과_확인_대기를_센다(tmp_path):
+    _run(tmp_path, "r1", jobs={"1": "job-1"})
+    _run(tmp_path, "r0", status="done", jobs={"2": "job-2", "3": "job-3", "4": "job-4"})
+    _submit(tmp_path, "job-2")
+    _submit(tmp_path, "job-3", status="gave_up")
+    _submit(tmp_path, "job-4", decided=True)
+    got = reading.summary(tmp_path)
+    assert got["running"] == 1 and got["waiting"] == 2 and got["latest"] == "r1"
+
+
+def test_죽은_실행은_파일을_고치지_않고_멈춤으로_계산한다(tmp_path):
+    path = _run(tmp_path, pid=999999)
+    before = path.read_text(encoding="utf-8")
+    run = reading.run_detail(tmp_path, "r1")
+    assert run["status"] == "running" and run["alive"] is False
+    assert reading.summary(tmp_path)["running"] == 0
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_시작_시각이_다른_프로세스는_죽은_것이다(tmp_path):
+    path = _run(tmp_path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["pid_started"] = 1
+    path.write_text(json.dumps(data), encoding="utf-8")
+    if os.name == "nt":
+        assert reading.run_detail(tmp_path, "r1")["alive"] is False
+
+
+@pytest.mark.parametrize("bad", ["../x", ".job-private", "a/b", "a\\b", "", "checkpoints.db", ".job-key"])
+def test_번호에_경로_글자가_있으면_없는_것으로_본다(tmp_path, bad):
+    (tmp_path / ".job-private").mkdir()
+    assert reading.run_detail(tmp_path, bad) is None
+    assert reading.job_detail(tmp_path, bad) is None
+    assert reading.call_text(tmp_path, bad, 1, "prompt") is None
+
+
+def test_이슈_줄에_제목과_단계가_있다(tmp_path):
+    _run(tmp_path, jobs={"7": "job-7"}, titles={"7": "성운을 그린다"})
+    _lines(tmp_path / "job-7" / "progress.jsonl", [{"at": "2026-11-06T10:00:00", "step": "design", "attempt": 0, "ok": True, "note": ""},
+                                                   {"at": "2026-11-06T10:02:00", "step": "acceptance", "attempt": 0, "ok": True, "note": ""}])
+    _lines(tmp_path / "job-7" / "spans.jsonl", [_span("implement", "start")])
+    issue = reading.run_detail(tmp_path, "r1")["issues"][0]
+    assert issue["number"] == 7 and issue["title"] == "성운을 그린다" and issue["job"] == "job-7"
+    assert issue["done_steps"] == ["design", "acceptance"] and issue["current"]["step"] == "implement" and issue["state"] == "running"
+
+
+def test_호출이_닫혀_있으면_지금_호출은_없다(tmp_path):
+    _lines(tmp_path / "j" / "spans.jsonl", [_span("design", "start"), _span("design", "end")])
+    assert reading.job_detail(tmp_path, "j")["current"] is None
+
+
+def test_지금_도구를_마지막_시작_줄에서_읽는다(tmp_path):
+    _lines(tmp_path / "j" / "spans.jsonl", [_span("implement", "start")])
+    _lines(tmp_path / "j" / "tools.jsonl", [
+        {"at": "t", "call": 3, "step": "implement", "tool": "Read", "target": "a.py", "event": "start"},
+        {"at": "t", "call": 3, "step": "implement", "tool": "Read", "event": "end"},
+        {"at": "t", "call": 3, "step": "implement", "tool": "Edit", "target": "web/space.js", "event": "start"}])
+    assert reading.job_detail(tmp_path, "j")["now"] == "web/space.js 고치는 중"
+
+
+@pytest.mark.parametrize("tool,target,want", [("Read", "a.py", "a.py 읽는 중"), ("Grep", "x", "x 읽는 중"), ("Bash", "pytest -q", "명령 실행 중"),
+                                              ("Write", "b.py", "b.py 고치는 중"), ("Skill", "", "Skill 쓰는 중")])
+def test_도구_종류별_글자(tool, target, want):
+    assert reading.describe_tool(tool, target) == want
+
+
+def test_비공개_단계는_세부를_감춘다(tmp_path):
+    _lines(tmp_path / "j" / "spans.jsonl", [_span("acceptance", "start")])
+    _lines(tmp_path / "j" / "calls.jsonl", [{"call": 2, "step": "acceptance", "ok": True}])
+    detail = reading.job_detail(tmp_path, "j")
+    assert detail["now"] == "시험 작성 중(세부는 끝난 뒤 공개)"
+    assert reading.call_text(tmp_path, "j", 2, "prompt") == {"hidden": True, "text": "", "truncated": False}
+
+
+def test_공개된_뒤에는_비공개_호출도_읽는다(tmp_path):
+    _lines(tmp_path / "j" / "calls.jsonl", [{"call": 2, "step": "acceptance", "ok": True}])
+    (tmp_path / "j" / "prompts").mkdir(parents=True)
+    (tmp_path / "j" / "prompts" / "2.txt").write_text("시험을 써라", encoding="utf-8")
+    assert reading.call_text(tmp_path, "j", 2, "prompt")["text"] == "시험을 써라"
+
+
+def test_도구_기록은_after_뒤만_돌려주고_반쯤_쓴_줄을_세지_않는다(tmp_path):
+    path = tmp_path / "j" / "tools.jsonl"
+    _lines(path, [{"tool": f"T{i}", "event": "start"} for i in range(3)])
+    with path.open("a", encoding="utf-8") as f:
+        f.write('{"tool": "반쯤')
+    got = reading.tools_after(tmp_path, "j", 1)
+    assert [r["tool"] for r in got["rows"]] == ["T1", "T2"] and got["next"] == 3
+    with path.open("a", encoding="utf-8") as f:
+        f.write('"}\n')
+    assert reading.tools_after(tmp_path, "j", 3)["next"] == 4
+
+
+def test_도구_기록은_한_번에_상한까지_준다(tmp_path):
+    _lines(tmp_path / "j" / "tools.jsonl", [{"tool": "T", "event": "start"} for _ in range(30)])
+    got = reading.tools_after(tmp_path, "j", 0, limit=10)
+    assert len(got["rows"]) == 10 and got["next"] == 10
+
+
+def test_깨진_줄은_건너뛰어도_번호는_센다(tmp_path):
+    path = tmp_path / "j" / "tools.jsonl"
+    path.parent.mkdir(parents=True)
+    path.write_text('{"tool": "A"}\n{깨짐\n{"tool": "B"}\n', encoding="utf-8")
+    got = reading.tools_after(tmp_path, "j", 0)
+    assert [r["tool"] for r in got["rows"]] == ["A", "B"] and got["next"] == 3
+
+
+def test_큰_원문은_뒤를_자르고_밝힌다(tmp_path):
+    (tmp_path / "j" / "transcript").mkdir(parents=True)
+    (tmp_path / "j" / "transcript" / "1.jsonl").write_text("가" * 500, encoding="utf-8")
+    got = reading.call_text(tmp_path, "j", 1, "transcript", limit=100)
+    assert got["truncated"] is True and len(got["text"]) <= 100
+
+
+def test_없는_호출은_없다고_돌려준다(tmp_path):
+    (tmp_path / "j").mkdir()
+    assert reading.call_text(tmp_path, "j", 9, "prompt") is None
+
+
+def test_문제는_줄이지_않는다(tmp_path):
+    text = "가" * 2000
+    _lines(tmp_path / "j" / "problems.jsonl", [{"kind": "review_fix", "step": "review", "attempt": 1, "summary": text}])
+    assert reading.problems(tmp_path, "j")[0]["summary"] == text
+
+
+def test_작업_상세의_숫자(tmp_path):
+    _lines(tmp_path / "j" / "calls.jsonl", [{"call": 1, "step": "design", "turns": 3, "sec": 10, "input_tokens": 5, "output_tokens": 7, "ok": True},
+                                            {"call": 2, "step": "implement", "turns": 4, "sec": 20, "input_tokens": None, "output_tokens": None, "ok": False}])
+    _submit(tmp_path, "j")
+    got = reading.job_detail(tmp_path, "j")
+    assert got["calls_count"] == 2 and got["turns"] == 7 and got["model_sec"] == 30 and got["tokens"] == {"input": 5, "output": 7}
+    assert got["status"] == "done" and got["state"] == "waiting" and [c["call"] for c in got["calls"]] == [1, 2]
+
+
+def test_토큰이_없으면_기록_없음이다(tmp_path):
+    _lines(tmp_path / "j" / "calls.jsonl", [{"call": 1, "step": "design", "turns": 3, "sec": 10, "ok": True}])
+    assert reading.job_detail(tmp_path, "j")["tokens"] is None
+
+
+def test_결정한_작업의_상태(tmp_path):
+    _submit(tmp_path, "j", decided=True)
+    assert reading.job_detail(tmp_path, "j")["state"] == "done"
+
+
+def test_막힌_작업의_상태(tmp_path):
+    _submit(tmp_path, "j", status="needs_info")
+    assert reading.job_detail(tmp_path, "j")["state"] == "blocked"
+
+
+def test_실행_목록은_새것부터_상한까지(tmp_path):
+    for name in ("20261106-1", "20261106-3", "20261106-2"):
+        _run(tmp_path, name, status="done")
+    assert [r["id"] for r in reading.list_runs(tmp_path, limit=2)] == ["20261106-3", "20261106-2"]
+
+
+def test_빈_폴더는_빈_값이다(tmp_path):
+    assert reading.summary(tmp_path / "없음") == {"running": 0, "waiting": 0, "latest": None}
+    assert reading.list_runs(tmp_path / "없음") == []
