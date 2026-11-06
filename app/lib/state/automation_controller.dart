@@ -39,7 +39,8 @@ class AutomationController extends ChangeNotifier {
 
   int get running => (summary?['running'] as num?)?.toInt() ?? 0;
   int get waiting => (summary?['waiting'] as num?)?.toInt() ?? 0;
-  Duration get nextDelay => running > 0 ? fast : slow;
+  // 끊겼을 때도 짧게 읽는다. 호스트가 켜지면 메뉴가 바로 나오게 하려는 것이다
+  Duration get nextDelay => running > 0 || disconnected ? fast : slow;
 
   /// 앱이 켜져 있는 동안 주기적으로 읽는다
   void start() {

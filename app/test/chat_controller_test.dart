@@ -17,6 +17,8 @@ Map<String, dynamic> channel(String id, String name) => {'id': id, 'name': name,
 
 /// 가짜 호스트: 계정 세 명, 프로젝트 두 개. 받은 요청의 계정 헤더와 보낸 메시지를 기록한다.
 class FakeHost {
+  /// 없으면 자동화 API 가 없는 호스트다
+  Map<String, dynamic>? automationSummary;
   final accounts = [
     {'id': 'jisoo', 'name': '지수', 'role': 'non_dev', 'title': '기획'},
     {'id': 'hyunwoo', 'name': '현우', 'role': 'dev', 'title': '개발'},
@@ -154,6 +156,7 @@ class FakeHost {
           bodies.add(jsonDecode(req.body) as Map<String, dynamic>);
           return json({'ok': true}, 201);
         }
+        if (path == '/automation/summary' && automationSummary != null) return json(automationSummary!);
         if (path == '/health') return healthy ? json({'ok': true}) : http.Response('', 500);
         if (path == '/presets') {
           return json([

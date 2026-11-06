@@ -24,6 +24,8 @@ class FakeAutomation {
     'job-8': {'job': 'job-8', 'state': 'waiting', 'calls': []},
   };
   List<Map<String, dynamic>> tools = [];
+  List<Map<String, dynamic>> problemRows = [];
+  final Map<String, Map<String, dynamic>> calls = {};
   bool down = false;
   int status = 200;
   String view = 'a';
@@ -51,7 +53,12 @@ class FakeAutomation {
       final after = int.parse(r.url.queryParameters['after'] ?? '0');
       body = {'rows': tools.skip(after).toList(), 'next': tools.length};
     } else if (path.endsWith('/problems')) {
-      body = [];
+      body = problemRows;
+    } else if (path.contains('/calls/')) {
+      final parts = path.split('/');
+      final found = calls['${parts[3]}/${parts[5]}/${parts[6]}'];
+      if (found == null) return http.Response('{}', 404);
+      body = found;
     } else if (path.startsWith('/automation/jobs/')) {
       body = jobs[path.split('/').last];
     }

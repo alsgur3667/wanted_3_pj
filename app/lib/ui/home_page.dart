@@ -6,6 +6,8 @@ import '../state/chat_controller.dart';
 import '../state/demo_script.dart';
 import 'account_page.dart';
 import 'archive_dialog.dart';
+import 'automation/automation_page.dart';
+import 'automation/stage_bar.dart';
 import 'chat_view.dart';
 import 'composer.dart';
 import 'demo_panel.dart';
@@ -90,6 +92,7 @@ class _HomePageState extends State<HomePage> {
                       child: switch (ctrl.view) {
                         Screen.home => HomeView(ctrl: ctrl, onSettings: _settings),
                         Screen.files => FilesView(ctrl: ctrl),
+                        Screen.automation => AutomationPage(ctrl: ctrl.automation),
                         Screen.agents => PanelPage(
                           title: '에이전트',
                           child: AgentListCard(
@@ -300,6 +303,24 @@ class _SidebarState extends State<_Sidebar> {
                   label: '홈',
                   selected: ctrl.view == Screen.home,
                   onTap: ctrl.showHome,
+                ),
+                ListenableBuilder(
+                  listenable: ctrl.automation,
+                  builder: (context, _) {
+                    final auto = ctrl.automation;
+                    if (!auto.available) return const SizedBox.shrink();
+                    return _NavTile(
+                      icon: Icons.play_circle_outline,
+                      label: '자동화 작업',
+                      selected: ctrl.view == Screen.automation,
+                      onTap: () => ctrl.show(Screen.automation),
+                      trailing: auto.running > 0
+                          ? _RunningBadge(count: auto.running)
+                          : auto.waiting > 0
+                          ? Text('확인', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: c.accent))
+                          : null,
+                    );
+                  },
                 ),
                 _NavTile(
                   icon: Icons.folder_open_outlined,
@@ -515,18 +536,65 @@ class _SidebarState extends State<_Sidebar> {
 }
 
 /// 왼쪽 위 메뉴(홈 · 에이전트 · 모델 관리 · 설정)
+/// 사이드바의 도는 수. 도는 동안 점이 깜빡인다.
+class _RunningBadge extends StatefulWidget {
+  const _RunningBadge({required this.count});
+
+  final int count;
+
+  @override
+  State<_RunningBadge> createState() => _RunningBadgeState();
+}
+
+class _RunningBadgeState extends State<_RunningBadge> with SingleTickerProviderStateMixin {
+  late final AnimationController _blink = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.of(context).disableAnimations) {
+      _blink.stop();
+    } else if (!_blink.isAnimating) {
+      _blink.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _blink.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        BlinkDot(key: const Key('automation-running-dot'), animation: _blink, moving: true),
+        const SizedBox(width: 6),
+        Text('${widget.count}', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: c.accent)),
+      ],
+    );
+  }
+}
+
 class _NavTile extends StatelessWidget {
   const _NavTile({
     required this.icon,
     required this.label,
     required this.selected,
     required this.onTap,
+    this.trailing,
   });
 
   final IconData icon;
   final String label;
   final bool selected;
   final VoidCallback? onTap;
+
+  /// 줄 끝 표시(자동화 작업의 도는 수)
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -551,6 +619,7 @@ class _NavTile extends StatelessWidget {
                   fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                 ),
               ),
+              if (trailing != null) ...[const Spacer(), trailing!],
             ],
           ),
         ),

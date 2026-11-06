@@ -60,6 +60,10 @@ class HomeView extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 28),
+            ListenableBuilder(
+              listenable: ctrl.automation,
+              builder: (context, _) => _AutomationCard(ctrl: ctrl),
+            ),
             Wrap(
               spacing: 14,
               runSpacing: 14,
@@ -817,6 +821,51 @@ class _AgentRow extends StatelessWidget {
 }
 
 /// 에이전트 화면 · 모델 관리 화면: 가운데에 카드 하나를 크게
+/// 자동화 작업 상태 카드. 도는 중과 끝남 중 하나만 보인다. 맡길 일이 없으면 보이지 않는다.
+class _AutomationCard extends StatelessWidget {
+  const _AutomationCard({required this.ctrl});
+
+  final ChatController ctrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final auto = ctrl.automation;
+    if (!auto.available || (auto.running == 0 && auto.waiting == 0)) return const SizedBox.shrink();
+    final running = auto.running > 0;
+    return Padding(
+      key: const Key('automation-home-card'),
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Material(
+        color: c.card,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: c.accent.withValues(alpha: 0.5))),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Icon(running ? Icons.play_circle_outline : Icons.task_alt, color: c.accent),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      running ? '자동화 작업 ${auto.running}개 진행 중' : '자동화 작업이 끝났어요',
+                      style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: c.text),
+                    ),
+                    if (auto.waiting > 0) Text('확인할 이슈 ${auto.waiting}개가 있어요', style: TextStyle(fontSize: 13.5, color: c.muted)),
+                  ],
+                ),
+              ),
+              FilledButton(onPressed: () => ctrl.show(Screen.automation), child: Text(running ? '지켜보기' : '확인하러 가기')),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class PanelPage extends StatelessWidget {
   const PanelPage({super.key, required this.title, required this.child});
 

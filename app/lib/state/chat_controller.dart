@@ -7,11 +7,12 @@ import 'package:flutter/foundation.dart';
 
 import '../api/events.dart' show HostEvent;
 import '../api/host_client.dart';
+import 'automation_controller.dart';
 import 'demo_script.dart';
 import 'timeline.dart';
 
 /// 가운데에 무엇을 보이는지: 홈 · 대화 · 에이전트 목록 · 모델 관리
-enum Screen { home, chat, files, agents, models }
+enum Screen { home, chat, files, agents, models, automation }
 
 /// 화면 전체 상태. 화면은 이 객체만 보고 그린다.
 ///
@@ -42,6 +43,9 @@ class ChatController extends ChangeNotifier {
 
   /// 내 PC 호스트: 파일 정리 · 내 대화 · Windows 고르기 창 · 직원 설정. 주소를 따로 주지 않으면 client 와 같다
   final HostClient local;
+
+  /// 자동화 작업 기록 읽기. 기록은 이 PC 의 것이라 내 PC 호스트에서 읽는다
+  late final AutomationController automation = AutomationController(local);
 
   /// 팀 호스트와 내 PC 호스트가 다른가(계획 13b). 같으면 지금처럼 한 곳만 쓴다
   bool get split => !identical(local, client);
@@ -490,10 +494,12 @@ class ChatController extends ChangeNotifier {
     // 모델 상태도 30초마다 다시 읽는다. 호스트를 끄거나 모델을 바꿔도 예전 값이 남아 있었다(11/02)
     _statusPoll?.cancel();
     if (every != null) _statusPoll = Timer.periodic(const Duration(seconds: 30), (_) => refreshStatus());
+    if (every != null) automation.start();
   }
 
   @override
   void dispose() {
+    automation.dispose();
     theme.dispose();
     _poll?.cancel();
     _statusPoll?.cancel();

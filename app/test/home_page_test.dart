@@ -273,4 +273,51 @@ void main() {
     expect(find.text('VRAM'), findsOneWidget);
     expect(find.text('회의 서기'), findsOneWidget);
   });
+
+  group('자동화 작업 메뉴', () {
+    Future<ChatController> login(WidgetTester tester, Map<String, dynamic>? summary) async {
+      final host = FakeHost()..automationSummary = summary;
+      final ctrl = await pump(tester, host);
+      await ctrl.chooseAccount('hyunwoo');
+      await tester.pumpAndSettle();
+      await ctrl.automation.refresh();
+      await tester.pump();
+      return ctrl;
+    }
+
+    testWidgets('API 가 없으면 메뉴와 카드를 숨긴다', (tester) async {
+      await login(tester, null);
+      expect(find.text('자동화 작업'), findsNothing);
+    });
+
+    testWidgets('기록이 없으면 메뉴만 있고 카드는 없다', (tester) async {
+      await login(tester, {'running': 0, 'waiting': 0, 'latest': null});
+      expect(find.text('자동화 작업'), findsOneWidget);
+      expect(find.byKey(const Key('automation-home-card')), findsNothing);
+    });
+
+    testWidgets('메뉴가 홈 바로 다음에 있다', (tester) async {
+      await login(tester, {'running': 0, 'waiting': 0, 'latest': null});
+      final home = tester.getTopLeft(find.text('홈').first).dy;
+      final auto = tester.getTopLeft(find.text('자동화 작업')).dy;
+      final files = tester.getTopLeft(find.text('파일 정리 · 검색').first).dy;
+      expect(home < auto && auto < files, isTrue);
+    });
+
+    testWidgets('도는 수와 깜빡임이 보인다', (tester) async {
+      await login(tester, {'running': 2, 'waiting': 0, 'latest': 'r1'});
+      expect(find.byKey(const Key('automation-running-dot')), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
+      expect(find.textContaining('자동화 작업 2개 진행 중'), findsOneWidget);
+    });
+
+    testWidgets('끝나면 확인이 보이고 카드를 누르면 화면으로 간다', (tester) async {
+      final ctrl = await login(tester, {'running': 0, 'waiting': 3, 'latest': 'r1'});
+      expect(find.text('확인'), findsOneWidget);
+      expect(find.textContaining('자동화 작업이 끝났어요'), findsOneWidget);
+      await tester.tap(find.text('확인하러 가기'));
+      await tester.pump();
+      expect(ctrl.view, Screen.automation);
+    });
+  });
 }

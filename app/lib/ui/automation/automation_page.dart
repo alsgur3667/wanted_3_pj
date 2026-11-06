@@ -1,0 +1,531 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../state/automation_controller.dart';
+import '../theme.dart';
+import 'job_detail.dart';
+import 'stage_bar.dart';
+
+const startCommand = 'python -m agent_host.jobs auto --repo <저장소 폴더> --github <소유자/이름> --publish';
+
+/// 자동화 작업 «지금» 탭. 기록을 읽어 그리기만 한다. 시작 · 중단 단추는 다음 단계에서 붙인다.
+class AutomationPage extends StatefulWidget {
+  const AutomationPage({super.key, required this.ctrl});
+
+  final AutomationController ctrl;
+
+  @override
+  State<AutomationPage> createState() => _AutomationPageState();
+}
+
+class _AutomationPageState extends State<AutomationPage> with SingleTickerProviderStateMixin {
+  late final AnimationController _flow = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800));
+  int? _openNumber;
+  String _openTitle = '';
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(widget.ctrl.open());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 움직임 줄이기 설정이면 멈춘다
+    if (MediaQuery.of(context).disableAnimations) {
+      _flow.stop();
+    } else if (!_flow.isAnimating) {
+      unawaited(_flow.repeat());
+    }
+  }
+
+  @override
+  void dispose() {
+    _flow.dispose();
+    widget.ctrl.close();
+    super.dispose();
+  }
+
+  void _openJob(Map<String, dynamic> issue) {
+    setState(() {
+      _openNumber = (issue['number'] as num).toInt();
+      _openTitle = issue['title'] as String? ?? '';
+    });
+    unawaited(widget.ctrl.openJob(issue['job'] as String));
+  }
+
+  void _closeJob() {
+    setState(() => _openNumber = null);
+    widget.ctrl.closeJob();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.ctrl,
+      builder: (context, _) {
+        final ctrl = widget.ctrl;
+        if (_openNumber != null) {
+          return JobDetail(ctrl: ctrl, number: _openNumber!, title: _openTitle, onBack: _closeJob);
+        }
+        return _Now(ctrl: ctrl, flow: _flow, onOpen: _openJob);
+      },
+    );
+  }
+}
+
+class _Now extends StatelessWidget {
+  const _Now({required this.ctrl, required this.flow, required this.onOpen});
+
+  final AutomationController ctrl;
+  final Animation<double> flow;
+  final void Function(Map<String, dynamic>) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final run = ctrl.run;
+    final issues = ((run?['issues'] as List?) ?? const []).cast<Map<String, dynamic>>();
+    final alive = run?['alive'] == true;
+    final dead = run?['status'] == 'running' && !alive;
+    final hasRun = run != null;
+    return LayoutBuilder(
+      builder: (context, size) {
+        final wide = size.maxWidth >= 1100;
+        final list = _ListView(key: const Key('automation-list'), issues: issues, alive: alive, flow: flow, onOpen: onOpen);
+        final board = _BoardView(key: const Key('automation-board'), issues: issues, alive: alive, flow: flow, onOpen: onOpen);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(28, 24, 28, 12),
+              child: Wrap(
+                spacing: 16,
+                runSpacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('자동화 작업', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: c.text)),
+                      if (hasRun)
+                        Text(
+                          '${run['repo'] ?? ''} · ${_runWord(run['status'] as String?, alive)}',
+                          style: TextStyle(fontSize: 13.5, color: c.muted),
+                        ),
+                    ],
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (run?['has_report'] == true)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 12),
+                          child: TextButton(
+                            onPressed: () => _showReport(context, ctrl, run!['id'] as String),
+                            child: const Text('실행 보고서'),
+                          ),
+                        ),
+                      SegmentedButton<String>(
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(value: 'a', label: Text('A 목록')),
+                          ButtonSegment(value: 'b', label: Text('B 칸반')),
+                          ButtonSegment(value: 'ab', label: Text('A+B')),
+                        ],
+                        selected: {ctrl.view},
+                        onSelectionChanged: (s) => unawaited(ctrl.setView(s.first)),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            if (ctrl.disconnected)
+              _Banner(color: c.danger, text: '호스트에 연결되지 않았어요. 작업은 따로 돌기 때문에 계속되고 있을 수 있어요. 다시 연결되면 이어서 보여 드려요.'),
+            if (dead)
+              _Banner(color: c.danger, text: '실행이 멈췄어요. 프로세스가 사라졌어요. 다음 실행을 시작하면 하던 작업을 이어 갑니다.'),
+            Expanded(
+              child: !hasRun
+                  ? _Empty(ctrl: ctrl)
+                  : switch (ctrl.view) {
+                      'b' => board,
+                      'ab' when wide => Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(flex: 5, child: list),
+                          VerticalDivider(width: 1, color: c.border),
+                          Expanded(flex: 6, child: board),
+                        ],
+                      ),
+                      'ab' => ListView(children: [SizedBox(height: 420, child: list), Divider(height: 1, color: c.border), SizedBox(height: 460, child: board)]),
+                      _ => list,
+                    },
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  String _runWord(String? status, bool alive) => switch (status) {
+    'running' => alive ? '진행 중' : '멈춤',
+    'done' => '끝남',
+    'stopped' => '남은 이슈가 있어 멈춤',
+    'crashed' => '비정상 종료',
+    _ => status ?? '',
+  };
+}
+
+Future<void> _showReport(BuildContext context, AutomationController ctrl, String id) async {
+  String text;
+  try {
+    text = await ctrl.reportText(id);
+  } on Object {
+    text = '보고서를 읽지 못했어요.';
+  }
+  if (!context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('실행 보고서'),
+      content: SizedBox(width: 760, child: SingleChildScrollView(child: SelectableText(text))),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('닫기'))],
+    ),
+  );
+}
+
+class _Banner extends StatelessWidget {
+  const _Banner({required this.color, required this.text});
+
+  final Color color;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(28, 0, 28, 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
+      child: Text(text, style: TextStyle(fontSize: 13.5, color: context.colors.text)),
+    );
+  }
+}
+
+class _Empty extends StatelessWidget {
+  const _Empty({required this.ctrl});
+
+  final AutomationController ctrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 620),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('아직 자동화 실행 기록이 없어요', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: c.text)),
+            const SizedBox(height: 10),
+            Text('이슈에 ai:승인 라벨을 붙인 뒤 터미널에서 시작해요. 앱에서 시작하는 기능은 다음 단계에서 붙여요.', textAlign: TextAlign.center, style: TextStyle(color: c.muted)),
+            const SizedBox(height: 12),
+            SelectableText(startCommand, textAlign: TextAlign.center, style: TextStyle(fontFamily: 'Consolas', fontSize: 13, color: c.text)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+List<Map<String, dynamic>> _inState(List<Map<String, dynamic>> issues, List<String> states) => issues.where((e) => states.contains(e['state'])).toList();
+
+class _ListView extends StatelessWidget {
+  const _ListView({super.key, required this.issues, required this.alive, required this.flow, required this.onOpen});
+
+  final List<Map<String, dynamic>> issues;
+  final bool alive;
+  final Animation<double> flow;
+  final void Function(Map<String, dynamic>) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final running = _inState(issues, ['running', 'queued']);
+    final mine = _inState(issues, ['waiting', 'blocked']);
+    final done = _inState(issues, ['done']);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(28, 4, 28, 28),
+      children: [
+        _Section(title: alive ? '지금 하는 일' : '하던 일', count: running.length),
+        for (final e in running) _RunningCard(issue: e, alive: alive, flow: flow, onOpen: onOpen),
+        if (mine.isNotEmpty) ...[
+          _Section(title: '내가 볼 것', count: mine.length),
+          for (final e in mine) _SmallCard(issue: e, flow: flow, onOpen: onOpen),
+        ],
+        if (done.isNotEmpty) ...[
+          _Section(title: '끝남', count: done.length),
+          for (final e in done) _SmallCard(issue: e, flow: flow, onOpen: onOpen),
+        ],
+      ],
+    );
+  }
+}
+
+class _BoardView extends StatelessWidget {
+  const _BoardView({super.key, required this.issues, required this.alive, required this.flow, required this.onOpen});
+
+  final List<Map<String, dynamic>> issues;
+  final bool alive;
+  final Animation<double> flow;
+  final void Function(Map<String, dynamic>) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    Widget column(String title, List<Map<String, dynamic>> rows, Widget Function(Map<String, dynamic>) card) {
+      return SizedBox(
+        width: 250,
+        child: Padding(
+          padding: const EdgeInsets.only(right: 12),
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: c.sidebar, borderRadius: BorderRadius.circular(12)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Text(title, style: TextStyle(fontWeight: FontWeight.w800, color: c.text, fontSize: 13.5)),
+                    const SizedBox(width: 6),
+                    Text('${rows.length}', style: TextStyle(color: c.muted, fontSize: 13.5)),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Expanded(child: ListView(children: [for (final e in rows) card(e)])),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(28, 4, 16, 16),
+      child: SizedBox(
+        width: 1012,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            column('대기', _inState(issues, ['queued']), (e) => _SmallCard(issue: e, flow: flow, onOpen: onOpen)),
+            column('진행 중', _inState(issues, ['running']), (e) => _RunningCard(issue: e, alive: alive, flow: flow, onOpen: onOpen, compact: true)),
+            column('내가 볼 것', _inState(issues, ['waiting', 'blocked']), (e) => _SmallCard(issue: e, flow: flow, onOpen: onOpen)),
+            column('끝남', _inState(issues, ['done']), (e) => _SmallCard(issue: e, flow: flow, onOpen: onOpen)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Section extends StatelessWidget {
+  const _Section({required this.title, required this.count});
+
+  final String title;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(top: 14, bottom: 8),
+      child: Text.rich(
+        TextSpan(children: [TextSpan(text: title), TextSpan(text: '  $count', style: TextStyle(color: c.muted, fontWeight: FontWeight.w500))]),
+        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: c.text),
+      ),
+    );
+  }
+}
+
+/// 도는 이슈 카드: 제목, 시도와 경과 시간, 단계 막대, 지금 하는 일
+class _RunningCard extends StatelessWidget {
+  const _RunningCard({required this.issue, required this.alive, required this.flow, required this.onOpen, this.compact = false});
+
+  final Map<String, dynamic> issue;
+  final bool alive, compact;
+  final Animation<double> flow;
+  final void Function(Map<String, dynamic>) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final current = issue['current'] as Map<String, dynamic>?;
+    final moving = alive && issue['state'] == 'running';
+    final now = issue['now'] as String? ?? '';
+    return _CardShell(
+      onTap: () => onOpen(issue),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(padding: const EdgeInsets.only(top: 6, right: 8), child: BlinkDot(animation: flow, moving: moving)),
+              Expanded(child: _Title(issue: issue)),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Text('시도 ${issue['attempts'] ?? 0}', style: TextStyle(fontSize: 12.5, color: c.muted)),
+              const SizedBox(width: 8),
+              if (issue['started_at'] != null) Elapsed(from: issue['started_at'] as String, moving: moving),
+            ],
+          ),
+          const SizedBox(height: 10),
+          StageBar(
+            done: ((issue['done_steps'] as List?) ?? const []).cast<String>(),
+            current: current?['step'] as String?,
+            moving: moving,
+            animation: flow,
+            showLabels: !compact,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            [if (current != null) stageLabel(current['step'] as String?), if (now.isNotEmpty) now].join(' · '),
+            maxLines: compact ? 2 : 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 13, color: c.text),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SmallCard extends StatelessWidget {
+  const _SmallCard({required this.issue, required this.flow, required this.onOpen});
+
+  final Map<String, dynamic> issue;
+  final Animation<double> flow;
+  final void Function(Map<String, dynamic>) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final status = issue['status'] as String?;
+    final word = switch (status) {
+      'done' => '완료',
+      'gave_up' => '포기',
+      'needs_info' => '정보 부족',
+      'unsafe' => '안전 검사 실패',
+      'submit_failed' => '제출 실패',
+      _ => '대기',
+    };
+    return _CardShell(
+      onTap: () => onOpen(issue),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _Title(issue: issue),
+          const SizedBox(height: 4),
+          Text('$word · 시도 ${issue['attempts'] ?? 0}', style: TextStyle(fontSize: 12.5, color: status == 'done' || status == null ? c.muted : c.danger)),
+        ],
+      ),
+    );
+  }
+}
+
+class _Title extends StatelessWidget {
+  const _Title({required this.issue});
+
+  final Map<String, dynamic> issue;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final title = issue['title'] as String? ?? '';
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text('#${issue['number']} ', style: TextStyle(fontSize: 14, color: c.muted, fontWeight: FontWeight.w600)),
+        Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: c.text)),
+      ],
+    );
+  }
+}
+
+class _CardShell extends StatelessWidget {
+  const _CardShell({required this.child, required this.onTap});
+
+  final Widget child;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: c.card,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: c.border)),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: Padding(padding: const EdgeInsets.all(12), child: child),
+        ),
+      ),
+    );
+  }
+}
+
+/// 경과 시간. 도는 동안 1초마다 올라간다.
+class Elapsed extends StatefulWidget {
+  const Elapsed({super.key, required this.from, required this.moving});
+
+  final String from;
+  final bool moving;
+
+  @override
+  State<Elapsed> createState() => _ElapsedState();
+}
+
+class _ElapsedState extends State<Elapsed> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(Elapsed old) {
+    super.didUpdateWidget(old);
+    if (old.moving != widget.moving) _sync();
+  }
+
+  void _sync() {
+    _timer?.cancel();
+    _timer = widget.moving ? Timer.periodic(const Duration(seconds: 1), (_) => setState(() {})) : null;
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final start = DateTime.tryParse(widget.from);
+    if (start == null) return const SizedBox.shrink();
+    final d = DateTime.now().difference(start);
+    final text = d.inHours > 0 ? '${d.inHours}시간 ${d.inMinutes % 60}분째' : '${d.inMinutes}분 ${d.inSeconds % 60}초째';
+    return Text(widget.moving ? text : '', style: TextStyle(fontSize: 12.5, color: context.colors.muted));
+  }
+}
