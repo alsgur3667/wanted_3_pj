@@ -601,3 +601,57 @@ def test_기록_실패로_작업_결과가_바뀌지_않는다(world, monkeypatc
     _, g, _ = make(world, ObservingWorker())
     run_job(g, "7", ISSUE)
     assert job_status(g, "7")["status"] == "done"
+
+
+def _graph_with_problems(world, worker):
+    steps = JobSteps(world["repo"], world["job"], "7", worker, Models("haiku", "haiku", "haiku", "haiku"),
+                     publish=lambda branch, title, body: "https://example.invalid/pr/1")
+    conn = sqlite3.connect(world["tmp"] / "ck4.db", check_same_thread=False)
+    return build_graph(steps, SqliteSaver(conn), log=ProgressLog(world["job"], records=steps.records))
+
+
+def _kinds(world):
+    return [r["kind"] for r in _jsonl(world["job"] / "problems.jsonl")]
+
+
+def test_성공한_작업은_문제가_차단_말고_없다(world):
+    run_job(_graph_with_problems(world, FakeWorker()), "7", ISSUE)
+    assert set(_kinds(world)) == {"denied"}
+
+
+def test_끝내_못_고치면_QA_문제와_판정이_남고_시험_코드는_없다(world):
+    run_job(_graph_with_problems(world, FakeWorker(codes=(HALF,))), "7", ISSUE)
+    kinds = _kinds(world)
+    assert kinds.count("qa_unknown") == 3 and "qa_code" in kinds
+    text = (world["job"] / "problems.jsonl").read_text(encoding="utf-8")
+    assert "test_limit" in text and "discount(1000, 150)" not in text
+
+
+def test_시험을_다시_쓰면_시험_쪽_문제로_남는다(world):
+    worker = FakeWorker(acceptance=[WRONG_ACCEPT, ACCEPT], arbiter="TEST\n시험이 틀렸다")
+    run_job(_graph_with_problems(world, worker), "7", ISSUE)
+    assert "qa_test" in _kinds(world) and "qa_code" not in _kinds(world)
+
+
+def test_판정을_알아볼_수_없으면_시험_쪽으로_세지_않는다(world):
+    run_job(_graph_with_problems(world, FakeWorker(codes=(HALF, GOOD), arbiter="잘 모르겠다")), "7", ISSUE)
+    kinds = _kinds(world)
+    assert "qa_unknown" in kinds and "qa_test" not in kinds and "qa_code" not in kinds
+
+
+def test_리뷰_반려와_프로젝트_시험_실패를_나눠_센다(world):
+    class Twice(FakeWorker):
+        replies = ["FIX\n경계가 틀렸다", "OK"]
+
+        def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
+            if role == "reviewer":
+                self.calls.append({"prompt": prompt, "cwd": str(cwd), "model": model, "role": role})
+                return WorkerResult(True, self.replies.pop(0), turns=1)
+            return super().run(prompt, cwd, model, role, max_turns, timeout)
+
+    bad = "def discount(p, r):\n    return 1\n"
+    run_job(_graph_with_problems(world, Twice(codes=[bad, GOOD, GOOD + "# 다듬음\n"])), "7", ISSUE)
+    kinds = _kinds(world)
+    assert "test_fail" in kinds and "review_fix" in kinds
+    row = next(r for r in _jsonl(world["job"] / "problems.jsonl") if r["kind"] == "review_fix")
+    assert row["step"] == "review" and row["attempt"] == 2 and "경계가 틀렸다" in row["summary"]

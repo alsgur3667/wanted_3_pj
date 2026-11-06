@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from agent_host.jobs.records import JobRecords, Masker, default_masker
+from agent_host.jobs.records import JobRecords, Masker, classify_step, default_masker
 
 
 def _rows(path):
@@ -94,3 +94,16 @@ def test_원문_줄도_가린다(tmp_path):
     rec = JobRecords(tmp_path / "job", tmp_path / "private", Masker(["hong-home"]))
     rec.transcript_writer(1)('{"path":"HONG-HOME/a"}\n')
     assert "hong" not in (tmp_path / "job" / "transcript" / "1.jsonl").read_text(encoding="utf-8").lower()
+
+
+def test_단계와_판정을_문제_종류로_나눈다():
+    assert classify_step("test", "x", False) == "test_fail"
+    assert classify_step("review", "x", False) == "review_fix"
+    assert classify_step("qa", "x", False) == "qa_unknown"
+    assert classify_step("arbitrate", "시험을 다시 썼다: x", True) == "qa_test"
+    assert classify_step("arbitrate", "시험이 틀렸다고 보았으나 다시 쓰지 못했다", False) == "qa_test"
+    assert classify_step("arbitrate", "코드 쪽 문제: x", False) == "qa_code"
+    assert classify_step("arbitrate", "판정을 알아볼 수 없어 그대로 둔다", False) is None
+    assert classify_step("test", "x", True) is None
+    assert classify_step("give_up", "x", False) is None
+    assert classify_step("implement", "작업자가 끝내지 못했다", False) is None    # 호출 기록이 이미 남긴다

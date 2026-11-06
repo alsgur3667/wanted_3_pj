@@ -42,6 +42,26 @@ def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
+STEP_KINDS = {"test": "test_fail", "review": "review_fix", "qa": "qa_unknown"}
+SUMMARY_LIMIT = 600
+
+
+def classify_step(step: str, note: str, ok: bool | None) -> str | None:
+    """단계 기록을 문제 종류로. 호출 실패와 차단은 호출 기록이 이미 남기므로 여기서 세지 않는다."""
+    if step == "arbitrate":
+        if note.startswith(("시험을 다시 썼다", "시험이 틀렸다고")):
+            return "qa_test"
+        return "qa_code" if note.startswith("코드 쪽") else None
+    return STEP_KINDS.get(step) if ok is False else None
+
+
+def crash_kind(message: str) -> str:
+    text = message.lower()
+    if text.startswith(("git ", "git:")) or "원격" in text or "worktree" in text or "시험 폴더를 만들지" in text or "작업 폴더를 만들지" in text:
+        return "git_error"
+    return "github_error" if text.startswith(("gh ", "gh:")) else "crash"
+
+
 def private_dir_for(job_dir: Path) -> Path:
     job_dir = Path(job_dir)
     return job_dir.parent / PRIVATE_DIR_NAME / job_dir.name

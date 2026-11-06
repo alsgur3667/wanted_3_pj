@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -130,3 +131,22 @@ def test_완료가_아닌_PR은_이슈를_닫지_않는다():
     publish = link_issue(lambda branch, title, body: body, 5)
     body = publish("b", "t", "상태: 포기\n시도 3회")
     assert body.startswith("관련 이슈: #5\n\n상태: 포기") and "Closes" not in body
+
+
+@pytest.mark.parametrize("message,kind", [("git 실패: 잠김", "git_error"), ("gh 실패: 502", "github_error"), ("원격 main 을 가져오지 못했다", "git_error"), ("알 수 없음", "crash")])
+def test_작업이_터지면_문제를_남기고_그대로_올린다(repo, tmp_path, monkeypatch, message, kind):
+    home = tmp_path / "jobs"
+    boom = lambda *a, **k: (_ for _ in ()).throw(RuntimeError(message))
+    monkeypatch.setattr(cli, "run_job", boom)
+    with pytest.raises(RuntimeError):
+        make_night_runner(repo, MODELS, home, worker=Worker())(ITEM)
+    rows = [json.loads(x) for x in (home / job_id_for(ITEM, "") / "problems.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert rows[-1]["kind"] == kind and message in rows[-1]["summary"]
+
+
+def test_한도는_터진_것으로_세지_않는다(repo, tmp_path, monkeypatch):
+    home = tmp_path / "jobs"
+    monkeypatch.setattr(cli, "run_job", lambda *a, **k: (_ for _ in ()).throw(LimitReached(1)))
+    with pytest.raises(LimitReached):
+        make_night_runner(repo, MODELS, home, worker=Worker())(ITEM)
+    assert not (home / job_id_for(ITEM, "") / "problems.jsonl").exists()

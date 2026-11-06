@@ -28,7 +28,7 @@ from agent_host.jobs.graph import build_graph, decide, job_status, resume_job, r
 from agent_host.jobs.proc import run_cmd
 from agent_host.jobs.progress import ProgressLog
 from agent_host.jobs.queue import NIGHT_LIMIT, GhCli, run_night
-from agent_host.jobs.records import JobRecords, default_masker, private_dir_for
+from agent_host.jobs.records import SUMMARY_LIMIT, JobRecords, crash_kind, default_masker, private_dir_for
 from agent_host.jobs.safety import deny_rules
 from agent_host.jobs.steps import JobSteps, Models
 
@@ -84,7 +84,7 @@ def open_graph(job_id: str, repo: Path, models: Models, publish, home: Path | No
     records = JobRecords(job_dir, private, default_masker(extra=[str(Path(repo).resolve())]))
     steps = JobSteps(repo, job_dir, str(job_id), worker, models, test_cmd=test_cmd, publish=publish, ready=ready, records=records)
     conn = sqlite3.connect(home / "checkpoints.db", check_same_thread=False)
-    return build_graph(steps, SqliteSaver(conn), log=ProgressLog(job_dir)), job_dir
+    return build_graph(steps, SqliteSaver(conn), log=ProgressLog(job_dir, records=records)), job_dir
 
 
 def make_night_runner(repo: Path, models: Models, home: Path, publish=None, worker=None, test_cmd=None, ready=None, slug: str = ""):
@@ -94,10 +94,17 @@ def make_night_runner(repo: Path, models: Models, home: Path, publish=None, work
         linked = link_issue(publish, item["number"]) if publish else None
         graph, job_dir = open_graph(job_id, repo, models, linked, home=home, worker=worker, test_cmd=test_cmd, ready=ready)
         st = job_status(graph, job_id)
-        if st.get("next") and not st.get("waiting"):
-            resume_job(graph, job_id)
-        elif not st.get("next"):
-            run_job(graph, job_id, item["text"])
+        try:
+            if st.get("next") and not st.get("waiting"):
+                resume_job(graph, job_id)
+            elif not st.get("next"):
+                run_job(graph, job_id, item["text"])
+        except LimitReached:
+            raise
+        except Exception as e:
+            JobRecords(job_dir, private_dir_for(job_dir), default_masker(extra=[str(Path(repo).resolve())])).add_problem(
+                crash_kind(str(e)), "run", st.get("attempts") or 0, str(e)[:SUMMARY_LIMIT])
+            raise
         st = job_status(graph, job_id)
         detail = f"시도 {st.get('attempts', 0)}회" + (f"\n{st['feedback']}" if st.get("feedback") else "")
         return {"status": st["status"], "detail": detail if st["status"] != "needs_info" else (st.get("feedback") or ""), "url": st.get("url") or ""}
