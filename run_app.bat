@@ -9,6 +9,16 @@ if not exist "%DEMO_DRIVE%\app\pubspec.yaml" (
   subst %DEMO_DRIVE% "%ROOT%"
   if errorlevel 1 (echo %DEMO_DRIVE% is in use. Set DEMO_DRIVE to a free letter, e.g. set DEMO_DRIVE=R: & pause & exit /b 1)
 )
+rem The letter may already point to another checkout. Building that one would then open this folder's old exe.
+set "MARK=.drive-check-%RANDOM%%RANDOM%"
+type nul > "%ROOT%\%MARK%"
+if not exist "%DEMO_DRIVE%\%MARK%" (
+  del "%ROOT%\%MARK%"
+  echo %DEMO_DRIVE% points to another folder. Set DEMO_DRIVE to a free letter, e.g. set DEMO_DRIVE=R:
+  pause
+  exit /b 1
+)
+del "%ROOT%\%MARK%"
 pushd %DEMO_DRIVE%\app
 rem Build every time so the exe matches the current code (fast when nothing changed).
 rem Keep all icons: the trimmed icon font was not refreshed on 10/23 and new icons went blank

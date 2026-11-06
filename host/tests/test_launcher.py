@@ -132,3 +132,51 @@ def test_앱_창_설정이_바뀌면_빌드한다(tmp_path):
     _ready(tmp_path)
     _put(tmp_path, "app/windows/CMakeLists.txt", age=0)
     assert _check(tmp_path) == ["build"]
+
+
+def _free_drive() -> str | None:
+    for letter in "ZYXVUTSR":
+        if not Path(f"{letter}:\\").exists():
+            return f"{letter}:"
+    return None
+
+
+@pytest.fixture
+def build_world(tmp_path):
+    """run_app.bat 을 옮긴 폴더와 가짜 flutter. 빌드를 부르면 기록을 남기고 실패해 exe 를 열지 않는다."""
+    mine = tmp_path / "mine"
+    other = tmp_path / "other"
+    for root in (mine, other):
+        _put(root, "app/pubspec.yaml")
+    (mine / "run_app.bat").write_bytes((ROOT / "run_app.bat").read_bytes())
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    log = tmp_path / "flutter.log"
+    (tools / "flutter.bat").write_text('@echo off\r\necho %CD%>>"%FLUTTER_LOG%"\r\nexit /b 1\r\n', encoding="ascii")
+    drive = _free_drive()
+    if drive is None:
+        pytest.skip("빈 드라이브 문자가 없다")
+    yield mine, other, tools, log, drive
+    subprocess.run(["subst", drive, "/d"], capture_output=True)
+
+
+def _run_app(mine, tools, drive):
+    env = {**os.environ, "DEMO_DRIVE": drive, "PATH": f"{tools};{os.environ['PATH']}", "FLUTTER_LOG": str(tools.parent / "flutter.log")}
+    return subprocess.run(["cmd", "/c", str(mine / "run_app.bat")], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="cp949", errors="replace", timeout=60)
+
+
+def test_드라이브가_다른_폴더를_가리키면_빌드하지_않고_멈춘다(build_world):
+    mine, other, tools, log, drive = build_world
+    subprocess.run(["subst", drive, str(other)], check=True)
+    done = _run_app(mine, tools, drive)
+    assert done.returncode == 1 and "another folder" in done.stdout
+    assert not log.exists()
+    assert [p.name for p in mine.iterdir() if p.name.startswith(".drive-check")] == []
+
+
+def test_드라이브가_이_폴더를_가리키면_빌드한다(build_world):
+    mine, _, tools, log, drive = build_world
+    subprocess.run(["subst", drive, str(mine)], check=True)
+    _run_app(mine, tools, drive)
+    assert log.exists()
+    assert [p.name for p in mine.iterdir() if p.name.startswith(".drive-check")] == []
