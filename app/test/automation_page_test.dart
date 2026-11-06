@@ -179,6 +179,16 @@ void main() {
     expect(find.textContaining('시도 0'), findsNothing);
   });
 
+  test('아주 긴 줄을 나눠도 글자를 잃지 않는다', () {
+    final long = 'ab' * 2500;
+    final parts = splitLongLines('짧은 줄\n$long\n\n끝', 2000);
+    expect(parts.every((e) => e.length <= 2000), isTrue);
+    expect(parts.first, '짧은 줄');
+    expect(parts.last, '끝');
+    expect(parts.join(), '짧은 줄$long끝');
+    expect(parts.length, 6);
+  });
+
   test('준비 단계도 한국어로 보이고 막대 칸은 늘지 않는다', () {
     expect(stageLabel('prepare'), '준비');
     expect(stageLabels.length, 7);

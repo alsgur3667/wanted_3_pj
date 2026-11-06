@@ -32,7 +32,11 @@ class FakeAutomation {
   final List<String> asked = [];
   final Map<String, Completer<void>> holds = {};
 
-  late final client = HostClient(client: MockClient(_handle));
+  /// 도구 한 번에 줄 줄 수. 없으면 전부
+  int? toolPage;
+  Duration readTimeout = const Duration(seconds: 15);
+
+  late final client = HostClient(client: MockClient(_handle), readTimeout: readTimeout);
 
   Future<http.Response> _handle(http.Request r) async {
     asked.add(r.url.path + (r.url.hasQuery ? '?${r.url.query}' : ''));
@@ -51,7 +55,8 @@ class FakeAutomation {
       body = {'view': view};
     } else if (path.endsWith('/tools')) {
       final after = int.parse(r.url.queryParameters['after'] ?? '0');
-      body = {'rows': tools.skip(after).toList(), 'next': tools.length};
+      final rows = tools.skip(after).take(toolPage ?? tools.length).toList();
+      body = {'rows': rows, 'next': after + rows.length, 'more': after + rows.length < tools.length};
     } else if (path.endsWith('/problems')) {
       body = problemRows;
     } else if (path.contains('/calls/')) {
@@ -67,6 +72,38 @@ class FakeAutomation {
 }
 
 void main() {
+  test('호스트가 답을 안 하면 끊김을 보이고 다음 읽기가 돈다', () async {
+    final f = FakeAutomation()
+      ..readTimeout = const Duration(milliseconds: 30)
+      ..holds['/automation/summary'] = Completer<void>();
+    final c = AutomationController(f.client);
+    await c.refresh().timeout(const Duration(seconds: 5));
+    expect(c.disconnected, isTrue);
+    f.holds.clear();
+    await c.refresh();
+    expect(c.disconnected, isFalse);
+    c.dispose();
+  });
+
+  test('끝난 작업의 도구는 쪽이 남아 있으면 이어서 다 받는다', () async {
+    final f = FakeAutomation()
+      ..tools = [for (var i = 0; i < 25; i++) {'id': 't$i', 'event': 'start'}]
+      ..toolPage = 10;
+    final c = AutomationController(f.client);
+    await c.openJob('job-7');
+    expect(c.tools.length, 25);
+    c.dispose();
+  });
+
+  test('읽는 중에 이슈를 열어도 도구가 두 번 쌓이지 않는다', () async {
+    final f = FakeAutomation()..tools = [{'id': 't0', 'event': 'start'}, {'id': 't1', 'event': 'start'}];
+    final c = AutomationController(f.client);
+    await c.open();
+    await Future.wait([c.refresh(), c.openJob('job-7')]);
+    expect(c.tools.map((e) => e['id']).toList(), ['t0', 't1']);
+    c.dispose();
+  });
+
   test('도는 실행이 있으면 짧은 주기다', () async {
     final f = FakeAutomation();
     final c = AutomationController(f.client);

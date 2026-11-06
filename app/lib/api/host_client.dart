@@ -19,7 +19,7 @@ class HostException implements Exception {
 /// (호스트가 다른 웹사이트의 요청을 막는 장치). 계정을 고른 뒤에는 `X-Agency-Account`로 «지금 누구인지»를 알린다.
 /// 서버 호스트(팀 채팅)는 로그인 토큰을 요구하므로, 로그인 뒤에는 `Authorization: Bearer <토큰>`도 붙인다.
 class HostClient {
-  HostClient({this.baseUrl = defaultUrl, http.Client? client}) : _http = client ?? http.Client();
+  HostClient({this.baseUrl = defaultUrl, http.Client? client, this.readTimeout = const Duration(seconds: 15)}) : _http = client ?? http.Client();
 
   /// 실행할 때 `--dart-define=HOST_URL=http://127.0.0.1:8766` 으로 바꾼다(서버 호스트 터널). 없으면 내 PC 호스트
   static const defaultUrl = String.fromEnvironment('HOST_URL', defaultValue: 'http://127.0.0.1:8765');
@@ -29,6 +29,9 @@ class HostClient {
 
   final String baseUrl;
   final http.Client _http;
+
+  /// 자동화 기록을 읽을 때 기다리는 시간. 답이 없는 호스트에 폴링이 묶이지 않게 한다
+  final Duration readTimeout;
 
   /// 지금 고른 데모 계정 id. 비밀번호는 없다(시연용).
   String? account;
@@ -66,28 +69,28 @@ class HostClient {
 
   // 자동화 작업 기록(로컬 호스트). 읽기만 한다
   Future<Map<String, dynamic>> automationSummary() async =>
-      await _json(_http.get(_u('/automation/summary'), headers: _headers)) as Map<String, dynamic>;
+      await _json(_http.get(_u('/automation/summary'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
 
   Future<Map<String, dynamic>> automationRun(String id) async =>
-      await _json(_http.get(_u('/automation/runs/$id'), headers: _headers)) as Map<String, dynamic>;
+      await _json(_http.get(_u('/automation/runs/$id'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
 
   Future<String> automationReport(String id) async =>
-      (await _json(_http.get(_u('/automation/runs/$id/report'), headers: _headers)) as Map<String, dynamic>)['text'] as String;
+      (await _json(_http.get(_u('/automation/runs/$id/report'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>)['text'] as String;
 
   Future<Map<String, dynamic>> automationJob(String id) async =>
-      await _json(_http.get(_u('/automation/jobs/$id'), headers: _headers)) as Map<String, dynamic>;
+      await _json(_http.get(_u('/automation/jobs/$id'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
 
   Future<Map<String, dynamic>> automationTools(String id, int after) async =>
-      await _json(_http.get(_u('/automation/jobs/$id/tools', {'after': '$after'}), headers: _headers)) as Map<String, dynamic>;
+      await _json(_http.get(_u('/automation/jobs/$id/tools', {'after': '$after'}), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
 
   Future<List<Map<String, dynamic>>> automationProblems(String id) async =>
-      (await _json(_http.get(_u('/automation/jobs/$id/problems'), headers: _headers)) as List).cast<Map<String, dynamic>>();
+      (await _json(_http.get(_u('/automation/jobs/$id/problems'), headers: _headers).timeout(readTimeout)) as List).cast<Map<String, dynamic>>();
 
   Future<Map<String, dynamic>> automationCall(String id, int call, String kind) async =>
-      await _json(_http.get(_u('/automation/jobs/$id/calls/$call/$kind'), headers: _headers)) as Map<String, dynamic>;
+      await _json(_http.get(_u('/automation/jobs/$id/calls/$call/$kind'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
 
   Future<String> automationView() async =>
-      (await _json(_http.get(_u('/automation/view'), headers: _headers)) as Map<String, dynamic>)['view'] as String;
+      (await _json(_http.get(_u('/automation/view'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>)['view'] as String;
 
   Future<void> automationSetView(String view) async =>
       await _json(_http.put(_u('/automation/view'), headers: _headers, body: jsonEncode({'view': view})));

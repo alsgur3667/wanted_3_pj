@@ -13,6 +13,9 @@ enum HostState { checking, starting, ready, failed }
 const _hostService = 'agent-host';
 const _hostMain = 'agent_host/__main__.py';
 
+/// 서버 호스트 터널이 쓰는 포트(HOST_URL 기본 예). 그 /health 도 우리 호스트라고 답하므로 넘어갈 때 고르지 않는다
+const tunnelPort = 8766;
+
 /// 호스트 폴더: AGENCY_HOST_DIR → 실행 파일의 상위 폴더에서 `host/agent_host/__main__.py` 찾기
 String? findHostDir(String exePath, Map<String, String> env, {bool Function(String)? exists}) {
   final has = exists ?? (String path) => File(path).existsSync();
@@ -33,6 +36,7 @@ Future<String> pickLocalUrl(String url, Future<HostProbe> Function(String url) p
   final base = Uri.parse(url);
   if (base.host != '127.0.0.1' && base.host != 'localhost') return url;
   for (var i = 0; i < tries; i++) {
+    if (i > 0 && base.port + i == tunnelPort) continue;
     final next = base.replace(port: base.port + i).toString();
     if (await probe(next) != HostProbe.other) return next;
   }
@@ -82,7 +86,19 @@ class HostSupervisor extends ChangeNotifier {
   }
 
   /// 주소에 무엇이 떠 있는지 본다
-  static Future<HostProbe> probeUrl(String url) => _probeHttp(url);
+  static Future<HostProbe> probeUrl(String url) async {
+    final seen = await _probeHttp(url);
+    if (seen != HostProbe.down) return seen;
+    // HTTP 로 답을 못 받아도 연결을 받는 프로그램이 있으면 그 포트에 호스트를 띄울 수 없다
+    final uri = Uri.parse(url);
+    try {
+      final socket = await Socket.connect(uri.host, uri.port, timeout: const Duration(seconds: 1));
+      socket.destroy();
+      return HostProbe.other;
+    } on Object {
+      return HostProbe.down;
+    }
+  }
 
   static Future<HostProbe> _probeHttp(String baseUrl) async {
     try {

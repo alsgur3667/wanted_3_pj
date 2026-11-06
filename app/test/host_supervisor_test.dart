@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:agent_desktop/host/host_supervisor.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -137,6 +139,32 @@ void main() {
     expect(findHostDir('E:/none/a.exe', const {}, exists: has), isNull);
   });
 
+  group('포트에 무엇이 있나', () {
+    test('아무도 안 쓰면 비어 있다', () async {
+      final server = await ServerSocket.bind('127.0.0.1', 0);
+      final port = server.port;
+      await server.close();
+      expect(await HostSupervisor.probeUrl('http://127.0.0.1:$port'), HostProbe.down);
+    });
+
+    test('연결을 받고 바로 끊는 프로그램은 다른 프로그램이다', () async {
+      final server = await ServerSocket.bind('127.0.0.1', 0);
+      server.listen((s) => s.destroy());
+      expect(await HostSupervisor.probeUrl('http://127.0.0.1:${server.port}'), HostProbe.other);
+      await server.close();
+    });
+
+    test('HTTP 가 아닌 답을 주는 프로그램은 다른 프로그램이다', () async {
+      final server = await ServerSocket.bind('127.0.0.1', 0);
+      server.listen((s) {
+        s.write('hello there\r\n\r\n');
+        s.close();
+      });
+      expect(await HostSupervisor.probeUrl('http://127.0.0.1:${server.port}'), HostProbe.other);
+      await server.close();
+    });
+  });
+
   group('쓸 포트 고르기', () {
     Future<String> pick(Map<int, HostProbe> ports, {String url = 'http://127.0.0.1:8765', int tries = 5}) {
       return pickLocalUrl(url, (u) async => ports[Uri.parse(u).port] ?? HostProbe.down, tries: tries);
@@ -151,7 +179,16 @@ void main() {
     });
 
     test('다른 프로그램이 쓰면 다음 빈 포트로 넘어간다', () async {
-      expect(await pick({8765: HostProbe.other}), 'http://127.0.0.1:8766');
+      expect(await pick({8765: HostProbe.other}), 'http://127.0.0.1:8767');   // 8766 은 건너뛴다
+    });
+
+    test('넘어갈 때 서버 호스트 터널 포트에 붙지 않는다', () async {
+      // 터널의 /health 도 우리 호스트라고 답한다. 붙으면 내 파일 정리와 대화가 서버로 간다
+      expect(await pick({8765: HostProbe.other, 8766: HostProbe.ours}), 'http://127.0.0.1:8767');
+    });
+
+    test('터널 포트를 직접 고른 것은 그대로 쓴다', () async {
+      expect(await pick({8766: HostProbe.ours}, url: 'http://127.0.0.1:8766'), 'http://127.0.0.1:8766');
     });
 
     test('다음 포트에 우리 호스트가 있으면 그것을 쓴다', () async {

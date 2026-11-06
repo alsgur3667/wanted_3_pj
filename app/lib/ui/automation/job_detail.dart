@@ -348,6 +348,21 @@ class _CallsTabState extends State<_CallsTab> {
   }
 }
 
+/// 줄바꿈 없이 아주 긴 줄을 나눈다. 글자 하나로 그린 Text 는 길이에 따라 레이아웃이 수 초까지 멈춘다(20만 자 1.1초 · 200만 자 15.8초).
+List<String> splitLongLines(String text, int width) {
+  final out = <String>[];
+  for (final line in text.split('\n')) {
+    if (line.length <= width) {
+      out.add(line);
+      continue;
+    }
+    for (var i = 0; i < line.length; i += width) {
+      out.add(line.substring(i, i + width > line.length ? line.length : i + width));
+    }
+  }
+  return out;
+}
+
 /// 긴 글을 줄마다 나눠 보이는 곳만 그린다. 큰 원문에서 창이 멈추지 않게 하려는 것이다.
 class _TextLines extends StatelessWidget {
   const _TextLines({required this.text, required this.truncated});
@@ -358,7 +373,7 @@ class _TextLines extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final lines = text.split('\n');
+    final lines = splitLongLines(text, 2000);
     return SelectionArea(
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),

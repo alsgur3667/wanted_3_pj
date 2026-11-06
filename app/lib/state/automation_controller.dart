@@ -128,16 +128,21 @@ class AutomationController extends ChangeNotifier {
   Future<void> _loadJob(String id, int token) async {
     final detail = await client.automationJob(id);
     if (token != _jobToken) return; // 그 사이 다른 이슈를 열었다
-    final page = await client.automationTools(id, _toolsNext);
-    if (token != _jobToken) return;
     final found = await client.automationProblems(id);
     if (token != _jobToken) return;
     job = detail;
     problems = found;
-    _toolsNext = (page['next'] as num).toInt();
-    final rows = (page['rows'] as List).cast<Map<String, dynamic>>();
-    final merged = [...tools, ...rows];
-    tools = merged.length > keepTools ? merged.sublist(merged.length - keepTools) : merged;
+    while (true) {
+      final after = _toolsNext;
+      final page = await client.automationTools(id, after);
+      // 다른 이슈를 열었거나, 같은 쪽을 다른 읽기가 먼저 받았다
+      if (token != _jobToken || after != _toolsNext) return;
+      _toolsNext = (page['next'] as num).toInt();
+      final rows = (page['rows'] as List).cast<Map<String, dynamic>>();
+      final merged = [...tools, ...rows];
+      tools = merged.length > keepTools ? merged.sublist(merged.length - keepTools) : merged;
+      if (page['more'] != true) return;
+    }
   }
 
   Future<void> setView(String next) async {
