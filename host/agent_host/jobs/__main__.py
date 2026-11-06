@@ -131,7 +131,8 @@ def main(argv: list[str] | None = None) -> int:
         if name == "decide":
             p.add_argument("answer", choices=["approve", "fix", "discard"])
     a = ap.parse_args(argv)
-    models = Models(a.designer_model or a.model, a.worker_model or a.model, a.judge_model or a.model, a.judge_model or a.model)
+    # 인수 시험은 판정의 기준이라 설계자 모델로 쓴다. 11/06 작은 모델이 쓴 시험이 올바른 코드 셋을 떨어뜨렸다
+    models = Models(a.designer_model or a.model, a.worker_model or a.model, a.judge_model or a.model, a.designer_model or a.model)
     if a.cmd == "night":
         return night(a, models)
     job_id = a.job_id or datetime.now().strftime("%Y%m%d-%H%M%S")

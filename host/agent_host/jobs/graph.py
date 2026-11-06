@@ -1,6 +1,7 @@
 """밤샘 작업 흐름: 준비 → 설계 → 인수 시험 작성 → 구현 → 시험 → 리뷰 → QA → 보고 → 확인 대기.
 
 시험 · 리뷰 · QA 가 걸리면 지적을 들고 구현으로 돌아간다. 상한에 닿으면 포기를 보고한다.
+QA 가 걸리면 판정 단계가 시험과 코드 중 어느 쪽이 틀렸는지 본다. 시험이 틀렸으면 시도를 쓰지 않고 시험을 다시 써서 QA 를 다시 돈다.
 단계마다 체크포인트가 남아, 도중에 죽어도 같은 작업 번호로 이어 가면 끝난 단계를 다시 하지 않는다.
 모델 · 프로세스는 Steps 뒤에 숨겨 이 파일은 흐름만 안다.
 """
@@ -23,12 +24,21 @@ class Check:
     ok: bool
     detail: str = ""
     sha: str = ""    # 통과한 커밋
+    private: str = ""    # 시험 실패 내용. 시험 코드가 섞여 있어 작업자에게 넘기지 않는다
 
 
 @dataclass(frozen=True)
 class Acceptance:
     code: str | None
     problem: str = ""
+
+
+@dataclass(frozen=True)
+class Arbitration:
+    """QA 실패 판정. code 가 있으면 시험이 틀려서 다시 쓴 것이다."""
+    code: str | None = None
+    feedback: str = ""   # 작업자에게 넘길 말. 비면 지금 지적을 그대로 둔다
+    note: str = ""       # 기록과 PR 에 남길 판정
 
 
 @dataclass(frozen=True)
@@ -55,6 +65,9 @@ class JobState(TypedDict, total=False):
     decision: str    # approve · fix · discard
     acceptance: str  # 인수 시험 코드. 디스크에 두지 않는다
     qa_sha: str      # QA 를 통과한 커밋
+    qa_detail: str   # 마지막 QA 실패 내용. 시험 코드가 섞여 있어 작업자에게 넘기지 않는다
+    repairs: int     # 인수 시험을 다시 쓴 횟수
+    repaired: bool   # 방금 인수 시험을 다시 썼다
     url: str
 
 
@@ -66,6 +79,7 @@ class Steps(Protocol):
     def run_tests(self, state: JobState) -> Check: ...
     def review(self, state: JobState) -> Check: ...
     def run_acceptance(self, state: JobState) -> Check: ...
+    def arbitrate(self, state: JobState) -> Arbitration: ...
     def submit(self, state: JobState) -> Submission | str: ...
     def finish(self, state: JobState, answer: str) -> None: ...
 
@@ -105,8 +119,17 @@ def build_graph(steps: Steps, checkpointer, max_attempts: int = MAX_ATTEMPTS, lo
         def node(state: JobState) -> dict:
             result = run(state)
             record(name, state, ok=result.ok, note=result.detail)
-            return {"last_ok": result.ok, "feedback": result.detail, **({"qa_sha": result.sha} if result.sha else {})}
+            return {"last_ok": result.ok, "feedback": result.detail, "qa_detail": result.private, **({"qa_sha": result.sha} if result.sha else {})}
         return node
+
+    def arbitrate(state: JobState) -> dict:
+        result = steps.arbitrate(state)
+        if result is None or (result.code is None and not result.note):    # 판정할 실패 내용이 없거나 상한에 닿았다
+            return {"repaired": False}
+        record("arbitrate", state, ok=result.code is not None, note=result.note)
+        if result.code is not None:
+            return {"acceptance": result.code, "repaired": True, "repairs": state.get("repairs", 0) + 1, "feedback": ""}
+        return {"repaired": False, "feedback": result.feedback or state.get("feedback") or ""}
 
     def give_up(state: JobState) -> dict:
         record("give_up", state, ok=False, note=state.get("feedback") or "")
@@ -137,6 +160,11 @@ def build_graph(steps: Steps, checkpointer, max_attempts: int = MAX_ATTEMPTS, lo
             return "test"
         return "implement" if state.get("attempts", 0) < max_attempts else "give_up"
 
+    def after_arbitrate(state: JobState) -> str:
+        if state.get("repaired"):
+            return "qa"
+        return "implement" if state.get("attempts", 0) < max_attempts else "give_up"
+
     def after_check(next_step: str):
         def route(state: JobState) -> str:
             if state.get("last_ok"):
@@ -152,6 +180,7 @@ def build_graph(steps: Steps, checkpointer, max_attempts: int = MAX_ATTEMPTS, lo
     g.add_node("test", checking("test", steps.run_tests))
     g.add_node("review", checking("review", steps.review))
     g.add_node("qa", checking("qa", steps.run_acceptance))
+    g.add_node("arbitrate", arbitrate)
     g.add_node("give_up", give_up)
     g.add_node("report", report)
     g.add_node("wait_for_person", wait_for_person)
@@ -162,7 +191,8 @@ def build_graph(steps: Steps, checkpointer, max_attempts: int = MAX_ATTEMPTS, lo
     g.add_conditional_edges("implement", after_implement, ["test", "implement", "give_up"])
     g.add_conditional_edges("test", after_check("review"), ["review", "implement", "give_up"])
     g.add_conditional_edges("review", after_check("qa"), ["qa", "implement", "give_up"])
-    g.add_conditional_edges("qa", after_check("report"), ["report", "implement", "give_up"])
+    g.add_conditional_edges("qa", lambda s: "report" if s.get("last_ok") else "arbitrate", ["report", "arbitrate"])
+    g.add_conditional_edges("arbitrate", after_arbitrate, ["qa", "implement", "give_up"])
     g.add_edge("give_up", "report")
     g.add_edge("report", "wait_for_person")
     g.add_edge("wait_for_person", END)

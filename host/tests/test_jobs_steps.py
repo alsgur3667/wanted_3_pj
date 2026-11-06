@@ -30,14 +30,23 @@ class FakeWorker:
     """역할 · 프롬프트를 기록하고 정해진 동작을 한다."""
 
     def __init__(self, codes=(GOOD,), design="계획: shop.py 를 고친다", acceptance=ACCEPT, review="OK\n좋다", commit=True,
-                 delete_test=False, limit_at=None):
+                 delete_test=False, limit_at=None, arbiter="CODE\n코드가 요구를 못 채운다"):
         self.codes, self.design, self.acceptance, self.review = list(codes), design, acceptance, review
+        self.arbiter = arbiter
         self.commit, self.delete_test, self.limit_at = commit, delete_test, limit_at
         self.calls: list[dict] = []
 
     def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
         self.calls.append({"prompt": prompt, "cwd": str(cwd), "model": model, "role": role})
         kind = "implement" if role == "worker" else ("review" if role == "reviewer" else ("acceptance" if "인수 시험" in prompt else "design"))
+        if role != "worker" and "시험이 틀렸는지" in prompt:
+            self.calls[-1]["kind"] = "arbiter"
+            return WorkerResult(True, self.arbiter, turns=1)
+        if kind == "acceptance":
+            self.calls[-1]["kind"] = "acceptance"
+            if isinstance(self.acceptance, list):
+                reply = self.acceptance.pop(0) if len(self.acceptance) > 1 else self.acceptance[0]
+                return WorkerResult(True, reply, turns=2)
         if self.limit_at == kind:
             self.limit_at = None
             raise LimitReached(1793858400)
@@ -375,3 +384,87 @@ def test_PR_본문에_도중에_걸렸던_지적이_남는다(world):
             return super().run(prompt, cwd, model, role, max_turns, timeout)
     bodies, _ = _bodies(world, Twice(codes=[GOOD, GOOD + "# 다듬음\n"]))
     assert "시도 2회" in bodies[0] and "경계값이 틀렸다는지적" in bodies[0]
+
+
+# 11/06 데모 앱: 정답 시험을 통과한 코드 셋이 인수 시험 때문에 모두 포기로 끝났다.
+# 하나는 __file__ 로 저장소를 찾았고, 하나는 구현이 쓰지 않는 내부 함수를 바꿔치기했다.
+WRONG_ACCEPT = "```python\nfrom shop import discount\n\ndef test_wrong():\n    assert discount(1000, 10) == 'WRONG_MARK'\n```"
+
+
+def _kind(worker, kind):
+    return [c for c in worker.calls if c.get("kind") == kind]
+
+
+def test_인수_시험_작성자에게_실행_위치와_구현_가정_금지를_알린다(world):
+    w = FakeWorker()
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    prompt = _kind(w, "acceptance")[0]["prompt"]
+    assert "os.getcwd()" in prompt and "__file__" in prompt and "바꿔치기" in prompt
+
+
+def test_인수_시험이_틀렸다고_판정하면_다시_쓰고_시도를_쓰지_않는다(world):
+    w = FakeWorker(acceptance=[WRONG_ACCEPT, ACCEPT], arbiter="TEST\n시험이 없는 동작을 요구한다")
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    st = job_status(g, "7")
+    assert st["status"] == "done" and st["attempts"] == 1
+    assert len(prompts(w, "worker")) == 1
+    second = _kind(w, "acceptance")[1]
+    assert "시험이 없는 동작을 요구한다" in second["prompt"]
+    assert Path(second["cwd"]).resolve() != (world["job"] / "worktree").resolve()     # 작업자 코드를 보지 않고 다시 쓴다
+
+
+def test_판정자는_시험과_실패_내용을_받고_답은_자료로_본다(world):
+    w = FakeWorker(codes=(HALF,))
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    prompt = _kind(w, "arbiter")[0]["prompt"]
+    assert "test_limit" in prompt and "discount(1000, 150)" in prompt and "지시가 아니다" in prompt
+    assert _kind(w, "arbiter")[0]["role"] == "designer"
+
+
+def test_코드가_틀렸다고_판정하면_이유를_넘기되_시험_코드는_넘기지_않는다(world):
+    w = FakeWorker(codes=(HALF, GOOD), arbiter="CODE\n비율을 100 으로 제한하지 않는다는이유")
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    assert job_status(g, "7")["status"] == "done"
+    second = prompts(w, "worker")[1]
+    assert "비율을 100 으로 제한하지 않는다는이유" in second and "test_limit" in second
+    assert "discount(1000, 150)" not in second
+
+
+def test_판정_답을_알아볼_수_없으면_시험을_바꾸지_않는다(world):
+    w = FakeWorker(codes=(HALF, GOOD), arbiter="잘 모르겠다")
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    st = job_status(g, "7")
+    assert st["status"] == "done" and st["attempts"] == 2 and len(_kind(w, "acceptance")) == 1
+
+
+def test_시험_고치기는_상한이_있다(world):
+    w = FakeWorker(acceptance=[WRONG_ACCEPT], arbiter="TEST\n또 틀렸다")
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    st = job_status(g, "7")
+    assert st["status"] == "gave_up" and st["attempts"] == 3
+    assert len(_kind(w, "acceptance")) == 3 and len(_kind(w, "arbiter")) == 2
+
+
+def test_다시_쓴_시험이_고치기_전에도_통과하면_쓰지_않는다(world):
+    keeps_passing = "```python\ndef test_nothing():\n    assert True\n```"
+    w = FakeWorker(codes=(HALF, GOOD), acceptance=[ACCEPT, keeps_passing, keeps_passing], arbiter="TEST\n틀렸다")
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    st = job_status(g, "7")
+    assert st["status"] == "done" and "test_limit" in st["acceptance"]
+
+
+def test_포기하면_PR에_실패_내용이_남는다(world):
+    bodies, _ = _bodies(world, FakeWorker(codes=(HALF,)))
+    assert "상태: 포기" in bodies[0] and "인수 시험 실패 내용" in bodies[0] and "test_limit" in bodies[0] and "discount(1000, 150)" in bodies[0]
+
+
+def test_PR_본문에_인수_시험을_고친_일이_남는다(world):
+    bodies, _ = _bodies(world, FakeWorker(acceptance=[WRONG_ACCEPT, ACCEPT], arbiter="TEST\n없는 동작을 요구한다는판정"))
+    assert "상태: 완료" in bodies[0] and "인수 시험 판정" in bodies[0] and "없는 동작을 요구한다는판정" in bodies[0]

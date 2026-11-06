@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from langgraph.checkpoint.sqlite import SqliteSaver
 
-from agent_host.jobs.graph import Check, Design, build_graph, decide, job_status, resume_job, run_job
+from agent_host.jobs.graph import Arbitration, Check, Design, build_graph, decide, job_status, resume_job, run_job
 from agent_host.jobs.progress import ProgressLog
 
 
@@ -42,6 +42,10 @@ class Steps:
 
     def write_acceptance(self, state):
         self._hit("acceptance")
+
+    def arbitrate(self, state):
+        self._hit("arbitrate")
+        return Arbitration()
 
     def implement(self, state):
         self._hit("implement")
