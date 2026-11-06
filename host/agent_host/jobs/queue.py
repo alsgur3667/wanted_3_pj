@@ -197,9 +197,8 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
                 result = {"status": "error", "detail": str(e)[:300], "url": ""}
                 break
         if result is None:
-            safely(lambda: gh.set_labels(repo, number, add=[APPROVED], remove=[RUNNING]), f"#{number} 라벨")
-            running.pop(str(number), None)
-            save_running()
+            # 라벨과 맡은 기록을 그대로 둔다. 다음 실행이 복구 경로로 이어 간다.
+            # 승인을 다시 붙이면 라벨 시각이 바뀌어 작업 번호가 달라지고 처음부터 다시 돈다
             report["left"] += [i["number"] for i in queue[index:]]
             break
         running.pop(str(number), None)

@@ -164,3 +164,31 @@ def test_판정이_붙은_QA_실패를_두_번_세지_않는다(home):
 def test_이상한_계획_파일이_있어도_보고서_쓰기는_예외를_내지_않는다(home):
     (home / "runs" / "r1" / "plan.json").write_text("[1]", encoding="utf-8")
     assert write_report(home / "runs" / "r1", home) in (True, False)
+
+
+def test_다른_실행의_호출과_시간은_세지_않는다(home):
+    earlier = {**_call("implement", "worker", "sonnet", 500, 50, i=9000, o=900), "run_id": "r0"}
+    mine = {**_call("implement", "worker", "sonnet", 60, 6, i=600, o=60), "run_id": "r1"}
+    _lines(home / "job-2" / "calls.jsonl", [earlier, mine])
+    _lines(home / "job-2" / "progress.jsonl", [
+        {"at": "2026-11-06T08:00:00", "step": "implement", "attempt": 1, "ok": True, "note": "", "run_id": "r0"},
+        {"at": "2026-11-06T10:10:00", "step": "implement", "attempt": 2, "ok": True, "note": "", "run_id": "r1"},
+        {"at": "2026-11-06T10:12:00", "step": "submit", "attempt": 2, "ok": None, "note": "done", "run_id": "r1"}])
+    m = build_metrics(home / "runs" / "r1", home)
+    row = m["issues"][1]
+    assert row["calls"] == 1 and row["turns"] == 6 and row["sec"] == 120 and row["tokens"]["input"] == 600 and row["attempts"] == 2
+
+
+def test_아침_결정_시간은_작업_시간에_넣지_않는다(home):
+    _lines(home / "job-2" / "progress.jsonl", [
+        {"at": "2026-11-06T10:10:00", "step": "implement", "attempt": 1, "ok": True, "note": ""},
+        {"at": "2026-11-06T10:12:00", "step": "submit", "attempt": 1, "ok": None, "note": "done"},
+        {"at": "2026-11-07T09:00:00", "step": "decision", "attempt": 1, "ok": None, "note": "approve"}])
+    assert build_metrics(home / "runs" / "r1", home)["issues"][1]["sec"] == 120
+
+
+def test_기록_실패_수를_기록_일부_없음에_넣는다(home):
+    path = home / "runs" / "r1" / "run.json"
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "failures": 2}), encoding="utf-8")
+    m = build_metrics(home / "runs" / "r1", home)
+    assert m["missing"] == 2 and "기록 일부 없음" in render_report(json.loads(path.read_text(encoding="utf-8")), m, home)

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import threading
 from pathlib import Path
 
 import pytest
@@ -269,3 +271,105 @@ def test_구간_파일이_깨져도_open_once_는_멈추지_않는다(tmp_path):
     (tmp_path / "job" / "spans.jsonl").write_bytes(b'[1]\n{broken\n\xff\xfe\n')
     rec.open_once("job", None, "job", "x")
     assert "job" in (tmp_path / "job" / "spans.jsonl").read_text(encoding="utf-8", errors="replace")
+
+
+def _read_run(tmp_path, name="r1"):
+    return json.loads((tmp_path / "runs" / name / "run.json").read_text(encoding="utf-8"))
+
+
+def test_끝난_뒤의_신호는_상태를_바꾸지_않는다(tmp_path):
+    run = _run(tmp_path)
+    run.start("me/repo", {}, "", "")
+    run.finish("done")
+    before = _read_run(tmp_path)
+    run.data["heartbeat"] = "다른 값"
+    run.beat()
+    assert _read_run(tmp_path) == before and run.data["heartbeat"] == "다른 값"
+
+
+def test_신호와_끝이_겹쳐도_끝_상태가_남고_임시_파일이_없다(tmp_path):
+    run = _run(tmp_path)
+    run.start("me/repo", {}, "", "")
+    go = threading.Event()
+
+    def beats():
+        while not go.is_set():
+            run.beat()
+
+    threads = [threading.Thread(target=beats) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for i in range(20):
+        run.link_job(i, f"job-{i}")
+    run.finish("done")
+    go.set()
+    for t in threads:
+        t.join()
+    assert _read_run(tmp_path)["status"] == "done"
+    assert [x.name for x in (tmp_path / "runs" / "r1").iterdir() if x.suffix == ".tmp"] == []
+
+
+def test_파일이_잠깐_잠겨도_끝_상태를_쓴다(tmp_path, monkeypatch):
+    run = _run(tmp_path)
+    run.start("me/repo", {}, "", "")
+    real, count = os.replace, []
+
+    def locked(a, b):
+        count.append(1)
+        if len(count) < 3:
+            raise PermissionError("다른 프로그램이 읽는 중")
+        return real(a, b)
+
+    monkeypatch.setattr("agent_host.jobs.records.os.replace", locked)
+    monkeypatch.setattr("agent_host.jobs.records.time.sleep", lambda s: None)
+    run.finish("done")
+    assert _read_run(tmp_path)["status"] == "done"
+
+
+def test_같은_번호를_다른_프로세스가_쓰면_죽은_실행이다(tmp_path):
+    run = _run(tmp_path)
+    run.start("me/repo", {}, "", "")
+    path = tmp_path / "runs" / "r1" / "run.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["pid_started"] is not None or os.name != "nt"
+    if os.name == "nt":
+        data["pid_started"] = 1
+        path.write_text(json.dumps(data), encoding="utf-8")
+        assert mark_dead_runs(tmp_path) == ["r1"]
+
+
+def test_시작_시각이_같은_프로세스는_살아_있는_실행이다(tmp_path):
+    run = _run(tmp_path)
+    run.start("me/repo", {}, "", "")
+    assert mark_dead_runs(tmp_path) == []
+
+
+def test_죽은_실행의_끝_시각은_마지막_신호다(tmp_path):
+    run = _run(tmp_path)
+    run.start("me/repo", {}, "", "")
+    path = tmp_path / "runs" / "r1" / "run.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data.update(pid=999999, heartbeat="2026-11-06T10:00:15")
+    path.write_text(json.dumps(data), encoding="utf-8")
+    mark_dead_runs(tmp_path)
+    data = _read_run(tmp_path)
+    assert data["status"] == "crashed" and data["ended_at"] == "2026-11-06T10:00:15" and data["heartbeat"] == "2026-11-06T10:00:15"
+
+
+def test_기록_실패_수를_실행_기록에_남긴다(tmp_path):
+    run = _run(tmp_path)
+    run.start("me/repo", {}, "", "")
+    rec = JobRecords(tmp_path / "job", tmp_path / "private", Masker([]), on_failure=run.count_failure)
+    (tmp_path / "job").mkdir()
+    (tmp_path / "job" / "calls.jsonl").mkdir()
+    rec.call({"call": 1})
+    run.finish("done")
+    assert rec.failures == 1 and _read_run(tmp_path)["failures"] == 1
+
+
+def test_호출과_진행_기록에_실행_번호가_붙는다(tmp_path):
+    rec = JobRecords(tmp_path / "job", tmp_path / "private", Masker([]), run_id="r9")
+    rec.call({"call": 1})
+    rec.progress({"step": "qa"})
+    assert _rows(tmp_path / "job" / "calls.jsonl")[0]["run_id"] == "r9"
+    assert _rows(tmp_path / "job" / "progress.jsonl")[0]["run_id"] == "r9"

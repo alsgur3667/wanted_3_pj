@@ -10,7 +10,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import shutil
+import threading
 import time
 from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime
@@ -92,6 +94,26 @@ def crash_kind(message: str) -> str:
     return "github_error" if text.startswith(("gh ", "gh:")) else "crash"
 
 
+def _process_started(pid) -> int | None:
+    """프로세스가 태어난 시각. 번호는 재사용되므로 이 값까지 맞아야 같은 프로세스다. Windows 밖에서는 None."""
+    if os.name != "nt" or not isinstance(pid, int) or pid <= 0:
+        return None
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel.GetProcessTimes.argtypes = [wintypes.HANDLE, *[ctypes.POINTER(wintypes.FILETIME)] * 4]
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    handle = kernel.OpenProcess(0x1000, False, pid)     # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return None
+    times = [wintypes.FILETIME() for _ in range(4)]
+    ok = kernel.GetProcessTimes(handle, *[ctypes.byref(t) for t in times])
+    kernel.CloseHandle(handle)
+    return (times[0].dwHighDateTime << 32) + times[0].dwLowDateTime if ok else None
+
+
 def _pid_alive(pid) -> bool:
     if not isinstance(pid, int) or pid <= 0:
         return False
@@ -113,6 +135,9 @@ def _pid_alive(pid) -> bool:
         return False
 
 
+REPLACE_WAITS = (0.05, 0.1, 0.2, 0.5, 1)
+
+
 class RunRecords:
     """실행 하나의 상태와 사건. 화면은 이 파일만 읽어 진행 중인지 판단한다. 쓰지 못해도 실행을 멈추지 않는다."""
 
@@ -121,41 +146,63 @@ class RunRecords:
         self.id, self.masker = run_id, masker
         self.data: dict = {"id": run_id}
         self.failures = 0
+        self._lock = threading.RLock()     # 신호 스레드와 본 작업이 같은 파일을 쓴다
+        self._ended = False
 
     def _save(self) -> None:
+        temp = self.dir / f"run.json.{secrets.token_hex(4)}.tmp"
         try:
             self.dir.mkdir(parents=True, exist_ok=True)
-            temp = self.dir / f"run.json.{os.getpid()}.tmp"
-            temp.write_text(self.masker.clean(json.dumps(self.data, ensure_ascii=False)), encoding="utf-8")
-            os.replace(temp, self.dir / "run.json")     # 읽는 쪽이 반쯤 쓴 파일을 보지 않는다
-        except OSError:
+            temp.write_text(self.masker.clean(json.dumps(self.data, ensure_ascii=False)), encoding="utf-8", errors="backslashreplace")
+            for wait in REPLACE_WAITS:     # Windows 는 다른 프로그램이 읽는 동안 바꾸지 못한다
+                try:
+                    os.replace(temp, self.dir / "run.json")     # 읽는 쪽이 반쯤 쓴 파일을 보지 않는다
+                    return
+                except PermissionError:
+                    time.sleep(wait)
+            os.replace(temp, self.dir / "run.json")
+        except (OSError, ValueError):
             self.failures += 1
+            temp.unlink(missing_ok=True)
 
     def start(self, repo: str, models: dict, start_commit: str, runner_commit: str) -> None:
-        self.data.update(repo=repo, status="running", pid=os.getpid(), heartbeat=_now(), started_at=_now(), ended_at=None,
-                         start_commit=start_commit, runner_commit=runner_commit, models=models, jobs={})
-        self._save()
+        with self._lock:
+            self.data.update(repo=repo, status="running", pid=os.getpid(), pid_started=_process_started(os.getpid()), heartbeat=_now(), started_at=_now(), ended_at=None,
+                             start_commit=start_commit, runner_commit=runner_commit, models=models, jobs={})
+            self._save()
         self.event("run_start")
 
     def beat(self) -> None:
-        self.data["heartbeat"] = _now()
-        self._save()
+        with self._lock:
+            if self._ended:
+                return
+            self.data["heartbeat"] = _now()
+            self._save()
 
     def event(self, kind: str, issue: int | None = None, note: str = "") -> None:
         try:
             self.dir.mkdir(parents=True, exist_ok=True)
-            with (self.dir / "events.jsonl").open("a", encoding="utf-8") as f:
+            with (self.dir / "events.jsonl").open("a", encoding="utf-8", errors="backslashreplace") as f:
                 f.write(self.masker.clean(json.dumps({"at": _now(), "kind": kind, "issue": issue, "note": note}, ensure_ascii=False)) + "\n")
-        except OSError:
+        except (OSError, ValueError):
+            self.count_failure()
+
+    def count_failure(self) -> None:
+        with self._lock:
             self.failures += 1
 
     def link_job(self, number: int, job_id: str) -> None:
-        self.data.setdefault("jobs", {})[str(number)] = job_id
-        self._save()
+        with self._lock:
+            self.data.setdefault("jobs", {})[str(number)] = job_id
+            self._save()
 
-    def finish(self, status: str) -> None:
-        self.data.update(status=status, ended_at=_now(), heartbeat=_now())
-        self._save()
+    def finish(self, status: str, at: str | None = None) -> None:
+        """at: 죽은 실행을 뒤늦게 고칠 때의 끝 시각(마지막 신호). 지금 시각을 쓰면 실행 시간이 부풀어 오른다."""
+        with self._lock:
+            self._ended = True
+            at = at or _now()
+            self.data.update(status=status, ended_at=at, heartbeat=at, failures=self.failures + (self.data.get("failures") or 0))
+            self._save()
         self.event("run_end", note=status)
 
 
@@ -167,11 +214,14 @@ def mark_dead_runs(home: Path) -> list[str]:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if data.get("status") != "running" or _pid_alive(data.get("pid")):
+        if data.get("status") != "running":
+            continue
+        saved = data.get("pid_started")
+        if _pid_alive(data.get("pid")) and (saved is None or _process_started(data.get("pid")) == saved):
             continue
         run = RunRecords(home, path.parent.name, Masker([]))
         run.data = data
-        run.finish("crashed")
+        run.finish("crashed", at=data.get("heartbeat"))
         run.event("crash", note="프로세스가 사라졌다")
         fixed.append(path.parent.name)
     return fixed
@@ -259,9 +309,11 @@ class CallObserver:
 class JobRecords:
     """작업 하나의 기록. 비공개 기록은 publish_private 를 부를 때 작업 기록 폴더로 옮긴다."""
 
-    def __init__(self, job_dir: Path, private_dir: Path, masker: Masker, transcript_limit: int = TRANSCRIPT_LIMIT):
+    def __init__(self, job_dir: Path, private_dir: Path, masker: Masker, transcript_limit: int = TRANSCRIPT_LIMIT,
+                 run_id: str | None = None, on_failure: Callable[[], None] | None = None):
         self.job_dir, self.private_dir = Path(job_dir), Path(private_dir)
         self.masker, self.transcript_limit = masker, transcript_limit
+        self.run_id, self.on_failure = run_id, on_failure
         self.failures = 0
         self.trace_id = self.job_dir.name
         self._opened: set[str] | None = None
@@ -274,20 +326,25 @@ class JobRecords:
                 f.write(text)
             return True
         except (OSError, ValueError):
-            self.failures += 1
+            self.note_failure()
             return False
+
+    def note_failure(self) -> None:
+        self.failures += 1
+        if self.on_failure:
+            self.on_failure()
 
     def _folder(self, private: bool) -> Path:
         return self.private_dir if private else self.job_dir
 
     def call(self, row: dict) -> None:
-        self._row(self.job_dir / "calls.jsonl", row)
+        self._row(self.job_dir / "calls.jsonl", {**row, "run_id": self.run_id})
 
     def denied(self, item: str, private: bool = False) -> None:
         self._append(self._folder(private) / "denied.jsonl", self.masker.clean(item) + "\n")
 
     def progress(self, row: dict) -> None:
-        self._row(self.job_dir / "progress.jsonl", row)
+        self._row(self.job_dir / "progress.jsonl", {**row, "run_id": self.run_id})
 
     def write_text(self, name: str, text: str) -> None:
         """통째로 다시 쓰는 기록. 가려서 쓰고, 못 쓰면 센다."""
@@ -295,7 +352,7 @@ class JobRecords:
             self.job_dir.mkdir(parents=True, exist_ok=True)
             (self.job_dir / name).write_text(self.masker.clean(text), encoding="utf-8", errors="backslashreplace")
         except (OSError, ValueError):
-            self.failures += 1
+            self.note_failure()
 
     def _row(self, path: Path, row: dict) -> None:
         self._append(path, self.masker.clean(json.dumps(row, ensure_ascii=False)) + "\n")
@@ -371,4 +428,4 @@ class JobRecords:
             if clean:
                 shutil.rmtree(self.private_dir, ignore_errors=True)
         except OSError:
-            self.failures += 1
+            self.note_failure()

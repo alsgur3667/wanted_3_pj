@@ -84,13 +84,14 @@ def job_id_for(item: dict, slug: str) -> str:
     return f"issue-{item['number']}-{hashlib.sha256(seed.encode('utf-8')).hexdigest()[:8]}"
 
 
-def open_graph(job_id: str, repo: Path, models: Models, publish, home: Path | None = None, worker=None, test_cmd=None, ready=None):
+def open_graph(job_id: str, repo: Path, models: Models, publish, home: Path | None = None, worker=None, test_cmd=None, ready=None, run_records=None):
     home = home or jobs_home()
     job_dir = home / str(job_id)
     job_dir.mkdir(parents=True, exist_ok=True)
     private = private_dir_for(job_dir)
     worker = worker or CliWorker(settings=deny_rules(job_dir, Path.home(), repo, private_dir=private))
-    records = JobRecords(job_dir, private, default_masker(extra=[str(Path(repo).resolve())]))
+    records = JobRecords(job_dir, private, default_masker(extra=[str(Path(repo).resolve())]),
+                         run_id=run_records.id if run_records else None, on_failure=run_records.count_failure if run_records else None)
     steps = JobSteps(repo, job_dir, str(job_id), worker, models, test_cmd=test_cmd, publish=publish, ready=ready, records=records)
     conn = sqlite3.connect(home / "checkpoints.db", check_same_thread=False)
     return build_graph(steps, SqliteSaver(conn), log=ProgressLog(job_dir, records=records)), job_dir
@@ -103,7 +104,7 @@ def make_night_runner(repo: Path, models: Models, home: Path, publish=None, work
         if run_records:
             run_records.link_job(item["number"], job_id)
         linked = link_issue(publish, item["number"]) if publish else None
-        graph, job_dir = open_graph(job_id, repo, models, linked, home=home, worker=worker, test_cmd=test_cmd, ready=ready)
+        graph, job_dir = open_graph(job_id, repo, models, linked, home=home, worker=worker, test_cmd=test_cmd, ready=ready, run_records=run_records)
         st = job_status(graph, job_id)
         try:
             if st.get("next") and not st.get("waiting"):
@@ -122,6 +123,10 @@ def make_night_runner(repo: Path, models: Models, home: Path, publish=None, work
     return run
 
 
+def end_status(report: dict) -> str:
+    return "stopped" if report["limit_reset_at"] or report["stopped"] or report["left"] else "done"
+
+
 def night(a, models: Models) -> int:
     gh = GhCli()
     home = jobs_home()
@@ -129,7 +134,8 @@ def night(a, models: Models) -> int:
     if slug is None or slug.lower() != a.github.lower():
         print(f"--repo 의 원격({slug})과 --github({a.github})이 다르다. 다른 저장소의 이슈를 이 폴더에서 처리하지 않는다")
         return 2
-    mark_dead_runs(home)
+    for dead in mark_dead_runs(home):
+        write_report(home / "runs" / dead, home)
     run = RunRecords(home, new_run_id(), default_masker(extra=[str(a.repo.resolve())]))
     start_commit = run_cmd(["git", "rev-parse", "origin/main"], cwd=a.repo, timeout=30).out.strip()
     runner_commit = run_cmd(["git", "rev-parse", "HEAD"], cwd=Path(__file__).parent, timeout=30).out.strip()
@@ -139,17 +145,22 @@ def night(a, models: Models) -> int:
     def beat() -> None:
         while not stop_beat.wait(HEARTBEAT_SEC):
             run.beat()
-    threading.Thread(target=beat, daemon=True).start()
+    beater = threading.Thread(target=beat, daemon=True)
+    beater.start()
+
+    def stop_beating() -> None:
+        stop_beat.set()
+        beater.join(timeout=HEARTBEAT_SEC)
     runner = make_night_runner(a.repo, models, home, gh_draft_pr(a.repo) if a.publish else None, test_cmd=a.test_cmd.split() if a.test_cmd else None,
                                ready=gh_ready(a.repo), slug=slug, run_records=run)
     try:
         report = run_night(gh, a.github, gh.me(), runner, home, limit=a.limit, until=time.time() + a.until_hours * 3600, on_event=run.event)
     except BaseException:
-        stop_beat.set()
+        stop_beating()
         run.finish("crashed")
         raise
-    stop_beat.set()
-    run.finish("stopped" if report["limit_reset_at"] or report["stopped"] else "done")
+    stop_beating()
+    run.finish(end_status(report))
     if write_report(run.dir, home):
         print(f"실행 보고서: {run.dir / 'report.md'}")
     else:

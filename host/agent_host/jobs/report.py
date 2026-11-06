@@ -37,7 +37,12 @@ def _seconds(start, end) -> int | None:
         return None
 
 
-def _issue(number: str, job: str, home: Path, roles: dict, kinds: dict) -> tuple[dict, int]:
+def _mine(rows: list[dict], run_id) -> list[dict]:
+    """이 실행의 줄. 이어 간 작업에는 앞선 실행의 줄이 섞여 있다. 번호 없는 옛 줄은 이 실행 것으로 본다."""
+    return [r for r in rows if r.get("run_id") in (None, run_id)]
+
+
+def _issue(number: str, job: str, home: Path, roles: dict, kinds: dict, run_id=None) -> tuple[dict, int]:
     folder = home / job
     if not folder.exists():
         return {"number": int(number), "job": job, "status": "unknown", "attempts": 0, "calls": 0, "turns": 0, "sec": None, "tokens": None, "problems": 0}, 1
@@ -45,6 +50,8 @@ def _issue(number: str, job: str, home: Path, roles: dict, kinds: dict) -> tuple
     progress, b = _rows(folder / "progress.jsonl")
     problems, c = _rows(folder / "problems.jsonl")
     problems = [p for p in problems if "kind" in p]
+    calls = _mine(calls, run_id)
+    worked = [r for r in _mine(progress, run_id) if r.get("step") != "decision"]    # 사람이 결정하기까지 기다린 시간은 작업 시간이 아니다
     has_tokens = any(x.get("input_tokens") is not None for x in calls)
     tokens = {mine: sum(x.get(theirs) or 0 for x in calls) for mine, theirs in TOKEN_NAMES.items()} if has_tokens else None
     for x in calls:
@@ -62,18 +69,19 @@ def _issue(number: str, job: str, home: Path, roles: dict, kinds: dict) -> tuple
     submits = [r.get("note") for r in progress if r.get("step") == "submit"]
     return {"number": int(number), "job": job, "status": (submits[-1] if submits else "unknown"), "attempts": max((r.get("attempt") or 0 for r in progress), default=0),
             "calls": len(calls), "turns": sum(x.get("turns") or 0 for x in calls),
-            "sec": _seconds(progress[0].get("at"), progress[-1].get("at")) if progress else None, "tokens": tokens, "problems": len(problems) - sum(p["kind"] == "qa_unknown" for p in problems) + unjudged}, a + b + c
+            "sec": _seconds(worked[0].get("at"), worked[-1].get("at")) if worked else None, "tokens": tokens, "problems": len(problems) - sum(p["kind"] == "qa_unknown" for p in problems) + unjudged}, a + b + c
 
 
 def build_metrics(run_dir: Path, home: Path) -> dict:
     run_dir, home = Path(run_dir), Path(home)
     run = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
     events, missing = _rows(run_dir / "events.jsonl")
+    missing += run.get("failures") or 0
     roles: dict = {}
     kinds: dict = {}
     issues = []
     for number, job in sorted((run.get("jobs") or {}).items(), key=lambda kv: int(kv[0])):
-        row, bad = _issue(number, job, home, roles, kinds)
+        row, bad = _issue(number, job, home, roles, kinds, run.get("id"))
         issues.append(row)
         missing += bad
     prompts: dict = {}
@@ -82,7 +90,7 @@ def build_metrics(run_dir: Path, home: Path) -> dict:
     cut = 0
     for row in issues:
         rows, _ = _rows(home / row["job"] / "calls.jsonl")
-        for x in rows:
+        for x in _mine(rows, run.get("id")):
             cost += x.get("cost_usd") or 0
             if x.get("prompt_template"):
                 key = f"{x['prompt_template']}@{x.get('prompt_version')}"

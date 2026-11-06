@@ -109,7 +109,7 @@ def read_junit(path: Path) -> Junit:
 class JobSteps:
     def __init__(self, repo: Path, job_dir: Path, job_id: str, worker, models: Models, test_cmd: Sequence[str] | None = None,
                  publish: Callable[[str, str, str], str] | None = None, ready: Callable[[str], str] | None = None, max_turns: int = 40,
-                 test_timeout: float = 900, records: JobRecords | None = None, run_id: str | None = None):
+                 test_timeout: float = 900, records: JobRecords | None = None):
         self.repo, self.job_dir, self.job_id = Path(repo), Path(job_dir), str(job_id)
         self.worker, self.models = worker, models
         self.custom_test_cmd = list(test_cmd) if test_cmd else None
@@ -119,7 +119,6 @@ class JobSteps:
         self._mark = secrets.token_hex(6)   # 이슈 본문이 경계를 흉내 내지 못하게 프로세스마다 새로 만든다
         self.records = records or JobRecords(self.job_dir, private_dir_for(self.job_dir), default_masker())
         self._attempt = 0
-        self.run_id = run_id
 
     # ---------- 공통 ----------
 
@@ -168,7 +167,7 @@ class JobSteps:
             self.records.call({"at": datetime.now().isoformat(timespec="seconds"), "call": call, "step": step, "role": role, "requested": model, "actual": actual,
                                "ok": ok, "turns": turns, "sec": sec, "denied": denied, "error": error, **{k: usage.get(k) for k in TOKEN_KEYS},
                                "prompt_template": prompt.name, "prompt_version": prompt.version, "prompt_sha256": None if private else prompt.sha256, "prompt_chars": prompt.chars,
-                               "prompt_saved": saved, "prompt_parts": parts, "cost_usd": seen.get("cost_usd"), "api_ms": seen.get("api_ms"), "run_id": self.run_id})
+                               "prompt_saved": saved, "prompt_parts": parts, "cost_usd": seen.get("cost_usd"), "api_ms": seen.get("api_ms")})
         try:
             r = self.worker.run(prompt.text, folder, model, role, max_turns=max_turns, **extra)
         except LimitReached as e:
@@ -204,7 +203,7 @@ class JobSteps:
             if describe:
                 found.update(describe(model, role, max_turns))
         except Exception:  # noqa: BLE001
-            self.records.failures += 1
+            self.records.note_failure()
         return found
 
     def _handoffs(self, step: str, prompt: Prompt, call: int, private: bool = False) -> None:

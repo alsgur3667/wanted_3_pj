@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from agent_host.jobs import __main__ as cli
-from agent_host.jobs.__main__ import job_id_for, link_issue, make_night_runner, repo_slug
+from agent_host.jobs.__main__ import end_status, job_id_for, link_issue, make_night_runner, repo_slug
 from agent_host.jobs.cli_worker import LimitReached, WorkerResult
 from agent_host.jobs.steps import Models
 
@@ -164,3 +164,10 @@ def test_실행_기록에_작업을_잇는다(repo, tmp_path):
 
 def test_실행_번호는_시각과_임의_글자다():
     assert re.fullmatch(r"\d{8}-\d{6}-[0-9a-f]{4}", cli.new_run_id())
+
+
+def test_남은_이슈가_있으면_끝이_아니라_멈춘_실행이다():
+    assert end_status({"limit_reset_at": None, "stopped": "", "left": []}) == "done"
+    assert end_status({"limit_reset_at": None, "stopped": "", "left": [3]}) == "stopped"
+    assert end_status({"limit_reset_at": 1, "stopped": "", "left": []}) == "stopped"
+    assert end_status({"limit_reset_at": None, "stopped": "연속 실패", "left": []}) == "stopped"

@@ -195,12 +195,18 @@ def test_밤_중에_내용을_고치면_실행하지_않는다(tmp_path):
     assert any(r["number"] == 2 for r in report["skipped"])
 
 
-def test_한도에_닿고_마감_뒤에_풀리면_멈추고_승인으로_돌린다(tmp_path):
+def test_한도에_닿고_마감_뒤에_풀리면_멈추고_다음_실행이_이어_간다(tmp_path):
+    # 승인을 다시 붙이면 라벨 시각이 바뀌어 작업 번호가 달라지고 처음부터 다시 돈다
     gh = FakeGitHub([issue(1), issue(2)])
     run = runner({1: LimitReached(2_000)})
     report = run_night(gh, "o/r", ME, run, tmp_path, until=1_500, clock=lambda: 1_000, sleep=lambda s: None)
-    assert report["limit_reset_at"] == 2_000 and len(run.calls) == 1
-    assert gh.issues[1]["labels"] == [APPROVED] and gh.issues[2]["labels"] == [APPROVED]
+    assert report["limit_reset_at"] == 2_000 and len(run.calls) == 1 and report["left"] == [1, 2]
+    assert gh.issues[1]["labels"] == [RUNNING] and gh.issues[2]["labels"] == [APPROVED]
+    first = run.calls[0]
+    again = runner({})
+    report = run_night(gh, "o/r", ME, again, tmp_path, until=1_500, clock=lambda: 1_000, sleep=lambda s: None)
+    assert again.calls[0]["approved_at"] == first["approved_at"]
+    assert [r["number"] for r in report["done"]] == [1, 2]
 
 
 def test_한도가_마감_전에_풀리면_기다렸다_이어_간다(tmp_path):
