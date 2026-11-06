@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
+
+import pytest
 
 from agent_host.jobs.records import JobRecords, Masker, RunRecords, classify_step, default_masker, mark_dead_runs
 
@@ -25,7 +28,7 @@ def test_JSON_으로_겹친_역슬래시와_대소문자가_달라도_가린다(
 
 def test_기본_가리기는_홈과_사용자_이름을_넣고_짧은_값은_뺀다(tmp_path):
     m = default_masker(home=tmp_path / "hong", env={"USERNAME": "hong", "USER": "ab"})
-    assert "hong" not in m.clean(f"{tmp_path}/hong 그리고 hong")
+    assert "hong" not in m.clean("D:/Users/hong/file.py")
     assert "ab" in m.clean("about")
 
 
@@ -196,3 +199,73 @@ def test_끝난_실행은_죽은_것으로_세지_않고_깨진_파일도_넘어
     (tmp_path / "runs" / "broken").mkdir()
     (tmp_path / "runs" / "broken" / "run.json").write_text("{깨짐", encoding="utf-8")
     assert mark_dead_runs(tmp_path) == []
+
+
+def test_사용자_이름은_경로_안에서만_가린다():
+    # 11/06: USERNAME=user 라서 CLI 원문의 "type":"user" 까지 가려졌다
+    m = default_masker(home=Path("C:/Users/user"), env={"USERNAME": "user"})
+    assert m.clean('{"type":"user","role":"user"}') == '{"type":"user","role":"user"}'
+    assert "user" not in m.clean(r"D:\Users\user\a.py").lower().replace("users", "")
+    assert "/user/" not in m.clean("/home/x /Users/user/a.py")
+
+
+def test_키_본문까지_가린다():
+    text = "앞 -----BEGIN RSA PRIVATE KEY-----\nabc123\ndef456\n-----END RSA PRIVATE KEY----- 뒤"
+    out = Masker([]).clean(text)
+    assert "abc123" not in out and "def456" not in out and "앞" in out and "뒤" in out
+
+
+def test_잘린_키도_본문을_남기지_않는다():
+    assert "abc123" not in Masker([]).clean("-----BEGIN PRIVATE KEY-----\nabc123")
+
+
+def test_JSON_안의_키_본문도_가린다():
+    out = Masker([]).clean(json.dumps({"x": "-----BEGIN PRIVATE KEY-----\nabc123\n-----END PRIVATE KEY-----"}))
+    assert "abc123" not in out
+
+
+@pytest.mark.parametrize("token", ["ghs_" + "a" * 30, "ghu_" + "a" * 30, "Bearer abcdefghij1234567890", "hf_" + "a" * 30, "AIza" + "a" * 30, "sk-ant-" + "a" * 30, "me@example.com"])
+def test_토큰_모양과_메일을_가린다(token):
+    out = Masker([]).clean(f"앞 {token} 뒤")
+    assert token not in out and "앞" in out and "뒤" in out
+
+
+@pytest.mark.parametrize("written", ["C:\\JunhoPark\\repo\\a", "C:/JunhoPark/repo/a", "/c/JunhoPark/repo/a", "c:\\\\JunhoPark\\\\repo", "C:\\\\\\\\JunhoPark\\\\\\\\repo"])
+def test_경로의_여러_표기를_가린다(written):
+    m = default_masker(home=Path("C:/Users/x"), env={}, extra=[Path("C:/JunhoPark/repo")])
+    assert "JunhoPark" not in m.clean(written)
+
+
+def test_짝_없는_글자도_기록을_멈추지_않는다(tmp_path):
+    rec = JobRecords(tmp_path / "job", tmp_path / "private", Masker([]))
+    rec.transcript_writer(1)("앞\ud83d뒤\n")
+    rec.add_problem("crash", "qa", 1, "x\ud83d")
+    assert rec.failures == 0 and "앞" in (tmp_path / "job" / "transcript" / "1.jsonl").read_text(encoding="utf-8")
+
+
+def test_옮기다_실패하면_비공개_기록을_지우지_않고_다시_옮겨도_겹치지_않는다(tmp_path, monkeypatch):
+    rec = JobRecords(tmp_path / "job", tmp_path / "private", Masker([]))
+    rec.transcript_writer(1, private=True)("하나\n")
+    rec.transcript_writer(2, private=True)("둘\n")
+    real = JobRecords._append
+    calls = []
+
+    def flaky(self, path, text):
+        calls.append(path.name)
+        return False if path.name == "2.jsonl" and len(calls) < 3 else real(self, path, text)
+
+    monkeypatch.setattr(JobRecords, "_append", flaky)
+    rec.publish_private()
+    assert (tmp_path / "private" / "transcript" / "2.jsonl").exists()
+    rec.publish_private()
+    assert (tmp_path / "job" / "transcript" / "1.jsonl").read_text(encoding="utf-8") == "하나\n"
+    assert (tmp_path / "job" / "transcript" / "2.jsonl").read_text(encoding="utf-8") == "둘\n"
+    assert not (tmp_path / "private").exists()
+
+
+def test_구간_파일이_깨져도_open_once_는_멈추지_않는다(tmp_path):
+    rec = JobRecords(tmp_path / "job", tmp_path / "private", Masker([]))
+    (tmp_path / "job").mkdir()
+    (tmp_path / "job" / "spans.jsonl").write_bytes(b'[1]\n{broken\n\xff\xfe\n')
+    rec.open_once("job", None, "job", "x")
+    assert "job" in (tmp_path / "job" / "spans.jsonl").read_text(encoding="utf-8", errors="replace")

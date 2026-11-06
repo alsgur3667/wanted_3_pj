@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import time
 from collections.abc import Callable, Iterable, Mapping
@@ -24,18 +25,47 @@ TARGET_LIMIT = 200
 TARGET_KEYS = ("file_path", "path", "pattern", "command", "url", "query")
 
 
+# 키는 머리줄만 가리면 본문이 남는다. 끝줄이 없어도(잘린 출력) 그 뒤를 지운다
+PRIVATE_KEY = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.DOTALL)
+TOKEN_SHAPES = re.compile(r"\bgh[opsu]_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}|\bBearer\s+[A-Za-z0-9._~+/=-]{16,}|\bhf_[A-Za-z0-9]{20,}|"
+                          r"\bAIza[A-Za-z0-9_-]{20,}|\bsk-[A-Za-z0-9_-]{20,}|\bxox[abprs]-[A-Za-z0-9-]{10,}|\bAKIA[0-9A-Z]{16}|"
+                          r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9.-]*[A-Za-z]{2,}\b")
+
+
+def path_spellings(path) -> list[str]:
+    """한 경로의 여러 표기: 역슬래시 · 슬래시 · 깃 배시(/c/...) · JSON 으로 겹친 역슬래시."""
+    text = str(path)
+    forward = text.replace("\\", "/")
+    back = forward.replace("/", "\\")
+    spellings = [forward, back, back.replace("\\", "\\\\"), back.replace("\\", "\\\\\\\\")]
+    if len(forward) > 1 and forward[1] == ":":
+        spellings.append(f"/{forward[0].lower()}{forward[2:]}")
+    return spellings
+
+
 class Masker:
-    def __init__(self, values: Iterable[str | None]):
+    def __init__(self, values: Iterable[str | None], path_names: Iterable[str] = ()):
         self._scrub = Scrubber(values)
+        names = [re.escape(n) for n in path_names if n]
+        # 사용자 이름은 경로 안에서만 가린다. USERNAME 이 user 면 "type":"user" 까지 가려진다(11/06)
+        self._names = re.compile(r"((?:[\\/]+)Users(?:[\\/]+))(?:" + "|".join(names) + r")(?=[\\/\"'\s]|$)", re.IGNORECASE) if names else None
 
     def clean(self, text: str) -> str:
-        return SECRET_TEXT.sub(MASKED, self._scrub.clean(text))
+        text = self._scrub.clean(text)
+        if self._names:
+            text = self._names.sub(lambda m: m.group(1) + MASKED, text)
+        text = PRIVATE_KEY.sub(MASKED, text)
+        text = TOKEN_SHAPES.sub(MASKED, text)
+        return SECRET_TEXT.sub(MASKED, text)
 
 
-def default_masker(home: Path | None = None, env: Mapping[str, str] = os.environ, extra: Iterable[str | None] = ()) -> Masker:
+def default_masker(home: Path | None = None, env: Mapping[str, str] = os.environ, extra: Iterable = ()) -> Masker:
     home = Path(home) if home is not None else Path.home()
-    values = [str(home), home.as_posix(), env.get("USERNAME"), env.get("USER"), *extra]
-    return Masker(v for v in values if v and len(v) >= MIN_MASK_LENGTH)
+    values = [*path_spellings(home)]
+    for item in extra:
+        values += path_spellings(item) if item else []
+    names = {env.get("USERNAME"), env.get("USER"), home.name}
+    return Masker((v for v in values if v and len(v) >= MIN_MASK_LENGTH), path_names=[n for n in names if n and len(n) >= MIN_MASK_LENGTH])
 
 
 def _now() -> str:
@@ -239,12 +269,33 @@ class JobRecords:
     def _append(self, path: Path, text: str) -> bool:
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            with path.open("a", encoding="utf-8") as f:
+            # CLI 의 JSON 에서 짝 없는 글자가 올 수 있다. 기록 때문에 멈추지 않는다
+            with path.open("a", encoding="utf-8", errors="backslashreplace") as f:
                 f.write(text)
             return True
-        except OSError:
+        except (OSError, ValueError):
             self.failures += 1
             return False
+
+    def _folder(self, private: bool) -> Path:
+        return self.private_dir if private else self.job_dir
+
+    def call(self, row: dict) -> None:
+        self._row(self.job_dir / "calls.jsonl", row)
+
+    def denied(self, item: str, private: bool = False) -> None:
+        self._append(self._folder(private) / "denied.jsonl", self.masker.clean(item) + "\n")
+
+    def progress(self, row: dict) -> None:
+        self._row(self.job_dir / "progress.jsonl", row)
+
+    def write_text(self, name: str, text: str) -> None:
+        """통째로 다시 쓰는 기록. 가려서 쓰고, 못 쓰면 센다."""
+        try:
+            self.job_dir.mkdir(parents=True, exist_ok=True)
+            (self.job_dir / name).write_text(self.masker.clean(text), encoding="utf-8", errors="backslashreplace")
+        except (OSError, ValueError):
+            self.failures += 1
 
     def _row(self, path: Path, row: dict) -> None:
         self._append(path, self.masker.clean(json.dumps(row, ensure_ascii=False)) + "\n")
@@ -266,14 +317,17 @@ class JobRecords:
     def open_once(self, span_id: str, parent: str | None, kind: str, name: str, **attrs) -> None:
         """재시작해도 같은 뿌리 · 단계 구간을 두 번 열지 않는다."""
         if self._opened is None:
-            path = self.job_dir / "spans.jsonl"
             self._opened = set()
-            if path.exists():
-                for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                for line in (self.job_dir / "spans.jsonl").read_text(encoding="utf-8", errors="replace").splitlines():
                     try:
-                        self._opened.add(json.loads(line).get("span_id"))
+                        row = json.loads(line)
                     except ValueError:
-                        pass
+                        continue
+                    if isinstance(row, dict):
+                        self._opened.add(row.get("span_id"))
+            except OSError:
+                pass
         if span_id not in self._opened:
             self._opened.add(span_id)
             self.span({"span_id": span_id, "parent_span_id": parent, "kind": kind, "name": name, "event": "start", **attrs})
@@ -281,7 +335,7 @@ class JobRecords:
     def handoff(self, source: str, target: str, reason: str, attempt: int, part: dict, call: int) -> None:
         """누가 누구에게 무엇을 넘겼나. 본문은 넣지 않고 해시와 크기만 둔다. 내용은 그 호출의 프롬프트에 있다."""
         self._row(self.job_dir / "handoffs.jsonl", {"at": _now(), "from": source, "to": target, "reason": reason, "artifact": part["part"], "attempt": attempt,
-                                                    "chars": part["chars"], "sha256": part["sha256"], "prompt_call": call})
+                                                    "chars": part["chars"], **({"sha256": part["sha256"]} if "sha256" in part else {}), "prompt_call": call})
 
     def tool(self, row: dict, private: bool = False) -> None:
         self._row((self.private_dir if private else self.job_dir) / "tools.jsonl", {"at": _now(), **row})
@@ -307,8 +361,14 @@ class JobRecords:
         if not self.private_dir.exists():
             return
         try:
+            clean = True
             for source in sorted(p for p in self.private_dir.rglob("*") if p.is_file()):
-                self._append(self.job_dir / source.relative_to(self.private_dir), source.read_text(encoding="utf-8", errors="replace"))
-            shutil.rmtree(self.private_dir, ignore_errors=True)
+                # 파일마다 옮기는 즉시 지운다. 도중에 죽어 다시 불러도 겹치지 않고, 못 옮긴 것은 남는다
+                if self._append(self.job_dir / source.relative_to(self.private_dir), source.read_text(encoding="utf-8", errors="replace")):
+                    source.unlink()
+                else:
+                    clean = False
+            if clean:
+                shutil.rmtree(self.private_dir, ignore_errors=True)
         except OSError:
             self.failures += 1

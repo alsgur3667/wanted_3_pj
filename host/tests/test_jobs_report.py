@@ -150,3 +150,17 @@ def test_프롬프트_버전과_큰_조각과_비용을_센다(home):
     assert m["cut_parts"] == 1 and m["cost_usd"] == 0.5
     text = render_report(json.loads((home / "runs" / "r1" / "run.json").read_text(encoding="utf-8")), m, home)
     assert "implement@abc" in text and "청구액이 아니" in text and "잘린 자료 1건" in text
+
+
+def test_판정이_붙은_QA_실패를_두_번_세지_않는다(home):
+    _lines(home / "job-2" / "problems.jsonl", [
+        {"at": "t", "kind": "qa_unknown", "step": "qa", "attempt": 1, "summary": "a", "call": None, "handled": ""},
+        {"at": "t", "kind": "qa_code", "step": "arbitrate", "attempt": 1, "summary": "b", "call": None, "handled": ""},
+        {"at": "t", "kind": "qa_unknown", "step": "qa", "attempt": 2, "summary": "c", "call": None, "handled": ""}])
+    m = build_metrics(home / "runs" / "r1", home)
+    assert m["problems"] == {"qa_code": 1, "qa_unknown": 1} and m["issues"][1]["problems"] == 2
+
+
+def test_이상한_계획_파일이_있어도_보고서_쓰기는_예외를_내지_않는다(home):
+    (home / "runs" / "r1" / "plan.json").write_text("[1]", encoding="utf-8")
+    assert write_report(home / "runs" / "r1", home) in (True, False)

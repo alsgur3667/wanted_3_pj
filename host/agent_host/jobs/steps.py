@@ -44,6 +44,7 @@ PLAN_IN_PR = 4000
 NOTE_IN_PR = 600
 STEP_WORDS = {"test": "프로젝트 시험", "review": "리뷰", "qa": "인수 시험", "arbitrate": "인수 시험 판정"}
 ACCEPTANCE_TRIES = 2
+ARBITER_HINT = "\n이전 시험을 판정자가 틀렸다고 보았다. 같은 잘못을 하지 마라: "
 READ_ONLY_NOTE = "\n\n읽기 · 찾기 도구만 쓸 수 있다. 명령 실행 도구는 없다."
 ACCEPTANCE_REPAIRS = 2
 DETAIL_LIMIT = 6000
@@ -75,6 +76,23 @@ class Junit:
     details: str = ""    # 실패한 시험의 내용. 시험 코드가 섞여 있어 작업자에게 넘기지 않는다
 
 
+def _read_rows(path: Path) -> list[dict]:
+    """깨진 줄은 건너뛴다. 기록 한 줄 때문에 제출이 막히면 안 된다."""
+    rows = []
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return rows
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict):
+            rows.append(row)
+    return rows
+
+
 def read_junit(path: Path) -> Junit:
     try:
         root = ElementTree.parse(str(path)).getroot()
@@ -91,7 +109,7 @@ def read_junit(path: Path) -> Junit:
 class JobSteps:
     def __init__(self, repo: Path, job_dir: Path, job_id: str, worker, models: Models, test_cmd: Sequence[str] | None = None,
                  publish: Callable[[str, str, str], str] | None = None, ready: Callable[[str], str] | None = None, max_turns: int = 40,
-                 test_timeout: float = 900, records: JobRecords | None = None):
+                 test_timeout: float = 900, records: JobRecords | None = None, run_id: str | None = None):
         self.repo, self.job_dir, self.job_id = Path(repo), Path(job_dir), str(job_id)
         self.worker, self.models = worker, models
         self.custom_test_cmd = list(test_cmd) if test_cmd else None
@@ -101,6 +119,7 @@ class JobSteps:
         self._mark = secrets.token_hex(6)   # 이슈 본문이 경계를 흉내 내지 못하게 프로세스마다 새로 만든다
         self.records = records or JobRecords(self.job_dir, private_dir_for(self.job_dir), default_masker())
         self._attempt = 0
+        self.run_id = run_id
 
     # ---------- 공통 ----------
 
@@ -125,56 +144,73 @@ class JobSteps:
     def _call(self, step: str, prompt: Prompt, model: str, role: str, max_turns: int, cwd: Path | None = None):
         """CLI 를 한 번 부르고 기록을 남긴다. 어떤 모델이 얼마나 걸렸는지 나중에 calls.jsonl 로 본다."""
         call = self._next_call()
-        saved = self.records.save_prompt(call, prompt, private=step in PRIVATE_STEPS)
+        private = step in PRIVATE_STEPS
+        saved = self.records.save_prompt(call, prompt, private=private)
         span_id = f"call-{call}"
         step_span = f"step-{step}-{self._attempt}"
         self.records.open_once("job", None, "job", self.job_id)
         self.records.open_once(step_span, "job", "step", step, attempt=self._attempt)
-        self._handoffs(step, prompt, call)
+        self._handoffs(step, prompt, call, private)
         folder = cwd or self.tree
-        describe = getattr(self.worker, "describe", None)
         self.records.span({"span_id": span_id, "parent_span_id": step_span, "kind": "call", "name": step, "event": "start", "attempt": self._attempt,
                            "gen_ai.operation.name": "invoke_agent", "gen_ai.agent.name": role, "gen_ai.request.model": model, "gen_ai.provider.name": "anthropic",
-                           "prompt_template": prompt.name, "prompt_version": prompt.version, "prompt_sha256": prompt.sha256, "cwd": str(folder),
-                           "commit": self._git("rev-parse", "HEAD", cwd=Path(folder)).out.strip() if Path(folder).exists() else "",
-                           **(describe(model, role, max_turns) if describe else {})})
+                           "prompt_template": prompt.name, "prompt_version": prompt.version, "prompt_sha256": None if private else prompt.sha256, "cwd": str(folder),
+                           **self._call_conditions(folder, model, role, max_turns)})
         extra = {}
         observer = None
         if getattr(self.worker, "accepts_observer", False):
             observer = CallObserver(self.records, call, role, step, step in PRIVATE_STEPS)
             extra["observer"] = observer
         seen = observer.summary if observer else {}
+        parts = [{k: v for k, v in x.items() if k != "sha256"} for x in prompt.parts] if private else prompt.parts
+
+        def record_call(ok, turns, sec, denied, error, actual, usage) -> None:
+            self.records.call({"at": datetime.now().isoformat(timespec="seconds"), "call": call, "step": step, "role": role, "requested": model, "actual": actual,
+                               "ok": ok, "turns": turns, "sec": sec, "denied": denied, "error": error, **{k: usage.get(k) for k in TOKEN_KEYS},
+                               "prompt_template": prompt.name, "prompt_version": prompt.version, "prompt_sha256": None if private else prompt.sha256, "prompt_chars": prompt.chars,
+                               "prompt_saved": saved, "prompt_parts": parts, "cost_usd": seen.get("cost_usd"), "api_ms": seen.get("api_ms"), "run_id": self.run_id})
         try:
             r = self.worker.run(prompt.text, folder, model, role, max_turns=max_turns, **extra)
         except LimitReached as e:
             self.records.add_problem("limit", step, self._attempt, f"사용 한도에 닿았다. 풀리는 시각 {e.reset_at}", call=call)
             self.records.span({"span_id": span_id, "parent_span_id": step_span, "kind": "call", "name": step, "event": "end", "ok": False, "error": "limit", **seen})
+            record_call(False, None, None, 0, "limit", seen.get("gen_ai.response.model", ""), {})
             raise
         except Exception as e:
-            self.records.span({"span_id": span_id, "parent_span_id": step_span, "kind": "call", "name": step, "event": "end", "ok": False, "error": str(e)[:300], **seen})
+            error = "호출 중 예외" if private else str(e)[:300]
+            self.records.span({"span_id": span_id, "parent_span_id": step_span, "kind": "call", "name": step, "event": "end", "ok": False, "error": error, **seen})
+            record_call(False, None, None, 0, error, seen.get("gen_ai.response.model", ""), {})
             raise
-        self.records.span({"span_id": span_id, "parent_span_id": step_span, "kind": "call", "name": step, "event": "end", "ok": r.ok, "sec": r.sec, "turns": r.turns, "error": r.error[:300],
+        # 비공개 호출의 오류 글에는 시험이 섞일 수 있다. 공개 기록에는 종류만 쓴다
+        kind = ("timeout" if "안에 끝나지" in r.error else "cli_error") if r.error else ""
+        public_error = (kind if private else r.error[:300]) if r.error else ""
+        self.records.span({"span_id": span_id, "parent_span_id": step_span, "kind": "call", "name": step, "event": "end", "ok": r.ok, "sec": r.sec, "turns": r.turns, "error": public_error,
                            "gen_ai.response.model": r.model, **seen})
-        usage = getattr(r, "usage", None) or {}
-        with (self.job_dir / "calls.jsonl").open("a", encoding="utf-8") as f:
-            f.write(json.dumps({"at": datetime.now().isoformat(timespec="seconds"), "call": call, "step": step, "role": role, "requested": model, "actual": r.model,
-                                "ok": r.ok, "turns": r.turns, "sec": r.sec, "denied": len(r.denied), "error": r.error[:300],
-                                **{k: usage.get(k, 0) for k in TOKEN_KEYS},
-                                "prompt_template": prompt.name, "prompt_version": prompt.version, "prompt_sha256": prompt.sha256, "prompt_chars": prompt.chars,
-                                "prompt_saved": saved, "prompt_parts": prompt.parts, "cost_usd": seen.get("cost_usd"), "api_ms": seen.get("api_ms")}, ensure_ascii=False) + "\n")
-        if r.denied:
-            with (self.job_dir / "denied.jsonl").open("a", encoding="utf-8") as f:
-                for item in r.denied:
-                    f.write(item + "\n")
-                    self.records.add_problem("denied", step, self._attempt, item[:300], call=call)
+        record_call(r.ok, r.turns, r.sec, len(r.denied), public_error, r.model, getattr(r, "usage", None) or {})
+        for item in r.denied:
+            self.records.denied(item, private=private)
+            self.records.add_problem("denied", step, self._attempt, "차단된 동작(내용은 끝난 뒤 공개)" if private else item[:300], call=call)
         if r.error:
-            kind = "timeout" if "안에 끝나지" in r.error else "cli_error"
-            self.records.add_problem(kind, step, self._attempt, r.error[:600], call=call)
+            self.records.add_problem(kind, step, self._attempt, kind if private else r.error[:600], call=call)
         return r
 
-    def _handoffs(self, step: str, prompt: Prompt, call: int) -> None:
-        for part in prompt.parts:
-            name = part["part"]
+    def _call_conditions(self, folder, model: str, role: str, max_turns: int) -> dict:
+        """호출 조건 기록. 못 읽어도 호출은 진행한다."""
+        found: dict = {}
+        try:
+            if Path(folder).exists():
+                found["commit"] = self._git("rev-parse", "HEAD", cwd=Path(folder), timeout=30).out.strip()
+            describe = getattr(self.worker, "describe", None)
+            if describe:
+                found.update(describe(model, role, max_turns))
+        except Exception:  # noqa: BLE001
+            self.records.failures += 1
+        return found
+
+    def _handoffs(self, step: str, prompt: Prompt, call: int, private: bool = False) -> None:
+        for shown in prompt.parts:
+            name = shown["part"]
+            part = {k: v for k, v in shown.items() if k != "sha256"} if private else shown
             if name == "issue":
                 self.records.handoff("issue", step, "issue", self._attempt, part, call)
             elif name == "plan":
@@ -186,7 +222,10 @@ class JobSteps:
             elif name == "acceptance":
                 self.records.handoff("acceptance", step, "acceptance_test", self._attempt, part, call)
             elif name == "hint" and part["chars"]:
-                self.records.handoff("arbitrate", step, "arbitrate_test", self._attempt, part, call)
+                if prompt.part_text("hint").startswith(ARBITER_HINT):
+                    self.records.handoff("arbitrate", step, "arbitrate_test", self._attempt, part, call)
+                else:
+                    self.records.handoff("acceptance", step, "acceptance_retry", self._attempt, part, call)
             elif name == "feedback":
                 source, reason = self._feedback_source(prompt)
                 self.records.handoff(source, step, reason, self._attempt, part, call)
@@ -208,7 +247,10 @@ class JobSteps:
         """재시작해도 번호가 겹치지 않게 기록을 읽어 잇는다. 끝나지 못한 호출의 원문도 덮어쓰지 않는다."""
         if not hasattr(self, "_calls"):
             calls = self.job_dir / "calls.jsonl"
-            rows = calls.read_text(encoding="utf-8").splitlines() if calls.exists() else []
+            try:
+                rows = calls.read_text(encoding="utf-8", errors="replace").splitlines() if calls.is_file() else []
+            except OSError:
+                rows = []
             used = [int(p.stem) for folder in (self.job_dir, private_dir_for(self.job_dir)) for sub, pattern in (("transcript", "*.jsonl"), ("prompts", "*.txt")) for p in (folder / sub).glob(pattern) if p.stem.isdigit()]
             self._calls = max([len(rows), *used], default=0)
         self._calls += 1
@@ -299,7 +341,7 @@ class JobSteps:
             r = self._call("design", prompt.fixed(READ_ONLY_NOTE), self.models.designer, "designer", self.max_turns)
         if not r.ok:
             raise RuntimeError(f"설계에 실패했다: {r.error}")    # 시스템 실패는 «정보 부족»이 아니다
-        (self.job_dir / "design.txt").write_text(r.text or "", encoding="utf-8")
+        self.records.write_text("design.txt", r.text or "")
         text = (r.text or "").strip()
         if not text:
             raise RuntimeError("설계자가 빈 답을 했다")
@@ -326,7 +368,7 @@ class JobSteps:
 
     def _check_acceptance(self, r) -> tuple[str | None, str]:
         if not r.ok:
-            return None, r.error or "작성 실패"
+            return None, "작성 호출이 실패했다"    # 오류 글에 시험이 섞일 수 있어 공개 기록에는 쓰지 않는다
         found = _CODE.search(r.text or "")
         if not found:
             return None, "코드 블록이 없다"
@@ -452,16 +494,16 @@ class JobSteps:
         text = (r.text or "").strip()
         found = _VERDICT.match(text) if r.ok else None
         if not found:
-            return Arbitration(note=f"판정을 알아볼 수 없어 시험을 그대로 둔다: {(r.error or text)[:300]}")
+            return Arbitration(note="판정을 알아볼 수 없어 시험을 그대로 둔다")     # 답 글에 살아 있는 시험이 섞일 수 있다. 전문은 비공개 원문에 있다
         reason = text[found.end():].strip()
         if found.group(1).upper() == "CODE":
             return Arbitration(feedback=f"{state.get('feedback') or ''}\n판정: {reason[:NOTE_TO_WORKER]}", note=f"코드 쪽 문제: {reason[:NOTE_IN_PR]}")
-        hint = f"\n이전 시험을 판정자가 틀렸다고 보았다. 같은 잘못을 하지 마라: {reason[:NOTE_TO_WORKER]}"
+        hint = f"{ARBITER_HINT}{reason[:NOTE_TO_WORKER]}"
         # 작업자 코드를 보고 쓰면 코드에 맞춘 시험이 된다. 고치기 전 코드만 있는 폴더에서 쓴다
         with self._checkout(self._base()) as folder:
             made = self._write_acceptance(state, hint, folder)
         if made.code is None:
-            return Arbitration(note=f"시험이 틀렸다고 보았으나 다시 쓰지 못했다({made.problem}): {reason[:NOTE_IN_PR]}")
+            return Arbitration(note=f"시험이 틀렸다고 보았으나 다시 쓰지 못했다({made.problem})")    # 시험이 그대로 살아 있으므로 이유를 공개하지 않는다
         return Arbitration(code=made.code, note=f"시험을 다시 썼다: {reason[:NOTE_IN_PR]}")
 
     def _pr_body(self, state, status: str, stat: str, head: str) -> str:
@@ -472,8 +514,7 @@ class JobSteps:
             qa = json.loads(qa_path.read_text(encoding="utf-8")) if qa_path.exists() else {}
             lines += ["## 확인한 것", "", f"- 커밋 `{head[:7]}`", "- 프로젝트 시험 통과(깨끗한 폴더에서 실행)",
                       f"- 인수 시험 {qa.get('total', '?')}개 통과(이슈만 보고 작성, 작업자는 내용을 못 본다)", ""]
-        progress = self.job_dir / "progress.jsonl"
-        rows = [json.loads(x) for x in progress.read_text(encoding="utf-8").splitlines()] if progress.exists() else []
+        rows = _read_rows(self.job_dir / "progress.jsonl")
         caught = [r for r in rows if r.get("step") in STEP_WORDS and (r.get("ok") is False or r.get("step") == "arbitrate")]
         if caught:
             lines += ["## 도중에 걸린 지적", ""]
@@ -487,7 +528,7 @@ class JobSteps:
             lines += ["## 바뀐 파일", "", "```", stat, "```", ""]
         if state.get("plan"):
             lines += ["<details><summary>설계 계획</summary>", "", state["plan"][:PLAN_IN_PR], "", "</details>"]
-        return "\n".join(lines)
+        return self.records.masker.clean("\n".join(lines))
 
     def submit(self, state) -> Submission:
         status = state["status"]
@@ -525,10 +566,14 @@ class JobSteps:
         if state.get("feedback"):
             lines += ["", "## 남은 문제 · 멈춘 이유", "", state["feedback"]]
         denied = self.job_dir / "denied.jsonl"
-        if denied.exists():
-            lines += ["", f"## 차단된 동작 {len(denied.read_text(encoding='utf-8').splitlines())}건", "", f"`{denied}`"]
+        try:
+            count = len(denied.read_text(encoding="utf-8", errors="replace").splitlines()) if denied.is_file() else 0
+        except OSError:
+            count = 0
+        if count:
+            lines += ["", f"## 차단된 동작 {count}건", "", f"`{denied}`"]
         text = f"# 작업 {self.job_id} 보고: {STATUS_WORDS.get(status, status)}\n\n" + "\n".join(lines) + "\n"
-        (self.job_dir / "report.md").write_text(text, encoding="utf-8")
+        self.records.write_text("report.md", text)
         self.records.publish_private()
         return Submission(text, status, url)
 

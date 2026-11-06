@@ -45,19 +45,24 @@ def _issue(number: str, job: str, home: Path, roles: dict, kinds: dict) -> tuple
     progress, b = _rows(folder / "progress.jsonl")
     problems, c = _rows(folder / "problems.jsonl")
     problems = [p for p in problems if "kind" in p]
-    has_tokens = any("input_tokens" in x for x in calls)
+    has_tokens = any(x.get("input_tokens") is not None for x in calls)
     tokens = {mine: sum(x.get(theirs) or 0 for x in calls) for mine, theirs in TOKEN_NAMES.items()} if has_tokens else None
     for x in calls:
         role = roles.setdefault(f"{x.get('step')} · {x.get('requested')}", {"calls": 0, "sec": 0, "tokens": 0})
         role["calls"] += 1
         role["sec"] += x.get("sec") or 0
         role["tokens"] += (x.get("input_tokens") or 0) + (x.get("output_tokens") or 0)
+    judged = sum(p["kind"] in ("qa_code", "qa_test") for p in problems)
+    unjudged = max(0, sum(p["kind"] == "qa_unknown" for p in problems) - judged)   # 판정이 붙은 QA 실패는 판정 쪽으로 한 번만 센다
     for p in problems:
-        kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1
+        if p["kind"] != "qa_unknown":
+            kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1
+    if unjudged:
+        kinds["qa_unknown"] = kinds.get("qa_unknown", 0) + unjudged
     submits = [r.get("note") for r in progress if r.get("step") == "submit"]
     return {"number": int(number), "job": job, "status": (submits[-1] if submits else "unknown"), "attempts": max((r.get("attempt") or 0 for r in progress), default=0),
             "calls": len(calls), "turns": sum(x.get("turns") or 0 for x in calls),
-            "sec": _seconds(progress[0].get("at"), progress[-1].get("at")) if progress else None, "tokens": tokens, "problems": len(problems)}, a + b + c
+            "sec": _seconds(progress[0].get("at"), progress[-1].get("at")) if progress else None, "tokens": tokens, "problems": len(problems) - sum(p["kind"] == "qa_unknown" for p in problems) + unjudged}, a + b + c
 
 
 def build_metrics(run_dir: Path, home: Path) -> dict:
@@ -232,5 +237,5 @@ def write_report(run_dir: Path, home: Path) -> bool:
         rows.append({k: metrics.get(k) for k in ("id", "repo", "status", "started_at", "sec", "counts", "first_try", "problems", "limit_waits")})
         index.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
         return True
-    except (OSError, ValueError, KeyError, TypeError):
+    except Exception:  # noqa: BLE001 — 보고서를 못 써도 실행의 끝 상태는 바뀌지 않는다
         return False

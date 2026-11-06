@@ -537,12 +537,6 @@ def test_호출마다_번호와_토큰을_남긴다(world):
     assert rows[0]["input_tokens"] == 3 and rows[0]["cache_write_tokens"] == 6
 
 
-def test_옛_작업자는_토큰_칸이_0이다(world):
-    _, g, _ = make(world, FakeWorker())
-    run_job(g, "7", ISSUE)
-    assert _jsonl(world["job"] / "calls.jsonl")[0]["input_tokens"] == 0
-
-
 def test_도구_기록은_시작과_끝이_짝을_이루고_대상을_적는다(world):
     _, g, _ = make(world, ObservingWorker())
     run_job(g, "7", ISSUE)
@@ -875,3 +869,140 @@ def test_판정과_QA_넘김에_시험_코드가_없다(world):
     assert "discount(1000, 150)" not in text
     assert ("qa", "arbitrate", "qa_detail") in {(r["from"], r["to"], r["reason"]) for r in rows}
     assert ("arbitrate", "implement", "arbitrate_code") in {(r["from"], r["to"], r["reason"]) for r in rows}
+
+
+SECRET_MARK = "discount(1000, 150)"
+
+
+def _public_text(world):
+    names = ("progress.jsonl", "problems.jsonl", "calls.jsonl", "denied.jsonl", "spans.jsonl", "handoffs.jsonl", "tools.jsonl")
+    return "".join((world["job"] / n).read_text(encoding="utf-8") for n in names if (world["job"] / n).exists())
+
+
+class Peek(FakeWorker):
+    """구현 2회차가 시작할 때 공개 기록을 들여다본다."""
+    seen = None
+
+    def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
+        if role == "worker" and [c for c in self.calls if c["role"] == "worker"]:
+            self.seen = _public_text(self.world)
+        return super().run(prompt, cwd, model, role, max_turns, timeout)
+
+
+def _peek(world, **kw):
+    w = Peek(**kw)
+    w.world = world
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    return w
+
+
+def test_판정_답을_못_읽어도_답_글을_공개_기록에_쓰지_않는다(world):
+    w = _peek(world, codes=(HALF, GOOD), arbiter=f"판정 이전에\ndef test_x(): assert {SECRET_MARK} == 1")
+    assert w.seen is not None and SECRET_MARK not in w.seen
+
+
+def test_시험을_다시_쓰지_못해도_판정_이유를_공개_기록에_쓰지_않는다(world):
+    keeps = "```python\ndef test_nothing():\n    assert True\n```"
+    w = _peek(world, codes=(HALF, GOOD), acceptance=[ACCEPT, keeps, keeps], arbiter=f"TEST\n이유 {SECRET_MARK}")
+    assert w.seen is not None and SECRET_MARK not in w.seen
+
+
+class PrivateTrouble(Peek):
+    """판정 호출이 시험 글이 든 오류와 차단을 돌려준다."""
+
+    def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
+        if role != "worker" and "시험이 틀렸는지" in prompt:
+            self.calls.append({"prompt": prompt, "cwd": str(cwd), "model": model, "role": role, "kind": "arbiter"})
+            return WorkerResult(False, error=f"Claude CLI 오류: {SECRET_MARK}", denied=[f'{{"tool_input": "{SECRET_MARK}"}}'])
+        return super().run(prompt, cwd, model, role, max_turns, timeout)
+
+
+def test_비공개_호출의_오류와_차단은_작업_중_공개_기록에_없고_끝나면_옮겨진다(world):
+    w = PrivateTrouble(codes=(HALF, GOOD))
+    w.world = world
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    assert w.seen is not None and SECRET_MARK not in w.seen
+    assert SECRET_MARK in (world["job"] / "denied.jsonl").read_text(encoding="utf-8")
+
+
+def test_비공개_호출은_해시도_공개하지_않는다(world):
+    _, g, _ = make(world, FakeWorker(codes=(HALF, GOOD)))
+    run_job(g, "7", ISSUE)
+    rows = _jsonl(world["job"] / "calls.jsonl")
+    arb = next(r for r in rows if r["step"] == "arbitrate")
+    assert arb["prompt_sha256"] is None and all("sha256" not in x for x in arb["prompt_parts"])
+    assert all("sha256" not in r for r in _jsonl(world["job"] / "handoffs.jsonl") if r["reason"] in ("acceptance_test", "qa_detail"))
+    assert next(r for r in rows if r["step"] == "implement")["prompt_sha256"]
+
+
+def test_인수_시험_재시도의_힌트는_판정이_아니라_시험_쪽_출처다(world):
+    keeps = "```python\ndef test_nothing():\n    assert True\n```"
+    _, g, _ = make(world, FakeWorker(acceptance=[keeps, ACCEPT]))
+    run_job(g, "7", ISSUE)
+    rows = [r for r in _jsonl(world["job"] / "handoffs.jsonl") if r["artifact"] == "hint"]
+    assert rows and rows[0]["from"] == "acceptance" and rows[0]["reason"] == "acceptance_retry"
+
+
+def test_기록_파일을_못_써도_작업은_끝난다(world):
+    (world["job"]).mkdir(parents=True)
+    for name in ("calls.jsonl", "denied.jsonl", "progress.jsonl", "spans.jsonl", "problems.jsonl", "handoffs.jsonl", "tools.jsonl"):
+        (world["job"] / name).mkdir()
+    steps, g, _ = make(world, ObservingWorker())
+    run_job(g, "7", ISSUE)
+    assert job_status(g, "7")["status"] == "done" and steps.records.failures > 0
+
+
+def test_호출_기록이_깨져_있어도_번호를_잇는다(world):
+    (world["job"]).mkdir(parents=True)
+    (world["job"] / "calls.jsonl").write_bytes(b'{"call": 1}\n\xff\xfe broken\n')
+    _, g, _ = make(world, FakeWorker())
+    run_job(g, "7", ISSUE)
+    assert job_status(g, "7")["status"] == "done"
+
+
+def test_커밋을_못_읽어도_호출은_진행한다(world, monkeypatch):
+    steps, g, _ = make(world, FakeWorker())
+    real = steps._git
+
+    def broken(*a, **k):
+        if a[:2] == ("rev-parse", "HEAD") and "cwd" in k:
+            raise OSError("막힘")
+        return real(*a, **k)
+
+    monkeypatch.setattr(steps, "_git", broken)
+    run_job(g, "7", ISSUE)
+    assert job_status(g, "7")["status"] == "done"
+
+
+def test_터진_호출도_기록에_남는다(world):
+    _, g, _ = make(world, FakeWorker(limit_at="implement"))
+    with pytest.raises(LimitReached):
+        run_job(g, "7", ISSUE)
+    rows = [r for r in _jsonl(world["job"] / "calls.jsonl") if r["step"] == "implement"]
+    assert len(rows) == 1 and rows[0]["ok"] is False and rows[0]["error"] == "limit" and rows[0]["input_tokens"] is None
+
+
+def test_사용량이_없으면_토큰은_없음으로_남긴다(world):
+    _, g, _ = make(world, FakeWorker())
+    run_job(g, "7", ISSUE)
+    assert _jsonl(world["job"] / "calls.jsonl")[0]["input_tokens"] is None
+
+
+def test_기록과_보고와_PR_본문을_가린다(world):
+    bodies = []
+    home = str(Path.home())
+    w = FakeWorker(design=f"PLAN\n{home} 를 읽는다")
+    steps = JobSteps(world["repo"], world["job"], "7", w, Models("h", "h", "h", "h"), publish=lambda b, t, body: bodies.append(body) or "https://example.invalid/pr/1")
+    graph = build_graph(steps, SqliteSaver(sqlite3.connect(world["tmp"] / "ck5.db", check_same_thread=False)), log=ProgressLog(world["job"], records=steps.records))
+    run_job(graph, "7", ISSUE)
+    assert home not in (world["job"] / "design.txt").read_text(encoding="utf-8") and home not in bodies[0]
+
+
+def test_깨진_진행_기록이_있어도_제출한다(world):
+    steps, g, _ = make(world, FakeWorker())
+    (world["job"]).mkdir(parents=True)
+    (world["job"] / "progress.jsonl").write_text("{깨짐\n", encoding="utf-8")
+    run_job(g, "7", ISSUE)
+    assert job_status(g, "7")["status"] == "done"
