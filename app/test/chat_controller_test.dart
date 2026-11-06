@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:agent_desktop/host/host_supervisor.dart';
 import 'dart:convert';
 
@@ -53,12 +54,19 @@ class FakeHost {
   int pickCount = 0;
   String? rejectMessage; // 있으면 메시지 보내기에 422 와 이 안내로 답한다
   String? sseError; // 있으면 메시지 보내기에 이 오류(retryable) 이벤트로 답한다
+  Completer<void>? holdMessages; // 있으면 메시지 보내기 응답을 이것이 끝날 때까지 미룬다(보내는 중 상태 시험용)
   final List<Map<String, dynamic>> personal = [];
   Map<String, dynamic> status = {
     'model': {'name': 'qwen', 'where': '127.0.0.1:8210', 'ok': true, 'message': '응답함'},
     'gpu': {'available': false, 'message': '서버 감시 도구 연결 전'},
   };
   final List<Map<String, dynamic>> saved = [];
+  // 승인 결정(POST /approvals/{id}) · 파일 정리 답(POST /tools/fileflow/answer_layout)
+  final List<Map<String, dynamic>> approvals = [];
+  final List<Map<String, dynamic>> toolArgs = [];
+  String? answerError; // 있으면 answer_layout 에 422 와 이 이유로 답한다
+  String? approveError; // 있으면 승인 결정에 404 와 이 이유로 답한다
+  Map<String, dynamic> answerView = {'plan_id': 'p9', 'open': 0, 'questions': [], 'before': [], 'after': []};
   // 시연 기록 정리(GET · POST /demo/reset). 받은 POST 본문을 남긴다
   Map<String, dynamic> demoPlan = {
     'github': {'repo': 'o/demo', 'issues': [{'number': 44, 'title': '쿠폰 적용 후 결제 금액 이상'}]},
@@ -302,6 +310,7 @@ class FakeHost {
           final body = jsonDecode(req.body) as Map;
           bodies.add(body.cast<String, dynamic>());
           if (rejectMessage != null) return json({'detail': rejectMessage}, 422);
+          if (holdMessages != null) await holdMessages!.future;
           if (sseError != null) {
             return http.Response.bytes(
                 utf8.encode('event: error\ndata: {"type": "error", "message": "$sseError", "retryable": true}\n\n'
@@ -319,6 +328,16 @@ class FakeHost {
           });
           return http.Response.bytes(utf8.encode('event: done\ndata: {"type": "done"}\n\n'), 200,
               headers: {'content-type': 'text/event-stream'});
+        }
+        if (path.startsWith('/approvals/') && req.method == 'POST') {
+          approvals.add({'id': path.split('/').last, ...(jsonDecode(req.body) as Map).cast<String, dynamic>()});
+          if (approveError != null) return json({'detail': approveError}, 404);
+          return json({'ok': true});
+        }
+        if (path == '/tools/fileflow/answer_layout') {
+          toolArgs.add(((jsonDecode(req.body) as Map)['args'] as Map).cast<String, dynamic>());
+          if (answerError != null) return json({'detail': answerError}, 422);
+          return json({'summary': '정리 계획', 'table': null, 'view': answerView});
         }
         return http.Response('없음', 404);
       });
@@ -590,5 +609,93 @@ void main() {
     final shown = ctrl.timeline.items.whereType<UserMessage>().last;
     expect(shown.images.single['id'], 'abc.png'); // 다시 불러와 미리보기 주소 · 글자를 받는다
     expect(shown.images.single['text'], contains('오류 500'));
+  });
+
+  group('파일 정리 승인 카드', () {
+    ApprovalCard layoutCard() => ApprovalCard('ap1', 'call1', '정리 계획', null)
+      ..layout = {'plan_id': 'p9', 'open': 1, 'questions': [], 'before': [], 'after': []};
+
+    test('answer success replaces view', () async {
+      final host = FakeHost();
+      final ctrl = await signedIn(host, 'jisoo');
+      final card = layoutCard();
+      var notified = 0;
+      ctrl.addListener(() => notified++);
+      await ctrl.answerLayout(card, 1, 0);
+      expect(host.toolArgs.single, {'plan_id': 'p9', 'question': 1, 'option': 0});
+      expect(card.layout!['open'], 0);
+      expect(card.layoutError, isNull);
+      expect(card.answering, isFalse);
+      expect(notified, greaterThanOrEqualTo(2)); // 답하는 중 · 끝
+    });
+
+    test('answer failure keeps previous view', () async {
+      final host = FakeHost()..answerError = '시스템 폴더로는 옮기지 않는다';
+      final ctrl = await signedIn(host, 'jisoo');
+      final card = layoutCard();
+      final before = card.layout;
+      await ctrl.answerLayout(card, 1, 0);
+      expect(card.layout, same(before));
+      expect(card.layoutError, '답을 반영하지 못했어요: 시스템 폴더로는 옮기지 않는다');
+      expect(card.answering, isFalse);
+    });
+
+    test('고칠 부분을 적으면 그 말을 거절에 실어 보내고 따로 메시지를 보내지 않는다', () async {
+      final host = FakeHost();
+      final ctrl = await signedIn(host, 'jisoo');
+      await ctrl.open('c1');
+      final card = layoutCard();
+      ctrl.timeline.items.add(card);
+      final sentBefore = host.bodies.length;
+      await ctrl.reviseLayout(card, '회의록은 문서/회의로');
+      expect(host.approvals.single, {'id': 'ap1', 'approve': false, 'note': '회의록은 문서/회의로'});
+      expect(card.decided, isFalse);
+      expect(host.bodies.length, sentBefore); // 채팅 메시지는 보내지 않는다
+      final shown = ctrl.timeline.items.last;
+      expect(shown, isA<UserMessage>());
+      expect((shown as UserMessage).text, '고칠 부분: 회의록은 문서/회의로');
+    });
+
+    test('보내는 중이어도 기다리지 않고 바로 거절에 실어 보낸다', () async {
+      final host = FakeHost()..holdMessages = Completer<void>();
+      final ctrl = await signedIn(host, 'jisoo');
+      await ctrl.open('c1');
+      final turn = ctrl.send('파일 정리해 줘'); // 승인 카드를 기다리는 차례
+      await pumpEventQueue();
+      expect(ctrl.busy, isTrue);
+      final card = layoutCard();
+      ctrl.timeline.items.add(card);
+      await ctrl.reviseLayout(card, '회의록은 문서/회의로');
+      expect(host.approvals.single, {'id': 'ap1', 'approve': false, 'note': '회의록은 문서/회의로'});
+      expect(host.bodies.map((b) => b['text']), ['파일 정리해 줘']);
+      host.holdMessages!.complete();
+      await turn;
+      expect(host.bodies.map((b) => b['text']), ['파일 정리해 줘']);
+    });
+
+    test('거절을 전달하지 못하면 고칠 부분을 입력칸에 되돌리고 오류를 보인다', () async {
+      final host = FakeHost()..approveError = '대기 중인 승인이 없다';
+      final ctrl = await signedIn(host, 'jisoo');
+      await ctrl.open('c1');
+      final card = layoutCard();
+      ctrl.timeline.items.add(card);
+      final version = ctrl.draftVersion;
+      final sentBefore = host.bodies.length;
+      await ctrl.reviseLayout(card, '회의록은 문서/회의로');
+      expect(host.bodies.length, sentBefore);
+      expect(ctrl.draft, '회의록은 문서/회의로');
+      expect(ctrl.draftVersion, version + 1);
+      expect(ctrl.timeline.items.whereType<UserMessage>().map((m) => m.text), isNot(contains('고칠 부분: 회의록은 문서/회의로')));
+      expect(ctrl.timeline.items.whereType<ErrorItem>().map((e) => e.message),
+          contains(startsWith('결정을 전달하지 못했다')));
+    });
+
+    test('승인 · 거절 버튼은 고칠 말 없이 보낸다', () async {
+      final host = FakeHost();
+      final ctrl = await signedIn(host, 'jisoo');
+      await ctrl.open('c1');
+      await ctrl.approve('ap1', true);
+      expect(host.approvals.single, {'id': 'ap1', 'approve': true});
+    });
   });
 }

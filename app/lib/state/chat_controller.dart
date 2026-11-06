@@ -701,10 +701,11 @@ class ChatController extends ChangeNotifier {
 
   bool _stoppedByUser = false;
 
-  Future<void> send(String text) async {
+  /// withAttachments 가 false 이면 올려 둔 첨부를 싣지도 비우지도 않는다(파일 정리 카드의 고칠 부분)
+  Future<void> send(String text, {bool withAttachments = true}) async {
     draft = null; // 보낸 시연 대사는 화면을 오가도 다시 채우지 않는다
-    final images = pendingImages;
-    final audio = pendingAudio;
+    final images = withAttachments ? pendingImages : const <String>[];
+    final audio = withAttachments ? pendingAudio : null;
     final trimmed = text.trim().isNotEmpty
         ? text.trim()
         : audio != null
@@ -716,8 +717,10 @@ class ChatController extends ChangeNotifier {
     _lastText = trimmed;
     _lastAudio = audio;
     busy = true;
-    pendingImages = [];
-    pendingAudio = null;
+    if (withAttachments) {
+      pendingImages = [];
+      pendingAudio = null;
+    }
     timeline.addUser(trimmed, author: meId, images: [
       for (final p in images) {'name': p.split(RegExp(r'[\\/]')).last, 'reading': true},
       if (audio != null) {'name': audio.split(RegExp(r'[\\/]')).last, 'kind': 'audio'},
@@ -829,14 +832,55 @@ class ChatController extends ChangeNotifier {
     await send(text);
   }
 
-  Future<void> approve(String approvalId, bool approve) async {
+  /// 승인 결정을 보낸다. note 는 거절에 실어 보내는 고칠 말이다. 전달하지 못하면 오류를 보이고 false
+  Future<bool> approve(String approvalId, bool approve, {String? note}) async {
     timeline.markDecided(approvalId, approve);
     notifyListeners();
     try {
-      await (conversationId == null ? client : _hostFor(conversationId!)).approve(approvalId, approve);
+      await (conversationId == null ? client : _hostFor(conversationId!)).approve(approvalId, approve, note: note);
+      return true;
     } on Exception catch (e) {
       timeline.items.add(ErrorItem('결정을 전달하지 못했다: $e', false));
       notifyListeners();
+      return false;
     }
+  }
+
+  /// 파일 정리 카드의 질문에 답한다(question 은 질문 id, option 은 보기 순서 0부터). 실패하면 앞 구조를 그대로 둔다
+  Future<void> answerLayout(ApprovalCard card, int question, int option) async {
+    final planId = card.layout?['plan_id'];
+    if (planId == null || card.answering) return;
+    card.answering = true;
+    card.layoutError = null;
+    notifyListeners();
+    try {
+      final out = await (conversationId == null ? client : _hostFor(conversationId!))
+          .runTool('fileflow', 'answer_layout', {'plan_id': planId, 'question': question, 'option': option});
+      final view = out['view'];
+      if (view is Map) {
+        card.layout = view.cast<String, dynamic>();
+      } else {
+        card.layoutError = '답을 반영하지 못했어요: 새 구조를 받지 못했어요';
+      }
+    } on Exception catch (e) {
+      card.layoutError = '답을 반영하지 못했어요: $e';
+    } finally {
+      card.answering = false;
+      notifyListeners();
+    }
+  }
+
+  /// 파일 정리 카드에서 고칠 부분을 적었다: 그 말을 이번 카드의 거절에 실어 보낸다.
+  /// 매니저는 같은 차례 · 같은 단계에서 그 말을 받아 다시 제안한다. 채팅 메시지는 따로 보내지 않는다
+  Future<void> reviseLayout(ApprovalCard card, String text) async {
+    // 거절이 닿으면 곧바로 매니저의 답이 이어진다. 그 앞에 보이도록 먼저 넣는다
+    final shown = UserMessage('고칠 부분: $text', author: meId);
+    timeline.items.add(shown);
+    if (await approve(card.approvalId, false, note: text)) return;
+    // 전달하지 못했다: 적은 말을 버리지 않고 입력칸에 되돌린다
+    timeline.items.remove(shown);
+    draft = text;
+    draftVersion++;
+    notifyListeners();
   }
 }

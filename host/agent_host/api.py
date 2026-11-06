@@ -23,7 +23,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ValidationError, field_validator
 
 from agent_host.approvals import ApprovalBroker
 from agent_host.attachments import MAX_IMAGES, AttachmentError, Attachments
@@ -118,11 +118,22 @@ class ToolRun(BaseModel):
 
 
 # 화면(파일 정리 · 검색)에서 바로 부르는 도구. 색인은 화면에서 미리보기를 보여 준 뒤 사용자가 눌러야 실행한다
-UI_TOOLS = {("fileflow", "index_files"), ("fileflow", "search_content"), ("fileflow", "index_status")}
+UI_TOOLS = {("fileflow", "index_files"), ("fileflow", "search_content"), ("fileflow", "index_status"),
+            ("fileflow", "answer_layout")}
+
+
+NOTE_CHARS = 2000
 
 
 class Decision(BaseModel):
     approve: bool
+    note: str | None = None   # 거절에 실어 보내는 고칠 말. 매니저가 같은 단계에서 반영해 다시 제안한다
+
+    @field_validator("note")
+    @classmethod
+    def _tidy_note(cls, value: str | None) -> str | None:
+        value = (value or "").strip()[:NOTE_CHARS]
+        return value or None
 
 
 class NewChannel(BaseModel):
@@ -635,7 +646,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
             out = await asyncio.to_thread(func, ctx, **kwargs)
         except ToolError as e:
             raise HTTPException(422, str(e)) from e
-        return {"summary": out.get("summary", ""), "table": out.get("table")}
+        return {"summary": out.get("summary", ""), "table": out.get("table"), "view": out.get("view")}
 
     @app.get("/accounts")
     async def accounts():
@@ -979,7 +990,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
 
     @app.post("/approvals/{approval_id}")
     async def decide(approval_id: str, body: Decision):
-        if not approvals.resolve(approval_id, body.approve):
+        if not approvals.resolve(approval_id, body.approve, note=body.note):
             raise HTTPException(404, "대기 중인 승인이 없다")
         return {"ok": True}
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import threading
 
 import pytest
@@ -76,7 +77,27 @@ def slow(ctx: ToolContext) -> dict:
     return {"summary": "끝", "table": None}
 
 
-DEMO = Agent(id="demo", name="데모", description="", tools=[echo, danger, expired, boom, slow])
+VIEW = {"open": 1, "questions": [{"id": 1}]}
+
+
+def preview_with_view(ctx: ToolContext) -> dict:
+    return {"summary": "배치안", "table": None, "view": VIEW}
+
+
+@tool(requires_approval=True, preview=preview_with_view)
+def layout_apply(ctx: ToolContext) -> dict:
+    """미리보기에 view가 있는 도구."""
+    return {"summary": "적용", "table": None, "view": {"leak": True}}
+
+
+@tool
+def propose(ctx: ToolContext) -> dict:
+    """승인 없는 도구인데 view를 돌려준다."""
+    return {"summary": "제안", "table": None, "view": VIEW}
+
+
+DEMO = Agent(id="demo", name="데모", description="",
+             tools=[echo, danger, expired, boom, slow, layout_apply, propose])
 CFG = Agent(id="cfg", name="설정", description="", settings=[Setting("key", "키", "text", required=True)], tools=[configured])
 PRESETS = {
     "general": Preset("general", "기본", "기본 프롬프트", ["demo", "cfg"]),
@@ -158,6 +179,22 @@ async def test_거절하면_실행하지_않고_거절을_알린다(store, conv)
     result = next(e for e in events if e["type"] == "tool_result")
     assert result["denied"] is True and result["ok"] is False
     assert "거절" in llm.calls[1][0][-1]["content"]
+
+
+async def test_고칠_말을_실은_거절은_모델과_기록에_그_말을_남긴다(store, conv):
+    orch, llm, broker = make(store, [TurnEnd("", [call("demo__danger")]), TurnEnd("알겠다", [])])
+    events = []
+    async for e in orch.run_turn(conv, "옮겨", "general"):
+        events.append(e)
+        if e["type"] == "approval_request":
+            broker.resolve(e["approval_id"], False, note="사진은 두고")
+    assert ran == []
+    want = "사용자가 거절하고 이렇게 고쳐 달라고 했다: 사진은 두고"
+    result = next(e for e in events if e["type"] == "tool_result")
+    assert result["denied"] is True and result["summary"] == want
+    assert want in llm.calls[1][0][-1]["content"]
+    saved = [m for m in store.messages(conv) if m["role"] == "tool"]
+    assert want in saved[-1]["content"]
 
 
 async def test_스트림이_닫히면_대기_승인은_자동_거절(store, conv):
@@ -324,3 +361,29 @@ async def test_말한_사람이_없으면_계정_직무는_비운다(store, conv
     orch, llm, _ = make(store, [TurnEnd("끝", [])])
     await collect(orch.run_turn(conv, "안녕", "general"))
     assert llm.metas[0]["account"] is None and llm.metas[0]["role"] is None
+
+
+async def test_approval_request_carries_view(store, conv):
+    orch, _, broker = make(store, [TurnEnd("", [call("demo__layout_apply")]), TurnEnd("완료", [])])
+    events = await collect(orch.run_turn(conv, "적용", "general"), broker, decide=lambda e: True)
+    request = next(e for e in events if e["type"] == "approval_request")
+    assert request["view"] == VIEW
+    result = next(e for e in events if e["type"] == "tool_result")
+    assert "view" not in result   # 실행 결과에는 view를 싣지 않는다
+
+
+async def test_approval_request_view_none_by_default(store, conv):
+    orch, _, broker = make(store, [TurnEnd("", [call("demo__danger")]), TurnEnd("완료", [])])
+    events = await collect(orch.run_turn(conv, "옮겨", "general"), broker, decide=lambda e: True)
+    request = next(e for e in events if e["type"] == "approval_request")
+    assert "view" in request and request["view"] is None
+
+
+async def test_view는_대화_기록과_tool_result에_들어가지_않는다(store, conv):
+    orch, llm, _ = make(store, [TurnEnd("", [call("demo__propose")]), TurnEnd("끝", [])])
+    events = await collect(orch.run_turn(conv, "제안", "general"))
+    result = next(e for e in events if e["type"] == "tool_result")
+    assert result["summary"] == "제안" and "view" not in result
+    saved = [m for m in store.messages(conv) if m["role"] == "tool"]
+    assert saved and all("view" not in json.loads(m["content"]) for m in saved)
+    assert "view" not in llm.calls[1][0][-1]["content"]

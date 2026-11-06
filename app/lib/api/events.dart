@@ -25,7 +25,8 @@ sealed class HostEvent {
         'text_delta' => TextDelta(j['text'] as String),
         'tool_call' => ToolCallEvent(j['call_id'] as String, j['agent'] as String, j['tool'] as String, j['args']),
         'approval_request' => ApprovalRequest(
-            j['approval_id'] as String, j['call_id'] as String, j['summary'] as String, TableData.fromJson(j['table'])),
+            j['approval_id'] as String, j['call_id'] as String, j['summary'] as String, TableData.fromJson(j['table']),
+            view: (j['view'] as Map?)?.cast<String, dynamic>()),
         'settings_required' => SettingsRequired(j['agent'] as String, [for (final m in j['missing'] as List) m.toString()]),
         'tool_result' => ToolResultEvent(
             j['call_id'] as String,
@@ -145,11 +146,14 @@ class ToolCallEvent extends HostEvent {
 }
 
 class ApprovalRequest extends HostEvent {
-  const ApprovalRequest(this.approvalId, this.callId, this.summary, this.table);
+  const ApprovalRequest(this.approvalId, this.callId, this.summary, this.table, {this.view});
   final String approvalId;
   final String callId;
   final String summary;
   final TableData? table;
+
+  /// 파일 정리(answer_layout 흐름)의 전후 구조 · 질문. 다른 도구는 null
+  final Map<String, dynamic>? view;
 }
 
 class SettingsRequired extends HostEvent {

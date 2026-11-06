@@ -114,8 +114,27 @@ def _args_model(fn: Callable) -> type[BaseModel]:
 
 def _schema(model: type[BaseModel]) -> dict:
     schema = model.model_json_schema()
+    defs = schema.pop("$defs", {})
+    if defs:
+        # 서버 모델(vLLM)이 $ref를 따라가지 못할 수 있어 중첩 모델을 제자리에 펼친다
+        schema = _inline(schema, defs)
     schema.pop("title", None)
     for prop in schema.get("properties", {}).values():
         prop.pop("title", None)
     schema.setdefault("properties", {})
     return schema
+
+
+def _inline(node: Any, defs: dict) -> Any:
+    """`{"$ref": "#/$defs/X"}`를 X의 정의로 바꾼다. 펼친 모델의 title은 뺀다. 자기 참조 모델은 쓰지 않는다."""
+    if isinstance(node, list):
+        return [_inline(v, defs) for v in node]
+    if not isinstance(node, dict):
+        return node
+    if "$ref" in node:
+        resolved = _inline(defs[node["$ref"].rsplit("/", 1)[-1]], defs)
+        resolved.pop("title", None)
+        for prop in resolved.get("properties", {}).values():
+            prop.pop("title", None)
+        return {**resolved, **{k: _inline(v, defs) for k, v in node.items() if k != "$ref"}}
+    return {k: _inline(v, defs) for k, v in node.items()}

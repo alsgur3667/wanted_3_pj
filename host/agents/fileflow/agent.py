@@ -12,8 +12,10 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Literal
 
+from pydantic import BaseModel
+
 from agent_host.spec import Agent, Setting, ToolContext, ToolError, tool
-from fileflow import finder, journal, mover, planner, safety, scanner
+from fileflow import destinations, finder, journal, layout, mover, planner, safety, scanner, survey
 from fileflow.content_index import ContentIndex
 from fileflow.ocr import load_ocr
 from fileflow.formatting import format_size
@@ -192,6 +194,140 @@ def undo_last(ctx: ToolContext) -> dict:
     return {"summary": summary, "table": {"columns": ["파일", "결과", "이유"], "rows": rows[:PLAN_ROWS]} if rows else None}
 
 
+# --- 보낼 곳 제안 정리: 살펴보기 → 매니저 제안 → 카드 답 → 실행 ---
+
+
+NO_DESTINATION = "같은 드라이브에 보낼 곳이 없어요. 설정의 보낼 수 있는 곳에 이 드라이브의 폴더를 추가해 주세요"
+
+
+class ProposedMove(BaseModel):
+    item: int
+    to: str
+
+
+class ProposedQuestion(BaseModel):
+    item: int
+    text: str
+    options: list[str]
+
+
+def _layout(ctx: ToolContext, plan_id: str) -> layout.LayoutPlan:
+    plan = ctx.state.get("layouts", {}).get(plan_id)
+    if plan is None:
+        raise ToolError("계획이 만료됨, 다시 만들어 주세요")
+    return plan
+
+
+@tool
+def survey_folder(ctx: ToolContext, folder: str) -> dict:
+    """폴더 맨 위 항목(파일과 폴더)과 보낼 곳 후보(기본 폴더 · 설정의 보낼 수 있는 곳, 하위 폴더 두 층)를 살펴본다. 아무것도 옮기지 않는다. 다음은 propose_layout."""
+    target = _inside_roots(ctx, folder)
+    try:
+        found = survey.survey(target)
+    except (safety.UnsafeRootError, scanner.ScanError) as e:
+        raise ToolError(str(e)) from e
+    extra = [Path(p) for p in ctx.settings.get("destinations") or []]
+    places = destinations.gather(found.root, destinations.known_folders(), extra)
+    if not places:
+        raise ToolError(NO_DESTINATION)
+
+    plan_id = uuid.uuid4().hex[:8]
+    ctx.state.setdefault("layouts", {})[plan_id] = layout.LayoutPlan(
+        plan_id=plan_id, survey=found, destinations=places, moves={}, questions=[], kept={}, extra_allowed=set(),
+    )
+    lines = [f"계획 {plan_id}: 항목 {len(found.items)}개, 남은 항목 {found.left_over}개", "보낼 곳 후보:"]
+    for place in places:
+        children = ", ".join(place.children) or "하위 폴더 없음"
+        lines.append(f"- {place.label} ({place.path}): {children}")
+    rows = [
+        [str(item.index), item.path.name, "폴더" if item.is_dir else "파일",
+         layout._bundle_note(item) if item.bundle else "-", item.modified_at.strftime("%Y-%m-%d")]
+        for item in found.items
+    ]
+    return {
+        "summary": "\n".join(lines),
+        "table": {"columns": ["번호", "이름", "종류", "덩어리", "수정일"], "rows": rows},
+        "plan_id": plan_id,
+    }
+
+
+@tool
+def propose_layout(
+    ctx: ToolContext,
+    plan_id: str,
+    moves: list[ProposedMove],
+    questions: list[ProposedQuestion] = [],  # noqa: B006
+) -> dict:
+    """survey_folder로 만든 계획에 항목별 보낼 곳(moves)과 질문(questions)을 넣는다. to는 "문서", "문서/과제"처럼 후보 이름표와 하위 경로다. 규칙을 어긴 항목은 이유와 함께 거절한다. 아무것도 옮기지 않는다."""
+    plan = _layout(ctx, plan_id)
+    if plan.shown:   # 카드를 보여 준 뒤 고칠 말로 다시 제안한다. 고칠 기회를 새로 준다
+        plan.retried = False
+        plan.shown = False
+    reasons = layout.propose(
+        plan,
+        [(m.item, m.to) for m in moves],
+        [(q.item, q.text, list(q.options)) for q in questions],
+    )
+    rejected = [r for r in reasons if r != layout.RETRY_NOTICE and not layout.is_note(r)]
+    lines = [
+        f"계획 {plan_id}: 이동 {len(plan.moves)}개 · 질문 {layout.open_questions(plan)}개 받아들임, 거절 {len(rejected)}개",
+        *reasons,
+    ]
+    if rejected and layout.RETRY_NOTICE not in reasons:
+        lines.append("거절한 항목을 고쳐 한 번 더 제안할 수 있다")
+    view = layout.view(plan)
+    return {"summary": "\n".join(lines), "table": None, "view": view}
+
+
+@tool
+def answer_layout(ctx: ToolContext, plan_id: str, question: int, option: int) -> dict:
+    """승인 카드에서 고른 질문 보기(option은 0부터)를 계획에 반영한다. 앱이 부른다. 매니저는 부르지 않는다."""
+    plan = _layout(ctx, plan_id)
+    try:
+        layout.answer(plan, question, option)
+    except ValueError as e:
+        raise ToolError(str(e)) from e
+    view = layout.view(plan)
+    return {"summary": view["summary"], "table": None, "view": view}
+
+
+def preview_layout(ctx: ToolContext, plan_id: str) -> dict:
+    plan = _layout(ctx, plan_id)
+    plan.shown = True
+    view = layout.view(plan)
+    return {"summary": view["summary"], "table": None, "view": view}
+
+
+@tool(requires_approval=True, preview=preview_layout)
+def apply_layout(ctx: ToolContext, plan_id: str) -> dict:
+    """propose_layout으로 채운 계획을 실행한다. 사용자가 승인하고 질문이 모두 풀린 뒤에만 실행된다."""
+    plan = _layout(ctx, plan_id)
+    remaining = layout.open_questions(plan)
+    if remaining:
+        raise ToolError(f"확인할 것이 {remaining}개 남아 있어 정리하지 않는다")
+    del ctx.state["layouts"][plan_id]  # 같은 계획을 두 번 실행하지 못하게 먼저 꺼낸다
+
+    # 제안 뒤에 디스크가 바뀌었을 수 있어 실행 직전에 규칙을 다시 거친다
+    items = {item.index: item for item in plan.survey.items}
+    rechecked = []
+    for index, target in list(plan.moves.items()):
+        reason = layout.check(plan, items[index], target)
+        if reason:
+            del plan.moves[index]
+            rechecked.append([items[index].path.name, mover.RESULT_SKIPPED, reason])
+
+    allowed = [d.path for d in plan.destinations] + [Path(k) for k in plan.extra_allowed]
+    report = mover.apply_items(plan.survey.root, layout.move_items(plan), allowed=allowed)
+    journal.record(report.root, report.moved)
+    ctx.state.pop("index", None)  # 옮긴 뒤에 찾으면 새 위치가 보여야 한다
+    problems = [o for o in report.outcomes if o.result != mover.RESULT_MOVED]
+    rows = (rechecked + [[o.source.name, o.result, o.reason] for o in problems])[:PLAN_ROWS]
+    summary = (
+        f"옮김 {len(report.moved)}개, 건너뜀 {len(report.skipped) + len(rechecked)}개, 실패 {len(report.failed)}개"
+    )
+    return {"summary": summary, "table": {"columns": ["파일", "결과", "이유"], "rows": rows} if rows else None}
+
+
 # --- 내용 검색: 문서 · PDF 글자, 이미지 속 글자(OCR)로 찾는다 ---
 
 
@@ -248,6 +384,12 @@ AGENT = Agent(
     id="fileflow",
     name="파일 정리기",
     description="PC의 파일을 이름·종류·날짜와 내용(문서 · PDF 글자, 이미지 속 글자)으로 찾고, 폴더를 종류별로 정리합니다",
-    settings=[Setting("roots", "다룰 폴더", type="folders", required=True)],
-    tools=[find_files, plan_organize, apply_plan, undo_last, index_files, search_content, index_status],
+    settings=[
+        Setting("roots", "다룰 폴더", type="folders", required=True),
+        Setting("destinations", "보낼 수 있는 곳", type="folders"),
+    ],
+    tools=[
+        find_files, plan_organize, apply_plan, undo_last, index_files, search_content, index_status,
+        survey_folder, propose_layout, answer_layout, apply_layout,
+    ],
 )
