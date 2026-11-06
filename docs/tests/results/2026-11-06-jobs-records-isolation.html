@@ -1,0 +1,44 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>자동화 작업의 기록 층과 인수 시험 격리</title><style>/* docs/flow 세 페이지가 함께 쓰는 글꼴 · 색 · 기본 글자 규칙(docs/flow/DESIGN.md 2절).
+   각 페이지의 생성 도구가 이 파일을 읽어 페이지 <style> 맨 앞에 넣는다. 페이지는 지금처럼 파일 하나로 열린다.
+   값을 바꿀 때는 이 파일만 고치고 세 페이지를 다시 만든다. */
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+:root{
+  --ink:#1a1f2e;--sub:#5f677a;--line:#e3e6ee;--bg:#f6f7fa;--paper:#fff;--soft:#f1f3f7;
+  --acc:#2563eb;--acc-soft:#e8f0ff;
+  --human:#fff3e0;--human-line:#f08c00;--code:#e8f0ff;--code-line:#2563eb;--ai:#f3ecff;--ai-line:#6d28d9;
+  --ev-exp:#e8f0ff;--ev-exp-ink:#1d4ed8;--ev-now:#f3ecff;--ev-now-ink:#6d28d9;--ev-rev:#f1f3f7;--ev-rev-ink:#5f677a;
+  --note:#fff6e5;--note-line:#f0b429;--r:14px;--head:56px;
+  --font:"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --mono:Consolas,"D2Coding",monospace;
+  color-scheme:light;
+}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15.5px;line-height:1.65}
+button,input,select,textarea{font-family:inherit}
+a{color:var(--acc)}
+a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+code,pre,kbd{font-family:var(--mono)}
+/* 오른쪽 위 «디자인» 드롭다운(세 페이지 공통) */
+.pick{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);flex-shrink:0}
+.pick select{font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 30px 6px 12px;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%235f677a' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 10px center;appearance:none;cursor:pointer}
+@media (max-width:900px){.pick>span{display:none}}
+/* 디자인 고르기(오른쪽 위 «디자인» 드롭다운) — body[data-design] 값마다 강조색을 바꾼다. 위쪽 탭(정보 화면 메뉴)과는 별개다 */
+body[data-design=matrix]{--acc:#2563eb;--acc-soft:#e8f0ff}
+body[data-design=docs]{--acc:#635bff;--acc-soft:#efeeff}
+body[data-design=flow]{--acc:#5b4bdb;--acc-soft:#ecebff}
+body[data-design=editorial]{--acc:#0a7d5a;--acc-soft:#e6f4ee;--bg:#fff}
+
+main{max-width:980px;margin:0 auto;padding:32px 20px 64px;min-width:0;flex:1}
+.page{display:flex;gap:8px;max-width:1240px;margin:0 auto}
+.toc{width:210px;flex-shrink:0;position:sticky;top:0;align-self:flex-start;max-height:100vh;overflow:auto;padding:34px 8px 20px 16px;box-sizing:border-box;font-size:13.5px}
+.toc a{display:block;padding:5px 8px;border-radius:7px;color:var(--sub);text-decoration:none}
+.toc a:hover{background:var(--soft);color:var(--ink)}
+@media (max-width:860px){.toc{display:none}.page{display:block}}
+h1{font-size:28px;margin:0 0 12px} h2{font-size:20px;margin:36px 0 12px}
+.wrap{overflow-x:auto;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);margin:12px 0}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--soft);white-space:nowrap} tr:last-child td{border-bottom:0}
+code{background:var(--soft);padding:1px 5px;border-radius:5px;font-size:.92em}
+</style></head><body><div class="page"><nav class="toc" aria-label="목차"><a href="#s1">결과</a><a href="#s2">독립 검토에서 고친 것</a><a href="#s3">시험</a><a href="#s4">한계</a></nav><main><h1>자동화 작업의 기록 층과 인수 시험 격리</h1><p>자동화 작업에 호출 · 도구 · 구간 기록과 실행 보고서를 더하고, 독립 검토가 찾은 결함을 고쳤다. 고친 뒤 실제 이슈를 맡겨 격리가 실제 CLI 에서 도는지 확인했다.</p><div class="wrap"><table><thead><tr><th>항목</th><th>내용</th></tr></thead><tbody><tr><td>시험일</td><td>2026-11-06, 이 PC 한 대, 구독 로그인</td></tr><tr><td>시험 저장소</td><td><code>pjh6954/quiet-space-voyage</code>(비공개). 표준 라이브러리 파이썬 서버와 외부 라이브러리 없는 WebGL 화면</td></tr><tr><td>모델</td><td>설계 · 인수 시험 <code>opus</code>, 구현 <code>sonnet</code>, 리뷰 <code>haiku</code></td></tr><tr><td>실행기 코드</td><td>이슈 #30 은 <code>3c2cd0e</code>. 이슈 #32 는 <code>64b637e</code> 에 격리 수정을 얹은 상태로 돌렸고, 그 수정을 <code>dacda17</code> 로 커밋했다</td></tr><tr><td>원자료</td><td><code>2026-11-06-2037-jobs-records-isolation.json</code></td></tr></tbody></table></div><h2 id="s1">결과</h2><div class="wrap"><table><thead><tr><th>이슈</th><th>내용</th><th>시도</th><th>호출</th><th>턴</th><th>실행 시간</th><th>문제</th><th>판정</th></tr></thead><tbody><tr><td>#30</td><td>그림 · 조작 결함 9개</td><td>2</td><td>8</td><td>128</td><td>35분 41초</td><td>리뷰 지적 1 · 시험 판정 1 · 차단 1(옛 위치에서 설계자가 작업 기록 폴더를 검색하려 했다)</td><td>완료, 사람이 병합</td></tr><tr><td>#32</td><td>남은 그림 결함 5개</td><td>1</td><td>8</td><td>142</td><td>34분 14초</td><td>시험 판정 1</td><td>완료, 사람이 병합</td></tr></tbody></table></div><ul><li><strong>#32 의 격리 확인:</strong> 차단된 동작 0건, 구현 호출의 기록 폴더 흔적 0건이다. 작업 폴더는 <code>AgentHost/job-work</code> 에 만들어졌고, 끝난 뒤 비공개 폴더는 비었으며, 승인 뒤 작업 폴더도 지워졌다.</li><li><strong>화면 확인:</strong> 두 PR 을 Whale 창과 실제 그래픽 카드로 조작해 보았다. 페이지 오류는 없었고 프레임은 60fps 근처였다. #32 뒤 내부 해상도 배율은 1 을 유지했다.</li><li><strong>판정 단계의 효과:</strong> #30 과 #32 모두 시험이 틀린 경우를 판정이 잡아 시험을 다시 썼다. #32 의 원인은 시험 스크립트의 문법 오류였다.</li><li><strong>비용이 큰 곳:</strong> #32 에서 인수 시험 4회가 1,118초 · 약 11.4만 토큰으로 가장 비쌌다. 구현은 527초 · 약 2만 토큰이다.</li></ul><h2 id="s2">독립 검토에서 고친 것</h2><div class="wrap"><table><thead><tr><th>묶음</th><th>찾은 결함</th><th>고친 동작</th></tr></thead><tbody><tr><td>가리기</td><td>사용자 이름이 <code>user</code> 면 CLI 원문의 낱말 <code>user</code> 까지 가려졌고, 키는 머리줄만 가려졌다</td><td>이름은 경로 안에서만 가린다. 키 본문, 토큰 모양, 메일, 경로의 여러 표기를 가린다</td></tr><tr><td>공개 기록 누출</td><td>판정자의 답과 오류 글에 살아 있는 인수 시험이 섞여 공개 기록에 들어갈 수 있었다</td><td>비공개 단계는 종류와 개수만 공개 기록에 쓰고, 전문은 끝난 뒤 옮긴다. 해시도 쓰지 않는다</td></tr><tr><td>기록 보호</td><td>짝 없는 글자나 깨진 기록 파일이 작업을 멈출 수 있었고, 비공개 기록을 옮기다 죽으면 겹칠 수 있었다</td><td>기록 실패는 세어 보고서에 밝힌다. 파일마다 옮긴 즉시 지운다</td></tr><tr><td>실행 상태</td><td>신호와 끝이 겹치면 끝 상태가 덮일 수 있었고, 프로세스 번호가 재사용되면 죽은 실행을 산 것으로 보았다</td><td>잠금을 두고 프로세스 시작 시각까지 비교한다. 죽은 실행의 끝 시각은 마지막 신호다</td></tr><tr><td>보고서</td><td>이어 간 작업의 앞선 호출과 사람이 승인을 기다린 시간이 함께 세어졌고, QA 실패를 두 번 셌다</td><td>호출 · 진행 기록에 실행 번호를 붙여 실행별로 센다</td></tr><tr><td>한도 멈춤</td><td>승인 라벨을 다시 붙여 작업 번호가 바뀌고 처음부터 다시 돌았다</td><td>라벨과 맡은 기록을 유지해 다음 실행이 이어 간다</td></tr><tr><td>인수 시험 격리</td><td>작업 폴더가 기록 폴더 안에 있어 작업자가 상대 경로로 체크포인트 · 비공개 기록에 닿을 수 있었다</td><td>작업 폴더를 밖으로 옮기고 기록 폴더 전체를 막는다. 체크포인트와 비공개 기록을 암호화한다. 흔적이 있으면 제출을 막는다</td></tr></tbody></table></div><h2 id="s3">시험</h2><ul><li><strong>호스트 전체:</strong> 1,430개 통과, 2개 실패, 2개 건너뜀. 고치기 전 코드로 새 시험이 실패하는 것을 확인한 뒤 고쳤다.</li><li><strong>실패 1:</strong> <code>test_jobs_sealing::test_고친_글은_열지_못한다</code> 는 시험의 결함이었다. base64 끝 글자를 바꾸면 남는 비트만 바뀌어 같은 값이 되는 경우가 있었다. 가운데 글자를 바꾸도록 고친 뒤 이 파일의 시험 12개를 20회 돌려 모두 통과했다. 고친 뒤 호스트 전체를 다시 돌리지는 않았다.</li><li><strong>실패 2:</strong> <code>test_safety::test_상한값이_실측과_맞는다</code> 는 이 작업 전부터 실패한다. 원인은 조사하지 않았다.</li><li><strong>프롬프트:</strong> 고정 입력으로 뜬 프롬프트를 수정 전 값과 대조해 같음을 확인했다.</li></ul><h2 id="s4">한계</h2><ul><li><strong>같은 계정의 작업자:</strong> 같은 Windows 계정의 Bash 작업자는 금지 규칙과 암호화로 완전히 막지 못한다. 열쇠를 푸는 권한이 같기 때문이다. 본인 PC · 본인 작업 전제이며, 공용으로 넓힐 때는 별도 계정이나 샌드박스를 먼저 정한다.</li><li><strong>QA 때의 임시 폴더:</strong> QA 는 인수 시험을 임시 폴더에 쓰고 작업자 코드를 돌린다. 그 코드는 시험 파일을 읽을 수 있다. 전부터 있던 구조다.</li><li><strong>화면 품질:</strong> 그림의 품질은 사람이 본다. #32 뒤 성운이 전보다 어두워졌고, 이 정도가 적당한지는 아직 판단하지 않았다.</li></ul></main></div></body></html>

@@ -1,0 +1,299 @@
+{
+ "when": "2026-11-06T20:37:23",
+ "runner_commits": {
+  "issue_30": "3c2cd0e",
+  "issue_32": "64b637e + 격리 수정(커밋 전, 뒤에 dacda17)"
+ },
+ "repo": "pjh6954/quiet-space-voyage",
+ "models": {
+  "designer": "opus",
+  "acceptance": "opus",
+  "worker": "sonnet",
+  "judge": "haiku"
+ },
+ "tests": {
+  "command": "python -m pytest tests -q",
+  "passed": 1430,
+  "failed": 2,
+  "skipped": 2,
+  "failed_names": [
+   "test_jobs_sealing::test_고친_글은_열지_못한다(시험 자체 결함, 고친 뒤 12개를 20회 반복 통과)",
+   "test_safety::test_상한값이_실측과_맞는다(이 작업 전부터 실패)"
+  ]
+ },
+ "runs": {
+  "20261106-175655-b936": {
+   "id": "20261106-175655-b936",
+   "repo": "pjh6954/quiet-space-voyage",
+   "status": "done",
+   "started_at": "2026-11-06T17:56:55",
+   "sec": 2141,
+   "issues": [
+    {
+     "number": 30,
+     "job": "issue-30-f68a2c21",
+     "status": "done",
+     "attempts": 2,
+     "calls": 8,
+     "turns": 128,
+     "sec": 2062,
+     "tokens": {
+      "input": 146,
+      "output": 171883,
+      "cache_read": 2966818,
+      "cache_write": 464945
+     },
+     "problems": 4
+    }
+   ],
+   "counts": {
+    "done": 1
+   },
+   "first_try": 0,
+   "prompts": {
+    "design@a7d67ec4675b": {
+     "calls": 1,
+     "avg_chars": 1465,
+     "tokens": 22190,
+     "avg_sec": 245
+    },
+    "acceptance@8a64a92b60cd": {
+     "calls": 2,
+     "avg_chars": 2118,
+     "tokens": 68165,
+     "avg_sec": 342
+    },
+    "implement@24f55a79b907": {
+     "calls": 2,
+     "avg_chars": 6187,
+     "tokens": 30196,
+     "avg_sec": 277
+    },
+    "review@1db449e337e1": {
+     "calls": 2,
+     "avg_chars": 29923,
+     "tokens": 48192,
+     "avg_sec": 131
+    },
+    "arbitrate@6bcd2da0736f": {
+     "calls": 1,
+     "avg_chars": 28959,
+     "tokens": 3286,
+     "avg_sec": 41
+    }
+   },
+   "largest_parts": [
+    {
+     "issue": 30,
+     "step": "review",
+     "part": "diff",
+     "chars": 30538
+    },
+    {
+     "issue": 30,
+     "step": "review",
+     "part": "diff",
+     "chars": 25571
+    },
+    {
+     "issue": 30,
+     "step": "arbitrate",
+     "part": "acceptance",
+     "chars": 25477
+    },
+    {
+     "issue": 30,
+     "step": "implement",
+     "part": "plan",
+     "chars": 4001
+    },
+    {
+     "issue": 30,
+     "step": "implement",
+     "part": "plan",
+     "chars": 4001
+    }
+   ],
+   "cut_parts": 0,
+   "cost_usd": 4.9905,
+   "roles": {
+    "design · opus": {
+     "calls": 1,
+     "sec": 245,
+     "tokens": 22190,
+     "avg_sec": 245
+    },
+    "acceptance · opus": {
+     "calls": 2,
+     "sec": 685,
+     "tokens": 68165,
+     "avg_sec": 342
+    },
+    "implement · sonnet": {
+     "calls": 2,
+     "sec": 553,
+     "tokens": 30196,
+     "avg_sec": 276
+    },
+    "review · haiku": {
+     "calls": 2,
+     "sec": 262,
+     "tokens": 48192,
+     "avg_sec": 131
+    },
+    "arbitrate · opus": {
+     "calls": 1,
+     "sec": 41,
+     "tokens": 3286,
+     "avg_sec": 41
+    }
+   },
+   "problems": {
+    "review_fix": 1,
+    "qa_unknown": 1,
+    "denied": 1,
+    "qa_test": 1
+   },
+   "limit_waits": 0,
+   "missing": 0
+  },
+  "20261106-195915-4300": {
+   "id": "20261106-195915-4300",
+   "repo": "pjh6954/quiet-space-voyage",
+   "status": "done",
+   "started_at": "2026-11-06T19:59:15",
+   "sec": 2054,
+   "issues": [
+    {
+     "number": 32,
+     "job": "issue-32-e855a20d",
+     "status": "done",
+     "attempts": 1,
+     "calls": 8,
+     "turns": 142,
+     "sec": 1986,
+     "tokens": {
+      "input": 122,
+      "output": 162125,
+      "cache_read": 2101238,
+      "cache_write": 457393
+     },
+     "problems": 1
+    }
+   ],
+   "counts": {
+    "done": 1
+   },
+   "first_try": 1,
+   "prompts": {
+    "design@a7d67ec4675b": {
+     "calls": 1,
+     "avg_chars": 1056,
+     "tokens": 15473,
+     "avg_sec": 168
+    },
+    "acceptance@8a64a92b60cd": {
+     "calls": 4,
+     "avg_chars": 1458,
+     "tokens": 113804,
+     "avg_sec": 280
+    },
+    "implement@24f55a79b907": {
+     "calls": 1,
+     "avg_chars": 4044,
+     "tokens": 19893,
+     "avg_sec": 527
+    },
+    "review@1db449e337e1": {
+     "calls": 1,
+     "avg_chars": 18628,
+     "tokens": 12425,
+     "avg_sec": 64
+    },
+    "arbitrate@6bcd2da0736f": {
+     "calls": 1,
+     "avg_chars": 13403,
+     "tokens": 652,
+     "avg_sec": 8
+    }
+   },
+   "largest_parts": [
+    {
+     "issue": 32,
+     "step": "review",
+     "part": "diff",
+     "chars": 17267
+    },
+    {
+     "issue": 32,
+     "step": "arbitrate",
+     "part": "acceptance",
+     "chars": 8645
+    },
+    {
+     "issue": 32,
+     "step": "arbitrate",
+     "part": "qa_detail",
+     "chars": 3130
+    },
+    {
+     "issue": 32,
+     "step": "implement",
+     "part": "plan",
+     "chars": 2879
+    },
+    {
+     "issue": 32,
+     "step": "design",
+     "part": "issue",
+     "chars": 719
+    }
+   ],
+   "cut_parts": 0,
+   "cost_usd": 6.2833,
+   "roles": {
+    "design · opus": {
+     "calls": 1,
+     "sec": 168,
+     "tokens": 15473,
+     "avg_sec": 168
+    },
+    "acceptance · opus": {
+     "calls": 4,
+     "sec": 1118,
+     "tokens": 113804,
+     "avg_sec": 280
+    },
+    "implement · sonnet": {
+     "calls": 1,
+     "sec": 527,
+     "tokens": 19893,
+     "avg_sec": 527
+    },
+    "review · haiku": {
+     "calls": 1,
+     "sec": 64,
+     "tokens": 12425,
+     "avg_sec": 64
+    },
+    "arbitrate · opus": {
+     "calls": 1,
+     "sec": 8,
+     "tokens": 652,
+     "avg_sec": 8
+    }
+   },
+   "problems": {
+    "qa_test": 1
+   },
+   "limit_waits": 0,
+   "missing": 0
+  }
+ },
+ "issue_32_isolation": {
+  "denied": 0,
+  "record_folder_traces": 0,
+  "private_folder_left": 0,
+  "worker_cwd": "AgentHost/job-work/<작업>/tree"
+ }
+}
