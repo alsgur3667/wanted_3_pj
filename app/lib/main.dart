@@ -7,12 +7,15 @@ import 'ui/home_page.dart';
 import 'ui/settings_page.dart';
 import 'ui/theme.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   // 팀 호스트(HOST_URL)와 내 PC 호스트(LOCAL_HOST_URL)가 다르면 둘을 나눠 쓴다. 기본은 둘 다 127.0.0.1:8765
-  final team = HostClient();
-  final local = HostClient.localUrl == HostClient.defaultUrl ? team : HostClient(baseUrl: HostClient.localUrl);
+  final localUrl = await pickLocalUrl(HostClient.localUrl, HostSupervisor.probeUrl);
+  final same = HostClient.localUrl == HostClient.defaultUrl;
+  final local = HostClient(baseUrl: localUrl);
+  final team = same ? local : HostClient();
   // 내 PC 호스트는 앱이 켠다. 이미 떠 있으면 그대로 쓴다
-  runApp(AgentDesktopApp(controller: ChatController(team, local: local, supervisor: HostSupervisor.forDesktop(HostClient.localUrl))));
+  runApp(AgentDesktopApp(controller: ChatController(team, local: local, supervisor: HostSupervisor.forDesktop(localUrl))));
 }
 
 class AgentDesktopApp extends StatelessWidget {

@@ -74,7 +74,7 @@ void main() {
     final s = rig.make();
     await s.ensureRunning();
     expect(s.state, HostState.failed);
-    expect(s.message, contains('setup_host.bat'));
+    expect(s.message, contains('start_app.bat'));
     expect(rig.started, isEmpty);
   });
 
@@ -135,5 +135,36 @@ void main() {
     expect(findHostDir('C:/repo/app/build/Release/a.exe', const {}, exists: has)?.replaceAll('\\', '/'), 'C:/repo/host');
     expect(findHostDir('C:/repo/a.exe', const {'AGENCY_HOST_DIR': 'D:/x'}, exists: has), 'D:/x');
     expect(findHostDir('E:/none/a.exe', const {}, exists: has), isNull);
+  });
+
+  group('쓸 포트 고르기', () {
+    Future<String> pick(Map<int, HostProbe> ports, {String url = 'http://127.0.0.1:8765', int tries = 5}) {
+      return pickLocalUrl(url, (u) async => ports[Uri.parse(u).port] ?? HostProbe.down, tries: tries);
+    }
+
+    test('비어 있으면 기본 포트를 쓴다', () async {
+      expect(await pick({}), 'http://127.0.0.1:8765');
+    });
+
+    test('우리 호스트가 떠 있으면 그대로 쓴다', () async {
+      expect(await pick({8765: HostProbe.ours}), 'http://127.0.0.1:8765');
+    });
+
+    test('다른 프로그램이 쓰면 다음 빈 포트로 넘어간다', () async {
+      expect(await pick({8765: HostProbe.other}), 'http://127.0.0.1:8766');
+    });
+
+    test('다음 포트에 우리 호스트가 있으면 그것을 쓴다', () async {
+      expect(await pick({8765: HostProbe.other, 8766: HostProbe.other, 8767: HostProbe.ours}), 'http://127.0.0.1:8767');
+    });
+
+    test('모두 막혀 있으면 기본 포트로 돌려 이유를 보여 준다', () async {
+      final all = {for (var p = 8765; p < 8775; p++) p: HostProbe.other};
+      expect(await pick(all), 'http://127.0.0.1:8765');
+    });
+
+    test('다른 PC 호스트는 건드리지 않는다', () async {
+      expect(await pick({9000: HostProbe.other}, url: 'http://10.0.0.5:9000'), 'http://10.0.0.5:9000');
+    });
   });
 }

@@ -27,6 +27,18 @@ String? findHostDir(String exePath, Map<String, String> env, {bool Function(Stri
   return null;
 }
 
+/// 내 PC 호스트가 쓸 주소. 기본 포트를 다른 프로그램이 쓰면 다음 빈 포트로 넘어가 앱이 멈추지 않게 한다.
+/// 우리 호스트가 이미 떠 있는 포트가 먼저 나오면 그것을 쓴다. 모두 막혀 있으면 기본 주소를 돌려 이유를 보여 준다.
+Future<String> pickLocalUrl(String url, Future<HostProbe> Function(String url) probe, {int tries = 10}) async {
+  final base = Uri.parse(url);
+  if (base.host != '127.0.0.1' && base.host != 'localhost') return url;
+  for (var i = 0; i < tries; i++) {
+    final next = base.replace(port: base.port + i).toString();
+    if (await probe(next) != HostProbe.other) return next;
+  }
+  return url;
+}
+
 class HostSupervisor extends ChangeNotifier {
   HostSupervisor(
     this.baseUrl, {
@@ -56,7 +68,7 @@ class HostSupervisor extends ChangeNotifier {
         python,
         const ['-m', 'agent_host'],
         workingDirectory: hostDir,
-        environment: {'AGENT_HOST_PARENT_PID': '$pid', 'AGENT_HOST_LOG': logPath},
+        environment: {'AGENT_HOST_PARENT_PID': '$pid', 'AGENT_HOST_LOG': logPath, 'AGENT_HOST_PORT': '${Uri.parse(baseUrl).port}'},
         mode: ProcessStartMode.detached,
       ),
       readLog: () async {
@@ -68,6 +80,9 @@ class HostSupervisor extends ChangeNotifier {
       delay: () => Future<void>.delayed(const Duration(seconds: 1)),
     );
   }
+
+  /// 주소에 무엇이 떠 있는지 본다
+  static Future<HostProbe> probeUrl(String url) => _probeHttp(url);
 
   static Future<HostProbe> _probeHttp(String baseUrl) async {
     try {
@@ -132,7 +147,7 @@ class HostSupervisor extends ChangeNotifier {
     }
     final python = '$hostDir/.venv/Scripts/pythonw.exe';
     if (!_pythonExists(python)) {
-      return _set(HostState.failed, why: '호스트 실행 환경이 없어요. setup_host.bat 을 한 번 실행한 뒤 다시 시도해 주세요');
+      return _set(HostState.failed, why: '호스트 실행 환경이 없어요. start_app.bat 을 한 번 실행한 뒤 다시 시도해 주세요');
     }
     _set(HostState.starting);
     try {
