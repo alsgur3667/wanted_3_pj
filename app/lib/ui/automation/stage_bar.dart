@@ -15,7 +15,9 @@ const stageLabels = {
 
 const _stageOf = {'arbitrate': 'qa', 'prepare': 'design'};
 
-String stageLabel(String? step) => step == 'arbitrate' ? '판정' : stageLabels[step] ?? step ?? '';
+const _extraLabels = {'arbitrate': '판정', 'prepare': '준비'};   // 막대 칸이 아닌 단계
+
+String stageLabel(String? step) => _extraLabels[step] ?? stageLabels[step] ?? step ?? '';
 
 /// 단계 막대. 끝난 칸은 채우고, 지금 칸은 빛이 흐른다. 동시에 도는 막대는 같은 [animation] 으로 함께 움직인다.
 class StageBar extends StatelessWidget {

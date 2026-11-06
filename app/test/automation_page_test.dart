@@ -179,6 +179,11 @@ void main() {
     expect(find.textContaining('시도 0'), findsNothing);
   });
 
+  test('준비 단계도 한국어로 보이고 막대 칸은 늘지 않는다', () {
+    expect(stageLabel('prepare'), '준비');
+    expect(stageLabels.length, 7);
+  });
+
   testWidgets('시작 중단 병합 단추가 없다', (tester) async {
     await pump(tester, world());
     for (final word in ['중단', '자동화 시작', '병합', '다시 시도']) {
