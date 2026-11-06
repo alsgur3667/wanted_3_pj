@@ -161,3 +161,68 @@ def test_실행_파일이_없으면_실패로_돌려준다(rig, tmp_path):
     worker = CliWorker([str(tmp_path / "없음.exe")], env=dict(os.environ), settings={})
     r = worker.run("x", rig.tmp / "work", "haiku", "worker", max_turns=1)
     assert r.ok is False and "설치" in r.error
+
+
+class Seen:
+    """관찰자가 받은 것을 모은다."""
+
+    def __init__(self, broken=False):
+        self.lines, self.tools, self.broken = [], [], broken
+
+    def line(self, text):
+        self.lines.append(text)
+        if self.broken:
+            raise RuntimeError("관찰자 고장")
+
+    def tool_start(self, tool_id, name, tool_input):
+        self.tools.append(("start", tool_id, name, tool_input))
+
+    def tool_end(self, tool_id, ok):
+        self.tools.append(("end", tool_id, ok))
+
+
+def _tool_use(tool_id, name, tool_input):
+    return {"type": "assistant", "message": {"model": "m", "content": [{"type": "tool_use", "id": tool_id, "name": name, "input": tool_input}]}}
+
+
+def _tool_result(tool_id, is_error=False):
+    return {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": tool_id, "is_error": is_error, "content": "x"}]}}
+
+
+def test_관찰자에게_원문_줄과_도구_시작_끝을_알린다(rig):
+    events = [INIT, _tool_use("t1", "Read", {"file_path": "a.py"}), _tool_result("t1"), _tool_use("t2", "Bash", {"command": "false"}), _tool_result("t2", True), done()]
+    seen = Seen()
+    r = rig.make([{"events": events}]).run("고쳐라", rig.tmp / "work", "haiku", "worker", max_turns=5, observer=seen)
+    assert r.ok and len(seen.lines) == len(events) and json.loads(seen.lines[0])["subtype"] == "init"
+    assert seen.tools == [("start", "t1", "Read", {"file_path": "a.py"}), ("end", "t1", True), ("start", "t2", "Bash", {"command": "false"}), ("end", "t2", False)]
+
+
+def test_관찰자가_고장_나도_작업은_끝난다(rig):
+    seen = Seen(broken=True)
+    r = rig.make([{"events": [INIT, _tool_use("t1", "Read", {}), _tool_result("t1"), done("끝")]}]).run("고쳐라", rig.tmp / "work", "haiku", "worker", max_turns=5, observer=seen)
+    assert r.ok and r.text == "끝" and len(seen.lines) == 4
+
+
+def test_관찰자_없이도_그대로_돈다(rig):
+    assert rig.make([{"events": [INIT, done()]}]).run("고쳐라", rig.tmp / "work", "haiku", "worker", max_turns=5).ok
+
+
+def test_토큰_사용량을_읽는다(rig):
+    usage = {"input_tokens": 10, "output_tokens": 20, "cache_read_input_tokens": 30, "cache_creation_input_tokens": 40}
+    r = rig.make([{"events": [INIT, done(usage=usage)]}]).run("고쳐라", rig.tmp / "work", "haiku", "worker", max_turns=5)
+    assert r.usage == {"input_tokens": 10, "output_tokens": 20, "cache_read_tokens": 30, "cache_write_tokens": 40}
+
+
+def test_토큰이_없으면_빈_사전이다(rig):
+    r = rig.make([{"events": [INIT, done()]}]).run("고쳐라", rig.tmp / "work", "haiku", "worker", max_turns=5)
+    assert r.usage == {}
+
+
+def test_허용되지_않은_도구로_멈출_때도_시작을_알린다(rig):
+    seen = Seen()
+    r = rig.make([{"events": [INIT, _tool_use("t1", "Bash", {"command": "ls"}), done()]}]).run("읽어라", rig.tmp / "work", "haiku", "reviewer", max_turns=5, observer=seen)
+    assert not r.ok and "허용되지 않은" in r.error and seen.tools[0][:3] == ("start", "t1", "Bash")
+
+
+def test_관찰자를_받는_작업자라고_표시한다():
+    assert CliWorker.accepts_observer is True
