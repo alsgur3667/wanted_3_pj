@@ -53,6 +53,14 @@ def gh_ready(repo: Path):
     return ready
 
 
+def link_issue(publish, number: int):
+    """PR 본문에 이슈를 잇는다. 완료한 작업만 병합할 때 이슈를 닫는다."""
+    def linked(branch: str, title: str, body: str) -> str:
+        head = f"Closes #{number}" if body.startswith("상태: 완료") else f"관련 이슈: #{number}"
+        return publish(branch, title, f"{head}\n\n{body}")
+    return linked
+
+
 def repo_slug(repo: Path) -> str | None:
     """origin 주소의 소유자/이름."""
     url = run_cmd(["git", "remote", "get-url", "origin"], cwd=repo, timeout=30).out.strip()
@@ -80,7 +88,8 @@ def make_night_runner(repo: Path, models: Models, home: Path, publish=None, work
     """이슈 하나를 끝 상태까지 돌리는 함수. 같은 승인으로 멈췄던 작업은 처음부터 하지 않고 이어 가고, 끝난 작업은 다시 돌리지 않는다."""
     def run(item: dict) -> dict:
         job_id = job_id_for(item, slug)
-        graph, job_dir = open_graph(job_id, repo, models, publish, home=home, worker=worker, test_cmd=test_cmd, ready=ready)
+        linked = link_issue(publish, item["number"]) if publish else None
+        graph, job_dir = open_graph(job_id, repo, models, linked, home=home, worker=worker, test_cmd=test_cmd, ready=ready)
         st = job_status(graph, job_id)
         if st.get("next") and not st.get("waiting"):
             resume_job(graph, job_id)
@@ -136,7 +145,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "night":
         return night(a, models)
     job_id = a.job_id or datetime.now().strftime("%Y%m%d-%H%M%S")
-    graph, job_dir = open_graph(job_id, a.repo, models, gh_draft_pr(a.repo) if a.publish else None)
+    graph, job_dir = open_graph(job_id, a.repo, models, gh_draft_pr(a.repo) if a.publish else None, ready=gh_ready(a.repo))
     try:
         if a.cmd == "run":
             run_job(graph, job_id, a.issue.read_text(encoding="utf-8"))

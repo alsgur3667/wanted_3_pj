@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from agent_host.jobs.__main__ import job_id_for, make_night_runner, repo_slug
+from agent_host.jobs import __main__ as cli
+from agent_host.jobs.__main__ import job_id_for, link_issue, make_night_runner, repo_slug
 from agent_host.jobs.cli_worker import LimitReached, WorkerResult
 from agent_host.jobs.steps import Models
 
@@ -106,3 +107,26 @@ def test_원격_주소에서_저장소_이름을_읽는다(tmp_path):
     git(tmp_path / "w", "init", "-q")
     git(tmp_path / "w", "remote", "add", "origin", "https://github.com/alsgur3667/wanted_3_pj.git")
     assert repo_slug(tmp_path / "w") == "alsgur3667/wanted_3_pj"
+
+
+def test_아침_승인_명령은_PR_초안을_푼다(repo, tmp_path, monkeypatch):
+    # 11/06 데모 앱: decide approve 가 끝났는데 PR 이 초안 그대로였다
+    home = tmp_path / "jobs"
+    monkeypatch.setenv("AGENT_JOBS_DIR", str(home))
+    readied = []
+    monkeypatch.setattr(cli, "gh_ready", lambda folder: lambda branch: readied.append(branch))
+    make_night_runner(repo, MODELS, home, worker=Worker())(ITEM)
+    job = job_id_for(ITEM, "")
+    assert cli.main(["decide", job, "approve", "--repo", str(repo)]) == 0
+    assert readied == [f"job/{job}"]
+
+
+def test_완료한_PR은_병합하면_이슈를_닫는다():
+    publish = link_issue(lambda branch, title, body: body, 5)
+    assert publish("b", "t", "상태: 완료\n시도 1회").startswith("Closes #5\n\n상태: 완료")
+
+
+def test_완료가_아닌_PR은_이슈를_닫지_않는다():
+    publish = link_issue(lambda branch, title, body: body, 5)
+    body = publish("b", "t", "상태: 포기\n시도 3회")
+    assert body.startswith("관련 이슈: #5\n\n상태: 포기") and "Closes" not in body
