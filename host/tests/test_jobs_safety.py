@@ -95,3 +95,16 @@ def test_비공개_기록_폴더를_막는다():
     deny = deny_rules(Path("C:/jobs/7"), Path("C:/Users/me"), private_dir=Path("C:/jobs/.job-private/7"))["permissions"]["deny"]
     assert "Read(//c/jobs/.job-private/7/**)" in deny and "Edit(//c/jobs/.job-private/7/**)" in deny
     assert "Bash(*.job-private*)" in deny
+
+
+def test_기록_폴더_전체를_막는다():
+    deny = deny_rules(Path("C:/A/AgentHost/jobs/7"), Path("C:/Users/me"), jobs_root=Path("C:/A/AgentHost/jobs"))["permissions"]["deny"]
+    for rule in ("Read(//c/A/AgentHost/jobs/**)", "Edit(//c/A/AgentHost/jobs/**)", "Bash(*.job-private*)", "Bash(*checkpoints.db*)", "Bash(*.job-key*)",
+                 "Bash(*AgentHost/jobs*)", "Bash(*AgentHost\\jobs*)", "Bash(*../jobs*)", "Bash(*..\\jobs*)", "Bash(*C:/A/AgentHost/jobs*)",
+                 "Bash(*C:\\A\\AgentHost\\jobs*)", "Bash(*/c/A/AgentHost/jobs*)"):
+        assert rule in deny, rule
+
+
+def test_옛_작업은_기록_폴더_전체를_막지_않는다():
+    deny = deny_rules(Path("C:/jobs/7"), Path("C:/Users/me"))["permissions"]["deny"]
+    assert not any("checkpoints.db" in x or x.startswith("Read(//c/jobs") for x in deny)

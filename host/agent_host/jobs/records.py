@@ -310,10 +310,10 @@ class JobRecords:
     """작업 하나의 기록. 비공개 기록은 publish_private 를 부를 때 작업 기록 폴더로 옮긴다."""
 
     def __init__(self, job_dir: Path, private_dir: Path, masker: Masker, transcript_limit: int = TRANSCRIPT_LIMIT,
-                 run_id: str | None = None, on_failure: Callable[[], None] | None = None):
+                 run_id: str | None = None, on_failure: Callable[[], None] | None = None, sealer=None):
         self.job_dir, self.private_dir = Path(job_dir), Path(private_dir)
         self.masker, self.transcript_limit = masker, transcript_limit
-        self.run_id, self.on_failure = run_id, on_failure
+        self.run_id, self.on_failure, self.sealer = run_id, on_failure, sealer
         self.failures = 0
         self.trace_id = self.job_dir.name
         self._opened: set[str] | None = None
@@ -321,6 +321,8 @@ class JobRecords:
     def _append(self, path: Path, text: str) -> bool:
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
+            if self.sealer and path.is_relative_to(self.private_dir):
+                text = self.sealer.seal(text)
             # CLI 의 JSON 에서 짝 없는 글자가 올 수 있다. 기록 때문에 멈추지 않는다
             with path.open("a", encoding="utf-8", errors="backslashreplace") as f:
                 f.write(text)
@@ -420,8 +422,16 @@ class JobRecords:
         try:
             clean = True
             for source in sorted(p for p in self.private_dir.rglob("*") if p.is_file()):
+                text = source.read_text(encoding="utf-8", errors="replace")
+                if self.sealer:
+                    try:
+                        text = self.sealer.open_lines(text)
+                    except ValueError:      # 열쇠가 다르면 지우지 않는다. 평문을 잃지 않게 남긴다
+                        self.note_failure()
+                        clean = False
+                        continue
                 # 파일마다 옮기는 즉시 지운다. 도중에 죽어 다시 불러도 겹치지 않고, 못 옮긴 것은 남는다
-                if self._append(self.job_dir / source.relative_to(self.private_dir), source.read_text(encoding="utf-8", errors="replace")):
+                if self._append(self.job_dir / source.relative_to(self.private_dir), text):
                     source.unlink()
                 else:
                     clean = False

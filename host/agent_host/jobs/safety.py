@@ -43,8 +43,12 @@ def _read_rules(path: Path, is_dir: bool) -> list[str]:
 PRIVATE_DIR_NAME = ".job-private"
 
 
-def deny_rules(job_dir: Path, home: Path, repo: Path | None = None, private_dir: Path | None = None) -> dict:
-    """홈의 인증 파일과 원본 저장소의 .env 를 막는다. job_dir 은 작업 기록 폴더로 작업자가 건드릴 일이 없다."""
+RECORD_WORDS = (PRIVATE_DIR_NAME, "checkpoints.db", ".job-key", "AgentHost/jobs", "AgentHost\\jobs", "../jobs", "..\\jobs")
+
+
+def deny_rules(job_dir: Path, home: Path, repo: Path | None = None, private_dir: Path | None = None, jobs_root: Path | None = None) -> dict:
+    """홈의 인증 파일과 원본 저장소의 .env 를 막는다. job_dir 은 작업 기록 폴더로 작업자가 건드릴 일이 없다.
+    jobs_root: 기록 폴더 전체. 체크포인트와 열쇠가 있다. 작업 폴더가 그 안에 있는 옛 작업에는 넘기지 않는다."""
     deny: list[str] = ["Read(**/.env)", "Read(**/.env.*)", "Edit(**/.env)", "Edit(**/.env.*)", "WebFetch", "WebSearch"]
     deny += [f"Bash({c}*)" for c in BLOCKED_COMMANDS]
     deny += [f"Bash(*{word}*)" for word in BLOCKED_IN_COMMAND]
@@ -54,6 +58,12 @@ def deny_rules(job_dir: Path, home: Path, repo: Path | None = None, private_dir:
         deny += _read_rules(Path(repo) / ".env", False)
     if private_dir is not None:     # 인수 시험이 든 호출의 기록
         deny += [*_read_rules(Path(private_dir), True), f"Bash(*{PRIVATE_DIR_NAME}*)"]
+    if jobs_root is not None:
+        root = Path(jobs_root)
+        forward = str(root).replace("\\", "/")
+        spellings = [forward, forward.replace("/", "\\"), rule_path(root).removeprefix("/")]
+        deny += _read_rules(root, True)
+        deny += [f"Bash(*{word}*)" for word in dict.fromkeys((*RECORD_WORDS, *spellings))]
     return {"permissions": {"deny": deny}}
 
 

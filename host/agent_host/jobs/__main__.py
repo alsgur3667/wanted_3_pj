@@ -31,6 +31,7 @@ from agent_host.jobs.graph import build_graph, decide, job_status, resume_job, r
 from agent_host.jobs.proc import run_cmd
 from agent_host.jobs.progress import ProgressLog
 from agent_host.jobs.queue import NIGHT_LIMIT, GhCli, run_night
+from agent_host.jobs.sealing import checkpoint_serde, load_sealer
 from agent_host.jobs.records import SUMMARY_LIMIT, JobRecords, RunRecords, crash_kind, default_masker, mark_dead_runs, private_dir_for
 from agent_host.jobs.report import write_report
 from agent_host.jobs.safety import deny_rules
@@ -38,6 +39,7 @@ from agent_host.jobs.steps import JobSteps, Models
 
 EXIT_LIMIT = 75
 HEARTBEAT_SEC = 15
+WORK_FOLDER = "job-work"
 
 
 def new_run_id() -> str:
@@ -89,12 +91,15 @@ def open_graph(job_id: str, repo: Path, models: Models, publish, home: Path | No
     job_dir = home / str(job_id)
     job_dir.mkdir(parents=True, exist_ok=True)
     private = private_dir_for(job_dir)
-    worker = worker or CliWorker(settings=deny_rules(job_dir, Path.home(), repo, private_dir=private))
+    legacy = (job_dir / "worktree" / ".git").exists()     # 작업 폴더가 기록 폴더 안에 있는 옛 작업
+    worker = worker or CliWorker(settings=deny_rules(job_dir, Path.home(), repo, private_dir=private, jobs_root=None if legacy else home))
+    sealer = load_sealer(home)
     records = JobRecords(job_dir, private, default_masker(extra=[str(Path(repo).resolve())]),
-                         run_id=run_records.id if run_records else None, on_failure=run_records.count_failure if run_records else None)
-    steps = JobSteps(repo, job_dir, str(job_id), worker, models, test_cmd=test_cmd, publish=publish, ready=ready, records=records)
+                         run_id=run_records.id if run_records else None, on_failure=run_records.count_failure if run_records else None, sealer=sealer)
+    steps = JobSteps(repo, job_dir, str(job_id), worker, models, test_cmd=test_cmd, publish=publish, ready=ready, records=records,
+                     work_dir=home.parent / WORK_FOLDER / str(job_id))
     conn = sqlite3.connect(home / "checkpoints.db", check_same_thread=False)
-    return build_graph(steps, SqliteSaver(conn), log=ProgressLog(job_dir, records=records)), job_dir
+    return build_graph(steps, SqliteSaver(conn, serde=checkpoint_serde(sealer)), log=ProgressLog(job_dir, records=records)), job_dir
 
 
 def make_night_runner(repo: Path, models: Models, home: Path, publish=None, worker=None, test_cmd=None, ready=None, slug: str = "", run_records=None):

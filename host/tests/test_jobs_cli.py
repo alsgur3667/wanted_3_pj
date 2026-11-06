@@ -11,7 +11,8 @@ from pathlib import Path
 import pytest
 
 from agent_host.jobs import __main__ as cli
-from agent_host.jobs.__main__ import end_status, job_id_for, link_issue, make_night_runner, repo_slug
+from agent_host.jobs.__main__ import end_status, job_id_for, link_issue, make_night_runner, open_graph, repo_slug
+from agent_host.jobs.graph import decide
 from agent_host.jobs.cli_worker import LimitReached, WorkerResult
 from agent_host.jobs.steps import Models
 
@@ -28,6 +29,7 @@ class Worker:
 
     def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
         self.calls.append(role)
+        self.cwds = [*getattr(self, "cwds", []), Path(cwd)]
         if role == "designer":
             if self.blocked:
                 return WorkerResult(True, "BLOCKED: 모르겠다")
@@ -65,7 +67,7 @@ def test_새_이슈를_돌려_끝_상태를_돌려준다(repo, tmp_path):
     run = make_night_runner(repo, MODELS, tmp_path / "jobs", worker=Worker())
     assert run(ITEM)["status"] == "done"
     job = job_id_for(ITEM, "")
-    assert git(tmp_path / "jobs" / job / "worktree", "branch", "--show-current") == f"job/{job}"
+    assert git(tmp_path / "job-work" / job / "tree", "branch", "--show-current") == f"job/{job}"
 
 
 def test_정보_부족을_돌려준다(repo, tmp_path):
@@ -171,3 +173,38 @@ def test_남은_이슈가_있으면_끝이_아니라_멈춘_실행이다():
     assert end_status({"limit_reset_at": None, "stopped": "", "left": [3]}) == "stopped"
     assert end_status({"limit_reset_at": 1, "stopped": "", "left": []}) == "stopped"
     assert end_status({"limit_reset_at": None, "stopped": "연속 실패", "left": []}) == "stopped"
+
+
+def test_모든_호출이_기록_폴더_밖에서_돈다(repo, tmp_path):
+    w = Worker()
+    home = tmp_path / "jobs"
+    make_night_runner(repo, MODELS, home, worker=w)(ITEM)
+    assert w.cwds and not any(c.resolve().is_relative_to(home.resolve()) for c in w.cwds)
+
+
+def test_체크포인트와_비공개_기록에_시험_글이_평문으로_없다(repo, tmp_path):
+    home = tmp_path / "jobs"
+    with pytest.raises(LimitReached):
+        make_night_runner(repo, MODELS, home, worker=Worker(limit_once=True))(ITEM)
+    private = [p for p in (home / ".job-private").rglob("*") if p.is_file()]
+    assert private
+    raw = b"".join(p.read_bytes() for p in [*private, *home.glob("checkpoints.db*")])
+    assert b"def test_" not in raw and "인수".encode() not in raw
+
+
+def test_암호화한_체크포인트로_이어_간다(repo, tmp_path):
+    home, w = tmp_path / "jobs", Worker(limit_once=True)
+    with pytest.raises(LimitReached):
+        make_night_runner(repo, MODELS, home, worker=w)(ITEM)
+    designs = w.calls.count("designer")
+    assert make_night_runner(repo, MODELS, home, worker=w)(ITEM)["status"] == "done"
+    assert w.calls.count("designer") == designs
+
+
+def test_승인하면_작업_폴더를_치운다(repo, tmp_path):
+    home = tmp_path / "jobs"
+    job = job_id_for(ITEM, "")
+    make_night_runner(repo, MODELS, home, worker=Worker())(ITEM)
+    graph, _ = open_graph(job, repo, MODELS, None, home=home, worker=Worker())
+    decide(graph, job, "approve")
+    assert not (tmp_path / "job-work" / job).exists()

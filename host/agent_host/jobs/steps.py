@@ -28,7 +28,7 @@ from agent_host.jobs.cli_worker import LimitReached
 from agent_host.jobs.graph import Acceptance, Arbitration, Check, Design, Submission
 from agent_host.jobs.proc import CmdResult, run_cmd, safe_env
 from agent_host.jobs.prompts import Prompt
-from agent_host.jobs.records import CallObserver, JobRecords, default_masker, private_dir_for
+from agent_host.jobs.records import CallObserver, JobRecords, default_masker, path_spellings, private_dir_for
 from agent_host.jobs.safety import check_after, forbidden_changes, remote_heads
 
 STATUS_WORDS = {"done": "완료", "gave_up": "포기", "needs_info": "정보 부족", "submit_failed": "제출 실패", "unsafe": "안전 검사 실패"}
@@ -44,6 +44,8 @@ PLAN_IN_PR = 4000
 NOTE_IN_PR = 600
 STEP_WORDS = {"test": "프로젝트 시험", "review": "리뷰", "qa": "인수 시험", "arbitrate": "인수 시험 판정"}
 ACCEPTANCE_TRIES = 2
+DIFF_TRACE_WORDS = (".job-private", "AgentHost/jobs", "AgentHost\\jobs", "AgentHost\\\\jobs")
+TRACE_WORDS = (*DIFF_TRACE_WORDS, "checkpoints.db", ".job-key", "../jobs", "..\\jobs", "..\\\\jobs")
 ARBITER_HINT = "\n이전 시험을 판정자가 틀렸다고 보았다. 같은 잘못을 하지 마라: "
 READ_ONLY_NOTE = "\n\n읽기 · 찾기 도구만 쓸 수 있다. 명령 실행 도구는 없다."
 ACCEPTANCE_REPAIRS = 2
@@ -109,13 +111,17 @@ def read_junit(path: Path) -> Junit:
 class JobSteps:
     def __init__(self, repo: Path, job_dir: Path, job_id: str, worker, models: Models, test_cmd: Sequence[str] | None = None,
                  publish: Callable[[str, str, str], str] | None = None, ready: Callable[[str], str] | None = None, max_turns: int = 40,
-                 test_timeout: float = 900, records: JobRecords | None = None):
+                 test_timeout: float = 900, records: JobRecords | None = None, work_dir: Path | None = None):
         self.repo, self.job_dir, self.job_id = Path(repo), Path(job_dir), str(job_id)
         self.worker, self.models = worker, models
         self.custom_test_cmd = list(test_cmd) if test_cmd else None
         self.publish, self.ready, self.max_turns, self.test_timeout = publish, ready, max_turns, test_timeout
         self.branch = f"job/{self.job_id}"
-        self.tree = self.job_dir / "worktree"
+        # 작업 폴더를 기록 폴더 밖에 둔다. 안에 두면 작업자가 상대 경로로 체크포인트 · 비공개 기록에 닿는다.
+        # 이미 안에 만들어 둔 옛 작업은 그대로 이어 간다
+        legacy = self.job_dir / "worktree"
+        self.work_dir = Path(work_dir) if work_dir and not (legacy / ".git").exists() else None
+        self.tree = self.work_dir / "tree" if self.work_dir else legacy
         self._mark = secrets.token_hex(6)   # 이슈 본문이 경계를 흉내 내지 못하게 프로세스마다 새로 만든다
         self.records = records or JobRecords(self.job_dir, private_dir_for(self.job_dir), default_masker())
         self._attempt = 0
@@ -264,7 +270,9 @@ class JobSteps:
     @contextmanager
     def _checkout(self, sha: str):
         """커밋을 새 폴더로 꺼낸다. 무시된 파일과 커밋하지 않은 변경이 없는 폴더다."""
-        folder = Path(tempfile.mkdtemp(prefix="chk", dir=self.job_dir))
+        root = self.work_dir or self.job_dir
+        root.mkdir(parents=True, exist_ok=True)
+        folder = Path(tempfile.mkdtemp(prefix="chk", dir=root))
         target = folder / "c"
         made = self._git("worktree", "add", "-q", "--detach", "--force", str(target), sha, cwd=self.repo)
         if made.rc != 0:
@@ -529,6 +537,29 @@ class JobSteps:
             lines += ["<details><summary>설계 계획</summary>", "", state["plan"][:PLAN_IN_PR], "", "</details>"]
         return self.records.masker.clean("\n".join(lines))
 
+    def _record_traces(self, base: str) -> list[str]:
+        """구현 호출과 변경 내용에서 기록 폴더를 건드린 흔적을 찾는다. 금지 규칙은 첫 번째 울타리일 뿐이다."""
+        if not self.work_dir:
+            return []
+        words = list(TRACE_WORDS)
+        parent = self.job_dir.parent
+        if not self.work_dir.resolve().is_relative_to(parent.resolve()):
+            words += [self.records.masker.clean(x) for x in path_spellings(parent)]
+        found = []
+        for row in _read_rows(self.job_dir / "calls.jsonl"):
+            if row.get("role") != "worker":
+                continue
+            try:
+                lines = (self.job_dir / "transcript" / f"{row.get('call')}.jsonl").read_text(encoding="utf-8", errors="replace").splitlines()
+            except OSError:
+                continue
+            if any("tool_use" in line and any(w in line for w in words) for line in lines):
+                found.append(f"작업자가 기록 폴더를 건드린 흔적: 호출 {row.get('call')}")
+        added = [x for x in self._git("diff", "--no-renames", f"{base}...HEAD").out.splitlines() if x.startswith("+")]
+        if any(w in x for x in added for w in DIFF_TRACE_WORDS):
+            found.append("변경 내용에 기록 폴더 경로가 있다")
+        return found
+
     def submit(self, state) -> Submission:
         status = state["status"]
         meta = self._meta()
@@ -542,7 +573,7 @@ class JobSteps:
                 lines.append(f"- 시험 뒤 커밋이 바뀌었다: QA {str(state.get('qa_sha'))[:7]} · 지금 {head[:7]}")
             stat = self._git("diff", "--stat", f"{base}...HEAD").out.strip()
             problems = check_after(self.repo, meta.get("base_main") or base, self.branch, meta.get("heads_before"))
-            bad = forbidden_changes(self.tree, base)
+            bad = forbidden_changes(self.tree, base) + self._record_traces(base)
             if problems or bad:
                 status = "unsafe"
                 lines += [f"- 안전 문제: {p}" for p in [*problems, *bad]]
@@ -583,5 +614,7 @@ class JobSteps:
         if answer in ("approve", "discard") and self.tree.exists():
             self._git("worktree", "remove", "--force", str(self.tree), cwd=self.repo)
             self._git("worktree", "prune", cwd=self.repo)
+            if self.work_dir:
+                shutil.rmtree(self.work_dir, ignore_errors=True)
         if answer == "discard":
             self._git("branch", "-D", self.branch, cwd=self.repo)

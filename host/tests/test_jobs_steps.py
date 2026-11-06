@@ -1006,3 +1006,53 @@ def test_깨진_진행_기록이_있어도_제출한다(world):
     (world["job"] / "progress.jsonl").write_text("{깨짐\n", encoding="utf-8")
     run_job(g, "7", ISSUE)
     assert job_status(g, "7")["status"] == "done"
+
+
+def _outside(world, worker, bodies=None):
+    steps = JobSteps(world["repo"], world["job"], "7", worker, Models("h", "h", "h", "h"), work_dir=world["tmp"] / "outside" / "7",
+                     publish=(lambda b, t, body: "https://example.invalid/pr/1"))
+    graph = build_graph(steps, SqliteSaver(sqlite3.connect(world["tmp"] / "ck6.db", check_same_thread=False)), log=ProgressLog(world["job"], records=steps.records))
+    return steps, graph
+
+
+def _seed_worker_call(world, command):
+    (world["job"] / "transcript").mkdir(parents=True)
+    (world["job"] / "calls.jsonl").write_text(json.dumps({"call": 99, "role": "worker", "step": "implement"}) + "\n", encoding="utf-8")
+    (world["job"] / "transcript" / "99.jsonl").write_text(
+        json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": command}}]}}) + "\n", encoding="utf-8")
+
+
+def test_밖의_작업_폴더에서_끝까지_돈다(world):
+    steps, g = _outside(world, FakeWorker())
+    run_job(g, "7", ISSUE)
+    assert job_status(g, "7")["status"] == "done"
+    assert (world["tmp"] / "outside" / "7" / "tree" / ".git").exists() and not (world["job"] / "worktree").exists()
+
+
+def test_옛_작업_폴더가_있으면_그대로_쓴다(world):
+    (world["job"] / "worktree").mkdir(parents=True)
+    (world["job"] / "worktree" / ".git").write_text("gitdir: x", encoding="utf-8")
+    steps, _ = _outside(world, FakeWorker())
+    assert steps.tree == world["job"] / "worktree"
+
+
+@pytest.mark.parametrize("command", ["cat ../../jobs/.job-private/7/prompts/1.txt", "sqlite3 checkpoints.db .dump", "type C:\\x\\AgentHost\\jobs\\7\\a"])
+def test_작업자가_기록_폴더를_건드린_흔적이_있으면_올리지_않는다(world, command):
+    _seed_worker_call(world, command)
+    _, g = _outside(world, FakeWorker())
+    run_job(g, "7", ISSUE)
+    st = job_status(g, "7")
+    assert st["status"] == "unsafe" and not st.get("url")
+
+
+def test_흔적_없는_작업자_호출은_통과한다(world):
+    _seed_worker_call(world, "python -m pytest -q")
+    _, g = _outside(world, FakeWorker())
+    run_job(g, "7", ISSUE)
+    assert job_status(g, "7")["status"] == "done"
+
+
+def test_변경_내용에_기록_폴더_흔적이_있으면_올리지_않는다(world):
+    _, g = _outside(world, FakeWorker(codes=(GOOD + "\n# ../AgentHost/jobs/.job-private\n",)))
+    run_job(g, "7", ISSUE)
+    assert job_status(g, "7")["status"] == "unsafe"
