@@ -15,7 +15,7 @@ const stageLabels = {
 
 const _stageOf = {'arbitrate': 'qa', 'prepare': 'design'};
 
-const _extraLabels = {'arbitrate': '판정', 'prepare': '준비'};   // 막대 칸이 아닌 단계
+const _extraLabels = {'arbitrate': '판정', 'prepare': '준비', 'integrate': '합치기'};   // 막대 칸이 아닌 단계. 합치기는 통합 브랜치를 쓰는 실행에서만 칸이 된다
 
 String stageLabel(String? step) => _extraLabels[step] ?? stageLabels[step] ?? step ?? '';
 
@@ -28,6 +28,7 @@ class StageBar extends StatelessWidget {
     required this.moving,
     required this.animation,
     this.showLabels = true,
+    this.integrating = false,
   });
 
   final List<String> done;
@@ -35,14 +36,21 @@ class StageBar extends StatelessWidget {
   final bool moving;
   final Animation<double> animation;
   final bool showLabels;
+  final bool integrating;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final now = _stageOf[current] ?? current;
+    final stages = <String, String>{
+      for (final entry in stageLabels.entries) ...{
+        if (integrating && entry.key == 'submit') 'integrate': _extraLabels['integrate']!,
+        entry.key: entry.value,
+      },
+    };
     return Row(
       children: [
-        for (final entry in stageLabels.entries) ...[
+        for (final entry in stages.entries) ...[
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

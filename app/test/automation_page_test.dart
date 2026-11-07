@@ -59,6 +59,8 @@ Future<AutomationController> pump(WidgetTester tester, FakeAutomation f, {Bright
 }
 
 void main() {
+  _integrationCases();
+
   testWidgets('도는 이슈마다 단계와 지금 도구가 보인다', (tester) async {
     await pump(tester, world());
     expect(find.text('일감 7'), findsWidgets);
@@ -380,3 +382,96 @@ extension on WidgetTester {
     }
   }
 }
+
+void _integrationCases() {
+  testWidgets('시작 전 이슈를 눌러도 터지지 않고 자세히로 가지 않는다', (tester) async {
+    final f = world(issues: [
+      {...issue(8, 'job-8', 'queued'), 'job': null, 'after': [7], 'attempts': 0, 'started_at': null},
+    ]);
+    final c = await pump(tester, f, still: true);
+    await c.open();
+    await tester.pump();
+    await tester.tap(find.textContaining('#7 합친 뒤 시작').first);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('자동화 작업'), findsOneWidget);
+  });
+
+  testWidgets('대기 이슈가 대기 열에 앞 이슈와 함께 보인다', (tester) async {
+    final f = world(issues: [
+      {...issue(8, 'job-8', 'queued'), 'job': null, 'after': [7], 'attempts': 0, 'started_at': null},
+    ]);
+    final c = await pump(tester, f, still: true);
+    await c.open();
+    await tester.pump();
+    expect(find.textContaining('#7 합친 뒤 시작'), findsWidgets);
+  });
+
+  testWidgets('합치기 단계가 막대에 보인다', (tester) async {
+    final f = world(issues: [
+      {...issue(7, 'job-7', 'running', step: 'integrate', now: '통합 브랜치에 합쳐 시험하는 중', done: ['design', 'acceptance', 'implement', 'test', 'review', 'qa']), 'integrating': true},
+    ]);
+    final c = await pump(tester, f, still: true);
+    await c.open();
+    await tester.pump();
+    expect(find.text('합치기'), findsWidgets);
+    expect(find.textContaining('통합 브랜치에 합쳐 시험하는 중'), findsWidgets);
+  });
+
+  testWidgets('옛 실행은 합치기 칸과 통합 줄을 보이지 않는다', (tester) async {
+    final c = await pump(tester, world(), still: true);
+    await c.open();
+    await tester.pump();
+    expect(find.text('합치기'), findsNothing);
+    expect(find.byKey(const Key('integration-line')), findsNothing);
+  });
+
+  testWidgets('통합 줄이 합친 수와 맡은 수와 지금 합치는 이슈를 보인다', (tester) async {
+    final f = world();
+    f.run!['integration'] = {'branch': 'auto/r1', 'merged': [5, 6], 'merging': 7, 'total': 4, 'pr': null};
+    final c = await pump(tester, f, still: true);
+    await c.open();
+    await tester.pump();
+    final line = find.byKey(const Key('integration-line'));
+    expect(line, findsOneWidget);
+    expect(find.descendant(of: line, matching: find.textContaining('auto/r1')), findsOneWidget);
+    expect(find.descendant(of: line, matching: find.textContaining('2 / 4')), findsOneWidget);
+    expect(find.descendant(of: line, matching: find.textContaining('#7')), findsOneWidget);
+  });
+
+  testWidgets('통합 줄이 PR 과 먼저 볼 문제를 보인다', (tester) async {
+    final f = world();
+    f.run!['integration'] = {'branch': 'auto/r1', 'merged': [5], 'merging': null, 'total': 1, 'pr': 'https://example.invalid/pull/3', 'final_failed': ['이슈 #5 실패'], 'review': '표에 키가 없다', 'main_conflict': false};
+    final c = await pump(tester, f, still: true);
+    await c.open();
+    await tester.pump();
+    final line = find.byKey(const Key('integration-line'));
+    expect(find.descendant(of: line, matching: find.textContaining('pull/3')), findsOneWidget);
+    expect(find.descendant(of: line, matching: find.textContaining('확인할 문제 2')), findsOneWidget);
+  });
+
+  testWidgets('건너뛴 이슈가 내가 볼 것에 이유와 보인다', (tester) async {
+    final f = world(issues: [
+      {...issue(8, 'job-8', 'skipped'), 'job': null, 'status': 'skipped', 'reason': '앞 이슈 #7 이 완료되지 않았다', 'attempts': 0, 'started_at': null},
+    ]);
+    final c = await pump(tester, f, still: true);
+    await c.open();
+    await tester.pump();
+    expect(find.textContaining('건너뜀'), findsWidgets);
+    expect(find.textContaining('앞 이슈 #7'), findsWidgets);
+    await tester.runAsync(() => c.setView('b'));
+    await tester.pump();
+    expect(find.descendant(of: find.byKey(const Key('board-column-2')), matching: find.textContaining('일감 8')), findsOneWidget);
+  });
+
+  testWidgets('좁은 창에서도 통합 줄이 넘치지 않는다', (tester) async {
+    final f = world();
+    f.run!['integration'] = {'branch': 'auto/20261107-032637-b30f', 'merged': [5, 6], 'merging': 7, 'total': 8, 'pr': 'https://github.com/o/r/pull/123', 'final_failed': ['x'], 'review': '', 'main_conflict': true};
+    final c = await pump(tester, f, still: true);
+    tester.view.physicalSize = const Size(700, 800);
+    await c.open();
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+}
+

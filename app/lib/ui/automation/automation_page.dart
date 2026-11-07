@@ -49,6 +49,7 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
   }
 
   void _openJob(Map<String, dynamic> issue) {
+    if (issue['job'] == null) return;     // 시작 전 이슈에는 볼 기록이 없다
     setState(() {
       _openNumber = (issue['number'] as num).toInt();
       _openTitle = issue['title'] as String? ?? '';
@@ -145,6 +146,8 @@ class _Now extends StatelessWidget {
                 ],
               ),
             ),
+            if (run?['integration'] is Map)
+              _IntegrationLine(data: (run!['integration'] as Map).cast<String, dynamic>()),
             if (ctrl.disconnected)
               _Banner(color: c.danger, text: '호스트에 연결되지 않았어요. 작업은 따로 돌기 때문에 계속되고 있을 수 있어요. 다시 연결되면 이어서 보여 드려요.'),
             if (dead)
@@ -242,6 +245,39 @@ class _Empty extends StatelessWidget {
   }
 }
 
+/// 통합 브랜치 진행: 브랜치, 합친 수, 지금 합치는 이슈, 초안 PR, 먼저 볼 문제 수
+class _IntegrationLine extends StatelessWidget {
+  const _IntegrationLine({required this.data});
+
+  final Map<String, dynamic> data;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final merged = ((data['merged'] as List?) ?? const []).length;
+    final problems = ((data['final_failed'] as List?) ?? const []).length +
+        ((data['review'] as String?)?.isNotEmpty == true ? 1 : 0) +
+        (data['main_conflict'] == true ? 1 : 0) +
+        ((data['error'] as String?)?.isNotEmpty == true ? 1 : 0);
+    Widget word(String text, {Color? color}) => Text(text, style: TextStyle(fontSize: 13, color: color ?? c.muted));
+    return Padding(
+      key: const Key('integration-line'),
+      padding: const EdgeInsets.fromLTRB(28, 0, 28, 10),
+      child: Wrap(
+        spacing: 14,
+        runSpacing: 4,
+        children: [
+          word('통합 브랜치 ${data['branch'] ?? ''}'),
+          word('합친 이슈 $merged / ${data['total'] ?? merged}', color: c.text),
+          if (data['merging'] != null) word('#${data['merging']} 합치는 중', color: c.text),
+          if (data['pr'] != null) SelectableText('${data['pr']}', style: TextStyle(fontSize: 13, color: c.text)),
+          if (problems > 0) word('확인할 문제 $problems', color: c.danger),
+        ],
+      ),
+    );
+  }
+}
+
 List<Map<String, dynamic>> _inState(List<Map<String, dynamic>> issues, List<String> states) => issues.where((e) => states.contains(e['state'])).toList();
 
 class _ListView extends StatelessWidget {
@@ -254,14 +290,20 @@ class _ListView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final running = _inState(issues, ['running', 'queued']);
-    final mine = _inState(issues, ['waiting', 'blocked']);
+    final queued = _inState(issues, ['queued']);
+    final notStarted = queued.where((e) => e['job'] == null).toList();     // 맡았으나 작업을 시작하기 전
+    final running = [..._inState(issues, ['running']), ...queued.where((e) => e['job'] != null)];
+    final mine = _inState(issues, ['waiting', 'blocked', 'skipped']);
     final done = _inState(issues, ['done']);
     return ListView(
       padding: const EdgeInsets.fromLTRB(28, 4, 28, 28),
       children: [
         _Section(title: alive ? '지금 하는 일' : '하던 일', count: running.length),
         for (final e in running) _RunningCard(issue: e, alive: alive, flow: flow, onOpen: onOpen),
+        if (notStarted.isNotEmpty) ...[
+          _Section(title: '대기', count: notStarted.length),
+          for (final e in notStarted) _SmallCard(issue: e, flow: flow, onOpen: onOpen),
+        ],
         if (mine.isNotEmpty) ...[
           _Section(title: '내가 볼 것', count: mine.length),
           for (final e in mine) _SmallCard(issue: e, flow: flow, onOpen: onOpen),
@@ -322,7 +364,7 @@ class _BoardView extends StatelessWidget {
           children: [
             column(0, '대기', _inState(issues, ['queued']), (e) => _SmallCard(issue: e, flow: flow, onOpen: onOpen)),
             column(1, '진행 중', _inState(issues, ['running']), (e) => _RunningCard(issue: e, alive: alive, flow: flow, onOpen: onOpen, compact: true)),
-            column(2, '내가 볼 것', _inState(issues, ['waiting', 'blocked']), (e) => _SmallCard(issue: e, flow: flow, onOpen: onOpen)),
+            column(2, '내가 볼 것', _inState(issues, ['waiting', 'blocked', 'skipped']), (e) => _SmallCard(issue: e, flow: flow, onOpen: onOpen)),
             column(3, '끝남', _inState(issues, ['done']), (e) => _SmallCard(issue: e, flow: flow, onOpen: onOpen)),
           ],
         );
@@ -399,6 +441,7 @@ class _RunningCard extends StatelessWidget {
             moving: moving,
             animation: flow,
             showLabels: !compact,
+            integrating: issue['integrating'] == true,
           ),
           const SizedBox(height: 8),
           Text(
@@ -430,7 +473,14 @@ class _SmallCard extends StatelessWidget {
       'needs_info' => '정보 부족',
       'unsafe' => '안전 검사 실패',
       'submit_failed' => '제출 실패',
+      'skipped' => '건너뜀',
       _ => '대기',
+    };
+    final after = ((issue['after'] as List?) ?? const []).cast<num>();
+    final line = switch (status) {
+      'skipped' => '$word · ${issue['reason'] ?? ''}',
+      null when after.isNotEmpty => after.map((n) => '#$n').join(' · ') + ' 합친 뒤 시작',
+      _ => ((issue['attempts'] as num?) ?? 0) > 0 ? '$word · 시도 ${issue['attempts']}' : word,
     };
     return _CardShell(
       onTap: () => onOpen(issue),
@@ -439,7 +489,7 @@ class _SmallCard extends StatelessWidget {
         children: [
           _Title(issue: issue),
           const SizedBox(height: 4),
-          Text(((issue['attempts'] as num?) ?? 0) > 0 ? '$word · 시도 ${issue['attempts']}' : word, style: TextStyle(fontSize: 12.5, color: status == 'done' || status == null ? c.muted : c.danger)),
+          Text(line, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: status == 'done' || status == null ? c.muted : c.danger)),
         ],
       ),
     );
