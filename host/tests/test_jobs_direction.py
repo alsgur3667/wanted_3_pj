@@ -91,3 +91,97 @@ def test_wait_notice_and_status(tmp_path):
     assert again.data["status"] == "running"
     assert again.data["notices"][-1]["text"] == "#3 본문이 바뀌어 건너뜀"
     assert os.path.exists(d.dir / "direction.json")
+
+
+# ---------- Task 3: 이슈 만들기 ----------
+
+from agent_host.jobs.direction import body_hash, publish_chunk, retire  # noqa: E402
+from agent_host.jobs.intake import Verdict  # noqa: E402
+from agent_host.jobs.queue import DIRECTION  # noqa: E402
+
+GOOD = "## 만들 것\n무엇\n\n## 확인 방법\n시험"
+
+
+class Gh:
+    def __init__(self, fail_on=None, authors=None):
+        self.created, self.comments, self.closed, self.labels = [], [], [], []
+        self.fail_on, self.authors, self.next = fail_on, authors or {}, 100
+
+    def create_issue(self, repo, title, body, labels):
+        if self.fail_on is not None and len(self.created) == self.fail_on:
+            self.fail_on = None
+            raise RuntimeError("gh 실패: 연결 끊김")
+        self.next += 1
+        self.created.append({"number": self.next, "title": title, "body": body, "labels": labels})
+        return self.next
+
+    def open_issues(self, repo):
+        return [{"number": n, "title": f"열린 {n}"} for n in self.authors]
+
+    def issue(self, repo, number):
+        return {"number": number, "title": f"열린 {number}", "body": "", "labels": [], "author": self.authors.get(number, "me")}
+
+    def comment(self, repo, number, text):
+        self.comments.append((number, text))
+
+    def close_issue(self, repo, number):
+        self.closed.append(number)
+
+    def set_labels(self, repo, number, add=(), remove=()):
+        self.labels.append((number, tuple(add), tuple(remove)))
+
+
+def planned(tmp_path, keys=("a", "b")):
+    d = make(tmp_path)
+    d.data["chunks"] = [{"n": 1, "title": "t", "goal": "g", "done_when": "d", "result": None}]
+    d.data["issues"] = [{"key": k, "chunk": 1, "title": f"이슈 {k}", "body": GOOD, "after": [], "number": None, "body_hash": None, "retry_of": None, "state": "planned"}
+                        for k in keys]
+    d.save()
+    return d
+
+
+def passing(draft, open_issues):
+    return Verdict(True)
+
+
+def test_publish_creates_with_label_and_hash(tmp_path):
+    d, gh = planned(tmp_path), Gh()
+    rows = publish_chunk(gh, d, 1, "me", passing)
+    assert [r["number"] for r in rows] == [101, 102]
+    assert all(c["labels"] == [DIRECTION] for c in gh.created)
+    assert f"id={d.id}" in gh.created[0]["body"] and "key=a" in gh.created[0]["body"]
+    again = Direction.load(tmp_path / "home", d.id)
+    assert again.data["issues"][0]["body_hash"] == body_hash(gh.created[0]["body"])
+    assert again.data["issues"][0]["state"] == "ready"
+
+
+def test_publish_resumes_without_duplicates(tmp_path):
+    d, gh = planned(tmp_path), Gh(fail_on=1)
+    with pytest.raises(RuntimeError):
+        publish_chunk(gh, d, 1, "me", passing)
+    d2 = Direction.load(tmp_path / "home", d.id)
+    publish_chunk(gh, d2, 1, "me", passing)
+    assert [c["title"] for c in gh.created] == ["이슈 a", "이슈 b"]
+
+
+def test_duplicate_of_mine_reuses_number(tmp_path):
+    d, gh = planned(tmp_path, ("a",)), Gh(authors={7: "me"})
+    rows = publish_chunk(gh, d, 1, "me", lambda draft, open_issues: Verdict(False, "중복", 7))
+    assert rows[0]["number"] == 7 and gh.created == []
+    assert (7, (DIRECTION,), ()) in gh.labels
+
+
+def test_duplicate_of_others_is_dropped_with_notice(tmp_path):
+    d, gh = planned(tmp_path, ("a",)), Gh(authors={7: "teammate"})
+    rows = publish_chunk(gh, d, 1, "me", lambda draft, open_issues: Verdict(False, "중복", 7))
+    assert rows == []
+    assert gh.created == [] and gh.labels == [] and gh.comments == []
+    assert d.data["issues"][0]["state"] == "dropped"
+    assert "#7 이 이미 다룬다" in d.data["notices"][-1]["text"]
+
+
+def test_retire_comments_and_closes(tmp_path):
+    d, gh = planned(tmp_path, ("a",)), Gh()
+    d.data["issues"][0]["number"] = 5
+    retire(gh, d, "a", 9)
+    assert gh.comments == [(5, "#9 으로 다시 썼다")] and gh.closed == [5]

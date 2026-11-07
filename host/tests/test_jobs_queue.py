@@ -710,3 +710,38 @@ def test_맡은_기록은_저장소별이다(tmp_path):
     again = []
     run_night(a, "o/a", ME, lambda job: again.append(job) or "done", tmp_path)
     assert "A 저장소" in again[0]["text"]
+
+
+# ---------- 11/08 방향: 방향 기록에서 고른 이슈 ----------
+
+from agent_host.jobs.direction import body_hash  # noqa: E402
+from agent_host.jobs.queue import DIRECTION  # noqa: E402
+
+
+def chosen_issue(number, body="본문"):
+    return {**issue(number, labels=[DIRECTION], body=body), "approver": None}
+
+
+def chosen(gh, *numbers):
+    return [{"number": n, "title": gh.issues[n]["title"], "body_hash": body_hash(gh.issues[n]["body"]), "approved_at": "dir-1"} for n in numbers]
+
+
+def test_chosen_skips_label_selection(tmp_path):
+    gh = FakeGitHub([chosen_issue(1), chosen_issue(2), issue(3)])
+    run = runner()
+    report = run_night(gh, "o/r", ME, run, tmp_path, chosen=chosen(gh, 1, 2))
+    assert [c["number"] for c in run.calls] == [1, 2]
+    assert [r["number"] for r in report["done"]] == [1, 2]
+    assert (1, (RUNNING,), (DIRECTION,)) in gh.labels
+    assert run.calls[0]["approved_at"] == "dir-1"
+
+
+def test_chosen_body_change_skips_only_that_issue(tmp_path):
+    gh = FakeGitHub([chosen_issue(1), chosen_issue(2)])
+    picks = chosen(gh, 1, 2)
+    gh.issues[1]["body"] = "누가 고침"
+    run = runner()
+    report = run_night(gh, "o/r", ME, run, tmp_path, chosen=picks)
+    assert [c["number"] for c in run.calls] == [2]
+    assert report["skipped"][0]["number"] == 1 and report["skipped"][0]["reason"] == "본문이 바뀌었다"
+    assert not [x for x in gh.labels if x[0] == 1]

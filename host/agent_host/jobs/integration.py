@@ -400,8 +400,9 @@ def _pr_body(integration: Integration, issues: list[dict], left: list[dict], res
 
 def finish_integration(integration: Integration, issues: list[dict], left: list[dict], project_tests: Callable, run_acceptance: Callable,
                        load_acceptance: Callable[[str], str], review: Callable[[str, Path], str], publish: Callable[[str, str, str], str] | None,
-                       clean: Callable[[str], str] = lambda text: text) -> dict:
-    """최종 시험과 통합 리뷰 뒤 초안 PR 하나를 연다. 병합은 하지 않는다."""
+                       clean: Callable[[str], str] = lambda text: text, preface: str = "", publish_pr: bool = True) -> dict:
+    """최종 시험과 통합 리뷰 뒤 초안 PR 하나를 연다. 병합은 하지 않는다.
+    preface 는 PR 본문 맨 위 글이다. publish_pr 이 거짓이면 시험과 리뷰만 하고 브랜치를 열어 둔다(«끝에 하나»의 중간 덩어리)."""
     result: dict = {"url": "", "final_failed": [], "review": "", "main_conflict": False, "notes": [], "error": ""}
     if not integration.merged:
         integration.mark_closed()
@@ -422,11 +423,12 @@ def finish_integration(integration: Integration, issues: list[dict], left: list[
         result["review"] = review(summary, integration.folder())
     except Exception as e:  # noqa: BLE001 — 리뷰를 못 해도 PR 은 연다
         result["review"] = f"통합 리뷰를 하지 못했다: {str(e)[:200]}"
-    if publish is None:
+    if publish is None or not publish_pr:
         return result
     title = f"[자동화] 이슈 {len(integration.merged)}개를 합쳤다: {integration.branch}"
     try:
-        url = publish(integration.branch, title, clean(_pr_body(integration, issues, left, result))) or ""
+        body = _pr_body(integration, issues, left, result)
+        url = publish(integration.branch, title, clean(f"{preface}\n\n{body}" if preface else body)) or ""
     except Exception as e:  # noqa: BLE001
         url = f"(PR 을 열지 못함: {str(e)[:200]})"
     if url.startswith("http"):
@@ -466,8 +468,9 @@ def _resume(repo: Path, home: Path, slug: str, run_id: str, data: dict) -> Integ
     return Integration(repo, home, slug, run_id, data)
 
 
-def open_integration(repo: Path, home: Path, slug: str, run_id: str) -> Integration:
-    """이어 갈 브랜치가 있으면 잇고, 없으면 지금 main 을 기준으로 정한다. 원격에는 첫 합치기 때 올린다."""
+def open_integration(repo: Path, home: Path, slug: str, run_id: str, start: str | None = None, branch: str | None = None) -> Integration:
+    """이어 갈 브랜치가 있으면 잇고, 없으면 지금 main(또는 start 커밋)을 기준으로 정한다. 원격에는 첫 합치기 때 올린다.
+    start · branch 는 방향의 덩어리가 앞 덩어리 끝에서 이어 가거나 방향 브랜치를 쓸 때 준다(11/08)."""
     repo, home = Path(repo), Path(home)
     path = state_path(home, slug)
     if path.exists():
@@ -477,7 +480,7 @@ def open_integration(repo: Path, home: Path, slug: str, run_id: str) -> Integrat
     fetched = _git(repo, "fetch", "-q", "origin", "main")
     if fetched.rc != 0:
         raise RuntimeError(f"원격 main 을 가져오지 못했다: {fetched.err[:300]}")
-    base = _git(repo, "rev-parse", "origin/main").out.strip()
-    data = {"state": "open", "branch": f"auto/{run_id}", "base": base, "tip": base, "baseline_failed": [], "baseline_done": False, "merged": [], "jobs": [], "pending": None, "pr": None}
+    base = start or _git(repo, "rev-parse", "origin/main").out.strip()
+    data = {"state": "open", "branch": branch or f"auto/{run_id}", "base": base, "tip": base, "baseline_failed": [], "baseline_done": False, "merged": [], "jobs": [], "pending": None, "pr": None}
     save_state(home, slug, data)
     return Integration(repo, home, slug, run_id, data)

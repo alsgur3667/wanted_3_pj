@@ -616,3 +616,39 @@ def test_빼면_남는_시험이_없으면_확인하지_못한_것이다(world):
     integ.waive("a", ["test_rows"], 2, "이유")
     only = lambda code, folder: Junit(1, ("test_rows",), 0) if code == "code-a" else Junit(1, (), 0)
     assert not merge(integ, 2, "c", c, acceptance=only).ok
+
+
+# ---------- 11/08 방향: 출발점 · 이름 · 머리말 · PR 없이 끝내기 ----------
+
+def test_open_integration_from_start_commit(world):
+    first = git(world["repo"], "rev-parse", "HEAD")
+    (world["repo"] / "n.txt").write_text("n", encoding="utf-8")
+    git(world["repo"], "add", ".")
+    git(world["repo"], "commit", "-qm", "next")
+    git(world["repo"], "push", "-q", "origin", "main")
+    integ = open_integration(world["repo"], world["home"], SLUG, "r1", start=first)
+    assert integ.base == first and integ.tip() == first
+
+
+def test_open_integration_named_branch(world):
+    integ = open_integration(world["repo"], world["home"], SLUG, "r1", branch="auto/dir-abc")
+    assert integ.branch == "auto/dir-abc"
+
+
+def test_finish_preface_on_top(world):
+    integ = _two_merged(world)
+    bodies = []
+    finish_integration(integ, list(ISSUES), [], no_tests, pass_acceptance, lambda j: f"code-{j}", lambda t, f: "",
+                       lambda b, t, body: bodies.append(body) or "https://example.invalid/pull/9", preface="앞 PR #8 을 먼저, merge 방식으로 병합하세요")
+    assert bodies[0].startswith("앞 PR #8 을 먼저, merge 방식으로 병합하세요")
+
+
+def test_finish_without_pr_keeps_open(world):
+    integ = _two_merged(world)
+    called = []
+    result = finish_integration(integ, list(ISSUES), [], no_tests, pass_acceptance, lambda j: f"code-{j}", lambda t, f: called.append("review") or "",
+                                lambda b, t, body: called.append("publish") or "x", publish_pr=False)
+    assert called == ["review"] and result["url"] == ""
+    assert state(world)["state"] == "open"
+    again = open_integration(world["repo"], world["home"], SLUG, "r2")
+    assert again.branch == "auto/r1" and len(again.merged) == 2

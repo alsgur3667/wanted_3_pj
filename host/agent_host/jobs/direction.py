@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import secrets
@@ -12,6 +13,7 @@ import shutil
 import threading
 import time
 from datetime import datetime
+from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
@@ -154,3 +156,58 @@ def list_directions(home: Path) -> list[str]:
     if not folder.exists():
         return []
     return sorted((p.name for p in folder.iterdir() if (p / "direction.json").exists()), reverse=True)
+
+
+# ---------- 이슈 만들기(11/08 설계 «총괄» 코드 검사 · «권한 경계») ----------
+
+def body_hash(text: str) -> str:
+    """GitHub 가 줄바꿈을 바꿔 돌려줘도 같은 본문으로 본다."""
+    return hashlib.sha256((text or "").replace("\r\n", "\n").strip().encode("utf-8")).hexdigest()
+
+
+def _footer(direction: Direction, row: dict) -> str:
+    return (f"\n\n<!-- auto-direction id={direction.id} chunk={row['chunk']} key={row['key']}"
+            f" retry_of={row.get('retry_of') or ''} -->")
+
+
+def publish_chunk(gh, direction: Direction, chunk: int, me: str, review: Callable) -> list[dict]:
+    """이 덩어리 이슈 중 아직 번호가 없는 것만 만든다. 하나 만들 때마다 기록해 끊겨도 같은 이슈를 두 번 만들지 않는다.
+    review(draft, open_issues) 는 intake.review_draft 를 감싼 것이다. 중복 신호만 쓴다. 범위 · 정보 판단은 총괄 계획 검사가 이미 했다."""
+    from agent_host.jobs.queue import DIRECTION     # queue 가 이 모듈을 import 한다
+    repo = direction.data["slug"]
+    open_issues = None
+    for row in direction.issues_of(chunk):
+        if row.get("number") or row.get("state") == "dropped":
+            continue
+        if open_issues is None:
+            open_issues = gh.open_issues(repo)
+        verdict = review({"title": row["title"], "body": row["body"]}, open_issues)
+        dup = getattr(verdict, "duplicate_of", None)
+        if not verdict.passed and dup:
+            other = gh.issue(repo, dup)
+            if other.get("author") == me:
+                gh.set_labels(repo, dup, add=[DIRECTION])
+                row.update(number=dup, body_hash=body_hash(other.get("body") or ""), state="ready", reused=True)
+                direction.save()
+                direction.event("issue_reused", note=f"#{dup} {row['title'][:80]}", chunk=chunk)
+                continue
+            row["state"] = "dropped"
+            direction.save()
+            direction.notice(f"«{row['title']}» 는 #{dup} 이 이미 다룬다. 다른 사람이 연 이슈라 가져다 쓰지 않았다")
+            continue
+        body = row["body"] + _footer(direction, row)
+        number = gh.create_issue(repo, row["title"], body, [DIRECTION])
+        row.update(number=number, body_hash=body_hash(body), state="ready")
+        direction.save()
+        direction.event("issue_created", note=f"#{number} {row['title'][:80]}", chunk=chunk)
+    return [r for r in direction.issues_of(chunk) if r.get("number") and r.get("state") != "dropped"]
+
+
+def retire(gh, direction: Direction, key: str, new_number: int) -> None:
+    """다시 쓴 이슈의 원래 이슈를 닫는다."""
+    row = next(i for i in direction.data["issues"] if i["key"] == key)
+    repo = direction.data["slug"]
+    gh.comment(repo, row["number"], f"#{new_number} 으로 다시 썼다")
+    gh.close_issue(repo, row["number"])
+    row["state"] = "retired"
+    direction.save()

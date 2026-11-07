@@ -17,11 +17,13 @@ from datetime import datetime
 from pathlib import Path
 
 from agent_host.jobs.cli_worker import LimitReached
+from agent_host.jobs.direction import body_hash
 from agent_host.jobs.integration import IntegrationDiverged, RetryLater
 from agent_host.jobs.proc import run_cmd
 
 PROPOSED, APPROVED, RUNNING, WAITING, BLOCKED = "ai:제안", "ai:승인", "ai:진행중", "ai:확인대기", "ai:막힘"
-ALL_LABELS = (PROPOSED, APPROVED, RUNNING, WAITING, BLOCKED)
+DIRECTION = "ai:방향"     # 방향에서 나온 이슈. 실행기는 이 라벨이 아니라 방향 기록으로 이슈를 고른다(11/08 설계 «권한 경계»)
+ALL_LABELS = (PROPOSED, APPROVED, RUNNING, WAITING, BLOCKED, DIRECTION)
 NIGHT_LIMIT = 10
 READ_RETRY_WAITS = (5, 30, 120)
 NOT_REPEATABLE = (("issue", "comment"), ("issue", "create"), ("pr", "comment"), ("pr", "create"))     # 반영된 뒤 응답만 끊겼으면 다시 보낼 때 둘이 된다
@@ -125,11 +127,14 @@ def _normalize(result) -> dict:
 def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_dir: Path, limit: int = NIGHT_LIMIT,
               until: float | None = None, clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep,
               on_event: Callable[..., None] | None = None, parallel: int = 1, after: dict[int, set[int]] | None = None,
-              merged: set[int] | None = None, on_plan: Callable[[list[dict]], None] | None = None) -> dict:
+              merged: set[int] | None = None, on_plan: Callable[[list[dict]], None] | None = None,
+              chosen: list[dict] | None = None, should_stop: Callable[[], bool] | None = None) -> dict:
     """runner(이슈) 는 끝 상태(문자열이나 status · detail · url 사전)를 돌려준다. 사용 한도면 LimitReached 를 낸다.
     until(유닉스 초) 전에 한도가 풀리면 기다렸다 이어 가고, 아니면 멈춘다.
     parallel 개까지 함께 돌린다. runner 만 작업 스레드에서 돌고, GitHub · 보고 · running.json 은 이 스레드만 고친다.
-    after 는 {이슈: 앞 이슈들}, merged 는 지난 실행에서 이미 합친 이슈다."""
+    after 는 {이슈: 앞 이슈들}, merged 는 지난 실행에서 이미 합친 이슈다.
+    chosen 은 방향 기록에서 고른 이슈({number, title, body_hash, approved_at})다. 주면 승인 라벨 대신 본문 해시로 바뀌었는지 본다(11/08).
+    should_stop 이 참이면 새 이슈를 시작하지 않는다(사람의 멈춤 요청)."""
     state_dir = Path(state_dir)
     (state_dir / "reports").mkdir(parents=True, exist_ok=True)
     report_path = state_dir / "reports" / f"{datetime.now():%Y-%m-%d-%H%M%S}.md"
@@ -184,7 +189,7 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
             running.pop(number)
     save_running()
 
-    picked, skipped = select_approved(gh, repo, me)
+    picked, skipped = (list(chosen), []) if chosen is not None else select_approved(gh, repo, me)
     for item in skipped:
         if item.pop("changed", False):
             block_changed(item["number"])
@@ -213,6 +218,16 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
         if now is None:     # 끊긴 것과 취소된 것은 다르다. 승인을 그대로 두어 다음 실행이 처리한다
             report["left"].append(number)
             return None
+        if chosen is not None:     # 방향의 이슈: 만들 때의 본문과 같아야 한다
+            if body_hash(now.get("body") or "") != item["body_hash"]:
+                report["skipped"].append({"number": number, "title": item["title"], "reason": "본문이 바뀌었다"})
+                _write_report(report_path, repo, report)
+                return None
+            job = {"number": number, "title": now["title"], "text": f"{now['title']}\n\n{now.get('body') or ''}", "approved_at": item["approved_at"]}
+            running[str(number)] = job
+            save_running()
+            safely(lambda: gh.set_labels(repo, number, add=[RUNNING], remove=[DIRECTION]), f"#{number} 라벨")
+            return job
         if APPROVED not in now.get("labels", []):
             report["skipped"].append({"number": number, "title": item["title"], "reason": "밤 중에 승인이 취소됐다"})
             return None
@@ -279,6 +294,8 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
             progress = False
             for item in list(pending):
                 if len(active) >= parallel:
+                    return
+                if should_stop and should_stop():
                     return
                 if taken >= limit:
                     return
@@ -392,8 +409,14 @@ class GhCli:
         return [{**r, "labels": [x["name"] for x in r["labels"]]} for r in rows]
 
     def issue(self, repo: str, number: int) -> dict:
-        r = json.loads(self._run("issue", "view", str(number), "-R", repo, "--json", "number,title,body,labels"))
-        return {**r, "labels": [x["name"] for x in r["labels"]]}
+        r = json.loads(self._run("issue", "view", str(number), "-R", repo, "--json", "number,title,body,labels,author"))
+        return {**r, "labels": [x["name"] for x in r["labels"]], "author": (r.get("author") or {}).get("login")}
+
+    def open_issues(self, repo: str) -> list[dict]:
+        return json.loads(self._run("issue", "list", "-R", repo, "--state", "open", "--limit", "200", "--json", "number,title"))
+
+    def close_issue(self, repo: str, number: int) -> None:
+        self._run("issue", "close", str(number), "-R", repo)
 
     def _events(self, repo: str, number: int) -> list[dict]:
         pages = json.loads(self._run("api", "--paginate", "--slurp", f"repos/{repo}/issues/{number}/events"))
