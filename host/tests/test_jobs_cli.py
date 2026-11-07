@@ -226,3 +226,143 @@ def test_사람이_읽는_글자에_옛_이름이_없다():
             if line.lstrip().startswith(("#", '"""')):
                 continue
             assert "밤샘" not in line, line
+
+
+# ---------- 통합 브랜치로 돌리기 ----------
+
+class LimitOnce(Worker):
+    def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
+        if role == "worker" and self.limit_once:
+            self.limit_once = False
+            raise LimitReached(4 * 10 ** 9)     # until 보다 한참 뒤라 실행을 끝낸다
+        return super().run(prompt, cwd, model, role, max_turns, timeout)
+
+
+class Github:
+    """이슈 둘이 승인된 GitHub. 라벨은 실제처럼 바뀐다."""
+
+    def __init__(self, numbers=(1, 2)):
+        self.issues = {n: {"number": n, "title": f"이슈 {n}", "body": "값을 2로", "labels": ["ai:승인"]} for n in numbers}
+        self.comments = []
+
+    def me(self):
+        return "me"
+
+    def ensure_labels(self, repo, names):
+        pass
+
+    def approved_issues(self, repo):
+        return [i for i in self.issues.values() if "ai:승인" in i["labels"]]
+
+    def issue(self, repo, number):
+        return self.issues[number]
+
+    def label_event(self, repo, number, label):
+        return {"actor": "me", "at": "2026-11-05T10:00:00Z"}
+
+    def content_edited_at(self, repo, number):
+        return None
+
+    def set_labels(self, repo, number, add=(), remove=()):
+        labels = self.issues[number]["labels"]
+        for x in remove:
+            if x in labels:
+                labels.remove(x)
+        labels.extend(add)
+
+    def comment(self, repo, number, text):
+        self.comments.append((number, text))
+
+
+@pytest.fixture
+def auto(repo, tmp_path, monkeypatch):
+    import agent_host.jobs.__main__ as cli
+    home = tmp_path / "w" / "jobs"
+    world = {"cli": cli, "home": home, "gh": Github(), "prs": [], "worker": Worker(), "repo": repo, "bare": tmp_path / "r.git"}
+    monkeypatch.setenv("AGENT_JOBS_DIR", str(home))
+    monkeypatch.setattr(cli, "GhCli", lambda: world["gh"])
+    monkeypatch.setattr(cli, "repo_slug", lambda path: "o/r")
+    monkeypatch.setattr(cli, "CliWorker", lambda **kw: world["worker"])
+    monkeypatch.setattr(cli, "gh_integration_pr", lambda path: lambda branch, title, body: world["prs"].append((branch, title, body)) or "https://example.invalid/pull/1")
+    world["args"] = ["auto", "--repo", str(repo), "--github", "o/r", "--publish", "--parallel", "2"]
+    return world
+
+
+def test_auto가_통합_브랜치로_돌고_이슈별_PR을_열지_않는다(auto):
+    assert auto["cli"].main(auto["args"]) == 0
+    assert len(auto["prs"]) == 1 and auto["prs"][0][0].startswith("auto/")
+    body = auto["prs"][0][2]
+    assert "Closes #1" in body and "Closes #2" in body
+    assert git(auto["bare"], "rev-parse", f"refs/heads/{auto['prs'][0][0]}")
+    assert any("example.invalid/pull/1" in text for n, text in auto["gh"].comments if n == 1)     # 합친 이슈에 PR 주소를 남긴다
+    assert "ai:확인대기" in auto["gh"].issues[1]["labels"]
+
+
+def test_실행_기록에_통합_진행이_남는다(auto):
+    auto["cli"].main(auto["args"])
+    runs = list((auto["home"] / "runs").glob("*/run.json"))
+    data = json.loads(runs[0].read_text(encoding="utf-8"))
+    assert sorted(data["integration"]["merged"]) == [1, 2] and data["integration"]["pr"].startswith("https://")
+    assert [r["number"] for r in data["plan"]] == [1, 2]
+
+
+def test_같은_저장소에_두_번째_실행은_거절한다(auto, capsys):
+    from agent_host.jobs.integration import run_lock
+    with run_lock(auto["home"], "o/r"):
+        assert auto["cli"].main(auto["args"]) == 2
+    assert "돌고 있다" in capsys.readouterr().out and auto["worker"].calls == []
+
+
+def test_끊긴_실행을_다시_켜면_같은_통합_브랜치를_잇는다(auto):
+    auto["gh"] = Github(numbers=(1,))
+    auto["worker"] = LimitOnce(limit_once=True)
+    assert auto["cli"].main(auto["args"]) == auto["cli"].EXIT_LIMIT
+    assert auto["prs"] == []
+    first = json.loads((auto["home"] / "integration" / "o--r.json").read_text(encoding="utf-8"))["branch"]
+    assert auto["cli"].main(auto["args"]) == 0
+    assert [pr[0] for pr in auto["prs"]] == [first]
+
+
+def test_PR을_열기_전에_끊기면_다음_실행이_PR을_연다(auto, monkeypatch):
+    def boom(path):
+        def publish(*a):
+            raise RuntimeError("gh 터짐")
+        return publish
+    good = auto["cli"].gh_integration_pr
+    monkeypatch.setattr(auto["cli"], "gh_integration_pr", boom)
+    auto["cli"].main(auto["args"])
+    assert auto["prs"] == []
+    monkeypatch.setattr(auto["cli"], "gh_integration_pr", good)
+    auto["gh"].issues = {}
+    assert auto["cli"].main(auto["args"]) == 0
+    assert len(auto["prs"]) == 1 and "Closes #1" in auto["prs"][0][2]
+
+
+def test_앞_이슈_순서를_받는다(auto):
+    assert auto["cli"].main([*auto["args"], "--after", "2=1"]) == 0
+    run = json.loads(next((auto["home"] / "runs").glob("*/run.json")).read_text(encoding="utf-8"))
+    assert [r["after"] for r in run["plan"]] == [[], [1]]
+    second = json.loads((auto["home"] / run["jobs"]["2"] / "meta.json").read_text(encoding="utf-8"))
+    assert second["base_main"] != second["main_at_start"]      # 앞 이슈를 합친 끝에서 시작했다
+
+
+@pytest.mark.parametrize("extra", [["--after", "x=1"], ["--parallel", "0"], ["--parallel", "4"]])
+def test_잘못된_인자면_시작하지_않는다(auto, extra):
+    assert auto["cli"].main([*auto["args"], *extra]) == 2
+    assert auto["worker"].calls == []
+
+
+def test_통합_리뷰는_설계_모델로_이슈와_변경을_받는다(auto):
+    seen = []
+
+    class Spy(Worker):
+        def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
+            if "이슈끼리" in prompt:
+                seen.append((role, model, prompt))
+                return WorkerResult(True, "FIX\n도움말 표에 N 키가 없다")
+            return super().run(prompt, cwd, model, role, max_turns, timeout)
+    auto["worker"] = Spy()
+    auto["cli"].main([*auto["args"], "--designer-model", "opus"])
+    assert len(seen) == 1 and seen[0][0] == "reviewer" and seen[0][1] == "opus" and "이슈 1" in seen[0][2] and "m.py" in seen[0][2]
+    assert "N 키" in auto["prs"][0][2]
+

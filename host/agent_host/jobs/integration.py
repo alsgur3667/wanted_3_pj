@@ -117,6 +117,13 @@ class Integration:
             self.data.update(state="opened", pr=url)
             self._save()
 
+    def mark_closed(self) -> None:
+        """합친 이슈 없이 끝났다. 다음 실행은 새 main 에서 시작한다."""
+        with self._lock:
+            self.data["state"] = "empty"
+            self._save()
+        self.remove_folder()
+
     def _save(self) -> None:
         save_state(self.home, self.slug, self.data)
 
@@ -214,6 +221,106 @@ class Integration:
             self.git("worktree", "remove", "--force", str(self._folder))
             shutil.rmtree(self._folder.parent, ignore_errors=True)
             self.git("worktree", "prune")
+
+
+def _merge_main(integration: Integration, folder: Path) -> tuple[bool, str]:
+    """도중에 바뀐 main 을 합쳐 올린다. (충돌 여부, 문제). 충돌하면 합치지 않고 사람에게 넘긴다."""
+    if integration.git("fetch", "-q", "origin", "main").rc != 0:
+        return False, "원격 main 을 가져오지 못해 합쳐 보지 못했다"
+    if integration.git("merge-base", "--is-ancestor", "origin/main", integration.tip(), cwd=folder).rc == 0:
+        return False, ""
+    integration._hooks.mkdir(parents=True, exist_ok=True)
+    done = integration.git("-c", f"core.hooksPath={integration._hooks}", "-c", "user.name=agent-host", "-c", "user.email=agent-host@example.invalid",
+                           "merge", "-q", "--no-ff", "-m", "바뀐 main 을 합친다", "origin/main", cwd=folder)
+    if done.rc != 0:
+        integration.git("merge", "--abort", cwd=folder)
+        return True, ""
+    sha = integration.git("rev-parse", "HEAD", cwd=folder).out.strip()
+    pushed = integration.git("push", "-q", "origin", f"{sha}:refs/heads/{integration.branch}")
+    if pushed.rc != 0:
+        integration.git("reset", "-q", "--hard", integration.tip(), cwd=folder)
+        return False, f"main 을 합친 커밋을 올리지 못했다: {pushed.err[:200]}"
+    integration.data["tip"] = sha
+    integration._save()
+    return False, ""
+
+
+def _final_failures(integration: Integration, folder: Path, project_tests: Callable, run_acceptance: Callable, load_acceptance: Callable) -> list[str]:
+    """합친 전체의 시험. 인수 시험은 이슈 번호와 이름만 적는다."""
+    found = []
+    failed, _, timed_out = project_tests(folder)
+    if timed_out:
+        found.append("프로젝트 시험이 시간 안에 끝나지 않았다")
+    new = failed - integration.baseline
+    if new:
+        found.append("프로젝트 시험 실패: " + ", ".join(sorted(new)))
+    for row in integration.merged:
+        junit = run_acceptance(load_acceptance(row["job"]), folder)
+        if junit is None or not junit.readable or junit.total == 0 or junit.skipped:
+            found.append(f"이슈 #{row['number']} 의 인수 시험을 확인하지 못했다")
+        elif junit.failed:
+            found.append(f"이슈 #{row['number']} 의 인수 시험 실패: " + ", ".join(junit.failed))
+    return found
+
+
+def _pr_body(integration: Integration, issues: list[dict], left: list[dict], result: dict) -> str:
+    titles = {i["number"]: i.get("title", "") for i in issues}
+    trouble = result["final_failed"] or result["review"] or result["main_conflict"] or result["notes"]
+    lines = ["상태: 확인 필요" if trouble else "상태: 시험 통과", ""]
+    if trouble:
+        lines += ["## 먼저 볼 것", ""]
+        if result["main_conflict"]:
+            lines.append("- 도중에 바뀐 main 과 충돌한다. 합치지 않았으므로 사람이 풀어야 한다")
+        lines += [f"- {x}" for x in (*result["notes"], *result["final_failed"])]
+        if result["review"]:
+            lines += [f"- 통합 리뷰: {result['review']}"]
+        lines.append("")
+    lines += ["## 합친 이슈", ""]
+    for row in integration.merged:
+        parent = integration.git("rev-parse", f"{row['sha']}^1").out.strip()
+        lines.append(f"- Closes #{row['number']} {titles.get(row['number'], '')} ([이 이슈의 변경](https://github.com/{integration.slug}/compare/{parent}...{row['sha']}))")
+    lines.append("")
+    if left:
+        lines += ["## 합치지 못한 이슈", ""]
+        lines += [f"- #{i['number']} {i.get('title', '')}: {i.get('reason', '')}" for i in left]
+        lines.append("")
+    lines += ["## 확인한 것", "", "- 합칠 때마다 프로젝트 시험과 앞서 합친 이슈의 인수 시험을 다시 돌렸다", "- 끝에 깨끗한 폴더에서 전체를 다시 돌렸다", "- 병합은 사람이 한다"]
+    return "\n".join(lines) + "\n"
+
+
+def finish_integration(integration: Integration, issues: list[dict], left: list[dict], project_tests: Callable, run_acceptance: Callable,
+                       load_acceptance: Callable[[str], str], review: Callable[[str, Path], str], publish: Callable[[str, str, str], str] | None,
+                       clean: Callable[[str], str] = lambda text: text) -> dict:
+    """최종 시험과 통합 리뷰 뒤 초안 PR 하나를 연다. 병합은 하지 않는다."""
+    result: dict = {"url": "", "final_failed": [], "review": "", "main_conflict": False, "notes": [], "error": ""}
+    if not integration.merged:
+        integration.mark_closed()
+        return result
+    folder = integration.folder()
+    result["main_conflict"], note = _merge_main(integration, folder)
+    if note:
+        result["notes"].append(note)
+    folder = integration.folder()
+    result["final_failed"] = _final_failures(integration, folder, project_tests, run_acceptance, load_acceptance)
+    summary = "\n".join(f"#{i['number']} {i.get('title', '')}" for i in issues)
+    try:
+        result["review"] = review(summary, integration.folder())
+    except Exception as e:  # noqa: BLE001 — 리뷰를 못 해도 PR 은 연다
+        result["review"] = f"통합 리뷰를 하지 못했다: {str(e)[:200]}"
+    if publish is None:
+        return result
+    title = f"[자동화] 이슈 {len(integration.merged)}개를 합쳤다: {integration.branch}"
+    try:
+        url = publish(integration.branch, title, clean(_pr_body(integration, issues, left, result))) or ""
+    except Exception as e:  # noqa: BLE001
+        url = f"(PR 을 열지 못함: {str(e)[:200]})"
+    if url.startswith("http"):
+        result["url"] = url
+        integration.mark_opened(url)
+        integration.remove_folder()
+    else:
+        result["error"] = url
+    return result
 
 
 def _git(cwd: Path, *args: str) -> CmdResult:

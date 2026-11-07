@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from agent_host.jobs.integration import IntegrationDiverged, RunLocked, open_integration, run_lock
+from agent_host.jobs.integration import IntegrationDiverged, RunLocked, finish_integration, open_integration, run_lock
 from agent_host.jobs.steps import Junit
 
 SLUG = "me/repo"
@@ -325,3 +325,122 @@ def test_스레드_잠금과_무관하게_같은_프로세스도_두번째를_�
         t.start()
         t.join()
     assert errors
+
+
+# ---------- 끝내기 ----------
+
+ISSUES = [{"number": 1, "title": "첫 이슈"}, {"number": 2, "title": "둘째 이슈"}]
+
+
+def _two_merged(world, tests=no_tests):
+    integ = opened(world, tests=tests)
+    a = job_branch(world, integ, "a", "b.txt", "b")
+    c = job_branch(world, integ, "c", "c.txt", "c")
+    assert merge(integ, 1, "a", a, tests=tests).ok and merge(integ, 2, "c", c, tests=tests).ok
+    return integ
+
+
+def _finish(integ, left=(), tests=no_tests, acceptance=pass_acceptance, load=lambda j: f"code-{j}", review=lambda text, folder: "", publish=None, issues=ISSUES):
+    bodies = []
+
+    def default(branch, title, body):
+        bodies.append((branch, title, body))
+        return "https://example.invalid/pull/9"
+    result = finish_integration(integ, list(issues), list(left), tests, acceptance, load, review, publish or default)
+    return result, bodies
+
+
+def test_끝내면_최종_시험과_리뷰_뒤_초안_PR_하나를_연다(world):
+    integ = _two_merged(world)
+    order = []
+    result, bodies = _finish(integ, tests=lambda f: order.append("test") or (frozenset(), "", False), review=lambda t, f: order.append("review") or "")
+    assert order == ["test", "review"] and len(bodies) == 1 and bodies[0][0] == "auto/r1"
+    assert result["url"] == "https://example.invalid/pull/9" and result["final_failed"] == [] and not result["main_conflict"]
+    assert state(world)["state"] == "opened" and state(world)["pr"] == result["url"]
+    assert not (world["home"].parent / "job-work" / "r1" / "integration").exists()
+
+
+def test_PR_본문에_Closes와_못_합친_이유와_비교_링크가_있다(world):
+    integ = _two_merged(world)
+    _, bodies = _finish(integ, left=[{"number": 3, "title": "셋째", "reason": "앞 이슈 #9 이 완료되지 않았다"}])
+    body = bodies[0][2]
+    assert "Closes #1" in body and "Closes #2" in body and "Closes #3" not in body
+    assert "#3" in body and "앞 이슈 #9" in body
+    assert f"/{SLUG}/compare/{integ.merged[1]['sha'][:0]}" in body and integ.merged[1]["sha"] in body
+
+
+def test_최종_시험_실패와_리뷰_지적이_맨_위에_있다(world):
+    integ = _two_merged(world)
+    result, bodies = _finish(integ, tests=lambda f: (frozenset({"test_final"}), "끝", False), review=lambda t, f: "도움말 표에 N 키가 없다")
+    body = bodies[0][2]
+    assert result["final_failed"] and result["review"] == "도움말 표에 N 키가 없다"
+    assert body.index("test_final") < body.index("Closes #1") and body.index("N 키") < body.index("Closes #1")
+    assert "확인 필요" in body.splitlines()[0]
+
+
+def test_최종_인수_시험_실패는_이름만_적는다(world):
+    integ = _two_merged(world)
+    bad = lambda code, folder: Junit(1, ("test_name",), 0, details="비밀 코드") if code == "code-a" else Junit(1, (), 0)
+    result, bodies = _finish(integ, acceptance=bad)
+    assert "test_name" in bodies[0][2] and "비밀 코드" not in bodies[0][2] and "#1" in result["final_failed"][0]
+
+
+def test_합친_이슈가_없으면_PR을_열지_않고_다음은_새_브랜치다(world):
+    integ = opened(world)
+    result, bodies = _finish(integ, left=[{"number": 1, "title": "x", "reason": "포기"}], issues=[])
+    assert bodies == [] and result["url"] == ""
+    assert opened(world, "r2").branch == "auto/r2"
+
+
+def _advance_main(world, file, text):
+    (world["repo"] / file).write_text(text, encoding="utf-8")
+    git(world["repo"], "add", ".")
+    git(world["repo"], "commit", "-qm", "팀원 병합")
+    git(world["repo"], "push", "-q", "origin", "main")
+
+
+def test_main이_바뀌었으면_합쳐_올린다(world):
+    integ = _two_merged(world)
+    _advance_main(world, "team.txt", "팀원")
+    result, _ = _finish(integ)
+    assert not result["main_conflict"]
+    assert "team.txt" in git(world["bare"], "ls-tree", "--name-only", remote(world, "auto/r1")).split()
+    assert state(world)["tip"] == remote(world, "auto/r1")
+
+
+def test_main과_충돌하면_합치지_않고_본문에_적는다(world):
+    integ = opened(world)
+    a = job_branch(world, integ, "a", "a.txt", "하나\n")
+    assert merge(integ, 1, "a", a).ok
+    tip = integ.tip()
+    _advance_main(world, "a.txt", "팀원\n")
+    result, bodies = _finish(integ, issues=ISSUES[:1])
+    assert result["main_conflict"] and remote(world, "auto/r1") == tip
+    assert "main" in bodies[0][2] and bodies[0][2].index("main") < bodies[0][2].index("Closes #1")
+
+
+def test_병합하지_않는다(world):
+    integ = _two_merged(world)
+    main = remote(world, "main")
+    _finish(integ)
+    assert remote(world, "main") == main
+
+
+def test_리뷰가_터져도_PR을_열고_못_읽었다고_남긴다(world):
+    integ = _two_merged(world)
+
+    def bad(text, folder):
+        raise RuntimeError("호출 실패")
+    result, bodies = _finish(integ, review=bad)
+    assert "통합 리뷰를 하지 못했다" in result["review"] and len(bodies) == 1
+
+
+def test_PR을_못_열면_다음_실행이_다시_연다(world):
+    integ = _two_merged(world)
+    result, _ = _finish(integ, publish=lambda *a: "(PR 을 열지 못함: 끊김)")
+    assert result["url"] == "" and "열지 못함" in result["error"]
+    again = opened(world, "r2")
+    assert again.branch == "auto/r1" and len(again.merged) == 2
+    result, bodies = _finish(again)
+    assert result["url"] and len(bodies) == 1
+

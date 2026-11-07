@@ -128,7 +128,7 @@ def _normalize(result) -> dict:
 def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_dir: Path, limit: int = NIGHT_LIMIT,
               until: float | None = None, clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep,
               on_event: Callable[..., None] | None = None, parallel: int = 1, after: dict[int, set[int]] | None = None,
-              merged: set[int] | None = None) -> dict:
+              merged: set[int] | None = None, on_plan: Callable[[list[dict]], None] | None = None) -> dict:
     """runner(이슈) 는 끝 상태(문자열이나 status · detail · url 사전)를 돌려준다. 사용 한도면 LimitReached 를 낸다.
     until(유닉스 초) 전에 한도가 풀리면 기다렸다 이어 가고, 아니면 멈춘다.
     parallel 개까지 함께 돌린다. runner 만 작업 스레드에서 돌고, GitHub · 보고 · running.json 은 이 스레드만 고친다.
@@ -201,6 +201,9 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
         report["left"] += [i["number"] for i in queue]
         _write_report(report_path, repo, report)
         return report
+
+    if on_plan:
+        safely(lambda: on_plan([{"number": i["number"], "title": i["title"], "after": sorted(after.get(i["number"], ()))} for i in queue]), "계획 기록")
 
     def begin(item: dict) -> dict | None:
         """시작해도 되는지 다시 확인하고 작업을 맡는다. 시작할 때의 목록을 믿지 않는다. 밤 중에 라벨을 떼거나 내용을 고쳤을 수 있다."""

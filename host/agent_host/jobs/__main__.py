@@ -28,9 +28,10 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 
 from agent_host.jobs.cli_worker import CliWorker, LimitReached
 from agent_host.jobs.graph import build_graph, decide, job_status, resume_job, run_job
+from agent_host.jobs.integration import Integration, RunLocked, finish_integration, open_integration, run_lock
 from agent_host.jobs.proc import run_cmd
 from agent_host.jobs.progress import ProgressLog
-from agent_host.jobs.queue import NIGHT_LIMIT, GhCli, run_night
+from agent_host.jobs.queue import NIGHT_LIMIT, GhCli, parse_after, run_night
 from agent_host.jobs.sealing import checkpoint_serde, load_sealer
 from agent_host.jobs.records import SUMMARY_LIMIT, JobRecords, RunRecords, crash_kind, default_masker, jobs_home, mark_dead_runs, private_dir_for
 from agent_host.jobs.report import write_report
@@ -39,6 +40,7 @@ from agent_host.jobs.steps import JobSteps, Models
 
 EXIT_LIMIT = 75
 HEARTBEAT_SEC = 15
+MAX_PARALLEL = 3
 CHECKPOINT_WAIT_SEC = 30     # 동시에 도는 작업의 쓰기를 기다린다. 기본 5초는 11/07 측정에서 database is locked 로 끝났다
 WORK_FOLDER = "job-work"
 
@@ -51,6 +53,14 @@ def gh_draft_pr(repo: Path):
     """GitHub 초안 PR 을 연다. 병합은 하지 않는다."""
     def publish(branch: str, title: str, body: str) -> str:
         done = run_cmd(["gh", "pr", "create", "--draft", "--head", branch, "--title", title, "--body", body], cwd=repo, timeout=120)
+        return done.out.strip() or f"(PR 을 열지 못함: {done.err[:200]})"
+    return publish
+
+
+def gh_integration_pr(repo: Path):
+    """통합 브랜치에서 main 으로 가는 초안 PR 을 연다. 병합은 사람이 한다."""
+    def publish(branch: str, title: str, body: str) -> str:
+        done = run_cmd(["gh", "pr", "create", "--draft", "--base", "main", "--head", branch, "--title", title, "--body", body], cwd=repo, timeout=120)
         return done.out.strip() or f"(PR 을 열지 못함: {done.err[:200]})"
     return publish
 
@@ -83,7 +93,21 @@ def job_id_for(item: dict, slug: str) -> str:
     return f"issue-{item['number']}-{hashlib.sha256(seed.encode('utf-8')).hexdigest()[:8]}"
 
 
-def open_graph(job_id: str, repo: Path, models: Models, publish, home: Path | None = None, worker=None, test_cmd=None, ready=None, run_records=None):
+def read_acceptance(home: Path, job_id: str) -> str:
+    """끝난 작업의 인수 시험을 체크포인트에서 읽는다. 합친 뒤 다시 돌릴 때만 메모리에 둔다."""
+    conn = sqlite3.connect(home / "checkpoints.db", check_same_thread=False, timeout=CHECKPOINT_WAIT_SEC)
+    try:
+        saved = SqliteSaver(conn, serde=checkpoint_serde(load_sealer(home))).get({"configurable": {"thread_id": str(job_id)}})
+    finally:
+        conn.close()
+    code = (saved or {}).get("channel_values", {}).get("acceptance")
+    if not code:
+        raise RuntimeError(f"작업 {job_id} 의 인수 시험을 찾지 못했다")
+    return code
+
+
+def open_graph(job_id: str, repo: Path, models: Models, publish, home: Path | None = None, worker=None, test_cmd=None, ready=None, run_records=None,
+               integration: Integration | None = None, number: int | None = None):
     home = home or jobs_home()
     job_dir = home / str(job_id)
     job_dir.mkdir(parents=True, exist_ok=True)
@@ -94,19 +118,21 @@ def open_graph(job_id: str, repo: Path, models: Models, publish, home: Path | No
     records = JobRecords(job_dir, private, default_masker(extra=[str(Path(repo).resolve())]),
                          run_id=run_records.id if run_records else None, on_failure=run_records.count_failure if run_records else None, sealer=sealer)
     steps = JobSteps(repo, job_dir, str(job_id), worker, models, test_cmd=test_cmd, publish=publish, ready=ready, records=records,
-                     work_dir=home.parent / WORK_FOLDER / str(job_id))
+                     work_dir=home.parent / WORK_FOLDER / str(job_id), integration=integration, number=number, load_acceptance=lambda job: read_acceptance(home, job))
     conn = sqlite3.connect(home / "checkpoints.db", check_same_thread=False, timeout=CHECKPOINT_WAIT_SEC)
     return build_graph(steps, SqliteSaver(conn, serde=checkpoint_serde(sealer)), log=ProgressLog(job_dir, records=records)), job_dir
 
 
-def make_night_runner(repo: Path, models: Models, home: Path, publish=None, worker=None, test_cmd=None, ready=None, slug: str = "", run_records=None):
+def make_night_runner(repo: Path, models: Models, home: Path, publish=None, worker=None, test_cmd=None, ready=None, slug: str = "", run_records=None,
+                      integration: Integration | None = None):
     """이슈 하나를 끝 상태까지 돌리는 함수. 같은 승인으로 멈췄던 작업은 처음부터 하지 않고 이어 가고, 끝난 작업은 다시 돌리지 않는다."""
     def run(item: dict) -> dict:
         job_id = job_id_for(item, slug)
         if run_records:
             run_records.link_job(item["number"], job_id, item.get("title", ""))
         linked = link_issue(publish, item["number"]) if publish else None
-        graph, job_dir = open_graph(job_id, repo, models, linked, home=home, worker=worker, test_cmd=test_cmd, ready=ready, run_records=run_records)
+        graph, job_dir = open_graph(job_id, repo, models, linked, home=home, worker=worker, test_cmd=test_cmd, ready=ready, run_records=run_records,
+                                    integration=integration, number=item["number"])
         st = job_status(graph, job_id)
         try:
             if st.get("next") and not st.get("waiting"):
@@ -129,13 +155,64 @@ def end_status(report: dict) -> str:
     return "stopped" if report["limit_reset_at"] or report["stopped"] or report["left"] else "done"
 
 
+def run_steps(repo: Path, home: Path, models: Models, run_id: str, test_cmd) -> JobSteps:
+    """작업 하나에 딸리지 않는 시험과 통합 리뷰. 기록은 작업과 같은 형식으로 남는다."""
+    name = f"integration-{run_id}"
+    job_dir = home / name
+    job_dir.mkdir(parents=True, exist_ok=True)
+    private = private_dir_for(job_dir)
+    worker = CliWorker(settings=deny_rules(job_dir, Path.home(), repo, private_dir=private, jobs_root=home))
+    records = JobRecords(job_dir, private, default_masker(extra=[str(Path(repo).resolve())]))
+    return JobSteps(repo, job_dir, name, worker, models, test_cmd=test_cmd, records=records, work_dir=home.parent / WORK_FOLDER / name)
+
+
+def close_integration(a, gh, run: RunRecords, integration: Integration, report: dict, steps: JobSteps, home: Path) -> None:
+    """모두 끝났으면 초안 PR 하나로 마무리한다. 합치지 못한 이슈는 이유와 함께 적는다."""
+    titles = run.data.get("titles") or {}
+    numbers = [m["number"] for m in integration.merged]
+    issues = [{"number": n, "title": titles.get(str(n), "")} for n in numbers]
+    left = [{"number": r["number"], "title": r.get("title", ""), "reason": r.get("reason") or word}
+            for key, word in (("gave_up", "포기"), ("blocked", "막힘"), ("failed", "실패"), ("skipped", "건너뜀")) for r in report[key] if "number" in r and r["number"] not in numbers]
+    base = integration.base
+    result = finish_integration(integration, issues, left, steps._project_tests, steps._run_acceptance, lambda job: read_acceptance(home, job),
+                                lambda text, folder: steps.review_integration(text, folder, base), gh_integration_pr(a.repo) if a.publish else None, clean=steps.records.masker.clean)
+    run.set_integration(merged=numbers, pr=result["url"] or None, final_failed=result["final_failed"], review=result["review"], main_conflict=result["main_conflict"], error=result["error"])
+    run.event("integration_end", note=result["url"] or result["error"])
+    if result["url"]:
+        for n in numbers:
+            try:
+                gh.comment(a.github, n, f"통합 PR 에 합쳤다: {result['url']}")
+            except Exception:  # noqa: BLE001 — 댓글 실패로 실행을 끝내지 않는다
+                run.count_failure()
+        print(f"초안 PR: {result['url']}")
+    elif result["error"]:
+        print(result["error"])
+
+
 def night(a, models: Models) -> int:
+    try:
+        after = parse_after(a.after or [])
+    except ValueError as e:
+        print(e)
+        return 2
+    if not 1 <= a.parallel <= MAX_PARALLEL:
+        print(f"--parallel 은 1 ~ {MAX_PARALLEL} 이다")
+        return 2
     gh = GhCli()
     home = jobs_home()
     slug = repo_slug(a.repo)
     if slug is None or slug.lower() != a.github.lower():
         print(f"--repo 의 원격({slug})과 --github({a.github})이 다르다. 다른 저장소의 이슈를 이 폴더에서 처리하지 않는다")
         return 2
+    try:
+        with run_lock(home, slug):
+            return _night_locked(a, models, gh, home, slug, after)
+    except RunLocked as e:
+        print(e)
+        return 2
+
+
+def _night_locked(a, models: Models, gh, home: Path, slug: str, after: dict[int, set[int]]) -> int:
     for dead in mark_dead_runs(home):
         write_report(home / "runs" / dead, home)
     run = RunRecords(home, new_run_id(), default_masker(extra=[str(a.repo.resolve())]))
@@ -153,10 +230,20 @@ def night(a, models: Models) -> int:
     def stop_beating() -> None:
         stop_beat.set()
         beater.join(timeout=HEARTBEAT_SEC)
-    runner = make_night_runner(a.repo, models, home, gh_draft_pr(a.repo) if a.publish else None, test_cmd=a.test_cmd.split() if a.test_cmd else None,
-                               ready=gh_ready(a.repo), slug=slug, run_records=run)
+    test_cmd = a.test_cmd.split() if a.test_cmd else None
+    finisher = run_steps(a.repo, home, models, run.id, test_cmd)
     try:
-        report = run_night(gh, a.github, gh.me(), runner, home, limit=a.limit, until=time.time() + a.until_hours * 3600, on_event=run.event)
+        integration = open_integration(a.repo, home, slug, run.id, finisher._project_tests)
+        run.set_integration(branch=integration.branch, merged=[m["number"] for m in integration.merged], pr=None)
+        runner = make_night_runner(a.repo, models, home, None, test_cmd=test_cmd, ready=gh_ready(a.repo), slug=slug, run_records=run, integration=integration)
+
+        def on_event(kind: str, issue: int | None = None, note: str = "") -> None:
+            run.event(kind, issue, note)
+            run.set_integration(merged=[m["number"] for m in integration.merged])
+        report = run_night(gh, a.github, gh.me(), runner, home, limit=a.limit, until=time.time() + a.until_hours * 3600, on_event=on_event,
+                           parallel=a.parallel, after=after, merged={m["number"] for m in integration.merged}, on_plan=run.set_plan)
+        if end_status(report) == "done":
+            close_integration(a, gh, run, integration, report, finisher, home)
     except BaseException:
         stop_beating()
         run.finish("crashed")
@@ -192,6 +279,8 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--limit", type=int, default=NIGHT_LIMIT)
             p.add_argument("--until-hours", type=float, default=10, help="이 시간 안에 한도가 풀리면 기다렸다 이어 간다")
             p.add_argument("--test-cmd", help="pytest 가 아닌 시험 명령")
+            p.add_argument("--parallel", type=int, default=2, help="함께 돌릴 이슈 수(1~3)")
+            p.add_argument("--after", action="append", help="이슈 순서. 36=35,34 는 #35 · #34 를 합친 뒤 #36 을 시작한다")
         else:
             p.add_argument("job_id")
         if name == "decide":

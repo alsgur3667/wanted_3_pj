@@ -203,6 +203,17 @@ class RunRecords:
             self.data.setdefault("titles", {})[str(number)] = title
             self._save()
 
+    def set_plan(self, rows: list[dict]) -> None:
+        """맡은 이슈와 앞 이슈. 화면이 시작 전 이슈를 그릴 때 읽는다."""
+        with self._lock:
+            self.data["plan"] = rows
+            self._save()
+
+    def set_integration(self, **fields) -> None:
+        with self._lock:
+            self.data.setdefault("integration", {}).update(fields)
+            self._save()
+
     def finish(self, status: str, at: str | None = None) -> None:
         """at: 죽은 실행을 뒤늦게 고칠 때의 끝 시각(마지막 신호). 지금 시각을 쓰면 실행 시간이 부풀어 오른다."""
         with self._lock:
