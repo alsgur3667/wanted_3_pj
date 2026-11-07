@@ -558,9 +558,13 @@ def direction_cmd(direction_id: str) -> int:
 
 
 def _direction_locked(d: Direction, home: Path) -> int:
-    if not d.data.get("runner_commit"):     # 호스트가 고정 사본으로 띄웠으면 그 커밋이 이미 있다. 사본 안에서는 git 을 읽지 못한다
-        d.data["runner_commit"] = run_cmd(["git", "rev-parse", "HEAD"], cwd=Path(__file__).parent, timeout=30).out.strip() or "unknown"
-        d.save()
+    from agent_host.jobs.launcher import read_launch
+    info = read_launch(d)     # 호스트가 고정 사본으로 띄웠으면 그 커밋이 있다. 사본 안에서는 git 을 읽지 못한다
+    d.data["runner_commit"] = (info.get("runner_commit") or d.data.get("runner_commit")
+                               or run_cmd(["git", "rev-parse", "HEAD"], cwd=Path(__file__).parent, timeout=30).out.strip() or "unknown")
+    d.save()
+    if info.get("dirty") and not info.get("noticed"):
+        d.notice("호스트 코드에 커밋하지 않은 변경이 있어 고정 사본 대신 호스트 폴더에서 실행기를 띄웠다")
     stop_beat = threading.Event()
 
     def beat() -> None:

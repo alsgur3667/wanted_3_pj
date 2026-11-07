@@ -7,7 +7,9 @@
 from __future__ import annotations
 
 import io
+import json
 import os
+import secrets
 import shutil
 import subprocess
 import sys
@@ -17,7 +19,10 @@ from pathlib import Path
 from typing import Literal
 
 from agent_host.jobs.direction import Direction
-from agent_host.jobs.records import _pid_alive
+from agent_host.jobs.records import _pid_alive, _process_started
+
+LAUNCH_FILE = "launch.json"     # 호스트만 쓴다. direction.json 은 실행기만 쓴다(11/08 검토)
+LAUNCH_GRACE_SEC = 60
 
 DETACHED_PROCESS = 0x00000008
 CREATE_NEW_PROCESS_GROUP = 0x00000200
@@ -40,11 +45,17 @@ def _extract(root: Path, commit: str, rel: str, target: Path) -> None:
                           creationflags=CREATE_NO_WINDOW if sys.platform == "win32" else 0)
     if done.returncode != 0:
         raise RuntimeError(f"git archive 실패: {done.stderr[:300]!r}")
-    temp = target.parent / f"{target.name}.tmp"
-    shutil.rmtree(temp, ignore_errors=True)
-    with tarfile.open(fileobj=io.BytesIO(done.stdout)) as tar:
-        tar.extractall(temp, filter="data")
-    os.replace(temp, target)
+    temp = target.parent / f"{target.name}.{secrets.token_hex(4)}.tmp"     # 동시에 풀어도 서로의 임시 폴더를 건드리지 않는다
+    try:
+        with tarfile.open(fileobj=io.BytesIO(done.stdout)) as tar:
+            tar.extractall(temp, filter="data")
+        try:
+            os.replace(temp, target)
+        except OSError:
+            if not target.exists():     # 다른 요청이 먼저 풀었으면 그것을 쓴다
+                raise
+    finally:
+        shutil.rmtree(temp, ignore_errors=True)
 
 
 def runner_snapshot(host_dir: Path, base: Path) -> tuple[Path, str]:
@@ -77,28 +88,49 @@ def spawn_detached(cmd: list[str], cwd: str | Path, env: dict, log: str | Path) 
     return p.pid
 
 
+def _write_launch(direction: Direction, info: dict) -> None:
+    path = direction.dir / LAUNCH_FILE
+    temp = path.with_name(f"{path.name}.{secrets.token_hex(4)}.tmp")
+    temp.write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
+    os.replace(temp, path)
+
+
+def read_launch(direction: Direction) -> dict:
+    try:
+        return json.loads((direction.dir / LAUNCH_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
 def launch(direction: Direction, python: str, base: Path, host_dir: Path) -> int:
     path, commit = runner_snapshot(host_dir, base)
     env = {**os.environ, "AGENT_JOBS_DIR": str(direction.home), "PYTHONPATH": str(path), "PYTHONUTF8": "1"}
     pid = spawn_detached([python, "-m", "agent_host.jobs", "direction", direction.id], path, env, direction.dir / "runner.log")
-    direction.data.update(pid=pid, runner_commit=commit if commit != "dirty" else None, beat_at=time.time(), launched_at=time.time())
-    direction.save()
-    if commit == "dirty":
-        direction.notice("호스트 코드에 커밋하지 않은 변경이 있어 고정 사본 대신 호스트 폴더에서 실행기를 띄웠다")
+    _write_launch(direction, {"pid": pid, "pid_started": _process_started(pid), "launched_at": time.time(),
+                              "runner_commit": commit if commit != "dirty" else None, "dirty": commit == "dirty"})
     direction.event("runner_launched", note=f"pid {pid} · {commit[:12]}")
     return pid
 
 
+def _same_process(pid, started) -> bool:
+    """pid 가 살아 있고, 기록한 시작 시각과 같은 프로세스다. 며칠 뒤 다른 프로그램이 같은 번호를 받았을 수 있다."""
+    return bool(pid) and _pid_alive(pid) and (started is None or _process_started(pid) == started)
+
+
 def alive(direction: Direction, now: float | None = None) -> Literal["running", "silent", "dead"]:
-    pid = direction.data.get("pid")
-    if not pid or not _pid_alive(pid):
-        return "dead"
-    beat = direction.data.get("beat_at") or 0
-    return "running" if (now or time.time()) - beat <= SILENT_SEC else "silent"
+    now = now or time.time()
+    d, info = direction.data, read_launch(direction)
+    if _same_process(d.get("pid"), d.get("pid_started")):     # 실행기가 스스로 남긴 살아 있음 표시
+        return "running" if now - (d.get("beat_at") or 0) <= SILENT_SEC else "silent"
+    if _same_process(info.get("pid"), info.get("pid_started")):     # 띄운 직후 첫 표시 전, 또는 venv 실행 파일이 실제 파이썬을 띄운 경우
+        newest = max(info.get("launched_at") or 0, d.get("beat_at") or 0)
+        return "running" if now - newest <= max(LAUNCH_GRACE_SEC, SILENT_SEC) else "silent"
+    return "dead"
 
 
 def kill(direction: Direction) -> None:
-    pid = direction.data.get("pid")
-    if pid:
-        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True,
-                       creationflags=CREATE_NO_WINDOW if sys.platform == "win32" else 0)
+    d, info = direction.data, read_launch(direction)
+    for pid, started in ((info.get("pid"), info.get("pid_started")), (d.get("pid"), d.get("pid_started"))):
+        if _same_process(pid, started):     # 남의 프로세스 트리는 죽이지 않는다
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True,
+                           creationflags=CREATE_NO_WINDOW if sys.platform == "win32" else 0)

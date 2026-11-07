@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import sys
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
@@ -94,6 +95,12 @@ def attach(router: APIRouter, home: Callable[[], Path], store, launch=None, aliv
     launch = launch or (lambda d: launcher.launch(d, sys.executable, launcher.default_base(), HOST_DIR))
     alive = alive or launcher.alive
     me = me or _me
+    guard, locks = threading.Lock(), {}
+
+    def lock_of(direction_id: str) -> threading.Lock:
+        """확인하고 띄우는 사이에 같은 방향의 다른 요청이 끼지 않게 한다(«이어 가기» 두 번)."""
+        with guard:
+            return locks.setdefault(direction_id, threading.Lock())
 
     def recent() -> list[dict]:
         try:
@@ -167,14 +174,15 @@ def attach(router: APIRouter, home: Callable[[], Path], store, launch=None, aliv
         return detail(load(direction_id))
 
     def change(direction_id: str, apply: Callable[[Direction], None]) -> dict:
-        d = load(direction_id)
-        idle(d)
-        try:
-            apply(d)
-        except ValueError as e:
-            raise HTTPException(409, str(e)) from None
-        launch(d)
-        return detail(Direction.load(home(), d.id))
+        with lock_of(direction_id):
+            d = load(direction_id)
+            idle(d)
+            try:
+                apply(d)
+            except ValueError as e:
+                raise HTTPException(409, str(e)) from None
+            launch(d)
+            return detail(Direction.load(home(), d.id))
 
     @router.post("/directions/{direction_id}/approve")
     async def approve(direction_id: str, body: ApproveBody):
@@ -206,11 +214,15 @@ def attach(router: APIRouter, home: Callable[[], Path], store, launch=None, aliv
             d.set_status("stopped", "사람이 즉시 멈췄다")
         return detail(d)
 
+    def resume_now(direction_id: str) -> dict:
+        with lock_of(direction_id):
+            d = load(direction_id)
+            idle(d)
+            (d.dir / STOP_FILE).unlink(missing_ok=True)
+            d.event("resume_requested")
+            launch(d)
+            return detail(Direction.load(home(), d.id))
+
     @router.post("/directions/{direction_id}/resume")
     async def resume(direction_id: str):
-        d = load(direction_id)
-        idle(d)
-        (d.dir / STOP_FILE).unlink(missing_ok=True)
-        d.event("resume_requested")
-        await run_in_threadpool(launch, d)
-        return detail(Direction.load(home(), d.id))
+        return await run_in_threadpool(resume_now, direction_id)

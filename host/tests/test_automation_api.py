@@ -234,3 +234,24 @@ def test_resume_rejects_live_runner_and_stop_writes_file(tmp_path, home, gitrepo
     launch.state = "dead"
     assert c.post(f"/automation/directions/{d.id}/resume", headers=H).status_code == 200
     assert not (d.dir / "stop").exists() and launch.calls == [d.id]
+
+
+def test_concurrent_resume_launches_once(tmp_path, home, gitrepo):
+    import threading
+    import time as _t
+    d = _waiting(home, gitrepo)
+
+    class Slow(Launch):
+        def __call__(self, dd):
+            _t.sleep(0.3)
+            self.state = "running"
+            return super().__call__(dd)
+    launch = Slow()
+    c = _dclient(tmp_path, launch)
+    codes = []
+    threads = [threading.Thread(target=lambda: codes.append(c.post(f"/automation/directions/{d.id}/resume", headers=H).status_code)) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(codes) == [200, 409] and len(launch.calls) == 1

@@ -92,12 +92,14 @@ def test_keep_awake_calls_api(monkeypatch):
 
 
 def test_direction_keeps_launcher_commit(home, monkeypatch):
+    from agent_host.jobs import launcher
     d = make(home)
-    d.data["runner_commit"] = "abc1234"
-    d.save()
+    launcher._write_launch(d, {"pid": 1, "runner_commit": "abc1234", "dirty": True, "launched_at": 0})
     fake_deps(monkeypatch)
     cli.main(["direction", d.id])
-    assert Direction.load(home, d.id).data["runner_commit"] == "abc1234"
+    again = Direction.load(home, d.id)
+    assert again.data["runner_commit"] == "abc1234"
+    assert any("고정 사본" in n["text"] for n in again.data["notices"])
 
 
 def test_direction_runs_as_real_module(tmp_path):

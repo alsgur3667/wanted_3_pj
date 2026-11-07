@@ -73,26 +73,74 @@ def test_launch_detached_flags_and_records_pid(src, tmp_path, monkeypatch):
     assert seen["cmd"][-3:] == ["agent_host.jobs", "direction", d.id][-3:] and seen["cmd"][1:3] == ["-m", "agent_host.jobs"]
     if sys.platform == "win32":
         assert seen["creationflags"] & launcher.DETACHED_PROCESS and seen["creationflags"] & launcher.CREATE_NEW_PROCESS_GROUP
-    again = Direction.load(tmp_path / "jobs", d.id)
-    assert again.data["pid"] == 4242 and again.data["runner_commit"] == git(src, "rev-parse", "HEAD")
+    info = launcher.read_launch(d)
+    assert info["pid"] == 4242 and info["runner_commit"] == git(src, "rev-parse", "HEAD")
     assert seen["env"]["AGENT_JOBS_DIR"] == str(tmp_path / "jobs")
 
 
-def test_launch_dirty_leaves_notice(src, tmp_path, monkeypatch):
+def test_launch_does_not_write_direction_json(src, tmp_path, monkeypatch):
+    d = make(tmp_path)
+    before = (d.dir / "direction.json").read_bytes()
+    monkeypatch.setattr(launcher, "_popen", lambda cmd, **kw: type("P", (), {"pid": 7})())
+    launcher.launch(d, sys.executable, tmp_path / "runner", src / "host")
+    assert (d.dir / "direction.json").read_bytes() == before
+
+
+def test_launch_dirty_marks_launch_info(src, tmp_path, monkeypatch):
     d = make(tmp_path)
     (src / "host" / "agent_host" / "x.py").write_text("V = 3\n", encoding="utf-8")
     monkeypatch.setattr(launcher, "_popen", lambda cmd, **kw: type("P", (), {"pid": 1})())
     launcher.launch(d, sys.executable, tmp_path / "runner", src / "host")
-    assert "고정 사본" in Direction.load(tmp_path / "jobs", d.id).data["notices"][-1]["text"]
+    assert launcher.read_launch(d)["dirty"] is True
 
 
 def test_alive_states(tmp_path):
+    from agent_host.jobs.records import _process_started
     d = make(tmp_path)
     assert launcher.alive(d) == "dead"
-    d.data.update(pid=os.getpid(), beat_at=time.time())
+    d.data.update(pid=os.getpid(), pid_started=_process_started(os.getpid()), beat_at=time.time())
     assert launcher.alive(d) == "running"
     d.data["beat_at"] = time.time() - 120
     assert launcher.alive(d) == "silent"
+
+
+def test_alive_rejects_reused_pid(tmp_path):
+    d = make(tmp_path)
+    d.data.update(pid=os.getpid(), pid_started=12345, beat_at=time.time())
+    assert launcher.alive(d) == "dead"
+
+
+def test_alive_grace_after_launch(tmp_path):
+    from agent_host.jobs.records import _process_started
+    d = make(tmp_path)
+    launcher._write_launch(d, {"pid": os.getpid(), "pid_started": _process_started(os.getpid()), "launched_at": time.time()})
+    assert launcher.alive(d) == "running"
+
+
+def test_kill_skips_reused_pid(tmp_path, monkeypatch):
+    d = make(tmp_path)
+    d.data.update(pid=os.getpid(), pid_started=12345)
+    calls = []
+    monkeypatch.setattr(launcher.subprocess, "run", lambda *a, **k: calls.append(a))
+    launcher.kill(d)
+    assert calls == []
+
+
+def test_snapshot_concurrent_extract(src, tmp_path):
+    import threading
+    out, errors = [], []
+
+    def go():
+        try:
+            out.append(launcher.runner_snapshot(src / "host", tmp_path / "runner"))
+        except Exception as e:  # noqa: BLE001
+            errors.append(e)
+    threads = [threading.Thread(target=go) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == [] and len({str(p) for p, _ in out}) == 1
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows 프로세스 분리")

@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Literal
 
 from agent_host.jobs.integration import RunLocked, hold_lock
-from agent_host.jobs.records import REPLACE_WAITS, _now
+from agent_host.jobs.records import REPLACE_WAITS, _now, _process_started
 
 FORMAT = 1
 FOLDER = "directions"
@@ -112,7 +112,9 @@ class Direction:
     def beat(self) -> None:
         with self._lock:
             self.data["beat_at"] = time.time()
-            self.data["pid"] = os.getpid()
+            if self.data.get("pid") != os.getpid():
+                self.data["pid"] = os.getpid()
+                self.data["pid_started"] = _process_started(os.getpid())
             self.save()
 
     def set_status(self, status: str, note: str = "") -> None:
