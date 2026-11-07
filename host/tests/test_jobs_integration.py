@@ -652,3 +652,20 @@ def test_finish_without_pr_keeps_open(world):
     assert state(world)["state"] == "open"
     again = open_integration(world["repo"], world["home"], SLUG, "r2")
     assert again.branch == "auto/r1" and len(again.merged) == 2
+
+
+def test_open_integration_refuses_other_owner(world):
+    from agent_host.jobs.integration import IntegrationOwned
+    open_integration(world["repo"], world["home"], SLUG, "r1", branch="auto/dir-a", owner="a")
+    with pytest.raises(IntegrationOwned):
+        open_integration(world["repo"], world["home"], SLUG, "r2", owner="b")
+    with pytest.raises(IntegrationOwned):
+        open_integration(world["repo"], world["home"], SLUG, "r3")
+    assert open_integration(world["repo"], world["home"], SLUG, "r4", owner="a").branch == "auto/dir-a"
+
+
+def test_direction_refuses_open_night_integration(world):
+    from agent_host.jobs.integration import IntegrationOwned
+    open_integration(world["repo"], world["home"], SLUG, "night1")
+    with pytest.raises(IntegrationOwned):
+        open_integration(world["repo"], world["home"], SLUG, "r2", owner="a")

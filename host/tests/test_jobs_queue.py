@@ -762,3 +762,12 @@ def test_chosen_drops_recovered_issue(tmp_path):
     run = runner()
     run_night(gh, "o/r", ME, run, tmp_path, chosen=picks)
     assert [c["number"] for c in run.calls] == [1]
+
+
+def test_chosen_does_not_recover_other_runs_issue(tmp_path):
+    gh = FakeGitHub([chosen_issue(1), issue(77, labels=[RUNNING])])
+    (tmp_path / "running-o--r.json").write_text(json.dumps({"77": {"number": 77, "title": "이슈 77", "text": "x", "approved_at": "t"}}), encoding="utf-8")
+    run = runner()
+    run_night(gh, "o/r", ME, run, tmp_path, chosen=chosen(gh, 1))
+    assert [c["number"] for c in run.calls] == [1]
+    assert "77" in json.loads((tmp_path / "running-o--r.json").read_text(encoding="utf-8"))

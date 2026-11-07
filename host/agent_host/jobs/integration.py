@@ -32,6 +32,10 @@ class RunLocked(RuntimeError):
     """같은 저장소에 살아 있는 실행이 있다."""
 
 
+class IntegrationOwned(RunLocked):
+    """열린 통합 브랜치를 다른 방향이나 밤 실행이 쓰는 중이다. 섞이지 않게 기다린다(11/08 검토)."""
+
+
 class IntegrationDiverged(RuntimeError):
     """통합 브랜치의 원격 끝이 기록과 다르다. 사람이 고쳤을 수 있으므로 덮어쓰지 않고 멈춘다."""
 
@@ -476,6 +480,9 @@ def open_integration(repo: Path, home: Path, slug: str, run_id: str, start: str 
     if path.exists():
         data = json.loads(path.read_text(encoding="utf-8"))
         if data.get("state") == "open":
+            if data.get("direction") != owner:
+                who = f"방향 {data['direction']}" if data.get("direction") else "끝나지 않은 밤 실행"
+                raise IntegrationOwned(f"이 저장소의 통합 브랜치 {data.get('branch')} 를 {who} 이 쓰는 중이다")
             return _resume(repo, home, slug, run_id, data)
     fetched = _git(repo, "fetch", "-q", "origin", "main")
     if fetched.rc != 0:

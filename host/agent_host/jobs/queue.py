@@ -181,7 +181,10 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
 
     # 죽기 전에 이 PC 가 맡았던 이슈. 다른 PC 의 진행중 이슈는 기록이 없으므로 건드리지 않는다
     recovered = []
+    mine = {int(c["number"]) for c in chosen} if chosen is not None else None
     for number, job in sorted(running.items(), key=lambda kv: int(kv[0])):
+        if mine is not None and int(number) not in mine:     # 방향 덩어리는 자기 이슈만 잇는다. 남의 기록은 그대로 둔다
+            continue
         now = safely(lambda n=int(number): gh.issue(repo, n), f"#{number} 읽기")
         if now and RUNNING in now.get("labels", []):
             recovered.append(job)
