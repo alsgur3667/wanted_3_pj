@@ -142,3 +142,21 @@ def test_작업자는_공유_git_폴더를_고치지_못한다(tmp_path):
     deny = deny_rules(tmp_path / "job", tmp_path / "home", repo=tmp_path / "repo")["permissions"]["deny"]
     assert any(r.startswith("Edit(") and ".git/**" in r for r in deny)
     assert "Bash(*.git/hooks*)" in deny and "Bash(*.git/config*)" in deny and "Bash(*core.hooksPath*)" in deny
+
+
+def test_auto_ref_commit_is_unsafe(tmp_path):
+    from agent_host.jobs.safety import forbidden_changes
+    repo = tmp_path / "r"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "user.name", "p")
+    _git(repo, "config", "user.email", "p@example.invalid")
+    (repo / "a.txt").write_text("a", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "a")
+    base = _git(repo, "rev-parse", "HEAD")
+    (repo / ".auto-ref").mkdir()
+    (repo / ".auto-ref" / "office.js").write_text("// ref", encoding="utf-8")
+    _git(repo, "add", "-f", ".auto-ref/office.js")
+    _git(repo, "commit", "-qm", "ref")
+    assert any(".auto-ref" in p for p in forbidden_changes(repo, base))

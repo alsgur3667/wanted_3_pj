@@ -24,7 +24,7 @@ from agent_host.jobs.proc import safe_env
 
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 READ_TOOLS = ("Read", "Grep", "Glob")
-READ_ROLES = ("designer", "reviewer")
+READ_ROLES = ("designer", "reviewer", "chief")
 ROLES = (*READ_ROLES, "worker", "judge")
 
 

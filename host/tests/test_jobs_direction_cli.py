@@ -1,0 +1,100 @@
+"""방향 실행기 명령(11/08 설계 «실행기 프로세스»)."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+import agent_host.jobs.__main__ as cli
+from agent_host.jobs import awake
+from agent_host.jobs.direction import Direction
+from agent_host.jobs.direction_loop import ChunkResult, Deps
+
+from test_jobs_direction_loop import FakeChief, World
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    h = tmp_path / "jobs"
+    monkeypatch.setenv("AGENT_JOBS_DIR", str(h))
+    monkeypatch.setattr(cli, "GhCli", lambda: type("G", (), {"me": lambda self: "me"})())
+    monkeypatch.setattr(cli, "HEARTBEAT_SEC", 0.05)
+    return h
+
+
+def make(home, mode="direct"):
+    return Direction.create(home, home.parent / "repo", "me/repo", "방향", {"mode": mode, "approve": "first", "pr_unit": "chunk", "parallel": 2, "models": {}}, [], "me")
+
+
+def fake_deps(monkeypatch, world=None, chief=None):
+    world = world or World()
+    chief = chief or FakeChief()
+    monkeypatch.setattr(cli, "make_direction_deps", lambda d, home, gh, models: world.deps(d, chief))
+    return world
+
+
+def test_direction_command_runs_until_wait(home, monkeypatch):
+    d = make(home, mode="confirm")
+    fake_deps(monkeypatch)
+    assert cli.main(["direction", d.id]) == 0
+    again = Direction.load(home, d.id)
+    assert again.data["status"] == "waiting" and again.data["wait"]["kind"] == "approval"
+    assert again.data["runner_commit"]
+
+
+def test_direction_command_runs_to_done(home, monkeypatch):
+    d = make(home)
+    world = fake_deps(monkeypatch)
+    assert cli.main(["direction", d.id]) == 0
+    assert Direction.load(home, d.id).data["status"] == "done" and len(world.runs) == 3
+
+
+def test_second_runner_exits_without_writing(home, monkeypatch):
+    d = make(home)
+    fake_deps(monkeypatch)
+    before = (d.dir / "events.jsonl").read_text(encoding="utf-8")
+    with d.lock():
+        assert cli.main(["direction", d.id]) == 2
+    assert (d.dir / "events.jsonl").read_text(encoding="utf-8") == before
+
+
+def test_limit_sleeps_and_resumes(home, monkeypatch):
+    d = make(home)
+    world = fake_deps(monkeypatch, World(outcomes={1: "limit"}))
+    slept = []
+    monkeypatch.setattr(cli, "_sleep_until", lambda d, until: slept.append(until))
+    assert cli.main(["direction", d.id]) == 0
+    assert slept == [1_900_000_000] and [r[0] for r in world.runs] == [1, 1, 2, 3]
+
+
+def test_crash_marks_failed_with_notice(home, monkeypatch):
+    d = make(home)
+    world = World()
+
+    def boom(direction, chief):
+        deps = world.deps(direction, chief)
+        deps.run_chunk = lambda c, s: (_ for _ in ()).throw(RuntimeError("디스크 가득"))
+        return deps
+    monkeypatch.setattr(cli, "make_direction_deps", lambda dd, h, gh, m: boom(dd, FakeChief()))
+    assert cli.main(["direction", d.id]) == 1
+    again = Direction.load(home, d.id)
+    assert again.data["status"] == "failed" and "디스크 가득" in again.data["notices"][-1]["text"]
+
+
+def test_keep_awake_calls_api(monkeypatch):
+    calls = []
+    monkeypatch.setattr(awake, "_set_state", lambda flags: calls.append(flags) or 1)
+    monkeypatch.setattr(awake.sys, "platform", "win32")
+    with awake.keep_awake():
+        assert calls == [awake.ES_CONTINUOUS | awake.ES_SYSTEM_REQUIRED]
+    assert calls[-1] == awake.ES_CONTINUOUS
+
+
+def test_direction_keeps_launcher_commit(home, monkeypatch):
+    d = make(home)
+    d.data["runner_commit"] = "abc1234"
+    d.save()
+    fake_deps(monkeypatch)
+    cli.main(["direction", d.id])
+    assert Direction.load(home, d.id).data["runner_commit"] == "abc1234"

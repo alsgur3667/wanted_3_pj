@@ -32,7 +32,8 @@ from agent_host.jobs.integration import RetryLater
 from agent_host.jobs.proc import CmdResult, git_env, run_cmd, safe_env
 from agent_host.jobs.prompts import Prompt
 from agent_host.jobs.records import CallObserver, JobRecords, default_masker, path_spellings, private_dir_for
-from agent_host.jobs.safety import check_after, forbidden_changes, remote_heads
+from agent_host.jobs import flutter_tests
+from agent_host.jobs.safety import REF_FOLDER, check_after, forbidden_changes, remote_heads
 
 STATUS_WORDS = {"done": "완료", "gave_up": "포기", "needs_info": "정보 부족", "submit_failed": "제출 실패", "unsafe": "안전 검사 실패"}
 _CODE = re.compile(r"```(?:python|py)?[ \t]*\n(.*?)```", re.DOTALL)
@@ -239,7 +240,7 @@ class JobSteps:
                  publish: Callable[[str, str, str], str] | None = None, ready: Callable[[str], str] | None = None, max_turns: int = 40,
                  test_timeout: float = 900, records: JobRecords | None = None, work_dir: Path | None = None,
                  integration=None, number: int | None = None, load_acceptance: Callable[[str], str] | None = None,
-                 load_issue: Callable[[str], str] | None = None):
+                 load_issue: Callable[[str], str] | None = None, refs: Path | None = None, test_cmds: list | None = None):
         self.repo, self.job_dir, self.job_id = Path(repo), Path(job_dir), str(job_id)
         self.worker, self.models = worker, models
         self.custom_test_cmd = list(test_cmd) if test_cmd else None
@@ -247,6 +248,8 @@ class JobSteps:
         self.branch = f"job/{self.job_id}"
         self.integration, self.number, self.load_acceptance = integration, number, load_acceptance or (lambda job: "")
         self.load_issue = load_issue or (lambda job: "")
+        self.refs = Path(refs) if refs else None
+        self.test_cmds = list(test_cmds) if test_cmds else None
         self.integrating = integration is not None
         # 작업 폴더를 기록 폴더 밖에 둔다. 안에 두면 작업자가 상대 경로로 체크포인트 · 비공개 기록에 닿는다.
         # 이미 안에 만들어 둔 옛 작업은 그대로 이어 간다
@@ -430,9 +433,25 @@ class JobSteps:
 
     def _project_tests(self, folder: Path) -> tuple[frozenset[str], str, bool]:
         """(실패한 시험, 출력 끝, 시간 초과). pytest 면 시험 이름으로, 지정한 명령이면 종료 코드로 본다."""
+        if self.test_cmds:     # 폴더마다 pytest · flutter test 를 돌려 «폴더::이름» 으로 합친다(11/08)
+            failed: set[str] = set()
+            outs, late = [], False
+            for c in self.test_cmds:
+                if c.kind == "flutter":
+                    f, out, t = flutter_tests.run_flutter(folder, c, self.test_timeout, self._test_env())
+                else:
+                    f, out, t = self._pytest(Path(folder) / c.cwd)
+                    f = frozenset(f"{c.cwd}::{n}" for n in f)
+                failed |= f
+                outs.append(f"[{c.cwd}] {out[-700:]}")
+                late = late or t
+            return frozenset(failed), "\n".join(outs)[-1500:], late
         if self.custom_test_cmd:
             r = run_cmd(self.custom_test_cmd, cwd=folder, timeout=self.test_timeout, env=self._test_env())
             return (frozenset() if r.rc == 0 else frozenset({"(시험 명령 실패)"})), r.out[-1500:], r.timed_out
+        return self._pytest(folder)
+
+    def _pytest(self, folder: Path) -> tuple[frozenset[str], str, bool]:
         with tempfile.TemporaryDirectory() as tmp:
             xml = Path(tmp) / "r.xml"
             r = run_cmd([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", f"--junitxml={xml}"], cwd=folder,
@@ -454,6 +473,9 @@ class JobSteps:
             secret.mkdir()
             (suite / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
             head = f"import sys as _s\n_s.path.insert(0, {str(folder)!r})\n"
+            if flutter_tests.has_flutter(self.test_cmds):     # 화면은 도우미로 위젯 시험을 돌려 확인한다(11/08)
+                (suite / "flutter_accept.py").write_text(flutter_tests.HELPER_SOURCE, encoding="utf-8")
+                head += f"_s.path.insert(0, {str(suite)!r})\n_ROOT = {str(folder)!r}\n"
             test = suite / "test_acceptance.py"
             test.write_text(head + code, encoding="utf-8")
             xml = secret / "r.xml"
@@ -482,10 +504,33 @@ class JobSteps:
         made = self._git("worktree", "add", "-q", "-B", self.branch, str(self.tree), base, cwd=self.repo)
         if made.rc != 0:
             raise RuntimeError(f"작업 폴더를 만들지 못했다: {made.err[:300]}")
+        self._place_refs()
         failed, _, _ = self._project_tests(self.tree)
         self._write_meta({
             "branch": self.branch, "base_main": base, "main_at_start": main, "repo": str(self.repo), "baseline_failed": sorted(failed),
             "heads_before": remote_heads(self.repo)})
+
+    def _supported_repo(self) -> bool:
+        """pytest 저장소이거나, 시험 명령을 지정했거나, Flutter 시험이 있는 저장소."""
+        return bool(self.custom_test_cmd or self.test_cmds or self._git("ls-files", "*.py").out.strip())
+
+    def _acceptance_rules(self) -> str:
+        return ACCEPTANCE_RULES + (flutter_tests.ACCEPTANCE_RULES if flutter_tests.has_flutter(self.test_cmds) else "")
+
+    def _place_refs(self) -> None:
+        """방향의 참고 자료를 작업 폴더의 .auto-ref/ 에 두고 커밋에서 뺀다(11/08 설계 «실행기 프로세스»)."""
+        if not self.refs or not self.refs.exists():
+            return
+        target = self.tree / REF_FOLDER
+        shutil.rmtree(target, ignore_errors=True)
+        shutil.copytree(self.refs, target)
+        exclude = Path(self._git("rev-parse", "--git-path", "info/exclude", cwd=self.tree).out.strip())
+        if not exclude.is_absolute():
+            exclude = self.tree / exclude
+        exclude.parent.mkdir(parents=True, exist_ok=True)
+        lines = exclude.read_text(encoding="utf-8").splitlines() if exclude.exists() else []
+        if f"/{REF_FOLDER}/" not in lines:
+            exclude.write_text("\n".join([*lines, f"/{REF_FOLDER}/"]) + "\n", encoding="utf-8")
 
     def _write_meta(self, meta: dict) -> None:
         temp = self.job_dir / f"meta.json.{secrets.token_hex(4)}.tmp"
@@ -493,7 +538,7 @@ class JobSteps:
         os.replace(temp, self.job_dir / "meta.json")
 
     def design(self, state) -> Design:
-        if not self.custom_test_cmd and not self._git("ls-files", "*.py").out.strip():
+        if not self._supported_repo():
             return Design("", "파이썬 저장소가 아니다. 지금 실행기는 pytest 저장소만 지원한다")
         prompt = self._issue_into(Prompt("design", marks=(self._mark,)).fixed("너는 설계자다. 코드를 읽고 구현 계획을 쓴다. 파일은 고치지 않는다.\n"), state).fixed(
             "\n\n한국어로 쓴다. 구현할 수 있으면 첫 줄에 `PLAN`만 쓰고, 다음 줄부터 고칠 파일과 순서, 확인 방법을 짧게 적어라.\n"
@@ -521,7 +566,7 @@ class JobSteps:
         for _ in range(ACCEPTANCE_TRIES):
             prompt = self._issue_into(Prompt("acceptance", marks=(self._mark,)).fixed("너는 QA 담당이다. 이슈의 요구를 확인하는 pytest 인수 시험을 쓴다. 파일은 고치지 않는다. 코드는 읽어도 된다.\n"), state).fixed(
                 "\n\n이슈에 적힌 조건과 경계를 모두 확인하라. 건너뛰는 시험과 xfail 은 쓰지 않는다. 파이썬 코드 블록 하나로만 답하라. 저장소의 모듈을 그대로 import 한다.\n"
-                f"{ACCEPTANCE_RULES}").data("hint", hint)
+                f"{self._acceptance_rules()}").data("hint", hint)
             if keep and keep[1]:
                 prompt.fixed("\n\n지금 시험 파일이다. 아래 이름의 시험만 고치거나 없앤다. 나머지 test_ 함수는 한 글자도 바꾸지 말고 그대로 두고, 파일 전체를 돌려준다.\n고칠 시험: ").data(
                     "failed_tests", ", ".join(keep[1])).fixed("\n").data("acceptance", keep[0])

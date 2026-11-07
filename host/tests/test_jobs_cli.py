@@ -399,3 +399,10 @@ def test_이미_열린_PR이_있으면_다시_열지_않는다(tmp_path, monkeyp
     url = cli.gh_integration_pr(tmp_path)("auto/r1", "제목", "본문")
     assert url == "https://example.invalid/pull/5"
     assert not any("create" in a for a in calls)
+
+
+def test_night_refuses_open_direction_integration(auto, capsys):
+    from agent_host.jobs.integration import open_integration
+    open_integration(auto["repo"], auto["home"], "o/r", "r0", branch="auto/dir-x", owner="dir-x")
+    assert auto["cli"].main(auto["args"]) == 2
+    assert "방향" in capsys.readouterr().out

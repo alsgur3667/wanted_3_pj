@@ -196,6 +196,8 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
         report["skipped"].append(item)
     _write_report(report_path, repo, report)
 
+    if chosen is not None:     # 끊긴 덩어리를 이을 때 맡았던 이슈는 복구 경로로만 돈다
+        picked = [p for p in picked if str(p["number"]) not in running]
     queue: list[dict] = [{**job, "resuming": True} for job in recovered] + picked
     merged = set(merged or ())
     after = {n: set(v) for n, v in (after or {}).items()}

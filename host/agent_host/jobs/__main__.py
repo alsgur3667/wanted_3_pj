@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import re
 import secrets
@@ -44,6 +45,18 @@ MAX_PARALLEL = 3
 REVIEW_ISSUE_CHARS = 3000
 CHECKPOINT_WAIT_SEC = 30     # 동시에 도는 작업의 쓰기를 기다린다. 기본 5초는 11/07 측정에서 database is locked 로 끝났다
 WORK_FOLDER = "job-work"
+
+
+from agent_host.jobs.awake import keep_awake  # noqa: E402
+from agent_host.jobs.chief import Chief  # noqa: E402
+from agent_host.jobs.direction import Direction, DirectionLocked, publish_chunk  # noqa: E402
+from agent_host.jobs.direction_loop import STOP_FILE, ChunkResult, ChunkStart, Deps, step  # noqa: E402
+from agent_host.jobs.flutter_tests import detect_test_cmds, has_flutter  # noqa: E402
+from agent_host.jobs.intake import review_draft  # noqa: E402
+
+LOCK_WAIT_SEC = 60
+CHIEF_TURNS = 60
+UNKNOWN_LIMIT_WAIT_SEC = 1800
 
 
 def new_run_id() -> str:
@@ -117,7 +130,7 @@ def read_job_value(home: Path, job_id: str, key: str) -> str:
 
 
 def open_graph(job_id: str, repo: Path, models: Models, publish, home: Path | None = None, worker=None, test_cmd=None, ready=None, run_records=None,
-               integration: Integration | None = None, number: int | None = None):
+               integration: Integration | None = None, number: int | None = None, refs: Path | None = None, test_cmds=None):
     home = home or jobs_home()
     job_dir = home / str(job_id)
     job_dir.mkdir(parents=True, exist_ok=True)
@@ -129,13 +142,13 @@ def open_graph(job_id: str, repo: Path, models: Models, publish, home: Path | No
                          run_id=run_records.id if run_records else None, on_failure=run_records.count_failure if run_records else None, sealer=sealer)
     steps = JobSteps(repo, job_dir, str(job_id), worker, models, test_cmd=test_cmd, publish=publish, ready=ready, records=records,
                      work_dir=home.parent / WORK_FOLDER / str(job_id), integration=integration, number=number, load_acceptance=lambda job: read_acceptance(home, job),
-                     load_issue=lambda job: read_job_value(home, job, "issue"))
+                     load_issue=lambda job: read_job_value(home, job, "issue"), refs=refs, test_cmds=test_cmds)
     conn = sqlite3.connect(home / "checkpoints.db", check_same_thread=False, timeout=CHECKPOINT_WAIT_SEC)
     return build_graph(steps, SqliteSaver(conn, serde=checkpoint_serde(sealer)), log=ProgressLog(job_dir, records=records)), job_dir
 
 
 def make_night_runner(repo: Path, models: Models, home: Path, publish=None, worker=None, test_cmd=None, ready=None, slug: str = "", run_records=None,
-                      integration: Integration | None = None):
+                      integration: Integration | None = None, refs: Path | None = None, test_cmds=None):
     """이슈 하나를 끝 상태까지 돌리는 함수. 같은 승인으로 멈췄던 작업은 처음부터 하지 않고 이어 가고, 끝난 작업은 다시 돌리지 않는다."""
     def run(item: dict) -> dict:
         job_id = job_id_for(item, slug)
@@ -143,7 +156,7 @@ def make_night_runner(repo: Path, models: Models, home: Path, publish=None, work
             run_records.link_job(item["number"], job_id, item.get("title", ""))
         linked = link_issue(publish, item["number"]) if publish else None
         graph, job_dir = open_graph(job_id, repo, models, linked, home=home, worker=worker, test_cmd=test_cmd, ready=ready, run_records=run_records,
-                                    integration=integration, number=item["number"])
+                                    integration=integration, number=item["number"], refs=refs, test_cmds=test_cmds)
         st = job_status(graph, job_id)
         try:
             if st.get("next") and not st.get("waiting"):
@@ -166,7 +179,7 @@ def end_status(report: dict) -> str:
     return "stopped" if report["limit_reset_at"] or report["stopped"] or report["left"] else "done"
 
 
-def run_steps(repo: Path, home: Path, models: Models, run_id: str, test_cmd) -> JobSteps:
+def run_steps(repo: Path, home: Path, models: Models, run_id: str, test_cmd, test_cmds=None) -> JobSteps:
     """작업 하나에 딸리지 않는 시험과 통합 리뷰. 기록은 작업과 같은 형식으로 남는다."""
     name = f"integration-{run_id}"
     job_dir = home / name
@@ -174,7 +187,7 @@ def run_steps(repo: Path, home: Path, models: Models, run_id: str, test_cmd) -> 
     private = private_dir_for(job_dir)
     worker = CliWorker(settings=deny_rules(job_dir, Path.home(), repo, private_dir=private, jobs_root=home))
     records = JobRecords(job_dir, private, default_masker(extra=[str(Path(repo).resolve())]))
-    return JobSteps(repo, job_dir, name, worker, models, test_cmd=test_cmd, records=records, work_dir=home.parent / WORK_FOLDER / name)
+    return JobSteps(repo, job_dir, name, worker, models, test_cmd=test_cmd, records=records, work_dir=home.parent / WORK_FOLDER / name, test_cmds=test_cmds)
 
 
 def read_issue_text(gh, repo: str, number: int, run: RunRecords) -> dict:
@@ -224,6 +237,12 @@ def night(a, models: Models) -> int:
     if slug is None or slug.lower() != a.github.lower():
         print(f"--repo 의 원격({slug})과 --github({a.github})이 다르다. 다른 저장소의 이슈를 이 폴더에서 처리하지 않는다")
         return 2
+    held = integration_state_path(home, slug)
+    if held.exists():
+        seen = json.loads(held.read_text(encoding="utf-8"))
+        if seen.get("state") == "open" and seen.get("direction"):     # 사람을 기다리는 방향의 브랜치에 다른 실행이 합치지 않게 한다(11/08)
+            print(f"방향 {seen['direction']} 이 이 저장소의 통합 브랜치({seen.get('branch')})를 쓰는 중이다. 방향이 끝난 뒤 실행한다")
+            return 2
     try:
         with run_lock(home, slug):
             return _night_locked(a, models, gh, home, slug, after)
@@ -290,6 +309,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="agent_host.jobs")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("report").add_argument("run_id")
+    sub.add_parser("direction", help="방향 하나를 기록대로 이어 간다(앱이 띄운다)").add_argument("direction_id")
     for name in ("run", "resume", "status", "decide", "night", "auto"):     # auto 가 새 이름이고 night 은 호환을 위해 남긴다
         p = sub.add_parser(name)
         p.add_argument("--repo", required=True, type=Path)
@@ -313,6 +333,8 @@ def main(argv: list[str] | None = None) -> int:
         if name == "decide":
             p.add_argument("answer", choices=["approve", "fix", "discard"])
     a = ap.parse_args(argv)
+    if a.cmd == "direction":
+        return direction_cmd(a.direction_id)
     if a.cmd == "report":
         run_dir = jobs_home() / "runs" / a.run_id
         if not (run_dir / "run.json").exists() or not write_report(run_dir, jobs_home()):
@@ -343,3 +365,226 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+# ---------- 방향(11/08 설계 «실행기 프로세스») ----------
+
+def _sleep_until(d: Direction, until: float) -> None:
+    """한도가 풀릴 때까지 잔다. 멈춤 요청이 오면 일찍 깬다. 살아 있음 표시는 다른 스레드가 쓴다."""
+    while time.time() < until and not (d.dir / STOP_FILE).exists():
+        time.sleep(min(30.0, max(until - time.time(), 0.0)))
+
+
+def direction_models(d: Direction) -> Models:
+    m = d.data["settings"].get("models") or {}
+    designer = m.get("designer") or "opus"
+    return Models(designer, m.get("worker") or "sonnet", m.get("judge") or designer, m.get("acceptance") or designer, m.get("chief") or "opus")
+
+
+def _chief_folder(d: Direction, home: Path, repo: Path) -> Path:
+    """총괄이 읽을 코드: 마지막 덩어리 끝, 없으면 원격 main. 전용 읽기 폴더를 그 커밋으로 맞춘다."""
+    done = [c for c in d.data["chunks"] if c.get("tip")]
+    if done:
+        tip = done[-1]["tip"]
+    else:
+        run_cmd(["git", "fetch", "-q", "origin", "main"], cwd=repo, timeout=300)
+        tip = run_cmd(["git", "rev-parse", "origin/main"], cwd=repo, timeout=30).out.strip()
+    folder = home.parent / WORK_FOLDER / f"direction-{d.id}" / "read"
+    if (folder / ".git").exists():
+        run_cmd(["git", "checkout", "-q", "--detach", "--force", tip], cwd=folder, timeout=120)
+    else:
+        folder.parent.mkdir(parents=True, exist_ok=True)
+        run_cmd(["git", "worktree", "add", "-q", "--detach", "--force", str(folder), tip], cwd=repo, timeout=300)
+    return folder
+
+
+def _chunk_issues(d: Direction, chunk: int) -> tuple[list[dict], dict[int, set[int]]]:
+    rows = [r for r in d.issues_of(chunk) if r.get("number") and r["state"] in ("ready", "running")]
+    numbers = {r["key"]: r["number"] for r in d.issues_of(chunk) if r.get("number")}
+    chosen = [{"number": r["number"], "title": r["title"], "body_hash": r["body_hash"], "approved_at": f"dir-{d.id}"} for r in rows]
+    after = {r["number"]: {numbers[k] for k in r["after"] if k in numbers} for r in rows if r["after"]}
+    return chosen, after
+
+
+def direction_test_cmds(repo: Path):
+    """Flutter 가 있는 저장소만 폴더별 시험을 쓴다. 파이썬만 있으면 지금처럼 뿌리에서 pytest 를 돌린다."""
+    cmds = detect_test_cmds(repo)
+    return cmds if has_flutter(cmds) else None
+
+
+def make_direction_deps(d: Direction, home: Path, gh, models: Models) -> Deps:
+    repo, slug = Path(d.data["repo"]), d.data["slug"]
+    me = gh.me()
+    helper = run_steps(repo, home, models, f"direction-{d.id}", None, direction_test_cmds(repo))
+
+    def ask(step_name, prompt, model):
+        return helper._ask_read_only(step_name, prompt, model, "chief", CHIEF_TURNS, cwd=_chief_folder(d, home, repo))
+
+    def review(draft, open_issues):
+        return review_draft(helper.worker, draft, open_issues, home / "intake", models.designer)
+
+    def retire(old: int, new: int) -> None:
+        key = next((r["key"] for r in d.data["issues"] if r.get("number") == old), None)
+        if key:
+            from agent_host.jobs.direction import retire as close_old
+            close_old(gh, d, key, new)
+
+    def run_chunk(chunk: int, start: ChunkStart) -> ChunkResult:
+        return run_direction_chunk(d, home, gh, me, models, chunk, start, helper)
+
+    def close_end() -> str | None:
+        return close_direction_branch(d, home, gh, helper)
+
+    return Deps(chief=Chief(ask, models.chief), publish=lambda chunk: publish_chunk(gh, d, chunk, me, review), run_chunk=run_chunk,
+                open_issues=lambda: gh.open_issues(slug), retire=retire, close_end=close_end)
+
+
+def _issue_texts(gh, slug: str, numbers: list[int], run: RunRecords | None) -> list[dict]:
+    out = []
+    for n in numbers:
+        try:
+            i = gh.issue(slug, n)
+            out.append({"number": n, "title": i.get("title") or "", "body": (i.get("body") or "")[:REVIEW_ISSUE_CHARS]})
+        except Exception:  # noqa: BLE001
+            if run:
+                run.count_failure()
+            out.append({"number": n, "title": ""})
+    return out
+
+
+def run_direction_chunk(d: Direction, home: Path, gh, me: str, models: Models, chunk: int, start: ChunkStart, helper: JobSteps) -> ChunkResult:
+    """덩어리 하나를 3단계 실행기(통합 브랜치 · 동시 실행)로 돌린다."""
+    repo, slug = Path(d.data["repo"]), d.data["slug"]
+    chosen, after = _chunk_issues(d, chunk)
+    run = RunRecords(home, new_run_id(), default_masker(extra=[str(repo.resolve())]))
+    run_cmd(["git", "fetch", "-q", "origin", "main"], cwd=repo, timeout=300)
+    start_commit = run_cmd(["git", "rev-parse", "origin/main"], cwd=repo, timeout=30).out.strip()
+    runner_commit = d.data.get("runner_commit") or "unknown"
+    run.start(slug, {"designer": models.designer, "worker": models.worker, "judge": models.judge, "acceptance": models.acceptance, "chief": models.chief},
+              start_commit, runner_commit)
+    run.data["direction"] = {"id": d.id, "chunk": chunk}
+    d.chunk(chunk)["run_id"] = run.id
+    d.save()
+    try:
+        integration = open_integration(repo, home, slug, run.id, start=start.start_commit, branch=start.branch, owner=d.id)
+    except IntegrationDiverged as e:
+        run.finish("stopped")
+        return ChunkResult([], [], [], [], "", "", None, "", None, f"통합 브랜치가 기록과 다르다: {str(e)[:200]}")
+
+    def show_merge(number: int | None) -> None:
+        run.set_integration(merging=number, merged=[m["number"] for m in integration.merged], rows=list(integration.merged))
+    integration.on_merge = show_merge
+    run.set_integration(branch=integration.branch, merged=[m["number"] for m in integration.merged], rows=list(integration.merged), merging=None, pr=None)
+    runner = make_night_runner(repo, models, home, None, ready=gh_ready(repo), slug=slug, run_records=run, integration=integration, refs=d.dir / "refs",
+                               test_cmds=helper.test_cmds)
+    report = run_night(gh, slug, me, runner, home, until=float("inf"), on_event=run.event, parallel=int(d.data["settings"].get("parallel") or 2),
+                       after=after, merged={m["number"] for m in integration.merged}, on_plan=run.set_plan, chosen=chosen,
+                       should_stop=lambda: (d.dir / STOP_FILE).exists())
+    reasons = {r["number"]: r.get("reason", "") for k in ("gave_up", "blocked", "failed") for r in report[k] if "number" in r}
+    stopped = report["stopped"] or ("사람이 멈췄다" if (d.dir / STOP_FILE).exists() and report["left"] else "")
+    limit = report["limit_reset_at"]
+    if report["left"] and not stopped and not limit:
+        limit = int(time.time()) + UNKNOWN_LIMIT_WAIT_SEC     # 한도 시각을 모른다. 잠시 뒤 다시 잇는다
+    if stopped or limit:
+        run.finish("stopped")
+        write_report(run.dir, home)
+        return ChunkResult([], [], [], [], integration.branch, integration.tip(), None, "", limit, stopped)
+    merged_now = [r["number"] for r in report["done"]]
+    numbers = [m["number"] for m in integration.merged]
+    left = [{"number": r["number"], "title": r.get("title", ""), "reason": r.get("reason") or word}
+            for key, word in (("gave_up", "포기"), ("blocked", "막힘"), ("failed", "실패"), ("skipped", "건너뜀")) for r in report[key]
+            if "number" in r and r["number"] not in numbers]
+    base = integration.base
+    result = finish_integration(integration, _issue_texts(gh, slug, numbers, run), left, helper._project_tests, helper._run_acceptance,
+                                lambda job: read_acceptance(home, job), lambda text, folder: helper.review_integration(text, folder, base),
+                                gh_integration_pr(repo), clean=helper.records.masker.clean, preface=start.preface, publish_pr=start.open_pr)
+    run.set_integration(merged=numbers, rows=list(integration.merged), pr=result["url"] or None, final_failed=result["final_failed"], review=result["review"],
+                        main_conflict=result["main_conflict"], error=result["error"])
+    if result["error"]:
+        d.notice(f"덩어리 {chunk} PR: {result['error'][:200]}")
+    run.finish(end_status(report))
+    write_report(run.dir, home)
+    tip = integration.data.get("tip") or start.start_commit or start_commit
+    return ChunkResult(merged_now, [r["number"] for r in report["gave_up"] if "number" in r],
+                       [r["number"] for k in ("blocked", "failed") for r in report[k] if "number" in r], report["skipped"],
+                       integration.branch, tip, result["url"] or None, result["review"] or "", None, "", reasons)
+
+
+def close_direction_branch(d: Direction, home: Path, gh, helper: JobSteps) -> str | None:
+    """«끝에 하나»: 쌓인 방향 브랜치로 초안 PR 하나를 연다."""
+    repo, slug = Path(d.data["repo"]), d.data["slug"]
+    integration = open_integration(repo, home, slug, f"dir-{d.id}-end", owner=d.id)
+    numbers = [m["number"] for m in integration.merged]
+    base = integration.base
+    result = finish_integration(integration, _issue_texts(gh, slug, numbers, None), [], helper._project_tests, helper._run_acceptance,
+                                lambda job: read_acceptance(home, job), lambda text, folder: helper.review_integration(text, folder, base),
+                                gh_integration_pr(repo), clean=helper.records.masker.clean)
+    if result["error"]:
+        d.notice(f"방향 PR 을 열지 못했다: {result['error'][:200]}")
+    return result["url"] or None
+
+
+def direction_cmd(direction_id: str) -> int:
+    home = jobs_home()
+    try:
+        d = Direction.load(home, direction_id)
+    except (OSError, ValueError) as e:
+        print(f"방향 {direction_id} 을 이어 가지 못한다: {e}")
+        return 2
+    try:
+        with d.lock():
+            return _direction_locked(d, home)
+    except DirectionLocked as e:
+        print(e)
+        return 2
+
+
+def _direction_locked(d: Direction, home: Path) -> int:
+    if not d.data.get("runner_commit"):     # 호스트가 고정 사본으로 띄웠으면 그 커밋이 이미 있다. 사본 안에서는 git 을 읽지 못한다
+        d.data["runner_commit"] = run_cmd(["git", "rev-parse", "HEAD"], cwd=Path(__file__).parent, timeout=30).out.strip() or "unknown"
+        d.save()
+    stop_beat = threading.Event()
+
+    def beat() -> None:
+        while True:
+            try:
+                d.beat()
+            except OSError:
+                pass
+            if stop_beat.wait(HEARTBEAT_SEC):
+                return
+    beater = threading.Thread(target=beat, daemon=True)
+    beater.start()
+    try:
+        with keep_awake():
+            return _direction_loop(d, home)
+    except Exception as e:  # noqa: BLE001 — 무인 실행이 traceback 으로만 끝나지 않게 기록에 남긴다
+        d.notice(f"실행기가 멈췄다: {str(e)[:300]}")
+        d.set_status("failed", str(e)[:200])
+        return 1
+    finally:
+        stop_beat.set()
+        beater.join(timeout=5)
+
+
+def _direction_loop(d: Direction, home: Path) -> int:
+    gh = GhCli()
+    slug = d.data["slug"]
+    while True:
+        try:
+            with run_lock(home, slug):
+                deps = make_direction_deps(d, home, gh, direction_models(d))
+                while True:
+                    outcome = step(d, deps)
+                    if outcome == "continue":
+                        continue
+                    if outcome == "limit":
+                        _sleep_until(d, d.data.get("limit_reset_at") or time.time())
+                        continue
+                    return 0
+        except RunLocked:
+            if (d.dir / STOP_FILE).exists():
+                return 0
+            d.data["status"] = "queued"
+            d.save()
+            time.sleep(LOCK_WAIT_SEC)

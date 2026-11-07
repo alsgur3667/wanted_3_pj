@@ -1,0 +1,125 @@
+"""Flutter 저장소의 프로젝트 시험과 인수 시험(11/08 계획 Task 9)."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import sys
+import textwrap
+from pathlib import Path
+
+import pytest
+
+from agent_host.jobs import flutter_tests as ft
+from agent_host.jobs.proc import CmdResult
+from agent_host.jobs.steps import JobSteps, Models
+
+HOST = Path(__file__).resolve().parent.parent
+APP = HOST.parent / "app"
+
+
+def events(*rows):
+    return "\n".join(json.dumps(r) for r in rows) + "\n"
+
+
+def done(i, name, result="success", hidden=False, skipped=False):
+    return [{"type": "testStart", "test": {"id": i, "name": name}},
+            {"type": "testDone", "testID": i, "result": result, "hidden": hidden, "skipped": skipped}]
+
+
+def test_read_flutter_json_counts():
+    text = events(*done(1, "a"), *done(2, "b"), *done(3, "c", "failure"), *done(4, "loading", hidden=True))
+    j = ft.read_flutter_json("garbage line\n" + text)
+    assert j.total == 3 and j.failed == ("c",) and j.readable
+
+
+def test_read_flutter_json_unreadable():
+    assert not ft.read_flutter_json("no json here").readable
+
+
+def test_detect_test_cmds_mixed_repo(tmp_path):
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app" / "pubspec.yaml").write_text("name: app\n", encoding="utf-8")
+    (tmp_path / "host").mkdir()
+    (tmp_path / "host" / "pyproject.toml").write_text("[project]\nname='h'\n", encoding="utf-8")
+    (tmp_path / ".dart_tool").mkdir()
+    assert ft.detect_test_cmds(tmp_path) == [ft.TestCmd("flutter", "app"), ft.TestCmd("pytest", "host")]
+
+
+def test_detect_root_pytest(tmp_path):
+    (tmp_path / "shop.py").write_text("x = 1\n", encoding="utf-8")
+    assert ft.detect_test_cmds(tmp_path) == [ft.TestCmd("pytest", ".")]
+
+
+def make_steps(tmp_path, **kw):
+    return JobSteps(tmp_path / "repo", tmp_path / "job", "7", object(), Models("h", "h", "h", "h"), work_dir=tmp_path / "work", **kw)
+
+
+def test_project_tests_merges_names(tmp_path, monkeypatch):
+    steps = make_steps(tmp_path, test_cmds=[ft.TestCmd("flutter", "app"), ft.TestCmd("pytest", "host")])
+    (tmp_path / "f" / "app" / ".dart_tool").mkdir(parents=True)
+    (tmp_path / "f" / "host").mkdir(parents=True)
+    calls = []
+
+    def fake(cmd, cwd, timeout, env=None):
+        calls.append((Path(cwd).name, cmd[1] if cmd[0] == "flutter" else "pytest"))
+        if cmd[0].endswith("flutter") or cmd[0] == "flutter":
+            return CmdResult(1, events(*done(1, "shows O key", "failure"), *done(2, "ok")), "", False)
+        for a in cmd:
+            if a.startswith("--junitxml="):
+                Path(a.split("=", 1)[1]).write_text('<testsuite tests="1"><testcase classname="t" name="test_x"><failure/></testcase></testsuite>', encoding="utf-8")
+        return CmdResult(1, "", "", False)
+    monkeypatch.setattr(ft, "run_cmd", fake)
+    monkeypatch.setattr("agent_host.jobs.steps.run_cmd", fake)
+    monkeypatch.setattr(ft, "FLUTTER", "flutter")
+    failed, _, timed_out = steps._project_tests(tmp_path / "f")
+    assert failed == frozenset({"app::shows O key", "host::test_x"}) and not timed_out
+
+
+def test_flutter_accept_helper_removes_file(tmp_path):
+    pkg = tmp_path / "app"
+    (pkg / "test").mkdir(parents=True)
+    fake = tmp_path / "fake_flutter.py"
+    fake.write_text(textwrap.dedent("""
+        import json, sys, pathlib
+        target = pathlib.Path(sys.argv[2])
+        assert target.exists(), target
+        body = target.read_text(encoding="utf-8")
+        result = "success" if "expect(true" in body else "failure"
+        print(json.dumps({"type": "testStart", "test": {"id": 1, "name": "w"}}))
+        print(json.dumps({"type": "testDone", "testID": 1, "result": result, "hidden": False, "skipped": False}))
+        sys.exit(0 if result == "success" else 1)
+    """), encoding="utf-8")
+    ns: dict = {}
+    exec(ft.HELPER_SOURCE, ns)
+    ok = ns["flutter_accept"]("void main() { test('w', () { expect(true, isTrue); }); }", str(pkg), flutter=[sys.executable, str(fake)])
+    bad = ns["flutter_accept"]("void main() { test('w', () { expect(1, 2); }); }", str(pkg), flutter=[sys.executable, str(fake)])
+    assert ok.passed and not bad.passed and "w" in bad.failed
+    assert list((pkg / "test").iterdir()) == []
+
+
+def test_design_allows_flutter_only_repo(tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "app").mkdir(parents=True)
+    (repo / "app" / "pubspec.yaml").write_text("name: app\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    subprocess.run(["git", "add", "."], cwd=repo, check=True)
+    steps = make_steps(tmp_path, test_cmds=[ft.TestCmd("flutter", "app")])
+    assert steps._supported_repo()
+
+
+def test_acceptance_prompt_mentions_flutter_helper(tmp_path):
+    steps = make_steps(tmp_path, test_cmds=[ft.TestCmd("flutter", "app")])
+    assert "flutter_accept" in steps._acceptance_rules()
+    assert "flutter_accept" not in make_steps(tmp_path)._acceptance_rules()
+
+
+@pytest.mark.skipif(not shutil.which("flutter") or not (APP / "pubspec.yaml").exists(), reason="flutter 와 앱 폴더가 있어야 한다")
+def test_real_flutter_acceptance_smoke():
+    ns: dict = {}
+    exec(ft.HELPER_SOURCE, ns)
+    dart = "import 'package:flutter_test/flutter_test.dart';\nvoid main() { test('one plus one', () { expect(1 + 1, 2); }); test('wrong', () { expect(1, 2); }); }\n"
+    r = ns["flutter_accept"](dart, str(APP))
+    assert r.total == 2 and r.failed == ["wrong"]
+    assert not [p for p in (APP / "test").iterdir() if p.name.startswith("_acc_")]

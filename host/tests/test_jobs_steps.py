@@ -1537,3 +1537,13 @@ def test_판정_답을_알아볼_수_없으면_빼지_않는다(world):
     stub, w, g = _earlier(world, "모르겠다")
     run_job(g, "7", ISSUE)
     assert stub.waived == [] and len(prompts(w, "worker")) == 2
+
+
+def test_prepare_copies_refs_and_excludes(world):
+    refs = world["tmp"] / "refs"
+    refs.mkdir()
+    (refs / "office.js").write_text("// 원본", encoding="utf-8")
+    steps, _, _ = make(world, FakeWorker(), refs=refs)
+    steps.prepare({})
+    assert (steps.tree / ".auto-ref" / "office.js").read_text(encoding="utf-8") == "// 원본"
+    assert git(steps.tree, "status", "--porcelain") == ""

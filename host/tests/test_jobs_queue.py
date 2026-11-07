@@ -745,3 +745,20 @@ def test_chosen_body_change_skips_only_that_issue(tmp_path):
     assert [c["number"] for c in run.calls] == [2]
     assert report["skipped"][0]["number"] == 1 and report["skipped"][0]["reason"] == "본문이 바뀌었다"
     assert not [x for x in gh.labels if x[0] == 1]
+
+
+def test_stop_request_prevents_new_issue(tmp_path):
+    gh = FakeGitHub([chosen_issue(1), chosen_issue(2)])
+    run = runner()
+    report = run_night(gh, "o/r", ME, run, tmp_path, chosen=chosen(gh, 1, 2), should_stop=lambda: True)
+    assert run.calls == [] and sorted(report["left"]) == [1, 2]
+
+
+def test_chosen_drops_recovered_issue(tmp_path):
+    gh = FakeGitHub([chosen_issue(1)])
+    picks = chosen(gh, 1)
+    gh.issues[1]["labels"] = [RUNNING]
+    (tmp_path / "running-o--r.json").write_text(json.dumps({"1": {"number": 1, "title": "이슈 1", "text": "이슈 1\n\n본문", "approved_at": "dir-1"}}), encoding="utf-8")
+    run = runner()
+    run_night(gh, "o/r", ME, run, tmp_path, chosen=picks)
+    assert [c["number"] for c in run.calls] == [1]

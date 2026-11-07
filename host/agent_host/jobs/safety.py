@@ -115,11 +115,17 @@ def check_after(repo: Path, base_main: str, job_branch: str, before: dict[str, s
     return problems
 
 
+REF_FOLDER = ".auto-ref"
+
+
 def forbidden_changes(tree: Path, base: str) -> list[str]:
     """올리면 안 되는 파일 이름 · 크기 · 비밀값 모양을 찾는다."""
     names = run_cmd(["git", "-c", "core.quotepath=false", "diff", "--name-only", "--no-renames", "--diff-filter=AM", f"{base}...HEAD"], cwd=tree, timeout=120)
     problems = []
     for name in names.out.splitlines():
+        if name == REF_FOLDER or name.startswith(REF_FOLDER + "/"):     # 참고 자료는 남의 코드일 수 있다. 커밋하지 않는다(11/08)
+            problems.append(f"참고 자료를 커밋했다: {name}")
+            continue
         if FORBIDDEN_NAME.search(name):
             problems.append(f"올리면 안 되는 파일: {name}")
             continue

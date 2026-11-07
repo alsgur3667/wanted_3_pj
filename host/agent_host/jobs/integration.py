@@ -468,7 +468,7 @@ def _resume(repo: Path, home: Path, slug: str, run_id: str, data: dict) -> Integ
     return Integration(repo, home, slug, run_id, data)
 
 
-def open_integration(repo: Path, home: Path, slug: str, run_id: str, start: str | None = None, branch: str | None = None) -> Integration:
+def open_integration(repo: Path, home: Path, slug: str, run_id: str, start: str | None = None, branch: str | None = None, owner: str | None = None) -> Integration:
     """이어 갈 브랜치가 있으면 잇고, 없으면 지금 main(또는 start 커밋)을 기준으로 정한다. 원격에는 첫 합치기 때 올린다.
     start · branch 는 방향의 덩어리가 앞 덩어리 끝에서 이어 가거나 방향 브랜치를 쓸 때 준다(11/08)."""
     repo, home = Path(repo), Path(home)
@@ -481,6 +481,6 @@ def open_integration(repo: Path, home: Path, slug: str, run_id: str, start: str 
     if fetched.rc != 0:
         raise RuntimeError(f"원격 main 을 가져오지 못했다: {fetched.err[:300]}")
     base = start or _git(repo, "rev-parse", "origin/main").out.strip()
-    data = {"state": "open", "branch": branch or f"auto/{run_id}", "base": base, "tip": base, "baseline_failed": [], "baseline_done": False, "merged": [], "jobs": [], "pending": None, "pr": None}
+    data = {"state": "open", "branch": branch or f"auto/{run_id}", "base": base, "tip": base, "baseline_failed": [], "baseline_done": False, "merged": [], "jobs": [], "pending": None, "pr": None, "direction": owner}
     save_state(home, slug, data)
     return Integration(repo, home, slug, run_id, data)
