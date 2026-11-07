@@ -376,6 +376,7 @@ def test_최종_시험_실패와_리뷰_지적이_맨_위에_있다(world):
     assert result["final_failed"] and result["review"] == "도움말 표에 N 키가 없다"
     assert body.index("test_final") < body.index("Closes #1") and body.index("N 키") < body.index("Closes #1")
     assert "확인 필요" in body.splitlines()[0]
+    assert "## 통합 리뷰" in body and "- 통합 리뷰" not in body     # 여러 줄 지적이 목록 한 칸에 들어가 깨지지 않게 한다
 
 
 def test_최종_인수_시험_실패는_이름만_적는다(world):
@@ -452,4 +453,3 @@ def test_합치는_동안_어느_이슈인지_알린다(world):
     a = job_branch(world, integ, "a", "b.txt", "b")
     merge(integ, 4, "a", a)
     assert seen == [4, None]
-

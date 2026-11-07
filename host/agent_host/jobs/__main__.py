@@ -41,6 +41,7 @@ from agent_host.jobs.steps import JobSteps, Models
 EXIT_LIMIT = 75
 HEARTBEAT_SEC = 15
 MAX_PARALLEL = 3
+REVIEW_ISSUE_CHARS = 3000
 CHECKPOINT_WAIT_SEC = 30     # 동시에 도는 작업의 쓰기를 기다린다. 기본 5초는 11/07 측정에서 database is locked 로 끝났다
 WORK_FOLDER = "job-work"
 
@@ -166,11 +167,20 @@ def run_steps(repo: Path, home: Path, models: Models, run_id: str, test_cmd) -> 
     return JobSteps(repo, job_dir, name, worker, models, test_cmd=test_cmd, records=records, work_dir=home.parent / WORK_FOLDER / name)
 
 
+def read_issue_text(gh, repo: str, number: int, run: RunRecords) -> dict:
+    """통합 리뷰와 PR 에 쓸 제목과 본문. 못 읽어도 끝내기를 멈추지 않는다."""
+    try:
+        issue = gh.issue(repo, number)
+        return {"number": number, "title": issue.get("title") or "", "body": (issue.get("body") or "")[:REVIEW_ISSUE_CHARS]}
+    except Exception:  # noqa: BLE001
+        run.count_failure()
+        return {"number": number, "title": (run.data.get("titles") or {}).get(str(number), "")}
+
+
 def close_integration(a, gh, run: RunRecords, integration: Integration, report: dict, steps: JobSteps, home: Path) -> None:
     """모두 끝났으면 초안 PR 하나로 마무리한다. 합치지 못한 이슈는 이유와 함께 적는다."""
-    titles = run.data.get("titles") or {}
     numbers = [m["number"] for m in integration.merged]
-    issues = [{"number": n, "title": titles.get(str(n), "")} for n in numbers]
+    issues = [read_issue_text(gh, a.github, n, run) for n in numbers]     # 앞 실행에서 합친 이슈는 이번 실행 기록에 없다
     left = [{"number": r["number"], "title": r.get("title", ""), "reason": r.get("reason") or word}
             for key, word in (("gave_up", "포기"), ("blocked", "막힘"), ("failed", "실패"), ("skipped", "건너뜀")) for r in report[key] if "number" in r and r["number"] not in numbers]
     base = integration.base

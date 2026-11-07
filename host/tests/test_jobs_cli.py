@@ -321,6 +321,7 @@ def test_끊긴_실행을_다시_켜면_같은_통합_브랜치를_잇는다(aut
     first = json.loads((auto["home"] / "integration" / "o--r.json").read_text(encoding="utf-8"))["branch"]
     assert auto["cli"].main(auto["args"]) == 0
     assert [pr[0] for pr in auto["prs"]] == [first]
+    assert "이슈 1" in auto["prs"][0][2]     # 11/07: 앞 실행에서 합친 이슈의 제목이 비어 통합 리뷰가 이슈를 알 수 없었다
 
 
 def test_PR을_열기_전에_끊기면_다음_실행이_PR을_연다(auto, monkeypatch):
@@ -364,5 +365,5 @@ def test_통합_리뷰는_설계_모델로_이슈와_변경을_받는다(auto):
     auto["worker"] = Spy()
     auto["cli"].main([*auto["args"], "--designer-model", "opus"])
     assert len(seen) == 1 and seen[0][0] == "reviewer" and seen[0][1] == "opus" and "이슈 1" in seen[0][2] and "m.py" in seen[0][2]
+    assert "값을 2로" in seen[0][2]     # 제목만으로는 요구를 알 수 없다
     assert "N 키" in auto["prs"][0][2]
-

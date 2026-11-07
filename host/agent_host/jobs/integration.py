@@ -278,16 +278,16 @@ def _final_failures(integration: Integration, folder: Path, project_tests: Calla
 
 def _pr_body(integration: Integration, issues: list[dict], left: list[dict], result: dict) -> str:
     titles = {i["number"]: i.get("title", "") for i in issues}
-    trouble = result["final_failed"] or result["review"] or result["main_conflict"] or result["notes"]
-    lines = ["상태: 확인 필요" if trouble else "상태: 시험 통과", ""]
+    trouble = result["final_failed"] or result["main_conflict"] or result["notes"]
+    lines = ["상태: 확인 필요" if trouble or result["review"] else "상태: 시험 통과", ""]
     if trouble:
         lines += ["## 먼저 볼 것", ""]
         if result["main_conflict"]:
             lines.append("- 도중에 바뀐 main 과 충돌한다. 합치지 않았으므로 사람이 풀어야 한다")
         lines += [f"- {x}" for x in (*result["notes"], *result["final_failed"])]
-        if result["review"]:
-            lines += [f"- 통합 리뷰: {result['review']}"]
         lines.append("")
+    if result["review"]:
+        lines += ["## 통합 리뷰", "", result["review"], ""]
     lines += ["## 합친 이슈", ""]
     for row in integration.merged:
         parent = integration.git("rev-parse", f"{row['sha']}^1").out.strip()
@@ -315,7 +315,7 @@ def finish_integration(integration: Integration, issues: list[dict], left: list[
         result["notes"].append(note)
     folder = integration.folder()
     result["final_failed"] = _final_failures(integration, folder, project_tests, run_acceptance, load_acceptance)
-    summary = "\n".join(f"#{i['number']} {i.get('title', '')}" for i in issues)
+    summary = "\n\n".join(f"#{i['number']} {i.get('title', '')}\n{i.get('body', '')}".strip() for i in issues)
     try:
         result["review"] = review(summary, integration.folder())
     except Exception as e:  # noqa: BLE001 — 리뷰를 못 해도 PR 은 연다
