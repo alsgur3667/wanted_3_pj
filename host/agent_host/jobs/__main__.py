@@ -395,8 +395,13 @@ def _chief_folder(d: Direction, home: Path, repo: Path) -> Path:
     return folder
 
 
-def _chunk_issues(d: Direction, chunk: int) -> tuple[list[dict], dict[int, set[int]]]:
-    rows = [r for r in d.issues_of(chunk) if r.get("number") and r["state"] in ("ready", "running")]
+def _chunk_issues(d: Direction, chunk: int, merged: set[int] = frozenset()) -> tuple[list[dict], dict[int, set[int]]]:
+    """이번 덩어리에서 돌릴 이슈. 끊긴 덩어리를 이을 때 이미 통합 브랜치에 합친 이슈는 다시 맡지 않는다. 같은 번호는 한 번만 돈다."""
+    rows, seen = [], set()
+    for r in d.issues_of(chunk):
+        if r.get("number") and r["state"] in ("ready", "running") and r["number"] not in merged and r["number"] not in seen:
+            seen.add(r["number"])
+            rows.append(r)
     numbers = {r["key"]: r["number"] for r in d.issues_of(chunk) if r.get("number")}
     chosen = [{"number": r["number"], "title": r["title"], "body_hash": r["body_hash"], "approved_at": f"dir-{d.id}"} for r in rows]
     after = {r["number"]: {numbers[k] for k in r["after"] if k in numbers} for r in rows if r["after"]}
@@ -452,7 +457,6 @@ def _issue_texts(gh, slug: str, numbers: list[int], run: RunRecords | None) -> l
 def run_direction_chunk(d: Direction, home: Path, gh, me: str, models: Models, chunk: int, start: ChunkStart, helper: JobSteps) -> ChunkResult:
     """덩어리 하나를 3단계 실행기(통합 브랜치 · 동시 실행)로 돌린다."""
     repo, slug = Path(d.data["repo"]), d.data["slug"]
-    chosen, after = _chunk_issues(d, chunk)
     run = RunRecords(home, new_run_id(), default_masker(extra=[str(repo.resolve())]))
     run_cmd(["git", "fetch", "-q", "origin", "main"], cwd=repo, timeout=300)
     start_commit = run_cmd(["git", "rev-parse", "origin/main"], cwd=repo, timeout=30).out.strip()
@@ -471,6 +475,7 @@ def run_direction_chunk(d: Direction, home: Path, gh, me: str, models: Models, c
     def show_merge(number: int | None) -> None:
         run.set_integration(merging=number, merged=[m["number"] for m in integration.merged], rows=list(integration.merged))
     integration.on_merge = show_merge
+    chosen, after = _chunk_issues(d, chunk, {m["number"] for m in integration.merged})
     run.set_integration(branch=integration.branch, merged=[m["number"] for m in integration.merged], rows=list(integration.merged), merging=None, pr=None)
     runner = make_night_runner(repo, models, home, None, ready=gh_ready(repo), slug=slug, run_records=run, integration=integration, refs=d.dir / "refs",
                                test_cmds=helper.test_cmds)

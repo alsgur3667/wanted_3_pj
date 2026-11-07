@@ -184,6 +184,11 @@ def publish_chunk(gh, direction: Direction, chunk: int, me: str, review: Callabl
         verdict = review({"title": row["title"], "body": row["body"]}, open_issues)
         dup = getattr(verdict, "duplicate_of", None)
         if not verdict.passed and dup:
+            if any(r.get("number") == dup for r in direction.data["issues"]):     # 이 방향이 이미 쓰는 이슈다. 같은 이슈를 두 작업이 함께 돌면 작업 폴더가 깨진다
+                row["state"] = "dropped"
+                direction.save()
+                direction.notice(f"«{row['title']}» 는 이 방향의 #{dup} 과 겹쳐 뺐다")
+                continue
             other = gh.issue(repo, dup)
             if other.get("author") == me:
                 gh.set_labels(repo, dup, add=[DIRECTION])

@@ -185,3 +185,12 @@ def test_retire_comments_and_closes(tmp_path):
     d.data["issues"][0]["number"] = 5
     retire(gh, d, "a", 9)
     assert gh.comments == [(5, "#9 으로 다시 썼다")] and gh.closed == [5]
+
+
+def test_duplicate_of_number_already_in_direction_is_dropped(tmp_path):
+    d, gh = planned(tmp_path), Gh(authors={101: "me"})
+    verdicts = iter([Verdict(True), Verdict(False, "중복", 101)])
+    rows = publish_chunk(gh, d, 1, "me", lambda draft, open_issues: next(verdicts))
+    assert [r["number"] for r in rows] == [101]
+    assert d.data["issues"][1]["state"] == "dropped" and gh.labels == []
+    assert "#101" in d.data["notices"][-1]["text"]

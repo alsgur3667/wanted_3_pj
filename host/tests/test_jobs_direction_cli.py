@@ -110,3 +110,15 @@ def test_direction_runs_as_real_module(tmp_path):
                           env=env, timeout=120)
     assert done.returncode == 2, done.stderr[-800:]
     assert "이어 가지 못한다" in done.stdout
+
+
+def test_chunk_issues_skip_merged_and_duplicates(home):
+    d = make(home)
+    d.data["issues"] = [
+        {"key": "a", "chunk": 1, "title": "가", "body": "", "after": [], "number": 10, "body_hash": "h", "state": "ready"},
+        {"key": "b", "chunk": 1, "title": "나", "body": "", "after": ["a"], "number": 11, "body_hash": "h", "state": "ready"},
+        {"key": "c", "chunk": 1, "title": "다", "body": "", "after": [], "number": 11, "body_hash": "h", "state": "ready"},
+    ]
+    chosen, after = cli._chunk_issues(d, 1, merged={10})
+    assert [c["number"] for c in chosen] == [11]
+    assert after == {11: {10}}
