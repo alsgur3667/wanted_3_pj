@@ -1,0 +1,28 @@
+{
+  "when": "2026-11-07T17:10:00+09:00",
+  "repo": "pjh6954/quiet-space-voyage",
+  "runner_commit": "77908ab",
+  "parallel": 2,
+  "after": {"60": [59], "61": [60, 64]},
+  "models": {"designer": "opus", "worker": "sonnet", "judge": "haiku", "acceptance": "opus", "integration_review": "opus"},
+  "branch": "auto/20261107-154756-78d1",
+  "pr": {"number": 65, "merge_method": "merge", "merge_commit": "22cd435", "tests_before_merge": 293, "tests_on_main": 293},
+  "runs": [
+    {"id": "20261107-154756-78d1", "status": "crashed", "note": "첫 합치기 뒤 일부러 강제 종료", "sec": 1741, "cost_usd": 7.6297, "limit_waits": 0},
+    {"id": "20261107-161718-da77", "status": "done", "sec": 3153, "cost_usd": 6.4358, "limit_waits": 0}
+  ],
+  "integration_review_call": {"sec": 103.9, "cost_usd": 0.712},
+  "issues": [
+    {"number": 59, "job": "issue-59-3abf57f8", "result": "merged", "attempts": 1, "merge_retries": 0, "call_sec": 887, "cost_usd": 3.001},
+    {"number": 58, "job": "issue-58-0db03eaa", "result": "merged", "attempts": 1, "merge_retries": 0, "arbitrate": 1, "call_sec": 1363, "cost_usd": 4.629},
+    {"number": 60, "job": "issue-60-b5a8650f", "result": "merged", "attempts": 2, "merge_retries": 0, "call_sec": 839, "cost_usd": 2.592},
+    {"number": 62, "job": "issue-62-f062175a", "result": "merged", "attempts": 2, "merge_retries": 1, "conflict": ["README.md", "web/space.js"], "call_sec": 709, "cost_usd": 1.943},
+    {"number": 63, "job": "issue-63-9489ae75", "result": "gave_up", "attempts": 2, "merge_retries": 1, "conflict": ["README.md", "tests/test_controls.py", "web/controls.js"], "second_failure": "#59 test_controls_table_has_v_once", "call_sec": 796, "cost_usd": 1.832},
+    {"number": 64, "job": "issue-64-48b20b63", "result": "needs_info", "attempts": 0, "call_sec": 14, "cost_usd": 0.069},
+    {"number": 61, "job": null, "result": "skipped", "reason": "앞 이슈 #64 이 완료되지 않았다"}
+  ],
+  "call_sec_by_step": {"design": 433, "acceptance": 2465, "implement": 1350, "review": 252, "arbitrate": 107},
+  "wall_sec_from_first_start_to_end": 4916,
+  "arbitration_of_58": {"tests_before": 23, "tests_after": 22, "note": "실패한 시험만 바뀌었는지는 결과 문서 참고"},
+  "tests": {"host": {"passed": 1655, "failed": 2, "skipped": 2, "failed_names": ["tests/test_safety.py::test_상한값이_실측과_맞는다", "tests/test_diarize.py::test_threshold_from_env_reaches_engine_process"], "commit_before_last_fix": "20e20a3"}, "app": {"passed": 227, "failed": 0}}
+}
