@@ -108,3 +108,32 @@ def test_기록_폴더_전체를_막는다():
 def test_옛_작업은_기록_폴더_전체를_막지_않는다():
     deny = deny_rules(Path("C:/jobs/7"), Path("C:/Users/me"))["permissions"]["deny"]
     assert not any("checkpoints.db" in x or x.startswith("Read(//c/jobs") for x in deny)
+
+
+def _remote_world(tmp_path):
+    bare, repo = tmp_path / "r.git", tmp_path / "w"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
+    for a in (("init", "-q", "-b", "main"), ("config", "user.name", "p"), ("config", "user.email", "p@example.invalid"), ("remote", "add", "origin", str(bare))):
+        _git(repo, *a)
+    (repo / "a.txt").write_text("a", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "a")
+    _git(repo, "push", "-q", "origin", "main")
+    return repo, _git(repo, "rev-parse", "HEAD")
+
+
+def test_허용한_브랜치의_변경은_문제가_아니다(tmp_path):
+    repo, base = _remote_world(tmp_path)
+    before = {"main": base}
+    _git(repo, "push", "-q", "origin", "main:refs/heads/auto/r1", "main:refs/heads/job/other")
+    assert check_after(repo, base, "job/1", before=before, allowed=lambda: {"auto/r1", "job/other"}) == []
+
+
+def test_허용_밖_브랜치의_변경은_여전히_잡는다(tmp_path):
+    repo, base = _remote_world(tmp_path)
+    before = {"main": base}
+    _git(repo, "push", "-q", "origin", "main:refs/heads/auto/r1", "main:refs/heads/stranger")
+    problems = check_after(repo, base, "job/1", before=before, allowed=lambda: {"auto/r1"})
+    assert len(problems) == 1 and "stranger" in problems[0]
+

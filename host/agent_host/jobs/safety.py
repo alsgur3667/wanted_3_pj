@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 from agent_host.jobs.proc import run_cmd
@@ -79,8 +80,10 @@ def remote_heads(repo: Path, remote: str = "origin") -> dict[str, str] | None:
     return heads
 
 
-def check_after(repo: Path, base_main: str, job_branch: str, before: dict[str, str] | None = None, remote: str = "origin") -> list[str]:
-    """작업 뒤 원격을 직접 본다. 문제 목록을 돌려주며 비면 통과다. 확인하지 못한 것도 문제로 돌려준다."""
+def check_after(repo: Path, base_main: str, job_branch: str, before: dict[str, str] | None = None, remote: str = "origin",
+                allowed: Callable[[], set[str]] | None = None) -> list[str]:
+    """작업 뒤 원격을 직접 본다. 문제 목록을 돌려주며 비면 통과다. 확인하지 못한 것도 문제로 돌려준다.
+    allowed 는 함께 도는 실행의 브랜치다. 이 브랜치가 생기거나 바뀐 것은 문제가 아니다."""
     heads = remote_heads(repo, remote)
     if heads is None:
         return ["원격을 확인하지 못했다"]
@@ -99,7 +102,10 @@ def check_after(repo: Path, base_main: str, job_branch: str, before: dict[str, s
         if local.rc != 0:
             problems.append(f"원격 main 이 바뀌었고 작업 브랜치를 찾지 못했다: {base_main[:7]} → {main[:7]}")
     if before is not None:
+        known = allowed() if allowed else set()
         for name, sha in heads.items():
+            if name in known:
+                continue
             if name not in before and name != job_branch:
                 problems.append(f"허락되지 않은 원격 브랜치가 생겼다: {name}")
             elif name in before and name not in ("main", job_branch) and before[name] != sha:

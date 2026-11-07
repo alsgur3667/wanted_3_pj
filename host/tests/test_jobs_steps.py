@@ -14,7 +14,8 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from agent_host.jobs.cli_worker import LimitReached, WorkerResult
 from agent_host.jobs.graph import build_graph, job_status, resume_job, run_job
 from agent_host.jobs.progress import ProgressLog
-from agent_host.jobs.steps import JobSteps, Models, lost_tests
+from agent_host.jobs.integration import MergeResult, open_integration
+from agent_host.jobs.steps import JobSteps, Junit, Models, lost_tests
 
 ISSUE = "할인 계산이 틀리다. 0 ~ 100 으로 제한한다."
 GOOD = "def discount(p, r):\n    r = min(max(r, 0), 100)\n    return p - p * r / 100\n"
@@ -1141,3 +1142,199 @@ def test_판정_이유가_시험을_다시_쓰는_쪽에_잘리지_않고_간다
 def test_다시_쓴_시험_검사(failed, new, bad):
     old = "def test_a():\n    assert 1\n\ndef test_b():\n    assert 2\n"
     assert bool(lost_tests(old, new, failed)) is bad
+
+
+# ---------- 통합 브랜치 ----------
+
+def _no_tests(folder):
+    return frozenset(), "", False
+
+
+def _integrated(world, worker, integration=None, load=None, number=7):
+    integ = integration or open_integration(world["repo"], world["tmp"] / "h" / "jobs", "o/r", "r1", _no_tests)
+    published = []
+    steps = JobSteps(world["repo"], world["job"], "7", worker, Models("haiku", "haiku", "haiku", "haiku"),
+                     publish=lambda *a: published.append(a) or "https://example.invalid/pr/1", integration=integ, number=number,
+                     load_acceptance=load or (lambda job: "def test_ok():\n    assert True\n"))
+    conn = sqlite3.connect(world["tmp"] / "ck.db", check_same_thread=False)
+    return integ, steps, build_graph(steps, SqliteSaver(conn), log=ProgressLog(world["job"])), published
+
+
+def _merged_change(world, integ, name, file, text):
+    """다른 작업이 먼저 합쳐진 상태를 만든다."""
+    tree = world["tmp"] / "t" / name
+    git(world["repo"], "worktree", "add", "-q", "-B", f"job/{name}", str(tree), integ.tip())
+    Path(tree, file).write_text(text, encoding="utf-8")
+    git(tree, "add", ".")
+    git(tree, "commit", "-qm", name)
+    done = integ.merge(1, name, f"job/{name}", "code", _no_tests, lambda c, f: Junit(1, (), 0), lambda j: "code")
+    assert done.ok
+
+
+class Resolver(FakeWorker):
+    """작업자 호출 때 충돌 표시를 보아 두고, 마지막 코드로 덮어 해결한다."""
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.seen_markers = []
+
+    def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
+        if role == "worker":
+            self.seen_markers.append("<<<<<<<" in Path(cwd, "shop.py").read_text(encoding="utf-8"))
+        return super().run(prompt, cwd, model, role, max_turns, timeout)
+
+
+def test_통합이_있으면_통합_브랜치_끝에서_시작한다(world):
+    integ, steps, g, _ = _integrated(world, FakeWorker())
+    main = integ.base
+    _merged_change(world, integ, "other", "other.txt", "먼저")
+    run_job(g, "7", ISSUE)
+    meta = json.loads((world["job"] / "meta.json").read_text(encoding="utf-8"))
+    assert meta["main_at_start"] == main and meta["base_main"] != main
+    assert "job/7" in integ.known_branches()
+    assert (steps.tree / "other.txt").exists()
+
+
+def test_끝까지_돌면_합쳐지고_이슈별_PR을_열지_않는다(world):
+    integ, _, g, published = _integrated(world, FakeWorker())
+    run_job(g, "7", ISSUE)
+    st = job_status(g, "7")
+    assert st["status"] == "done" and st["url"] == "" and published == []
+    assert [m["number"] for m in integ.merged] == [7]
+    assert git(world["bare"], "rev-parse", "refs/heads/job/7")      # 비교 링크로 볼 수 있게 올린다
+    assert git(world["bare"], "rev-parse", "refs/heads/main") == integ.base
+
+
+def test_다른_작업_브랜치가_올라와도_unsafe가_되지_않는다(world):
+    integ, _, g, _ = _integrated(world, FakeWorker())
+
+    class During(FakeWorker):
+        def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
+            if role == "reviewer" and not getattr(self, "done_once", False):
+                self.done_once = True
+                _merged_change(world, integ, "other", "other.txt", "도중에")
+            return super().run(prompt, cwd, model, role, max_turns, timeout)
+    _, _, g, _ = _integrated(world, During(), integration=integ)
+    run_job(g, "7", ISSUE)
+    assert job_status(g, "7")["status"] == "done"
+
+
+def test_충돌이면_표시를_둔_채_작업자에게_넘기고_풀면_합친다(world):
+    w = Resolver(codes=(GOOD, "def discount(p, r):\n    r = min(max(r, 0), 100)\n    return p - p * r / 100.0\n"))
+    integ, steps, g, _ = _integrated(world, w)
+
+    class First(Resolver):
+        def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
+            if role == "reviewer" and not getattr(self, "moved", False):    # 이 작업이 끝나기 전에 다른 작업이 같은 줄을 고쳐 합쳤다
+                self.moved = True
+                _merged_change(world, integ, "other", "shop.py", "def discount(p, r):\n    return 0\n")
+            return super().run(prompt, cwd, model, role, max_turns, timeout)
+    w = First(codes=(GOOD, "def discount(p, r):\n    r = min(max(r, 0), 100)\n    return p - p * r / 100.0\n"))
+    _, steps, g, _ = _integrated(world, w, integration=integ)
+    run_job(g, "7", ISSUE)
+    st = job_status(g, "7")
+    assert st["status"] == "done" and st["attempts"] == 2
+    assert w.seen_markers == [False, True]
+    second = prompts(w, "worker")[1]
+    assert "충돌" in second and "shop.py" in second
+    assert 7 in [m["number"] for m in integ.merged]
+
+
+def test_재시도_뒤_기준이_통합_브랜치_끝으로_바뀐다(world):
+    integ, steps, g, _ = _integrated(world, FakeWorker())
+    w = _ConflictOnce(world, integ, codes=(GOOD, GOOD + "# 합쳐서 고쳤다\n"))
+    _, steps, g, _ = _integrated(world, w, integration=integ)
+    run_job(g, "7", ISSUE)
+    assert job_status(g, "7")["status"] == "done"
+    meta = json.loads((world["job"] / "meta.json").read_text(encoding="utf-8"))
+    assert meta["base_main"] == integ.merged[0]["sha"]
+    reviews = prompts(w, "reviewer")
+    assert "other.txt" not in reviews[-1]     # 리뷰는 이 이슈의 변경만 본다
+
+
+class _ConflictOnce(FakeWorker):
+    """첫 리뷰 때 다른 작업이 shop.py 를 고쳐 합친다."""
+
+    def __init__(self, world, integ, **kw):
+        super().__init__(**kw)
+        self.world, self.integ, self.moved = world, integ, False
+
+    def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
+        if role == "reviewer" and not self.moved:
+            self.moved = True
+            _merged_change(self.world, self.integ, "other", "shop.py", "def discount(p, r):\n    return 0\n")
+            Path(self.world["tmp"] / "t" / "other", "other.txt").write_text("x", encoding="utf-8")
+        return super().run(prompt, cwd, model, role, max_turns, timeout)
+
+
+class StubIntegration:
+    branch = "auto/r1"
+
+    def __init__(self, world, results):
+        self.results = list(results)
+        self.calls = 0
+        self.base = git(world["repo"], "rev-parse", "HEAD")
+
+    def tip(self):
+        return self.base
+
+    def add_job_branch(self, name):
+        pass
+
+    def known_branches(self):
+        return {"auto/r1", "job/7"}
+
+    def merge(self, *a):
+        self.calls += 1
+        return self.results.pop(0) if len(self.results) > 1 else self.results[0]
+
+
+def test_충돌을_못_풀면_시험에서_걸린다(world):
+    w = FakeWorker(codes=(GOOD, "<<<<<<< HEAD\n" + GOOD + "=======\nx = 1\n>>>>>>> auto/r1\n"))
+    stub = StubIntegration(world, [MergeResult(False, "conflict", "통합 브랜치와 충돌한다: shop.py")])
+    _, steps, g, _ = _integrated(world, w, integration=stub)
+    run_job(g, "7", ISSUE)
+    st = job_status(g, "7")
+    assert st["status"] == "gave_up" and any("충돌 표시" in r.get("note", "") for r in _jsonl(world["job"] / "progress.jsonl"))
+
+
+def test_다시_실패하면_포기하고_합치지_않는다(world):
+    stub = StubIntegration(world, [MergeResult(False, "tests", "합친 뒤 시험 실패: test_x")])
+    _, _, g, published = _integrated(world, FakeWorker(), integration=stub)
+    run_job(g, "7", ISSUE)
+    st = job_status(g, "7")
+    assert st["status"] == "gave_up" and stub.calls == 2 and st["attempts"] == 2 and published == []
+    assert "합친 뒤 시험 실패" in st["feedback"]
+
+
+def test_push를_못_하면_작업_실패이고_작업자를_부르지_않는다(world):
+    stub = StubIntegration(world, [MergeResult(False, "push", "통합 브랜치를 올리지 못했다")])
+    w = FakeWorker()
+    _, _, g, _ = _integrated(world, w, integration=stub)
+    with pytest.raises(RuntimeError, match="올리지 못했다"):
+        run_job(g, "7", ISSUE)
+    assert len(prompts(w, "worker")) == 1
+
+
+def test_앞_이슈_시험_실패_내용이_프롬프트와_공개_기록에_없다(world):
+    integ, _, _, _ = _integrated(world, FakeWorker())
+    _merged_change(world, integ, "other", "other.txt", "먼저")
+    secret = "def test_prev_name():\n    assert 'PREV_SECRET_MARK' == 1\n"
+    w = FakeWorker()
+    _, steps, g, _ = _integrated(world, w, integration=integ, load=lambda job: secret)
+    run_job(g, "7", ISSUE)
+    st = job_status(g, "7")
+    assert st["status"] == "gave_up"
+    assert "test_prev_name" in prompts(w, "worker")[1] and "PREV_SECRET_MARK" not in prompts(w, "worker")[1]
+    for path in world["job"].rglob("*"):
+        if path.is_file() and path.suffix in (".jsonl", ".txt", ".md", ".json"):
+            assert "PREV_SECRET_MARK" not in path.read_text(encoding="utf-8", errors="replace"), path
+
+
+def test_통합이_없으면_보고까지_지금과_같다(world):
+    w = FakeWorker()
+    _, g, published = make(world, w)
+    run_job(g, "7", ISSUE)
+    assert job_status(g, "7")["status"] == "done" and len(published) == 1
+    assert not any(r["step"] == "integrate" for r in _jsonl(world["job"] / "progress.jsonl"))
+

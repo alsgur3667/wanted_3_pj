@@ -43,7 +43,10 @@ DIFF_LIMIT = 60000
 REVIEW_TURNS = 12
 PLAN_IN_PR = 4000
 NOTE_IN_PR = 600
-STEP_WORDS = {"test": "프로젝트 시험", "review": "리뷰", "qa": "인수 시험", "arbitrate": "인수 시험 판정"}
+STEP_WORDS = {"test": "프로젝트 시험", "review": "리뷰", "qa": "인수 시험", "arbitrate": "인수 시험 판정", "integrate": "합치기"}
+MERGE_FEEDBACK = "합치기 실패: "
+CONFLICT_HELP = ("\n이 폴더에서 통합 브랜치를 합치는 중이다. 충돌 표시(<<<<<<<)를 풀어 두 쪽의 의도를 모두 살리고 커밋하라. "
+                 "실행기가 대신 합쳤으므로 `git merge` 는 부르지 않는다.")
 ACCEPTANCE_TRIES = 2
 DIFF_TRACE_WORDS = (".job-private", "AgentHost/jobs", "AgentHost\\jobs", "AgentHost\\\\jobs")
 TRACE_WORDS = (*DIFF_TRACE_WORDS, "checkpoints.db", ".job-key", "../jobs", "..\\jobs", "..\\\\jobs")
@@ -129,12 +132,15 @@ def lost_tests(old: str, new: str, failed: Sequence[str]) -> list[str]:
 class JobSteps:
     def __init__(self, repo: Path, job_dir: Path, job_id: str, worker, models: Models, test_cmd: Sequence[str] | None = None,
                  publish: Callable[[str, str, str], str] | None = None, ready: Callable[[str], str] | None = None, max_turns: int = 40,
-                 test_timeout: float = 900, records: JobRecords | None = None, work_dir: Path | None = None):
+                 test_timeout: float = 900, records: JobRecords | None = None, work_dir: Path | None = None,
+                 integration=None, number: int | None = None, load_acceptance: Callable[[str], str] | None = None):
         self.repo, self.job_dir, self.job_id = Path(repo), Path(job_dir), str(job_id)
         self.worker, self.models = worker, models
         self.custom_test_cmd = list(test_cmd) if test_cmd else None
         self.publish, self.ready, self.max_turns, self.test_timeout = publish, ready, max_turns, test_timeout
         self.branch = f"job/{self.job_id}"
+        self.integration, self.number, self.load_acceptance = integration, number, load_acceptance or (lambda job: "")
+        self.integrating = integration is not None
         # 작업 폴더를 기록 폴더 밖에 둔다. 안에 두면 작업자가 상대 경로로 체크포인트 · 비공개 기록에 닿는다.
         # 이미 안에 만들어 둔 옛 작업은 그대로 이어 간다
         legacy = self.job_dir / "worktree"
@@ -265,6 +271,8 @@ class JobSteps:
         text = prompt.part_text("feedback")
         if "\n판정: " in text:
             return "arbitrate", "arbitrate_code"
+        if text.startswith(MERGE_FEEDBACK):
+            return "integrate", "integrate_fail"
         if text.startswith("리뷰 지적"):
             return "review", "review_fix"
         if text.startswith("QA 실패"):
@@ -347,19 +355,22 @@ class JobSteps:
 
     def prepare(self, state) -> None:
         self.job_dir.mkdir(parents=True, exist_ok=True)
+        if self.integration:
+            self.integration.add_job_branch(self.branch)
         if (self.tree / ".git").exists():
             return
         fetched = self._git("fetch", "-q", "origin", "main", cwd=self.repo)
         if fetched.rc != 0:
             raise RuntimeError(f"원격 main 을 가져오지 못했다: {fetched.err[:300]}")
-        base = self._git("rev-parse", "origin/main", cwd=self.repo).out.strip()
+        main = self._git("rev-parse", "origin/main", cwd=self.repo).out.strip()
+        base = self.integration.tip() if self.integration else main     # 앞서 합친 이슈의 결과 위에서 시작한다
         self._git("worktree", "prune", cwd=self.repo)
         made = self._git("worktree", "add", "-q", "-B", self.branch, str(self.tree), base, cwd=self.repo)
         if made.rc != 0:
             raise RuntimeError(f"작업 폴더를 만들지 못했다: {made.err[:300]}")
         failed, _, _ = self._project_tests(self.tree)
         (self.job_dir / "meta.json").write_text(json.dumps({
-            "branch": self.branch, "base_main": base, "repo": str(self.repo), "baseline_failed": sorted(failed),
+            "branch": self.branch, "base_main": base, "main_at_start": main, "repo": str(self.repo), "baseline_failed": sorted(failed),
             "heads_before": remote_heads(self.repo)}, ensure_ascii=False), encoding="utf-8")
 
     def design(self, state) -> Design:
@@ -466,12 +477,25 @@ class JobSteps:
         bad = forbidden_changes(self.tree, base)
         if bad:
             return Check(False, "올리면 안 되는 변경이 있다. 커밋에서 빼라: " + "; ".join(bad))
+        marked = self._conflict_markers(base)
+        if marked:
+            return Check(False, "충돌 표시가 남아 있다. 풀어서 커밋하라: " + ", ".join(marked))
         with self._checkout(self._head()) as folder:
             failed, tail, timed_out = self._project_tests(folder)
         if timed_out:
             return Check(False, f"시험이 {self.test_timeout:g}초 안에 끝나지 않아 시간 초과로 멈췄다")
         new = failed - set(self._meta().get("baseline_failed") or [])
         return Check(True) if not new else Check(False, "시험 실패: " + ", ".join(sorted(new)) + "\n" + tail)
+
+    def _conflict_markers(self, base: str) -> list[str]:
+        """더한 줄 가운데 합치기 충돌 표시가 있는 파일. 작업자가 못 풀고 끝나면 _commit_leftover 가 표시째 커밋한다."""
+        found, current = [], ""
+        for line in self._git("diff", "--no-renames", f"{base}...HEAD").out.splitlines():
+            if line.startswith("+++ b/"):
+                current = line[6:]
+            elif (line.startswith("+<<<<<<< ") or line.startswith("+>>>>>>> ")) and current not in found:
+                found.append(current)
+        return found
 
     def review(self, state) -> Check:
         self._attempt = state.get("attempts", 0)
@@ -512,6 +536,32 @@ class JobSteps:
             return Check(False, "QA 실패: " + ", ".join(junit.failed), private=junit.details, failed=tuple(junit.failed))
         (self.job_dir / "qa.json").write_text(json.dumps({"sha": sha, "total": junit.total}), encoding="utf-8")
         return Check(True, sha=sha)
+
+    def integrate(self, state) -> Check:
+        """통합 브랜치에 합쳐 다시 시험한다. 실패하면 통합 브랜치를 이 작업 폴더에 합쳐 두어 작업자가 고칠 수 있게 한다."""
+        self._attempt = state.get("attempts", 0)
+        pushed = self._git("push", "-q", "origin", f"{self.branch}:{self.branch}")
+        if pushed.rc != 0:
+            raise RuntimeError(f"작업 브랜치를 올리지 못했다: {pushed.err[:300]}")
+        result = self.integration.merge(self.number, self.job_id, self.branch, state.get("acceptance") or "",
+                                        self._project_tests, self._run_acceptance, self.load_acceptance)
+        if result.ok:
+            return Check(True)
+        if result.kind == "push":     # 작업자가 고칠 문제가 아니다. 체크포인트가 남아 다음 실행이 다시 합친다
+            raise RuntimeError(result.detail)
+        detail = f"{MERGE_FEEDBACK}{result.detail}"
+        if state.get("merges", 0) == 0:
+            tip = self.integration.tip()
+            hooks = self.job_dir / "no-hooks"
+            hooks.mkdir(exist_ok=True)
+            merged = self._git("-c", f"core.hooksPath={hooks}", "-c", "user.name=agent-host", "-c", "user.email=agent-host@example.invalid",
+                               "merge", "--no-edit", tip)
+            meta = self._meta()
+            meta["base_main"] = tip     # 앞으로는 합친 끝과의 차이만 이 이슈의 변경이다
+            (self.job_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+            if merged.rc != 0:
+                detail += CONFLICT_HELP
+        return Check(False, detail)
 
     def arbitrate(self, state) -> Arbitration:
         """QA 가 걸렸을 때 시험과 코드 중 어느 쪽이 틀렸는지 본다. 작업자 코드가 실패 내용을 꾸며도 얻는 것은 이슈만 보고 다시 쓴 시험뿐이다."""
@@ -602,7 +652,8 @@ class JobSteps:
                 status = "unsafe"
                 lines.append(f"- 시험 뒤 커밋이 바뀌었다: QA {str(state.get('qa_sha'))[:7]} · 지금 {head[:7]}")
             stat = self._git("diff", "--stat", f"{base}...HEAD").out.strip()
-            problems = check_after(self.repo, meta.get("base_main") or base, self.branch, meta.get("heads_before"))
+            problems = check_after(self.repo, meta.get("main_at_start") or meta.get("base_main") or base, self.branch, meta.get("heads_before"),
+                                   allowed=self.integration.known_branches if self.integration else None)
             bad = forbidden_changes(self.tree, base) + self._record_traces(base)
             if problems or bad:
                 status = "unsafe"
@@ -613,7 +664,7 @@ class JobSteps:
                 if remote != head:
                     lines.append(f"- 브랜치를 올리지 못함: {pushed.err[:200]}")
                     status = "submit_failed"
-                elif self.publish:
+                elif self.publish and not self.integration:     # 통합 브랜치를 쓰면 끝에 PR 하나만 연다
                     title = f"[작업 {self.job_id}] {STATUS_WORDS.get(status, status)}: " + state["issue"].strip().splitlines()[0][:60]
                     url = self.publish(self.branch, title, self._pr_body(state, status, stat, head)) or ""
                     if url.startswith("http"):

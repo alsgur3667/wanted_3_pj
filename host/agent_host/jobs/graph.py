@@ -1,4 +1,4 @@
-"""밤샘 작업 흐름: 준비 → 설계 → 인수 시험 작성 → 구현 → 시험 → 리뷰 → QA → 보고 → 확인 대기.
+"""자동화 작업 흐름: 준비 → 설계 → 인수 시험 작성 → 구현 → 시험 → 리뷰 → QA → (합치기) → 보고 → 확인 대기.
 
 시험 · 리뷰 · QA 가 걸리면 지적을 들고 구현으로 돌아간다. 상한에 닿으면 포기를 보고한다.
 QA 가 걸리면 판정 단계가 시험과 코드 중 어느 쪽이 틀렸는지 본다. 시험이 틀렸으면 시도를 쓰지 않고 시험을 다시 써서 QA 를 다시 돈다.
@@ -17,6 +17,7 @@ from langgraph.types import Command, interrupt
 from agent_host.jobs.progress import ProgressLog
 
 MAX_ATTEMPTS = 3
+MERGE_RETRIES = 1
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,7 @@ class JobState(TypedDict, total=False):
     qa_failed: list[str]    # 마지막 QA 에서 실패한 시험 이름. 판정이 시험을 다시 쓸 때 이것만 고치게 한다
     repairs: int     # 인수 시험을 다시 쓴 횟수
     repaired: bool   # 방금 인수 시험을 다시 썼다
+    merges: int      # 합치기에 실패한 횟수
     url: str
 
 
@@ -81,6 +83,7 @@ class Steps(Protocol):
     def run_tests(self, state: JobState) -> Check: ...
     def review(self, state: JobState) -> Check: ...
     def run_acceptance(self, state: JobState) -> Check: ...
+    def integrate(self, state: JobState) -> Check: ...
     def arbitrate(self, state: JobState) -> Arbitration: ...
     def submit(self, state: JobState) -> Submission | str: ...
     def finish(self, state: JobState, answer: str) -> None: ...
@@ -133,6 +136,13 @@ def build_graph(steps: Steps, checkpointer, max_attempts: int = MAX_ATTEMPTS, lo
             return {"acceptance": result.code, "repaired": True, "repairs": state.get("repairs", 0) + 1, "feedback": ""}
         return {"repaired": False, "feedback": result.feedback or state.get("feedback") or ""}
 
+    def integrate(state: JobState) -> dict:
+        result = steps.integrate(state)
+        record("integrate", state, ok=result.ok, note=result.detail)
+        if result.ok:
+            return {"last_ok": True, "feedback": ""}
+        return {"last_ok": False, "feedback": result.detail, "merges": state.get("merges", 0) + 1}
+
     def give_up(state: JobState) -> dict:
         record("give_up", state, ok=False, note=state.get("feedback") or "")
         return {"status": "gave_up"}
@@ -174,6 +184,17 @@ def build_graph(steps: Steps, checkpointer, max_attempts: int = MAX_ATTEMPTS, lo
             return "implement" if state.get("attempts", 0) < max_attempts else "give_up"
         return route
 
+    def after_qa(state: JobState) -> str:
+        if not state.get("last_ok"):
+            return "arbitrate"
+        return "integrate" if getattr(steps, "integrating", False) else "report"
+
+    def after_integrate(state: JobState) -> str:
+        if state.get("last_ok"):
+            return "report"
+        # 인수 시험까지 통과한 작업을 충돌 하나로 버리지 않도록 시도를 다 썼어도 한 번은 고치게 한다
+        return "implement" if state.get("merges", 0) <= MERGE_RETRIES else "give_up"
+
     g = StateGraph(JobState)
     g.add_node("prepare", prepare)
     g.add_node("design", design)
@@ -183,6 +204,7 @@ def build_graph(steps: Steps, checkpointer, max_attempts: int = MAX_ATTEMPTS, lo
     g.add_node("review", checking("review", steps.review))
     g.add_node("qa", checking("qa", steps.run_acceptance))
     g.add_node("arbitrate", arbitrate)
+    g.add_node("integrate", integrate)
     g.add_node("give_up", give_up)
     g.add_node("report", report)
     g.add_node("wait_for_person", wait_for_person)
@@ -193,7 +215,8 @@ def build_graph(steps: Steps, checkpointer, max_attempts: int = MAX_ATTEMPTS, lo
     g.add_conditional_edges("implement", after_implement, ["test", "implement", "give_up"])
     g.add_conditional_edges("test", after_check("review"), ["review", "implement", "give_up"])
     g.add_conditional_edges("review", after_check("qa"), ["qa", "implement", "give_up"])
-    g.add_conditional_edges("qa", lambda s: "report" if s.get("last_ok") else "arbitrate", ["report", "arbitrate"])
+    g.add_conditional_edges("qa", after_qa, ["report", "integrate", "arbitrate"])
+    g.add_conditional_edges("integrate", after_integrate, ["report", "implement", "give_up"])
     g.add_conditional_edges("arbitrate", after_arbitrate, ["qa", "implement", "give_up"])
     g.add_edge("give_up", "report")
     g.add_edge("report", "wait_for_person")
