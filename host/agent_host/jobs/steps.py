@@ -479,8 +479,14 @@ class JobSteps:
             test = suite / "test_acceptance.py"
             test.write_text(head + code, encoding="utf-8")
             xml = secret / "r.xml"
-            r = run_cmd([sys.executable, "-I", "-B", "-m", "pytest", str(test), "-q", "-p", "no:cacheprovider", "--noconftest", "--rootdir", str(suite),
-                         "-c", str(suite / "pytest.ini"), f"--junitxml={xml}"], cwd=folder, timeout=self.test_timeout, env=self._test_env())
+            try:
+                r = run_cmd([sys.executable, "-I", "-B", "-m", "pytest", str(test), "-q", "-p", "no:cacheprovider", "--noconftest", "--rootdir", str(suite),
+                             "-c", str(suite / "pytest.ini"), f"--junitxml={xml}"], cwd=folder, timeout=self.test_timeout, env=self._test_env())
+            finally:
+                if flutter_tests.has_flutter(self.test_cmds):     # 시간 초과로 도우미가 못 지운 위젯 시험 파일. 작업자가 읽지 못하게 지운다
+                    for c in self.test_cmds:
+                        for left in (Path(folder) / c.cwd / "test").glob("_acc_*_test.dart"):
+                            left.unlink(missing_ok=True)
             return None if r.timed_out else read_junit(xml)
 
     # ---------- 단계 ----------

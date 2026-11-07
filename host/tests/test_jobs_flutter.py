@@ -123,3 +123,17 @@ def test_real_flutter_acceptance_smoke():
     r = ns["flutter_accept"](dart, str(APP))
     assert r.total == 2 and r.failed == ["wrong"]
     assert not [p for p in (APP / "test").iterdir() if p.name.startswith("_acc_")]
+
+
+def test_acceptance_leftover_removed_after_timeout(tmp_path, monkeypatch):
+    """시간 초과로 도우미의 finally 가 돌지 못해도 비공개 인수 시험 파일이 작업 폴더에 남지 않는다."""
+    steps = make_steps(tmp_path, test_cmds=[ft.TestCmd("flutter", "app")])
+    folder = tmp_path / "tree"
+    (folder / "app" / "test").mkdir(parents=True)
+
+    def killed(cmd, cwd, timeout, env=None):
+        (folder / "app" / "test" / "_acc_deadbeef_test.dart").write_text("// 비공개 시험", encoding="utf-8")
+        return CmdResult(-1, "", "", True)
+    monkeypatch.setattr("agent_host.jobs.steps.run_cmd", killed)
+    assert steps._run_acceptance("def test_x():\n    pass\n", folder) is None
+    assert list((folder / "app" / "test").iterdir()) == []
