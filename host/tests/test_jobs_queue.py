@@ -771,3 +771,15 @@ def test_chosen_does_not_recover_other_runs_issue(tmp_path):
     run_night(gh, "o/r", ME, run, tmp_path, chosen=chosen(gh, 1))
     assert [c["number"] for c in run.calls] == [1]
     assert "77" in json.loads((tmp_path / "running-o--r.json").read_text(encoding="utf-8"))
+
+
+def test_stop_during_limit_wait_does_not_restart(tmp_path):
+    gh = FakeGitHub([chosen_issue(1)])
+    stop = {"now": False}
+
+    def nap(sec):
+        stop["now"] = True     # 자는 동안 사람이 멈춤을 눌렀다
+    run = runner({1: LimitReached(2_000)})
+    report = run_night(gh, "o/r", ME, run, tmp_path, chosen=chosen(gh, 1), until=float("inf"), clock=lambda: 1_000, sleep=nap,
+                       should_stop=lambda: stop["now"])
+    assert len(run.calls) == 1 and report["left"] == [1]

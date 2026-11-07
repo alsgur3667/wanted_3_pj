@@ -372,6 +372,18 @@ def _sleep_until(d: Direction, until: float) -> None:
         time.sleep(min(30.0, max(until - time.time(), 0.0)))
 
 
+def _limit_nap(d: Direction, seconds: float) -> None:
+    """덩어리 안에서 한도를 기다린다. 풀리는 시각을 기록해 화면에 보이고, 멈춤 요청이 오면 일찍 깬다."""
+    until = time.time() + seconds
+    d.data["limit_reset_at"] = int(until)
+    d.save()
+    d.set_status("limit", f"한도가 풀리는 시각 {int(until)}")
+    _sleep_until(d, until)
+    d.data["limit_reset_at"] = None
+    d.save()
+    d.set_status("running")
+
+
 def direction_models(d: Direction) -> Models:
     m = d.data["settings"].get("models") or {}
     designer = m.get("designer") or "opus"
@@ -485,7 +497,7 @@ def run_direction_chunk(d: Direction, home: Path, gh, me: str, models: Models, c
                                test_cmds=helper.test_cmds)
     report = run_night(gh, slug, me, runner, home, until=float("inf"), on_event=run.event, parallel=int(d.data["settings"].get("parallel") or 2),
                        after=after, merged={m["number"] for m in integration.merged}, on_plan=run.set_plan, chosen=chosen,
-                       should_stop=lambda: (d.dir / STOP_FILE).exists())
+                       should_stop=lambda: (d.dir / STOP_FILE).exists(), sleep=lambda sec: _limit_nap(d, sec))
     reasons = {r["number"]: r.get("reason", "") for k in ("gave_up", "blocked", "failed") for r in report[k] if "number" in r}
     stopped = report["stopped"] or ("사람이 멈췄다" if (d.dir / STOP_FILE).exists() and report["left"] else "")
     limit = report["limit_reset_at"]
@@ -581,7 +593,19 @@ def _direction_loop(d: Direction, home: Path) -> int:
             with run_lock(home, slug):
                 deps = make_direction_deps(d, home, gh, direction_models(d))
                 while True:
-                    outcome = step(d, deps)
+                    try:
+                        outcome = step(d, deps)
+                    except LimitReached as e:     # 총괄 호출이 한도에 닿았다. 실패가 아니라 대기다
+                        reset = e.reset_at or int(time.time()) + UNKNOWN_LIMIT_WAIT_SEC
+                        d.data["limit_reset_at"] = reset
+                        d.save()
+                        d.set_status("limit", f"총괄 호출이 한도에 닿았다. 풀리는 시각 {reset}")
+                        _sleep_until(d, reset)
+                        if (d.dir / STOP_FILE).exists():
+                            (d.dir / STOP_FILE).unlink(missing_ok=True)
+                            d.set_status("stopped", "사람이 멈췄다")
+                            return 0
+                        continue
                     if outcome == "continue":
                         continue
                     if outcome == "limit":

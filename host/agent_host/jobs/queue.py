@@ -342,6 +342,10 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
                         for job, _ in limited:
                             notify("limit_wait", job["number"], str(reset))
                         sleep(max(reset - clock(), 0) + 60)
+                        if should_stop and should_stop():     # 기다리는 동안 사람이 멈췄다. 맡은 기록을 두고 끝낸다
+                            report["left"] += [job["number"] for job, _ in limited]
+                            limited = []
+                            break
                         waiting, limited = limited, []
                         for job, _ in waiting:      # 멈춘 작업부터 잇는다
                             notify("job_start", job["number"])

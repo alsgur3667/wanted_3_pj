@@ -122,3 +122,32 @@ def test_chunk_issues_skip_merged_and_duplicates(home):
     chosen, after = cli._chunk_issues(d, 1, merged={10})
     assert [c["number"] for c in chosen] == [11]
     assert after == {11: {10}}
+
+
+def test_chief_limit_waits_instead_of_failing(home, monkeypatch):
+    from agent_host.jobs.cli_worker import LimitReached
+    d = make(home)
+
+    class LimitedChief(FakeChief):
+        hit = False
+
+        def next_chunk(self, direction, review_notes):
+            if not self.hit:
+                self.hit = True
+                raise LimitReached(1_900_000_000)
+            return super().next_chunk(direction, review_notes)
+    world = fake_deps(monkeypatch, chief=LimitedChief())
+    slept = []
+    monkeypatch.setattr(cli, "_sleep_until", lambda d, until: slept.append(until))
+    assert cli.main(["direction", d.id]) == 0
+    assert slept == [1_900_000_000] and Direction.load(home, d.id).data["status"] == "done" and len(world.runs) == 3
+
+
+def test_limit_nap_records_reset_and_status(home, monkeypatch):
+    d = make(home)
+    seen = []
+    monkeypatch.setattr(cli.time, "time", lambda: 1000.0)
+    monkeypatch.setattr(cli, "_sleep_until", lambda dd, until: seen.append((until, Direction.load(home, d.id).data["status"], Direction.load(home, d.id).data["limit_reset_at"])))
+    cli._limit_nap(d, 500)
+    assert seen == [(1500.0, "limit", 1500)]
+    assert d.data["status"] == "running" and d.data["limit_reset_at"] is None
