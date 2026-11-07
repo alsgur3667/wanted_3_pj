@@ -117,3 +117,120 @@ def test_기록이_없어도_빈_값이다(tmp_path, monkeypatch):
     c = _client(tmp_path)
     assert c.get("/automation/summary", headers=H).json() == {"running": 0, "waiting": 0, "latest": None}
     assert c.get("/automation/runs", headers=H).json() == []
+
+
+# ---------- 11/08 방향 맡기기 ----------
+
+import subprocess  # noqa: E402
+
+from agent_host.jobs.direction import Direction  # noqa: E402
+
+SETTINGS = {"mode": "confirm", "approve": "first", "pr_unit": "chief", "parallel": 2, "models": {}}
+
+
+class Launch:
+    def __init__(self):
+        self.calls, self.state = [], "dead"
+
+    def __call__(self, d):
+        self.calls.append(d.id)
+        return 99
+
+    def alive(self, d):
+        return self.state
+
+
+@pytest.fixture
+def gitrepo(tmp_path):
+    r = tmp_path / "repo"
+    r.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=r, check=True)
+    subprocess.run(["git", "remote", "add", "origin", "https://github.com/me/repo.git"], cwd=r, check=True)
+    return r
+
+
+def _dclient(tmp_path, launch):
+    return _client(tmp_path, automation_launch=launch, automation_alive=launch.alive, automation_me=lambda: "me")
+
+
+def test_repos_register_and_options(tmp_path, home, gitrepo):
+    c = _dclient(tmp_path, Launch())
+    assert c.post("/automation/repos", json={"path": str(gitrepo)}, headers=H).json() == {"path": str(gitrepo), "slug": "me/repo"}
+    assert c.post("/automation/repos", json={"path": str(tmp_path)}, headers=H).status_code == 422
+    got = c.get("/automation/options", headers=H).json()
+    assert got["repos"][0]["slug"] == "me/repo" and "chief" in got["roles"] and got["bundles"]["권장"]["chief"] == "opus"
+
+
+def test_start_direction_creates_and_launches(tmp_path, home, gitrepo):
+    launch = Launch()
+    c = _dclient(tmp_path, launch)
+    r = c.post("/automation/directions", json={"repo_path": str(gitrepo), "text": "성운을 사실적으로", "settings": SETTINGS, "refs": []}, headers=H)
+    assert r.status_code == 200
+    did = r.json()["id"]
+    assert launch.calls == [did]
+    d = Direction.load(home, did)
+    assert d.data["slug"] == "me/repo" and d.data["started_by"] == "me"
+    listed = c.get("/automation/directions", headers=H).json()
+    assert listed[0]["id"] == did and listed[0]["status"] == "planning"
+
+
+@pytest.mark.parametrize("body", [
+    {"text": "", "settings": SETTINGS},
+    {"text": "x", "settings": {**SETTINGS, "mode": "maybe"}},
+    {"text": "x", "settings": {**SETTINGS, "parallel": 9}},
+    {"text": "x", "settings": SETTINGS, "refs": ["C:/없는/파일.js"]},
+])
+def test_start_direction_rejects_bad_input(tmp_path, home, gitrepo, body):
+    c = _dclient(tmp_path, Launch())
+    assert c.post("/automation/directions", json={"repo_path": str(gitrepo), "refs": [], **body}, headers=H).status_code == 422
+
+
+def _waiting(home, gitrepo, kind="approval"):
+    d = Direction.create(home, gitrepo, "me/repo", "방향", SETTINGS, [], "me")
+    d.data["chunks"] = [{"n": 1, "title": "t", "goal": "g", "done_when": "d", "result": None}]
+    d.data["issues"] = [{"key": "a", "chunk": 1, "title": "가", "body": "## 만들 것\nx\n\n## 확인 방법\ny", "after": [], "number": None, "body_hash": None,
+                         "retry_of": None, "state": "planned"}]
+    d.data["current"] = 1
+    d.wait_for(kind, {"chunk": 1, "proposal": "p", "reason": "r"})
+    return d
+
+
+def test_detail_shows_wait_card_and_alive(tmp_path, home, gitrepo):
+    d = _waiting(home, gitrepo)
+    got = _dclient(tmp_path, Launch()).get(f"/automation/directions/{d.id}", headers=H).json()
+    assert got["wait"]["kind"] == "approval" and got["alive"] == "dead" and got["issues"][0]["title"] == "가"
+    assert _dclient(tmp_path, Launch()).get("/automation/directions/없음", headers=H).status_code == 404
+
+
+def test_approve_applies_and_relaunches(tmp_path, home, gitrepo):
+    d, launch = _waiting(home, gitrepo), Launch()
+    c = _dclient(tmp_path, launch)
+    issues = [{"key": "a", "title": "고친 제목", "body": "## 만들 것\nx\n\n## 확인 방법\ny", "after": []}]
+    assert c.post(f"/automation/directions/{d.id}/approve", json={"chunk": 1, "issues": issues}, headers=H).status_code == 200
+    assert Direction.load(home, d.id).data["issues"][0]["title"] == "고친 제목" and launch.calls == [d.id]
+    assert c.post(f"/automation/directions/{d.id}/approve", json={"chunk": 1, "issues": issues}, headers=H).status_code == 409
+
+
+def test_choice_and_replan(tmp_path, home, gitrepo):
+    d, launch = _waiting(home, gitrepo, "switch"), Launch()
+    c = _dclient(tmp_path, launch)
+    assert c.post(f"/automation/directions/{d.id}/choice", json={"choice": "maybe", "note": ""}, headers=H).status_code == 422
+    assert c.post(f"/automation/directions/{d.id}/choice", json={"choice": "alternative", "note": "좋다"}, headers=H).status_code == 200
+    assert "p" in Direction.load(home, d.id).data["added"][-1]["text"] and launch.calls == [d.id]
+    d2 = _waiting(home, gitrepo)
+    assert c.post(f"/automation/directions/{d2.id}/replan", json={"note": "더 잘게"}, headers=H).status_code == 200
+
+
+def test_resume_rejects_live_runner_and_stop_writes_file(tmp_path, home, gitrepo):
+    d, launch = _waiting(home, gitrepo), Launch()
+    launch.state = "running"
+    c = _dclient(tmp_path, launch)
+    assert c.post(f"/automation/directions/{d.id}/resume", headers=H).status_code == 409
+    assert c.post(f"/automation/directions/{d.id}/approve", json={"chunk": 1, "issues": []}, headers=H).status_code == 409
+    assert c.post(f"/automation/directions/{d.id}/stop", json={"when": "after_step"}, headers=H).status_code == 200
+    assert (d.dir / "stop").read_text(encoding="utf-8") == "after_step"
+    assert c.post(f"/automation/directions/{d.id}/pr-unit", json={"unit": "end"}, headers=H).status_code == 200
+    assert (d.dir / "pr_unit_next").read_text(encoding="utf-8") == "end"
+    launch.state = "dead"
+    assert c.post(f"/automation/directions/{d.id}/resume", headers=H).status_code == 200
+    assert not (d.dir / "stop").exists() and launch.calls == [d.id]

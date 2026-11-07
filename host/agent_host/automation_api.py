@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
+from agent_host import automation_directions as directions
 from agent_host.jobs import reading
 
 VIEW_KEY = "automation_view"
@@ -29,8 +30,9 @@ def _found(value):
     return value
 
 
-def create_automation_router(home: Callable[[], Path], store) -> APIRouter:
+def create_automation_router(home: Callable[[], Path], store, launch=None, alive=None, me=None) -> APIRouter:
     router = APIRouter(prefix="/automation")
+    directions.attach(router, home, store, launch, alive, me)
 
     @router.get("/summary")
     async def summary():
