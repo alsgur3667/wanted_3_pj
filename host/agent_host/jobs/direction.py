@@ -182,6 +182,7 @@ def publish_chunk(gh, direction: Direction, chunk: int, me: str, review: Callabl
         if row.get("number") or row.get("state") == "dropped":
             continue
         if open_issues is None:
+            gh.ensure_labels(repo, [DIRECTION])     # 11/08 실제 시험: 처음 쓰는 저장소에 라벨이 없어 이슈 만들기가 실패했다
             open_issues = gh.open_issues(repo)
         verdict = review({"title": row["title"], "body": row["body"]}, open_issues)
         dup = getattr(verdict, "duplicate_of", None)

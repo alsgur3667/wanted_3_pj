@@ -124,6 +124,9 @@ class Gh:
     def comment(self, repo, number, text):
         self.comments.append((number, text))
 
+    def ensure_labels(self, repo, names):
+        pass
+
     def close_issue(self, repo, number):
         self.closed.append(number)
 
@@ -194,3 +197,20 @@ def test_duplicate_of_number_already_in_direction_is_dropped(tmp_path):
     assert [r["number"] for r in rows] == [101]
     assert d.data["issues"][1]["state"] == "dropped" and gh.labels == []
     assert "#101" in d.data["notices"][-1]["text"]
+
+
+def test_publish_prepares_label_before_creating(tmp_path):
+    d = planned(tmp_path, ("a",))
+
+    class Strict(Gh):
+        ready = False
+
+        def ensure_labels(self, repo, names):
+            self.ready = DIRECTION in names
+
+        def create_issue(self, repo, title, body, labels):
+            if not self.ready:
+                raise RuntimeError("gh 실패: could not add label: 'ai:방향' not found")
+            return super().create_issue(repo, title, body, labels)
+    gh = Strict()
+    assert [r["number"] for r in publish_chunk(gh, d, 1, "me", passing)] == [101]
