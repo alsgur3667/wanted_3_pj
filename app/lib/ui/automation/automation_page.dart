@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../../state/automation_controller.dart';
 import '../theme.dart';
+import 'direction_bar.dart';
+import 'direction_start.dart';
 import 'job_detail.dart';
 import 'stage_bar.dart';
 
@@ -120,9 +122,19 @@ class _Now extends StatelessWidget {
                         ),
                     ],
                   ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
+                  Wrap(     // 좁은 화면에서 단추가 넘치지 않고 다음 줄로 내려간다
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
+                      Padding(
+                        padding: const EdgeInsets.only(right: 12),
+                        child: FilledButton.icon(
+                          key: const Key('new-direction'),
+                          onPressed: () => unawaited(DirectionStart.open(context, ctrl)),
+                          icon: const Icon(Icons.add, size: 18),
+                          label: const Text('새 방향'),
+                        ),
+                      ),
                       if (run?['has_report'] == true)
                         Padding(
                           padding: const EdgeInsets.only(right: 12),
@@ -146,6 +158,7 @@ class _Now extends StatelessWidget {
                 ],
               ),
             ),
+            if (ctrl.direction != null) DirectionBar(ctrl: ctrl),
             if (run?['integration'] is Map)
               _IntegrationLine(data: (run!['integration'] as Map).cast<String, dynamic>()),
             if (ctrl.disconnected)
@@ -235,7 +248,7 @@ class _Empty extends StatelessWidget {
           children: [
             Text('아직 자동화 실행 기록이 없어요', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: c.text)),
             const SizedBox(height: 10),
-            Text('이슈에 ai:승인 라벨을 붙인 뒤 터미널에서 시작해요. 앱에서 시작하는 기능은 다음 단계에서 붙여요.', textAlign: TextAlign.center, style: TextStyle(color: c.muted)),
+            Text('위의 «새 방향»으로 앱에서 시작하거나, 이슈에 ai:승인 라벨을 붙인 뒤 터미널에서 시작해요.', textAlign: TextAlign.center, style: TextStyle(color: c.muted)),
             const SizedBox(height: 12),
             SelectableText(startCommand, textAlign: TextAlign.center, style: TextStyle(fontFamily: 'Consolas', fontSize: 13, color: c.text)),
           ],

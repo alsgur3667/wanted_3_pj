@@ -40,7 +40,7 @@ class AutomationController extends ChangeNotifier {
   int get running => (summary?['running'] as num?)?.toInt() ?? 0;
   int get waiting => (summary?['waiting'] as num?)?.toInt() ?? 0;
   // 끊겼을 때도 짧게 읽는다. 호스트가 켜지면 메뉴가 바로 나오게 하려는 것이다
-  Duration get nextDelay => running > 0 || disconnected ? fast : slow;
+  Duration get nextDelay => running > 0 || disconnected || directionActive ? fast : slow;
 
   /// 앱이 켜져 있는 동안 주기적으로 읽는다
   void start() {
@@ -84,6 +84,7 @@ class AutomationController extends ChangeNotifier {
         run = latest == null ? null : await client.automationRun(latest);
         final id = _jobId;
         if (id != null) await _loadJob(id, _jobToken);
+        await _loadDirection();
       }
     } on HostException catch (e) {
       if (e.status == 404 || e.status == 401) {
@@ -144,6 +145,50 @@ class AutomationController extends ChangeNotifier {
       if (page['more'] != true) return;
     }
   }
+
+  // ---------- 방향(11/08) ----------
+
+  /// 가장 최근 방향. 없으면 null. 방향 API 가 없는 호스트면 그대로 null 이다
+  Map<String, dynamic>? direction;
+  Map<String, dynamic>? options;
+
+  bool get directionActive {
+    final s = direction?['status'] as String?;
+    return s != null && s != 'done';
+  }
+
+  Future<void> _loadDirection() async {
+    try {
+      final rows = await client.directions(limit: 1);
+      direction = rows.isEmpty ? null : await client.direction(rows.first['id'] as String);
+    } on Object {
+      // 옛 호스트에는 방향 API 가 없다. 실행 기록 화면은 그대로 그린다
+    }
+  }
+
+  Future<Map<String, dynamic>> loadOptions() async => options = await client.automationOptions();
+
+  Future<Map<String, dynamic>> addRepo(String path) async {
+    final row = await client.addAutomationRepo(path);
+    await loadOptions();
+    _notify();
+    return row;
+  }
+
+  Future<void> _act(Future<Map<String, dynamic>> Function() call) async {
+    direction = await call();
+    _notify();
+  }
+
+  Future<void> startDirection(Map<String, dynamic> body) => _act(() => client.startDirection(body));
+  Future<void> approveChunk(int chunk, List<Map<String, dynamic>> issues) => _act(() => client.approveChunk(_dir, chunk, issues));
+  Future<void> replan(String note) => _act(() => client.replanDirection(_dir, note));
+  Future<void> chooseSwitch(String choice, String note) => _act(() => client.chooseSwitch(_dir, choice, note));
+  Future<void> setPrUnit(String unit) => _act(() => client.setPrUnit(_dir, unit));
+  Future<void> stopDirection(String when) => _act(() => client.stopDirection(_dir, when));
+  Future<void> resumeDirection() => _act(() => client.resumeDirection(_dir));
+
+  String get _dir => direction!['id'] as String;
 
   Future<void> setView(String next) async {
     view = next;

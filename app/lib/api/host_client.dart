@@ -95,6 +95,39 @@ class HostClient {
   Future<void> automationSetView(String view) async =>
       await _json(_http.put(_u('/automation/view'), headers: _headers, body: jsonEncode({'view': view})));
 
+  // 방향 맡기기(11/08). 기록을 만들고 바꾸면 호스트가 실행기를 띄운다
+  Future<Map<String, dynamic>> _post(String path, [Map<String, dynamic>? body]) async =>
+      await _json(_http.post(_u(path), headers: {..._headers, 'Content-Type': 'application/json'}, body: jsonEncode(body ?? {}))
+          .timeout(readTimeout)) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> automationOptions() async =>
+      await _json(_http.get(_u('/automation/options'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> addAutomationRepo(String path) => _post('/automation/repos', {'path': path});
+
+  Future<Map<String, dynamic>> startDirection(Map<String, dynamic> body) => _post('/automation/directions', body);
+
+  Future<List<Map<String, dynamic>>> directions({int limit = 20}) async =>
+      (await _json(_http.get(_u('/automation/directions', {'limit': '$limit'}), headers: _headers).timeout(readTimeout)) as List)
+          .cast<Map<String, dynamic>>();
+
+  Future<Map<String, dynamic>> direction(String id) async =>
+      await _json(_http.get(_u('/automation/directions/$id'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> approveChunk(String id, int chunk, List<Map<String, dynamic>> issues) =>
+      _post('/automation/directions/$id/approve', {'chunk': chunk, 'issues': issues});
+
+  Future<Map<String, dynamic>> replanDirection(String id, String note) => _post('/automation/directions/$id/replan', {'note': note});
+
+  Future<Map<String, dynamic>> chooseSwitch(String id, String choice, String note) =>
+      _post('/automation/directions/$id/choice', {'choice': choice, 'note': note});
+
+  Future<Map<String, dynamic>> setPrUnit(String id, String unit) => _post('/automation/directions/$id/pr-unit', {'unit': unit});
+
+  Future<Map<String, dynamic>> stopDirection(String id, String when) => _post('/automation/directions/$id/stop', {'when': when});
+
+  Future<Map<String, dynamic>> resumeDirection(String id) => _post('/automation/directions/$id/resume');
+
   Future<Map<String, dynamic>> agents([String? presetId]) async =>
       await _json(_http.get(_u('/agents', presetId == null ? null : {'preset_id': presetId}), headers: _headers))
           as Map<String, dynamic>;

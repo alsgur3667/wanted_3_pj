@@ -1,0 +1,180 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import 'package:agent_desktop/api/host_client.dart';
+import 'package:agent_desktop/state/automation_controller.dart';
+import 'package:agent_desktop/ui/automation/automation_page.dart';
+import 'package:agent_desktop/ui/automation/direction_start.dart';
+import 'package:agent_desktop/ui/theme.dart';
+
+const body = '## 만들 것\nx\n\n## 확인 방법\ny';
+
+Map<String, dynamic> planned(String key, String title) =>
+    {'key': key, 'chunk': 1, 'title': title, 'body': body, 'after': <String>[], 'number': null, 'state': 'planned'};
+
+/// 방향 API 를 흉내 내는 호스트. 보낸 요청 본문을 남긴다.
+class FakeDirections {
+  Map<String, dynamic>? direction;
+  final posts = <String, Map<String, dynamic>>{};
+  Map<String, dynamic> options = {
+    'repos': [
+      {'path': 'C:/work/voyage', 'slug': 'me/voyage'},
+    ],
+    'roles': ['chief'],
+    'models': ['opus'],
+    'bundles': {
+      '권장': {'chief': 'opus'},
+    },
+  };
+
+  late final client = HostClient(client: MockClient(_handle));
+
+  Future<http.Response> _handle(http.Request r) async {
+    final path = r.url.path;
+    Object? out;
+    if (r.method == 'POST') {
+      posts[path] = r.body.isEmpty ? {} : (jsonDecode(r.body) as Map).cast<String, dynamic>();
+      out = direction ?? {'id': 'd1', 'status': 'planning', 'alive': 'running', 'chunks': [], 'issues': [], 'notices': []};
+    } else if (path == '/automation/summary') {
+      out = {'running': 0, 'waiting': 0, 'latest': null};
+    } else if (path == '/automation/view') {
+      out = {'view': 'a'};
+    } else if (path == '/automation/options') {
+      out = options;
+    } else if (path == '/automation/directions') {
+      out = direction == null ? [] : [{'id': direction!['id']}];
+    } else if (path.startsWith('/automation/directions/')) {
+      out = direction;
+    } else {
+      return http.Response('{}', 404);
+    }
+    return http.Response.bytes(utf8.encode(jsonEncode(out)), 200);
+  }
+}
+
+Map<String, dynamic> dir({
+  String status = 'running',
+  String alive = 'running',
+  Map<String, dynamic>? wait,
+  List<Map<String, dynamic>>? issues,
+  int? limit,
+}) =>
+    {
+      'id': 'd1',
+      'text': 'Agent Office 사무실 화면을 옮긴다',
+      'status': status,
+      'alive': alive,
+      'wait': wait,
+      'current': 2,
+      'limit_reset_at': limit,
+      'understood': '사무실을 Flutter 로',
+      'pr_reason': '화면이 덩어리마다 달라진다',
+      'pr_unit_now': 'chunk',
+      'chunks': [
+        {'n': 1, 'title': '바닥과 구역', 'goal': 'g', 'result': {'merged': [5]}},
+        {'n': 2, 'title': '역할과 세션', 'goal': 'g', 'result': null},
+        {'n': 3, 'title': '막힘 표시', 'goal': 'g', 'result': null},
+      ],
+      'issues': issues ?? [
+        {'key': 'a', 'chunk': 1, 'title': '가', 'number': 5, 'state': 'merged'},
+      ],
+      'notices': [
+        {'text': '#7 본문이 바뀌어 건너뜀'},
+      ],
+    };
+
+Future<AutomationController> pump(WidgetTester tester, FakeDirections f, {Size size = const Size(1400, 900)}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final c = AutomationController(f.client);
+  addTearDown(c.dispose);
+  await tester.pumpWidget(MaterialApp(
+    theme: buildTheme(Brightness.light),
+    home: MediaQuery(data: MediaQueryData(size: size, disableAnimations: true), child: Scaffold(body: AutomationPage(ctrl: c))),
+  ));
+  await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+  await tester.pump();
+  return c;
+}
+
+void main() {
+  testWidgets('start shows approval scope only in confirm mode', (tester) async {
+    final f = FakeDirections();
+    final c = await pump(tester, f);
+    await tester.pumpWidget(MaterialApp(theme: buildTheme(Brightness.light), home: Scaffold(body: DirectionStart(ctrl: c))));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+    await tester.pump();
+    expect(find.byKey(const Key('approve-scope')), findsOneWidget);
+    await tester.tap(find.text('바로 실행'));
+    await tester.pump();
+    expect(find.byKey(const Key('approve-scope')), findsNothing);
+    await tester.enterText(find.byKey(const Key('direction-text')), '성운을 사실적으로');
+    await tester.tap(find.byKey(const Key('direction-go')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+    await tester.pump();
+    final sent = f.posts['/automation/directions']!;
+    expect(sent['repo_path'], 'C:/work/voyage');
+    expect((sent['settings'] as Map)['mode'], 'direct');
+    expect((sent['settings'] as Map)['models'], {'chief': 'opus'});
+  });
+
+  testWidgets('start sends edited issues on approve', (tester) async {
+    final f = FakeDirections()
+      ..direction = dir(status: 'waiting', alive: 'dead', wait: {'kind': 'approval', 'chunk': 1}, issues: [planned('a', '가'), planned('b', '나')]);
+    await pump(tester, f);
+    expect(find.byKey(const Key('approval-panel')), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('title-a')), '고친 제목');
+    await tester.tap(find.descendant(of: find.byKey(const Key('issue-b')), matching: find.byIcon(Icons.remove_circle_outline)));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('approve')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+    await tester.pump();
+    final sent = f.posts['/automation/directions/d1/approve']!;
+    expect(sent['chunk'], 1);
+    expect((sent['issues'] as List).map((i) => (i as Map)['title']).toList(), ['고친 제목']);
+  });
+
+  testWidgets('bar shows chunk progress and limit time', (tester) async {
+    final f = FakeDirections()..direction = dir(status: 'limit', limit: DateTime(2026, 11, 9, 4, 30).millisecondsSinceEpoch ~/ 1000);
+    await pump(tester, f);
+    expect(find.text('덩어리 1/3'), findsOneWidget);
+    expect(find.text('합친 이슈 1'), findsOneWidget);
+    expect(find.text('사용 한도 대기'), findsOneWidget);
+    expect(find.text('풀리는 시각 11/09 04:30'), findsOneWidget);
+    expect(find.text('알림 1'), findsOneWidget);
+  });
+
+  testWidgets('switch card sends choice with note', (tester) async {
+    final f = FakeDirections()
+      ..direction = dir(status: 'waiting', alive: 'dead', wait: {'kind': 'switch', 'chunk': 2, 'reason': '다시 쓴 이슈도 실패', 'evidence': '#6', 'proposal': '캔버스 2D 로 근사'});
+    await pump(tester, f);
+    expect(find.textContaining('캔버스 2D 로 근사'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('switch-note')), '그림자는 빼도 된다');
+    await tester.tap(find.byKey(const Key('choice-alternative')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+    await tester.pump();
+    expect(f.posts['/automation/directions/d1/choice'], {'choice': 'alternative', 'note': '그림자는 빼도 된다'});
+  });
+
+  testWidgets('dead runner shows resume', (tester) async {
+    final f = FakeDirections()..direction = dir(status: 'running', alive: 'dead');
+    await pump(tester, f);
+    expect(find.textContaining('실행기가 멈췄어요'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('direction-resume')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+    expect(f.posts.containsKey('/automation/directions/d1/resume'), isTrue);
+  });
+
+  testWidgets('390px width has no overflow', (tester) async {
+    final f = FakeDirections()
+      ..direction = dir(status: 'waiting', alive: 'dead', wait: {'kind': 'switch', 'chunk': 2, 'reason': '긴 이유 ' * 20, 'evidence': '근거', 'proposal': '대안 ' * 10});
+    await pump(tester, f, size: const Size(390, 900));
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('direction-bar')), findsOneWidget);
+  });
+}
