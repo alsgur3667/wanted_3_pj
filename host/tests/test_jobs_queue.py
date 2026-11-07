@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import threading
+import time
 from pathlib import Path
 
 import pytest
 
 from agent_host.jobs.cli_worker import LimitReached
-from agent_host.jobs.queue import ALL_LABELS, APPROVED, BLOCKED, RUNNING, WAITING, run_night, select_approved
+from agent_host.jobs.queue import ALL_LABELS, APPROVED, BLOCKED, RUNNING, WAITING, check_order, parse_after, run_night, select_approved
 
 ME = "me"
 
@@ -472,3 +474,194 @@ def test_EOF_는_낱말일_때만_끊김이다(monkeypatch):
     assert len(calls) == 1
     gh, calls, _ = _gh(monkeypatch, [_Done(1, err="Post https://api.github.com: EOF"), _Done(0, out="me\n")])
     assert gh.me() == "me" and len(calls) == 2
+
+
+# ---------- 동시 실행 ----------
+
+def _tracked(results=None, hold=0.05):
+    """동시에 몇 개가 돌았는지 잰다."""
+    state = {"now": 0, "peak": 0, "order": [], "ended": []}
+    lock = threading.Lock()
+
+    def run(item):
+        with lock:
+            state["now"] += 1
+            state["peak"] = max(state["peak"], state["now"])
+            state["order"].append(item["number"])
+        time.sleep(hold)
+        with lock:
+            state["now"] -= 1
+            state["ended"].append(item["number"])
+        r = (results or {}).get(item["number"], "done")
+        if isinstance(r, Exception):
+            raise r
+        return r
+    run.state = state
+    return run
+
+
+def test_동시_수를_넘지_않고_그만큼은_함께_돈다(tmp_path):
+    gh = FakeGitHub([issue(i) for i in range(1, 7)])
+    run = _tracked()
+    report = run_night(gh, "o/r", ME, run, tmp_path, parallel=2)
+    assert run.state["peak"] == 2 and len(report["done"]) == 6
+
+
+def test_한_개씩이면_번호_순서대로_돈다(tmp_path):
+    gh = FakeGitHub([issue(3), issue(1), issue(2)])
+    run = _tracked()
+    run_night(gh, "o/r", ME, run, tmp_path, parallel=1)
+    assert run.state["peak"] == 1 and run.state["order"] == [1, 2, 3]
+
+
+def test_앞_이슈가_끝나야_뒤_이슈를_시작한다(tmp_path):
+    gh = FakeGitHub([issue(1), issue(2), issue(3)])
+    run = _tracked()
+    run_night(gh, "o/r", ME, run, tmp_path, parallel=3, after={3: {2}, 2: {1}})
+    assert run.state["order"] == [1, 2, 3] and run.state["peak"] == 1
+
+
+def test_이미_합친_이슈에_기대면_바로_시작한다(tmp_path):
+    gh = FakeGitHub([issue(2)])
+    run = _tracked()
+    report = run_night(gh, "o/r", ME, run, tmp_path, parallel=2, after={2: {1}}, merged={1})
+    assert run.state["order"] == [2] and report["stopped"] == ""
+
+
+def test_앞_이슈가_실패하면_뒤_이슈를_건너뛰고_무관한_이슈는_계속한다(tmp_path):
+    gh = FakeGitHub([issue(1), issue(2), issue(3), issue(4)])
+    run = _tracked({1: "gave_up"})
+    report = run_night(gh, "o/r", ME, run, tmp_path, parallel=2, after={2: {1}, 3: {2}})
+    assert sorted(run.state["order"]) == [1, 4]
+    assert {r["number"] for r in report["skipped"]} == {2, 3}
+    assert all("앞 이슈" in r["reason"] for r in report["skipped"])
+    assert [r["number"] for r in report["done"]] == [4]
+
+
+def test_건너뛴_이슈는_승인_라벨을_그대로_둔다(tmp_path):
+    gh = FakeGitHub([issue(1), issue(2)])
+    run_night(gh, "o/r", ME, _tracked({1: "gave_up"}), tmp_path, parallel=2, after={2: {1}})
+    assert gh.issues[2]["labels"] == [APPROVED]
+    assert not [c for c in gh.comments if c[0] == 2]
+
+
+def test_건너뜀을_사건으로_남긴다(tmp_path):
+    seen = []
+    gh = FakeGitHub([issue(1), issue(2)])
+    run_night(gh, "o/r", ME, _tracked({1: "gave_up"}), tmp_path, parallel=2, after={2: {1}}, on_event=lambda *a: seen.append(a))
+    assert any(e[0] == "job_skipped" and e[1] == 2 for e in seen)
+
+
+def test_한도에_닿으면_새_작업을_시작하지_않고_돌던_작업을_기다린다(tmp_path):
+    gh = FakeGitHub([issue(1), issue(2), issue(3)])
+    started = []
+    release = threading.Event()
+
+    def run(item):
+        started.append(item["number"])
+        if item["number"] == 1:
+            raise LimitReached(2_000)
+        release.wait(2)
+        return "done"
+
+    def later_release():
+        time.sleep(0.2)
+        assert 3 not in started     # 한도 뒤에 새로 시작하지 않았다
+        release.set()
+    threading.Thread(target=later_release).start()
+    report = run_night(gh, "o/r", ME, run, tmp_path, parallel=2)
+    assert started == [1, 2] and [r["number"] for r in report["done"]] == [2]
+    assert report["limit_reset_at"] == 2_000 and report["left"] == [1, 3]
+    assert RUNNING in gh.issues[1]["labels"]    # 다음 실행이 이어 간다
+
+
+def test_한도가_풀리면_멈춘_작업부터_잇는다(tmp_path):
+    gh = FakeGitHub([issue(1), issue(2), issue(3)])
+    order = []
+    tries = {"n": 0}
+    waits = []
+
+    def run(item):
+        order.append(item["number"])
+        if item["number"] == 1 and tries["n"] == 0:
+            tries["n"] = 1
+            raise LimitReached(2_000)
+        return "done"
+    report = run_night(gh, "o/r", ME, run, tmp_path, parallel=1, until=9_000, clock=lambda: 1_000, sleep=waits.append)
+    assert order == [1, 1, 2, 3] and waits == [1_060] and len(report["done"]) == 3
+
+
+def test_한도_대기가_until을_넘으면_끝낸다(tmp_path):
+    gh = FakeGitHub([issue(1), issue(2)])
+    waits = []
+    report = run_night(gh, "o/r", ME, runner({1: LimitReached(9_000)}), tmp_path, parallel=2, until=5_000, clock=lambda: 1_000, sleep=waits.append)
+    assert waits == [] and report["limit_reset_at"] == 9_000
+
+
+def test_두_번_연속_실패면_새_작업을_멈추고_돌던_작업은_끝낸다(tmp_path):
+    gh = FakeGitHub([issue(i) for i in range(1, 6)])
+    run = _tracked({1: RuntimeError("로그인 만료"), 2: RuntimeError("로그인 만료")}, hold=0.05)
+    report = run_night(gh, "o/r", ME, run, tmp_path, parallel=2)
+    assert sorted(run.state["order"]) == [1, 2] or 3 in run.state["order"]
+    assert report["stopped"] and len(run.state["ended"]) == len(run.state["order"])
+    assert 5 in report["left"]
+
+
+def test_작업_스레드의_예상밖_예외는_그_작업만_실패다(tmp_path):
+    gh = FakeGitHub([issue(1), issue(2)])
+    report = run_night(gh, "o/r", ME, _tracked({1: KeyError("x")}), tmp_path, parallel=2)
+    assert [r["number"] for r in report["failed"]] == [1] and [r["number"] for r in report["done"]] == [2]
+    assert BLOCKED in gh.issues[1]["labels"]
+
+
+def test_통합_브랜치가_어긋나면_새_작업을_시작하지_않는다(tmp_path):
+    from agent_host.jobs.integration import IntegrationDiverged
+    gh = FakeGitHub([issue(1), issue(2), issue(3)])
+    run = _tracked({1: IntegrationDiverged("원격 끝이 다르다")})
+    report = run_night(gh, "o/r", ME, run, tmp_path, parallel=1)
+    assert "원격 끝이 다르다" in report["stopped"] and run.state["order"] == [1] and report["left"] == [2, 3]
+
+
+def test_라벨과_running_json은_스케줄러_스레드만_쓴다(tmp_path):
+    gh = FakeGitHub([issue(1), issue(2), issue(3)])
+    seen = set()
+    real = gh.set_labels
+
+    def spy(*a, **k):
+        seen.add(threading.current_thread())
+        return real(*a, **k)
+    gh.set_labels = spy
+    run_night(gh, "o/r", ME, _tracked(), tmp_path, parallel=3)
+    assert seen == {threading.current_thread()}
+
+
+def test_순서가_틀리면_아무것도_시작하지_않는다(tmp_path):
+    gh = FakeGitHub([issue(1), issue(2)])
+    run = _tracked()
+    report = run_night(gh, "o/r", ME, run, tmp_path, parallel=2, after={1: {2}, 2: {1}})
+    assert run.state["order"] == [] and "순환" in report["stopped"]
+    assert gh.issues[1]["labels"] == [APPROVED]
+
+
+@pytest.mark.parametrize("values,want", [
+    ([], {}),
+    (["36=35"], {36: {35}}),
+    (["37=35,36", "36=35"], {37: {35, 36}, 36: {35}}),
+    (["37=35", "37=36"], {37: {35, 36}}),
+])
+def test_parse_after_형식(values, want):
+    assert parse_after(values) == want
+
+
+@pytest.mark.parametrize("bad", ["36", "=35", "36=", "a=1", "36=b", "36=35,", "36=36"])
+def test_parse_after_틀린_형식(bad):
+    with pytest.raises(ValueError):
+        parse_after([bad])
+
+
+def test_check_order():
+    assert check_order({2: {1}}, {1, 2}, set()) is None
+    assert check_order({2: {1}}, {2}, {1}) is None
+    assert "#9" in check_order({2: {9}}, {1, 2}, set())
+    assert "순환" in check_order({1: {2}, 2: {3}, 3: {1}}, {1, 2, 3}, set())
+    assert check_order({9: {1}}, {1}, set()) is None      # 맡지 않은 이슈의 순서는 쓰이지 않는다

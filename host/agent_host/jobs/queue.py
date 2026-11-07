@@ -11,10 +11,12 @@ import json
 import re
 import time
 from collections.abc import Callable
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from datetime import datetime
 from pathlib import Path
 
 from agent_host.jobs.cli_worker import LimitReached
+from agent_host.jobs.integration import IntegrationDiverged
 from agent_host.jobs.proc import run_cmd
 
 PROPOSED, APPROVED, RUNNING, WAITING, BLOCKED = "ai:제안", "ai:승인", "ai:진행중", "ai:확인대기", "ai:막힘"
@@ -22,6 +24,7 @@ ALL_LABELS = (PROPOSED, APPROVED, RUNNING, WAITING, BLOCKED)
 NIGHT_LIMIT = 10
 READ_RETRY_WAITS = (5, 30, 120)
 NOT_REPEATABLE = (("issue", "comment"), ("issue", "create"), ("pr", "comment"), ("pr", "create"))     # 반영된 뒤 응답만 끊겼으면 다시 보낼 때 둘이 된다
+_AFTER = re.compile(r"(\d+)=(\d+(?:,\d+)*)")
 FAILS_TO_STOP = 2    # 로그인 만료처럼 모든 작업이 실패할 때 대기열 전체를 막힘으로 만들지 않는다
 GH_TIMEOUT = 120
 NET_ERRORS = re.compile(r"wsarecv|wsasend|connection (was )?(reset|refused|aborted)|connection.*aborted|timeout|timed out|TLS handshake|\bEOF\b|no such host|HTTP 50[234]", re.IGNORECASE)
@@ -81,15 +84,55 @@ def _write_report(path: Path, repo: str, report: dict) -> None:
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
+def parse_after(values: list[str]) -> dict[int, set[int]]:
+    """`36=35,34` 를 {36: {35, 34}} 로. 형식이 틀리면 ValueError."""
+    order: dict[int, set[int]] = {}
+    for value in values:
+        found = _AFTER.fullmatch(value.strip())
+        if not found:
+            raise ValueError(f"--after 형식이 틀렸다: {value} (예: 36=35,34)")
+        number, needs = int(found.group(1)), {int(x) for x in found.group(2).split(",")}
+        if number in needs:
+            raise ValueError(f"이슈가 자기 자신을 기다린다: {value}")
+        order.setdefault(number, set()).update(needs)
+    return order
+
+
+def check_order(after: dict[int, set[int]], numbers: set[int], merged: set[int]) -> str | None:
+    """맡은 이슈 밖의 앞 이슈나 순환이 있으면 이유를 돌려준다."""
+    used = {n: v for n, v in after.items() if n in numbers}
+    for number, needs in sorted(used.items()):
+        unknown = sorted(needs - numbers - merged)
+        if unknown:
+            return f"#{number} 이 기다리는 #{unknown[0]} 은 맡은 이슈가 아니다"
+    state: dict[int, int] = {}
+
+    def walk(n: int) -> bool:
+        if state.get(n) == 1:
+            return True
+        if state.get(n) == 2:
+            return False
+        state[n] = 1
+        cycle = any(walk(x) for x in used.get(n, ()) if x in used)
+        state[n] = 2
+        return cycle
+    if any(walk(n) for n in sorted(used)):
+        return "--after 에 순환이 있다"
+    return None
+
+
 def _normalize(result) -> dict:
     return {"status": result, "detail": "", "url": ""} if isinstance(result, str) else {"detail": "", "url": "", **result}
 
 
 def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_dir: Path, limit: int = NIGHT_LIMIT,
               until: float | None = None, clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep,
-              on_event: Callable[..., None] | None = None) -> dict:
+              on_event: Callable[..., None] | None = None, parallel: int = 1, after: dict[int, set[int]] | None = None,
+              merged: set[int] | None = None) -> dict:
     """runner(이슈) 는 끝 상태(문자열이나 status · detail · url 사전)를 돌려준다. 사용 한도면 LimitReached 를 낸다.
-    until(유닉스 초) 전에 한도가 풀리면 기다렸다 이어 가고, 아니면 멈춘다."""
+    until(유닉스 초) 전에 한도가 풀리면 기다렸다 이어 가고, 아니면 멈춘다.
+    parallel 개까지 함께 돌린다. runner 만 작업 스레드에서 돌고, GitHub · 보고 · running.json 은 이 스레드만 고친다.
+    after 는 {이슈: 앞 이슈들}, merged 는 지난 실행에서 이미 합친 이슈다."""
     state_dir = Path(state_dir)
     (state_dir / "reports").mkdir(parents=True, exist_ok=True)
     report_path = state_dir / "reports" / f"{datetime.now():%Y-%m-%d-%H%M%S}.md"
@@ -150,65 +193,52 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
     _write_report(report_path, repo, report)
 
     queue: list[dict] = [{**job, "resuming": True} for job in recovered] + picked
-    fails = 0
-    for index, item in enumerate(queue):
-        if index >= limit:
-            report["left"] += [i["number"] for i in queue[index:]]
-            break
+    merged = set(merged or ())
+    after = {n: set(v) for n, v in (after or {}).items()}
+    problem = check_order(after, {i["number"] for i in queue}, merged)
+    if problem:
+        report["stopped"] = problem
+        report["left"] += [i["number"] for i in queue]
+        _write_report(report_path, repo, report)
+        return report
+
+    def begin(item: dict) -> dict | None:
+        """시작해도 되는지 다시 확인하고 작업을 맡는다. 시작할 때의 목록을 믿지 않는다. 밤 중에 라벨을 떼거나 내용을 고쳤을 수 있다."""
         number = item["number"]
-        if not item.get("resuming"):
-            # 시작할 때의 목록을 믿지 않는다. 밤 중에 라벨을 떼거나 내용을 고쳤을 수 있다
-            now = read_issue(number)
-            if now is None:     # 끊긴 것과 취소된 것은 다르다. 승인을 그대로 두어 다음 실행이 처리한다
-                report["left"].append(number)
-                continue
-            if APPROVED not in now.get("labels", []):
-                report["skipped"].append({"number": number, "title": item["title"], "reason": "밤 중에 승인이 취소됐다"})
-                continue
-            at, reason, changed = check_approval(gh, repo, number, me)
-            if reason:
-                if changed:
-                    block_changed(number)
-                report["skipped"].append({"number": number, "title": item["title"], "reason": reason})
-                _write_report(report_path, repo, report)
-                continue
-            item = {**now, "approved_at": at}
-            # 제목과 본문만 넘긴다. 승인 뒤 달린 댓글은 지시로 쓰지 않는다
-            job = {"number": number, "title": item["title"], "text": f"{item['title']}\n\n{item.get('body') or ''}", "approved_at": at}
-            running[str(number)] = job
-            save_running()
-            safely(lambda: gh.set_labels(repo, number, add=[RUNNING], remove=[APPROVED]), f"#{number} 라벨")
-        else:
-            job = {k: item[k] for k in ("number", "title", "text", "approved_at")}
-        notify("job_start", number)
-        while True:
-            try:
-                result = _normalize(runner(job))
-                break
-            except LimitReached as e:
-                reset = e.reset_at
-                if reset and until and reset < until:
-                    notify("limit_wait", number, str(reset))
-                    sleep(max(reset - clock(), 0) + 60)
-                    continue
-                notify("limit_stop", number, str(reset))
-                result = None
-                report["limit_reset_at"] = reset
-                break
-            except Exception as e:  # noqa: BLE001 — 한 작업이 터져도 다음 작업은 한다
-                notify("crash", number, str(e)[:300])
-                result = {"status": "error", "detail": str(e)[:300], "url": ""}
-                break
-        if result is None:
-            # 라벨과 맡은 기록을 그대로 둔다. 다음 실행이 복구 경로로 이어 간다.
-            # 승인을 다시 붙이면 라벨 시각이 바뀌어 작업 번호가 달라지고 처음부터 다시 돈다
-            report["left"] += [i["number"] for i in queue[index:]]
-            break
+        if item.get("resuming"):
+            return {k: item[k] for k in ("number", "title", "text", "approved_at")}
+        now = read_issue(number)
+        if now is None:     # 끊긴 것과 취소된 것은 다르다. 승인을 그대로 두어 다음 실행이 처리한다
+            report["left"].append(number)
+            return None
+        if APPROVED not in now.get("labels", []):
+            report["skipped"].append({"number": number, "title": item["title"], "reason": "밤 중에 승인이 취소됐다"})
+            return None
+        at, reason, changed = check_approval(gh, repo, number, me)
+        if reason:
+            if changed:
+                block_changed(number)
+            report["skipped"].append({"number": number, "title": item["title"], "reason": reason})
+            _write_report(report_path, repo, report)
+            return None
+        # 제목과 본문만 넘긴다. 승인 뒤 달린 댓글은 지시로 쓰지 않는다
+        job = {"number": number, "title": now["title"], "text": f"{now['title']}\n\n{now.get('body') or ''}", "approved_at": at}
+        running[str(number)] = job
+        save_running()
+        safely(lambda: gh.set_labels(repo, number, add=[RUNNING], remove=[APPROVED]), f"#{number} 라벨")
+        return job
+
+    fails = 0
+
+    def settle(job: dict, result: dict) -> bool:
+        """끝난 작업을 기록한다. 연속 실패로 새 작업을 멈춰야 하면 참이다."""
+        nonlocal fails
+        number = job["number"]
         running.pop(str(number), None)
         save_running()
         status, detail, url = result["status"], result["detail"], result["url"]
         notify("job_end", number, status)
-        row = {"number": number, "title": item["title"], **({"reason": detail} if detail else {}), **({"url": url} if url else {})}
+        row = {"number": number, "title": job["title"], **({"reason": detail} if detail else {}), **({"url": url} if url else {})}
         if status in ("done", "gave_up"):
             word = "완료" if status == "done" else "포기"
             safely(lambda: gh.set_labels(repo, number, add=[WAITING], remove=[RUNNING]), f"#{number} 라벨")
@@ -227,9 +257,101 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
             fails += 1
         _write_report(report_path, repo, report)
         if fails >= FAILS_TO_STOP:
-            report["stopped"] = detail or status
-            report["left"] += [i["number"] for i in queue[index + 1:]]
-            break
+            report["stopped"] = report["stopped"] or detail or status
+            return True
+        return False
+
+    pending = list(queue)
+    active: dict[Future, dict] = {}
+    limited: list[tuple[dict, float | None]] = []     # 한도에 닿아 멈춘 작업과 풀리는 시각
+    finished: set[int] = set(merged)    # 끝까지 완료해 뒤 이슈가 기댈 수 있는 이슈
+    dead: set[int] = set()              # 완료하지 못한 이슈
+    taken = 0
+    closing = False                     # 새 작업을 시작하지 않는다
+
+    def start_ready(pool: ThreadPoolExecutor) -> None:
+        nonlocal taken
+        progress = True
+        while progress:
+            progress = False
+            for item in list(pending):
+                if len(active) >= parallel:
+                    return
+                if taken >= limit:
+                    return
+                number = item["number"]
+                needs = after.get(number, set())
+                broken = sorted(needs & dead)
+                if broken and not item.get("resuming"):
+                    pending.remove(item)
+                    dead.add(number)
+                    reason = f"앞 이슈 #{broken[0]} 이 완료되지 않았다"
+                    report["skipped"].append({"number": number, "title": item["title"], "reason": reason})
+                    notify("job_skipped", number, reason)
+                    _write_report(report_path, repo, report)
+                    progress = True     # 이 이슈에 기대는 이슈도 건너뛴다
+                    break
+                if needs - finished and not item.get("resuming"):
+                    continue
+                pending.remove(item)
+                taken += 1
+                job = begin(item)
+                if job is None:
+                    dead.add(number)
+                    progress = True
+                    break
+                notify("job_start", number)
+                active[pool.submit(runner, job)] = job
+                progress = True
+                break
+
+    with ThreadPoolExecutor(max_workers=max(parallel, 1), thread_name_prefix="auto-job") as pool:
+        while True:
+            if not closing and not limited:
+                start_ready(pool)
+            if not active:
+                if limited:
+                    resets = [reset for _, reset in limited]
+                    reset = None if any(r is None for r in resets) else max(resets)
+                    if reset and until and reset < until:
+                        for job, _ in limited:
+                            notify("limit_wait", job["number"], str(reset))
+                        sleep(max(reset - clock(), 0) + 60)
+                        waiting, limited = limited, []
+                        for job, _ in waiting:      # 멈춘 작업부터 잇는다
+                            notify("job_start", job["number"])
+                            active[pool.submit(runner, job)] = job
+                        continue
+                    for job, _ in limited:
+                        notify("limit_stop", job["number"], str(reset))
+                    report["limit_reset_at"] = reset
+                    # 라벨과 맡은 기록을 그대로 둔다. 다음 실행이 복구 경로로 이어 간다.
+                    # 승인을 다시 붙이면 라벨 시각이 바뀌어 작업 번호가 달라지고 처음부터 다시 돈다
+                    report["left"] += [job["number"] for job, _ in limited]
+                break
+            done, _ = wait(active, return_when=FIRST_COMPLETED)
+            for future in done:
+                job = active.pop(future)
+                number = job["number"]
+                try:
+                    result = _normalize(future.result())
+                except LimitReached as e:
+                    limited.append((job, e.reset_at))
+                    continue
+                except IntegrationDiverged as e:    # 사람이 통합 브랜치를 고쳤을 수 있다. 더 합치지 않는다
+                    notify("crash", number, str(e)[:300])
+                    report["stopped"] = str(e)
+                    closing = True
+                    dead.add(number)
+                    settle(job, {"status": "error", "detail": str(e)[:300], "url": ""})
+                    continue
+                except Exception as e:  # noqa: BLE001 — 한 작업이 터져도 다음 작업은 한다
+                    notify("crash", number, str(e)[:300])
+                    result = {"status": "error", "detail": str(e)[:300], "url": ""}
+                (finished if result["status"] == "done" else dead).add(number)
+                if settle(job, result):
+                    closing = True
+    report["left"] += [i["number"] for i in pending]
     _write_report(report_path, repo, report)
     return report
 
