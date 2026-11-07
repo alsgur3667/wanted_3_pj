@@ -67,10 +67,15 @@ def _lock_alive(path: Path) -> tuple[bool, object]:
     return _pid_alive(owner) and (seen.get("started") is None or _process_started(owner) == seen.get("started")), owner
 
 
+def run_lock(home: Path, slug: str):
+    """저장소당 실행 하나."""
+    return hold_lock(Path(home) / STATE_FOLDER / f"{_name(slug)}.lock", "이 저장소의 다른 실행이 돌고 있다", RunLocked)
+
+
 @contextmanager
-def run_lock(home: Path, slug: str) -> Iterator[None]:
-    """저장소당 실행 하나. 죽은 실행의 잠금은 넘겨받는다. 내용을 다 쓴 파일만 제자리에 놓아 반쯤 쓴 잠금을 죽은 것으로 보지 않게 한다."""
-    path = Path(home) / STATE_FOLDER / f"{_name(slug)}.lock"
+def hold_lock(path: Path, busy: str, error: type[RunLocked] = RunLocked) -> Iterator[None]:
+    """프로세스 하나만 잡는 잠금. 죽은 프로세스의 잠금은 넘겨받는다. 내용을 다 쓴 파일만 제자리에 놓아 반쯤 쓴 잠금을 죽은 것으로 보지 않게 한다."""
+    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     pid = os.getpid()
     token = secrets.token_hex(8)
@@ -85,7 +90,7 @@ def run_lock(home: Path, slug: str) -> Iterator[None]:
             except FileExistsError:
                 alive, owner = _lock_alive(path)
                 if alive:
-                    raise RunLocked(f"이 저장소의 다른 실행이 돌고 있다(프로세스 {owner})") from None
+                    raise error(f"{busy}(프로세스 {owner})") from None
                 # 치운 것이 그 사이 다른 실행이 잡은 새 잠금이면 돌려놓는다
                 moved = path.with_name(f"{path.name}.{token}.old")
                 try:
@@ -97,10 +102,10 @@ def run_lock(home: Path, slug: str) -> Iterator[None]:
                         os.link(moved, path)
                     finally:
                         moved.unlink(missing_ok=True)
-                    raise RunLocked("이 저장소의 다른 실행이 돌고 있다") from None
+                    raise error(busy) from None
                 moved.unlink(missing_ok=True)
         else:
-            raise RunLocked("실행 잠금을 잡지 못했다")
+            raise error("잠금을 잡지 못했다")
     finally:
         temp.unlink(missing_ok=True)
     try:
