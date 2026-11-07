@@ -363,9 +363,6 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-if __name__ == "__main__":
-    sys.exit(main())
-
 
 # ---------- 방향(11/08 설계 «실행기 프로세스») ----------
 
@@ -588,3 +585,7 @@ def _direction_loop(d: Direction, home: Path) -> int:
             d.data["status"] = "queued"
             d.save()
             time.sleep(LOCK_WAIT_SEC)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

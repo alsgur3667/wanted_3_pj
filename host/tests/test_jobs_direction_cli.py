@@ -98,3 +98,15 @@ def test_direction_keeps_launcher_commit(home, monkeypatch):
     fake_deps(monkeypatch)
     cli.main(["direction", d.id])
     assert Direction.load(home, d.id).data["runner_commit"] == "abc1234"
+
+
+def test_direction_runs_as_real_module(tmp_path):
+    """앱은 python -m agent_host.jobs direction 으로 띄운다. 모듈 실행에서 함수가 정의되기 전에 main 이 돌면 안 된다."""
+    import os
+    import subprocess
+    import sys
+    env = {**os.environ, "AGENT_JOBS_DIR": str(tmp_path / "jobs"), "PYTHONUTF8": "1"}
+    done = subprocess.run([sys.executable, "-m", "agent_host.jobs", "direction", "없는-방향"], capture_output=True, text=True, encoding="utf-8",
+                          env=env, timeout=120)
+    assert done.returncode == 2, done.stderr[-800:]
+    assert "이어 가지 못한다" in done.stdout
