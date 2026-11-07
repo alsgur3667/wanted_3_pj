@@ -1,0 +1,13 @@
+{
+  "when": "2026-11-07T20:42:00+09:00",
+  "repo": "pjh6954/quiet-space-voyage",
+  "runner_commit": "37e3002",
+  "runs": [
+    {"id": "20261107-201349-4f20", "note": "#66 이 이미 쓰는 S 키를 요구해 정보 부족. #63 · #61 건너뜀, 원격 브랜치 없음", "issues": {"66": "needs_info", "63": "skipped", "61": "skipped"}},
+    {"id": "20261107-201604-816c", "sec": 1544, "cost_usd": 2.2265, "integration_review_cost_usd": 0.2185, "issues": {"66": "merged, attempts 2", "63": "merged after waiver, attempts 1", "61": "skipped"},
+     "waived": {"job": "issue-66-20cd00fe", "names": ["test_help_table_lists_o"], "by": 63, "checked": "O 키가 web/controls.js 의 기록과 소리 묶음에 있다"},
+     "integration_review": {"finding": "web/space.html 의 #hud .hint 에 O 키가 없다", "verified": true, "follow_up_issue": 68}}
+  ],
+  "pr": {"number": 67, "merge_method": "merge", "merge_commit": "01ee15b", "tests_on_main": 299},
+  "tests": {"jobs_related": {"passed": 490, "failed": 0}}
+}
