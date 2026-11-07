@@ -367,3 +367,35 @@ def test_통합_리뷰는_설계_모델로_이슈와_변경을_받는다(auto):
     assert len(seen) == 1 and seen[0][0] == "reviewer" and seen[0][1] == "opus" and "이슈 1" in seen[0][2] and "m.py" in seen[0][2]
     assert "값을 2로" in seen[0][2]     # 제목만으로는 요구를 알 수 없다
     assert "N 키" in auto["prs"][0][2]
+
+
+def test_이슈가_없으면_통합_브랜치를_남기지_않는다(auto):
+    auto["gh"] = Github(numbers=())
+    assert auto["cli"].main(auto["args"]) == 0
+    assert "auto/" not in git(auto["bare"], "for-each-ref", "refs/heads")
+    assert json.loads((auto["home"] / "integration" / "o--r.json").read_text(encoding="utf-8"))["state"] == "empty"
+
+
+def test_어긋난_통합_브랜치면_안내하고_끝낸다(auto, capsys):
+    auto["cli"].main(auto["args"])
+    path = auto["home"] / "integration" / "o--r.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data.update(state="open", tip="0" * 40)
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert auto["cli"].main(auto["args"]) == 2
+    out = capsys.readouterr().out
+    assert "다르다" in out and "o--r.json" in out
+
+
+def test_이미_열린_PR이_있으면_다시_열지_않는다(tmp_path, monkeypatch):
+    import agent_host.jobs.__main__ as cli
+    from agent_host.jobs.proc import CmdResult
+    calls = []
+
+    def fake(args, **kw):
+        calls.append(args)
+        return CmdResult(0, "https://example.invalid/pull/5\n", "")
+    monkeypatch.setattr(cli, "run_cmd", fake)
+    url = cli.gh_integration_pr(tmp_path)("auto/r1", "제목", "본문")
+    assert url == "https://example.invalid/pull/5"
+    assert not any("create" in a for a in calls)

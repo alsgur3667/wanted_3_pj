@@ -619,7 +619,7 @@ def test_통합_브랜치가_어긋나면_새_작업을_시작하지_않는다(t
     gh = FakeGitHub([issue(1), issue(2), issue(3)])
     run = _tracked({1: IntegrationDiverged("원격 끝이 다르다")})
     report = run_night(gh, "o/r", ME, run, tmp_path, parallel=1)
-    assert "원격 끝이 다르다" in report["stopped"] and run.state["order"] == [1] and report["left"] == [2, 3]
+    assert "원격 끝이 다르다" in report["stopped"] and run.state["order"] == [1] and report["left"] == [1, 2, 3]
 
 
 def test_라벨과_running_json은_스케줄러_스레드만_쓴다(tmp_path):
@@ -662,6 +662,51 @@ def test_parse_after_틀린_형식(bad):
 def test_check_order():
     assert check_order({2: {1}}, {1, 2}, set()) is None
     assert check_order({2: {1}}, {2}, {1}) is None
-    assert "#9" in check_order({2: {9}}, {1, 2}, set())
+    assert check_order({2: {9}}, {1, 2}, set()) is None     # 맡지 않은 앞 이슈는 그 이슈만 건너뛴다
     assert "순환" in check_order({1: {2}, 2: {3}, 3: {1}}, {1, 2, 3}, set())
     assert check_order({9: {1}}, {1}, set()) is None      # 맡지 않은 이슈의 순서는 쓰이지 않는다
+
+
+def test_일시_실패는_맡은_기록을_두고_다음_실행이_잇는다(tmp_path):
+    from agent_host.jobs.integration import RetryLater
+    gh = FakeGitHub([issue(1), issue(2), issue(3)])
+    report = run_night(gh, "o/r", ME, _tracked({1: RetryLater("원격이 끊겼다")}), tmp_path, parallel=1, after={2: {1}})
+    assert report["left"] == [1] and report["failed"] == [] and RUNNING in gh.issues[1]["labels"]
+    assert [r["number"] for r in report["skipped"]] == [2] and [r["number"] for r in report["done"]] == [3]
+    assert any(r["number"] == 1 for r in _recover(tmp_path, gh))
+
+
+def _recover(tmp_path, gh):
+    picked = []
+    run_night(gh, "o/r", ME, lambda job: picked.append(job) or "done", tmp_path)
+    return picked
+
+
+def test_어긋나면_맡은_기록을_둔다(tmp_path):
+    from agent_host.jobs.integration import IntegrationDiverged
+    gh = FakeGitHub([issue(1)])
+    report = run_night(gh, "o/r", ME, _tracked({1: IntegrationDiverged("다르다")}), tmp_path, parallel=1)
+    assert report["left"] == [1] and RUNNING in gh.issues[1]["labels"] and report["failed"] == []
+
+
+def test_맡지_않은_앞_이슈면_그_이슈만_건너뛰고_나머지는_돈다(tmp_path):
+    # 독립 검토: 다음 실행에서 앞 이슈가 승인 목록에 없으면 무관한 이슈까지 하나도 시작하지 않았다
+    gh = FakeGitHub([issue(36), issue(40)])
+    run = _tracked()
+    report = run_night(gh, "o/r", ME, run, tmp_path, parallel=2, after={36: {35}})
+    assert run.state["order"] == [40] and [r["number"] for r in report["skipped"]] == [36]
+    assert report["stopped"] == "" and "#35" in report["skipped"][0]["reason"]
+    assert gh.issues[36]["labels"] == [APPROVED]
+
+
+def test_맡은_기록은_저장소별이다(tmp_path):
+    # 독립 검토: 다른 저장소의 #7 본문이 이 저장소에서 돌았다
+    a = FakeGitHub([issue(7, body="A 저장소")])
+    run_night(a, "o/a", ME, runner({7: LimitReached(2_000)}), tmp_path)
+    b = FakeGitHub([issue(7, body="B 저장소", labels=[RUNNING])])
+    picked = []
+    run_night(b, "o/b", ME, lambda job: picked.append(job) or "done", tmp_path)
+    assert picked == []
+    again = []
+    run_night(a, "o/a", ME, lambda job: again.append(job) or "done", tmp_path)
+    assert "A 저장소" in again[0]["text"]

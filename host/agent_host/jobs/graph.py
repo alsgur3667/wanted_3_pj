@@ -27,6 +27,7 @@ class Check:
     sha: str = ""    # 통과한 커밋
     private: str = ""    # 시험 실패 내용. 시험 코드가 섞여 있어 작업자에게 넘기지 않는다
     failed: tuple[str, ...] = ()    # 실패한 시험 이름
+    unsafe: bool = False    # 고쳐서 될 일이 아니다. 합치지 않고 사람에게 보고한다
 
 
 @dataclass(frozen=True)
@@ -141,6 +142,8 @@ def build_graph(steps: Steps, checkpointer, max_attempts: int = MAX_ATTEMPTS, lo
         record("integrate", state, ok=result.ok, note=result.detail)
         if result.ok:
             return {"last_ok": True, "feedback": ""}
+        if result.unsafe:
+            return {"last_ok": False, "feedback": result.detail, "status": "unsafe"}
         return {"last_ok": False, "feedback": result.detail, "merges": state.get("merges", 0) + 1}
 
     def give_up(state: JobState) -> dict:
@@ -190,7 +193,7 @@ def build_graph(steps: Steps, checkpointer, max_attempts: int = MAX_ATTEMPTS, lo
         return "integrate" if getattr(steps, "integrating", False) else "report"
 
     def after_integrate(state: JobState) -> str:
-        if state.get("last_ok"):
+        if state.get("last_ok") or state.get("status") == "unsafe":
             return "report"
         # 인수 시험까지 통과한 작업을 충돌 하나로 버리지 않도록 시도를 다 썼어도 한 번은 고치게 한다
         return "implement" if state.get("merges", 0) <= MERGE_RETRIES else "give_up"

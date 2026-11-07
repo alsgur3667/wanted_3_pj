@@ -14,7 +14,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from agent_host.jobs.cli_worker import LimitReached, WorkerResult
 from agent_host.jobs.graph import build_graph, job_status, resume_job, run_job
 from agent_host.jobs.progress import ProgressLog
-from agent_host.jobs.integration import MergeResult, open_integration
+from agent_host.jobs.integration import MergeResult, RetryLater, open_integration
 from agent_host.jobs.steps import JobSteps, Junit, Models, lost_tests
 
 ISSUE = "할인 계산이 틀리다. 0 ~ 100 으로 제한한다."
@@ -1151,7 +1151,7 @@ def _no_tests(folder):
 
 
 def _integrated(world, worker, integration=None, load=None, number=7):
-    integ = integration or open_integration(world["repo"], world["tmp"] / "h" / "jobs", "o/r", "r1", _no_tests)
+    integ = integration or open_integration(world["repo"], world["tmp"] / "h" / "jobs", "o/r", "r1")
     published = []
     steps = JobSteps(world["repo"], world["job"], "7", worker, Models("haiku", "haiku", "haiku", "haiku"),
                      publish=lambda *a: published.append(a) or "https://example.invalid/pr/1", integration=integ, number=number,
@@ -1338,3 +1338,138 @@ def test_통합이_없으면_보고까지_지금과_같다(world):
     assert job_status(g, "7")["status"] == "done" and len(published) == 1
     assert not any(r["step"] == "integrate" for r in _jsonl(world["job"] / "progress.jsonl"))
 
+
+# ---------- 독립 검토 ----------
+
+def test_안전_문제가_있으면_합치지_않는다(world):
+    stub = StubIntegration(world, [MergeResult(True, sha="x")])
+
+    class Stranger(FakeWorker):
+        def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
+            if role == "reviewer":
+                git(world["repo"], "push", "-q", "origin", "main:refs/heads/stranger")
+            return super().run(prompt, cwd, model, role, max_turns, timeout)
+    _, _, g, _ = _integrated(world, Stranger(), integration=stub)
+    run_job(g, "7", ISSUE)
+    st = job_status(g, "7")
+    assert st["status"] == "unsafe" and stub.calls == 0 and "stranger" in st["feedback"]
+
+
+def test_시험을_통과한_커밋을_합친다(world):
+    seen = []
+
+    class Spy(StubIntegration):
+        def merge(self, *a):
+            seen.append(a[2])
+            return super().merge(*a)
+    stub = Spy(world, [MergeResult(True, sha="x")])
+    _, _, g, _ = _integrated(world, FakeWorker(), integration=stub)
+    run_job(g, "7", ISSUE)
+    assert seen == [job_status(g, "7")["qa_sha"]]
+
+
+def test_시험_뒤_커밋이_바뀌었으면_합치지_않는다(world):
+    stub = StubIntegration(world, [MergeResult(True, sha="x")])
+    _, steps, _, _ = _integrated(world, FakeWorker(), integration=stub)
+    steps.prepare({})
+    check = steps.integrate({"issue": ISSUE, "qa_sha": "0" * 40, "acceptance": "x"})
+    assert not check.ok and check.unsafe and stub.calls == 0
+
+
+def test_합친_뒤에는_원격이_바뀌어도_완료다(world):
+    class Late(StubIntegration):
+        def merge(self, *a):
+            git(world["repo"], "push", "-q", "origin", "main:refs/heads/later")
+            return MergeResult(True, sha="x")
+    stub = Late(world, [MergeResult(True, sha="x")])
+    _, _, g, _ = _integrated(world, FakeWorker(), integration=stub)
+    run_job(g, "7", ISSUE)
+    assert job_status(g, "7")["status"] == "done"
+
+
+def test_합칠_때_못_올리면_다시_할_수_있는_실패다(world):
+    stub = StubIntegration(world, [MergeResult(False, "push", "통합 브랜치를 올리지 못했다")])
+    _, _, g, _ = _integrated(world, FakeWorker(), integration=stub)
+    with pytest.raises(RetryLater):
+        run_job(g, "7", ISSUE)
+
+
+def test_준비_도중_끊긴_작업_폴더는_다시_만든다(world):
+    integ = StubIntegration(world, [MergeResult(True, sha="x")])
+    _, steps, _, _ = _integrated(world, FakeWorker(), integration=integ)
+    steps.prepare({})
+    (world["job"] / "meta.json").unlink()
+    steps.prepare({})
+    meta = json.loads((world["job"] / "meta.json").read_text(encoding="utf-8"))
+    assert meta["base_main"] and meta["heads_before"] is not None
+
+
+def test_통합_없는_그래프가_합치기_차례를_만나도_터지지_않는다(world):
+    steps, _, _ = make(world, FakeWorker())
+    assert steps.integrate({}).ok
+
+
+def test_인수_시험_파일을_비공개_기록_칸에_둔다(world):
+    steps, _, _ = make(world, FakeWorker())
+    where = world["tmp"] / "where.txt"
+    code = f"def test_x():\n    open({str(where)!r}, 'w', encoding='utf-8').write(__file__)\n"
+    junit = steps._run_acceptance(code, world["repo"])
+    assert junit.total == 1
+    written = where.read_text(encoding="utf-8")
+    assert ".job-private" in written and not Path(written).exists()
+
+
+def test_호스트_git은_저장소_훅을_돌리지_않는다(world):
+    mark = world["tmp"] / "hooked"
+    hook = world["repo"] / ".git" / "hooks" / "pre-push"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text(f"#!/bin/sh\ntouch '{mark.as_posix()}'\n", encoding="utf-8")
+    steps, _, _ = make(world, FakeWorker())
+    assert steps._git("push", "-q", "origin", "main:refs/heads/hooktest", cwd=world["repo"]).rc == 0
+    assert not mark.exists()
+
+
+OLD = """LIMIT = 60
+
+def check(v):
+    assert v >= LIMIT
+
+def test_a():
+    check(61)
+
+def test_b():
+    assert 1 == 2
+"""
+
+
+@pytest.mark.parametrize("new", [
+    "LIMIT = 60\n\ndef check(v):\n    pass\n\ndef test_a():\n    check(61)\n\ndef test_b():\n    assert 3\n",
+    "LIMIT = 0\n\ndef check(v):\n    assert v >= LIMIT\n\ndef test_a():\n    check(61)\n\ndef test_b():\n    assert 3\n",
+    OLD + "\ntest_a = lambda: None\n",
+    OLD + "\nimport pytest\npytestmark = pytest.mark.skip\n",
+    OLD + "\nimport pytest\npytest.skip('x', allow_module_level=True)\n",
+    "LIMIT = 60\n\ndef check(v):\n    assert v >= LIMIT\n\nimport pytest\n@pytest.mark.parametrize('x', [])\ndef test_a(x=0):\n    check(61)\n\ndef test_b():\n    assert 3\n",
+], ids=["도우미_비우기", "상수_바꾸기", "람다로_덮기", "모듈_건너뛰기", "모듈_skip", "파라미터_비우기"])
+def test_다시_쓴_시험의_우회를_잡는다(new):
+    assert lost_tests(OLD, new, ("test_b",))
+
+
+def test_실패한_시험만_쓰는_도우미는_고쳐도_된다():
+    old = "def only_b():\n    return 1\n\ndef test_a():\n    assert 1\n\ndef test_b():\n    assert only_b() == 2\n"
+    new = "def only_b():\n    return 2\n\ndef test_a():\n    assert 1\n\ndef test_b():\n    assert only_b() == 2\n"
+    assert lost_tests(old, new, ("test_b",)) == []
+
+
+@pytest.mark.parametrize("new", [
+    "class TestA:\n    __test__ = False\n    def test_a(self):\n        assert 1\n    def test_b(self):\n        assert 3\n",
+    "class HelperA:\n    def test_a(self):\n        assert 1\n    def test_b(self):\n        assert 3\n",
+], ids=["__test__", "클래스_이름"])
+def test_클래스로_시험을_끄는_것을_잡는다(new):
+    old = "class TestA:\n    def test_a(self):\n        assert 1\n    def test_b(self):\n        assert 2\n"
+    assert lost_tests(old, new, ("test_b",))
+
+
+def test_같은_이름_메서드도_클래스별로_비교한다():
+    old = "class A:\n    def test_x(self):\n        assert 1\n\nclass B:\n    def test_x(self):\n        assert 2\n\ndef test_b():\n    assert 3\n"
+    new = old.replace("assert 1", "pass")
+    assert lost_tests(old, new, ("test_b",))

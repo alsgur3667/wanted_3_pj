@@ -137,3 +137,8 @@ def test_허용_밖_브랜치의_변경은_여전히_잡는다(tmp_path):
     problems = check_after(repo, base, "job/1", before=before, allowed=lambda: {"auto/r1"})
     assert len(problems) == 1 and "stranger" in problems[0]
 
+
+def test_작업자는_공유_git_폴더를_고치지_못한다(tmp_path):
+    deny = deny_rules(tmp_path / "job", tmp_path / "home", repo=tmp_path / "repo")["permissions"]["deny"]
+    assert any(r.startswith("Edit(") and ".git/**" in r for r in deny)
+    assert "Bash(*.git/hooks*)" in deny and "Bash(*.git/config*)" in deny and "Bash(*core.hooksPath*)" in deny

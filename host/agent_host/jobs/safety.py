@@ -11,7 +11,7 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
-from agent_host.jobs.proc import run_cmd
+from agent_host.jobs.proc import git_env, run_cmd
 
 HOME_SECRETS = (".ssh", ".aws", ".gnupg", ".config/gh", ".claude/.credentials.json", ".claude.json", ".codex/auth.json",
                 ".git-credentials", ".netrc", "AppData/Roaming/GitHub CLI")
@@ -57,6 +57,8 @@ def deny_rules(job_dir: Path, home: Path, repo: Path | None = None, private_dir:
         deny += _read_rules(Path(home) / name, name not in HOME_FILES)
     if repo is not None:
         deny += _read_rules(Path(repo) / ".env", False)
+        # 공유 .git 의 훅과 설정은 호스트 권한으로 돈다. 작업 폴더의 .git 은 파일이라 실제 내용은 원본 저장소에 있다
+        deny += [f"Edit({rule_path(Path(repo) / '.git')}/**)", "Edit(**/.git/**)", "Bash(*.git/hooks*)", "Bash(*.git/config*)", "Bash(*core.hooksPath*)"]
     if private_dir is not None:     # 인수 시험이 든 호출의 기록
         deny += [*_read_rules(Path(private_dir), True), f"Bash(*{PRIVATE_DIR_NAME}*)"]
     if jobs_root is not None:
@@ -92,7 +94,7 @@ def check_after(repo: Path, base_main: str, job_branch: str, before: dict[str, s
     if main and main != base_main:
         # 밤사이 팀원이 병합했을 수 있다. 이 작업의 커밋이 main 에 들어갔을 때만 문제다
         local = run_cmd(["git", "rev-parse", "--verify", "-q", f"{job_branch}^{{commit}}"], cwd=repo, timeout=60)
-        run_cmd(["git", "fetch", "-q", remote, "main"], cwd=repo, timeout=120)
+        run_cmd(["git", "fetch", "-q", remote, "main"], cwd=repo, timeout=120, env=git_env())
         if local.rc == 0:
             job_only = run_cmd(["git", "rev-list", f"{base_main}..{job_branch}"], cwd=repo, timeout=60).out.split()
             for sha in job_only:

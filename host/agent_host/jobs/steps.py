@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import re
 import secrets
 import shutil
@@ -27,7 +28,8 @@ from defusedxml import ElementTree
 
 from agent_host.jobs.cli_worker import LimitReached, WorkerResult
 from agent_host.jobs.graph import Acceptance, Arbitration, Check, Design, Submission
-from agent_host.jobs.proc import CmdResult, run_cmd, safe_env
+from agent_host.jobs.integration import RetryLater
+from agent_host.jobs.proc import CmdResult, git_env, run_cmd, safe_env
 from agent_host.jobs.prompts import Prompt
 from agent_host.jobs.records import CallObserver, JobRecords, default_masker, path_spellings, private_dir_for
 from agent_host.jobs.safety import check_after, forbidden_changes, remote_heads
@@ -45,6 +47,7 @@ PLAN_IN_PR = 4000
 NOTE_IN_PR = 600
 STEP_WORDS = {"test": "프로젝트 시험", "review": "리뷰", "qa": "인수 시험", "arbitrate": "인수 시험 판정", "integrate": "합치기"}
 MERGE_FEEDBACK = "합치기 실패: "
+REMOTE_UNKNOWN = "원격을 확인하지 못했다"
 CONFLICT_HELP = ("\n이 폴더에서 통합 브랜치를 합치는 중이다. 충돌 표시(<<<<<<<)를 풀어 두 쪽의 의도를 모두 살리고 커밋하라. "
                  "실행기가 대신 합쳤으므로 `git merge` 는 부르지 않는다.")
 ACCEPTANCE_TRIES = 2
@@ -113,20 +116,121 @@ def read_junit(path: Path) -> Junit:
     return Junit(len(cases), failed, skipped, details=details[:DETAIL_LIMIT])
 
 
-def _test_sources(code: str) -> dict[str, str]:
-    """시험 함수의 이름과 원문. 클래스 안의 시험도 센다."""
-    tree = ast.parse(code)
-    return {n.name: ast.get_source_segment(code, n) or "" for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test_")}
+def _source(code: str, node) -> str:
+    """데코레이터까지 포함한 원문."""
+    parts = [ast.get_source_segment(code, d) or "" for d in getattr(node, "decorator_list", [])]
+    return "\n".join([*parts, ast.get_source_segment(code, node) or ""])
+
+
+def _is_func(node) -> bool:
+    return isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+
+
+def _test_sources(code: str) -> dict[str, tuple[str, ast.AST]]:
+    """시험 함수의 이름과 원문. 클래스 안의 시험은 `클래스.이름`이다. 같은 이름 메서드가 서로 덮어쓰지 않게 한다."""
+    found: dict[str, tuple[str, ast.AST]] = {}
+    for node in ast.parse(code).body:
+        if _is_func(node) and node.name.startswith("test_"):
+            found[node.name] = (_source(code, node), node)
+        elif isinstance(node, ast.ClassDef):
+            for inner in node.body:
+                if _is_func(inner) and inner.name.startswith("test_"):
+                    found[f"{node.name}.{inner.name}"] = (_source(code, inner), inner)
+    return found
+
+
+def _bound_names(node) -> list[str]:
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return [node.name]
+    if isinstance(node, (ast.Import, ast.ImportFrom)):
+        return [(a.asname or a.name).split(".")[0] for a in node.names]
+    if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        return [n.id for t in targets for n in ast.walk(t) if isinstance(n, ast.Name)]
+    return []
+
+
+def _names_used(node) -> set[str]:
+    """쓰는 이름. 픽스처는 인자 이름으로 잇는다."""
+    used = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
+    return used | {n.arg for n in ast.walk(node) if isinstance(n, ast.arg)}
+
+
+def _top_level(code: str) -> tuple[dict[str, list[tuple[str, ast.AST]]], list[str]]:
+    """이름 → 그 이름을 정하는 최상위 문장들, 이름을 정하지 않는 최상위 문장들."""
+    named: dict[str, list[tuple[str, ast.AST]]] = {}
+    others: list[str] = []
+    for node in ast.parse(code).body:
+        names = _bound_names(node)
+        text = _source(code, node)
+        if not names:
+            others.append(text)
+        for name in names:
+            named.setdefault(name, []).append((text, node))
+    return named, others
+
+
+def _is_docstring(text: str) -> bool:
+    return text.lstrip()[:1] in (chr(34), chr(39))
 
 
 def lost_tests(old: str, new: str, failed: Sequence[str]) -> list[str]:
-    """다시 쓴 시험에서 없어지거나 바뀐, 실패하지 않은 시험. 무엇이 실패했는지 모르면(옛 체크포인트) 비교하지 않는다.
-    11/07 #52: 시험 하나가 틀렸다는 판정으로 파일 전체를 새로 써서 60fps · 고리 색 시험이 사라졌다."""
+    """다시 쓴 시험에서 없어지거나 약해진, 실패하지 않은 시험. 무엇이 실패했는지 모르면(옛 체크포인트) 비교하지 않는다.
+    11/07 #52: 시험 하나가 틀렸다는 판정으로 파일 전체를 새로 써서 60fps · 고리 색 시험이 사라졌다.
+    시험 원문뿐 아니라 살아남는 시험이 쓰는 도우미 · 상수와, 시험을 끄는 문장까지 본다. 실패한 시험만 쓰는 도우미는 고칠 수 있다."""
     if not failed:
         return []
     allowed = {name.split("[")[0] for name in failed}
     before, after = _test_sources(old), _test_sources(new)
-    return sorted(name for name, source in before.items() if name not in allowed and after.get(name) != source)
+    kept = {name: item for name, item in before.items() if name.split(".")[-1] not in allowed}
+    lost = {name for name, (source, _) in kept.items() if name not in after or after[name][0] != source}
+    old_named, old_others = _top_level(old)
+    new_named, new_others = _top_level(new)
+    # 살아남는 시험이 쓰는 이름을 따라가며 정의가 그대로인지 본다
+    seen: set[str] = set()
+    todo = [name for _, node in kept.values() for name in _names_used(node)]
+    for name in kept:
+        if "." in name:
+            todo.append(name.split(".")[0])
+    while todo:
+        name = todo.pop()
+        if name in seen or name not in old_named:
+            continue
+        seen.add(name)
+        items = old_named[name]
+        if [t for t, _ in items] != [t for t, _ in new_named.get(name, [])] and not (isinstance(items[0][1], ast.ClassDef)):
+            lost.add(name)
+        for _, node in items:
+            if not isinstance(node, ast.ClassDef):
+                todo += _names_used(node)
+    lost |= _class_changes(old, new, allowed, set(kept))
+    # 시험을 덮거나 끄는 새 문장
+    for name, items in new_named.items():
+        if name == "pytestmark" and items != old_named.get(name):
+            lost.add(name)
+        if name in before and any(not _is_func(node) for _, node in items):
+            lost.add(name)
+    lost |= {f"최상위 문장: {t[:40]}" for t in new_others if t not in old_others and not _is_docstring(t)}
+    return sorted(lost)
+
+
+def _class_changes(old: str, new: str, allowed: set[str], kept: set[str]) -> set[str]:
+    """살아남는 시험이 든 클래스의 이름과, 시험이 아닌 몸(`__test__` 등)이 그대로인지 본다."""
+    changes: set[str] = set()
+    classes = {node.name: node for node in ast.parse(new).body if isinstance(node, ast.ClassDef)}
+    for node in ast.parse(old).body:
+        if not isinstance(node, ast.ClassDef) or not any(k.startswith(f"{node.name}.") for k in kept):
+            continue
+        other = classes.get(node.name)
+        if other is None:
+            changes.add(node.name)
+            continue
+        def body(cls, code):
+            return [_source(code, x) for x in cls.body if not (_is_func(x) and x.name.split("[")[0] in allowed)
+                    and not (_is_func(x) and x.name.startswith("test_"))]
+        if body(node, old) != body(other, new):
+            changes.add(node.name)
+    return changes
 
 
 class JobSteps:
@@ -153,7 +257,7 @@ class JobSteps:
     # ---------- 공통 ----------
 
     def _git(self, *args: str, cwd: Path | None = None, timeout: float = GIT_TIMEOUT) -> CmdResult:
-        env = safe_env(GIT_TERMINAL_PROMPT="0", SSH_ASKPASS="", GCM_INTERACTIVE="never")
+        env = git_env()
         # 시험 캐시는 호스트의 커밋 · 상태 확인에서 제외한다. 사용자 저장소의 설정은 건드리지 않는다
         ignore = self.job_dir / "ignore"
         if not ignore.exists():
@@ -338,7 +442,10 @@ class JobSteps:
 
     def _run_acceptance(self, code: str, folder: Path) -> Junit | None:
         """호스트가 고른 임시 폴더에서 인수 시험을 돌린다. 시간 초과면 None."""
-        with tempfile.TemporaryDirectory(prefix="acc") as tmp:
+        # 동시 실행에서는 다른 작업자가 도는 중이다. 금지 규칙이 지키는 비공개 칸에 둔다
+        hidden = private_dir_for(self.job_dir)
+        hidden.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="acc", dir=hidden) as tmp:
             suite, secret = Path(tmp) / "suite", Path(tmp) / secrets.token_hex(8)
             suite.mkdir()
             secret.mkdir()
@@ -358,7 +465,11 @@ class JobSteps:
         if self.integration:
             self.integration.add_job_branch(self.branch)
         if (self.tree / ".git").exists():
-            return
+            if (self.job_dir / "meta.json").exists():
+                return
+            # 준비 도중 끊겼다. 기록 없이 이어 가면 기준 시험과 원격 검사가 꺼진다. 작업자가 돌기 전이므로 다시 만든다
+            self._git("worktree", "remove", "--force", str(self.tree), cwd=self.repo)
+            shutil.rmtree(self.tree, ignore_errors=True)
         fetched = self._git("fetch", "-q", "origin", "main", cwd=self.repo)
         if fetched.rc != 0:
             raise RuntimeError(f"원격 main 을 가져오지 못했다: {fetched.err[:300]}")
@@ -369,9 +480,14 @@ class JobSteps:
         if made.rc != 0:
             raise RuntimeError(f"작업 폴더를 만들지 못했다: {made.err[:300]}")
         failed, _, _ = self._project_tests(self.tree)
-        (self.job_dir / "meta.json").write_text(json.dumps({
+        self._write_meta({
             "branch": self.branch, "base_main": base, "main_at_start": main, "repo": str(self.repo), "baseline_failed": sorted(failed),
-            "heads_before": remote_heads(self.repo)}, ensure_ascii=False), encoding="utf-8")
+            "heads_before": remote_heads(self.repo)})
+
+    def _write_meta(self, meta: dict) -> None:
+        temp = self.job_dir / f"meta.json.{secrets.token_hex(4)}.tmp"
+        temp.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+        os.replace(temp, self.job_dir / "meta.json")
 
     def design(self, state) -> Design:
         if not self.custom_test_cmd and not self._git("ls-files", "*.py").out.strip():
@@ -539,16 +655,29 @@ class JobSteps:
 
     def integrate(self, state) -> Check:
         """통합 브랜치에 합쳐 다시 시험한다. 실패하면 통합 브랜치를 이 작업 폴더에 합쳐 두어 작업자가 고칠 수 있게 한다."""
+        if not self.integration:     # 끊긴 작업을 resume 명령으로 이었을 때. 합칠 브랜치가 없다
+            return Check(True)
         self._attempt = state.get("attempts", 0)
+        head = self._head()
+        meta = self._meta()
+        base = self._base()
+        problems = check_after(self.repo, meta.get("main_at_start") or base, self.branch, meta.get("heads_before"), allowed=self.integration.known_branches)
+        if problems == [REMOTE_UNKNOWN]:
+            raise RetryLater(REMOTE_UNKNOWN)
+        bad = list(problems) + forbidden_changes(self.tree, base) + self._record_traces(base)
+        if head != state.get("qa_sha"):
+            bad.append(f"시험 뒤 커밋이 바뀌었다: QA {str(state.get('qa_sha'))[:7]} · 지금 {head[:7]}")
+        if bad:     # 합치고 나면 되돌릴 수 없으므로 안전 검사를 먼저 한다
+            return Check(False, "안전 문제: " + "; ".join(bad), unsafe=True)
         pushed = self._git("push", "-q", "origin", f"{self.branch}:{self.branch}")
         if pushed.rc != 0:
-            raise RuntimeError(f"작업 브랜치를 올리지 못했다: {pushed.err[:300]}")
-        result = self.integration.merge(self.number, self.job_id, self.branch, state.get("acceptance") or "",
+            raise RetryLater(f"작업 브랜치를 올리지 못했다: {pushed.err[:300]}")
+        result = self.integration.merge(self.number, self.job_id, head, state.get("acceptance") or "",
                                         self._project_tests, self._run_acceptance, self.load_acceptance)
         if result.ok:
             return Check(True)
-        if result.kind == "push":     # 작업자가 고칠 문제가 아니다. 체크포인트가 남아 다음 실행이 다시 합친다
-            raise RuntimeError(result.detail)
+        if result.kind == "push":     # 작업자가 고칠 문제가 아니다. 맡은 기록을 두어 다음 실행이 다시 합친다
+            raise RetryLater(result.detail)
         detail = f"{MERGE_FEEDBACK}{result.detail}"
         if state.get("merges", 0) == 0:
             tip = self.integration.tip()
@@ -556,9 +685,8 @@ class JobSteps:
             hooks.mkdir(exist_ok=True)
             merged = self._git("-c", f"core.hooksPath={hooks}", "-c", "user.name=agent-host", "-c", "user.email=agent-host@example.invalid",
                                "merge", "--no-edit", tip)
-            meta = self._meta()
             meta["base_main"] = tip     # 앞으로는 합친 끝과의 차이만 이 이슈의 변경이다
-            (self.job_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+            self._write_meta(meta)
             if merged.rc != 0:
                 detail += CONFLICT_HELP
         return Check(False, detail)
@@ -673,14 +801,21 @@ class JobSteps:
         if status != "needs_info" and self.tree.exists():
             base = self._base()
             head = self._head()
-            if status == "done" and head != state.get("qa_sha"):
+            if status == "done" and head != state.get("qa_sha") and not self.integration:
                 status = "unsafe"
                 lines.append(f"- 시험 뒤 커밋이 바뀌었다: QA {str(state.get('qa_sha'))[:7]} · 지금 {head[:7]}")
             stat = self._git("diff", "--stat", f"{base}...HEAD").out.strip()
-            problems = check_after(self.repo, meta.get("main_at_start") or meta.get("base_main") or base, self.branch, meta.get("heads_before"),
+            if self.integration:     # 안전 검사와 push 는 합치기 전에 끝났다. 합친 뒤의 변화가 합친 이슈를 실패로 바꾸지 않는다
+                if status == "done":
+                    lines.append(f"- 통합 브랜치 `{self.integration.branch}` 에 합쳤다")
+                elif status != "unsafe" and self._git("push", "-q", "origin", f"{self.branch}:{self.branch}").rc != 0:
+                    lines.append("- 작업 브랜치를 올리지 못했다")
+            problems = [] if self.integration else check_after(self.repo, meta.get("main_at_start") or meta.get("base_main") or base, self.branch, meta.get("heads_before"),
                                    allowed=self.integration.known_branches if self.integration else None)
-            bad = forbidden_changes(self.tree, base) + self._record_traces(base)
-            if problems or bad:
+            bad = [] if self.integration else forbidden_changes(self.tree, base) + self._record_traces(base)
+            if self.integration:
+                pass
+            elif problems or bad:
                 status = "unsafe"
                 lines += [f"- 안전 문제: {p}" for p in [*problems, *bad]]
             elif status != "unsafe":
@@ -689,7 +824,7 @@ class JobSteps:
                 if remote != head:
                     lines.append(f"- 브랜치를 올리지 못함: {pushed.err[:200]}")
                     status = "submit_failed"
-                elif self.publish and not self.integration:     # 통합 브랜치를 쓰면 끝에 PR 하나만 연다
+                elif self.publish:
                     title = f"[작업 {self.job_id}] {STATUS_WORDS.get(status, status)}: " + state["issue"].strip().splitlines()[0][:60]
                     url = self.publish(self.branch, title, self._pr_body(state, status, stat, head)) or ""
                     if url.startswith("http"):

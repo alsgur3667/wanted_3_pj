@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from collections.abc import Callable
@@ -16,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 from agent_host.jobs.cli_worker import LimitReached
-from agent_host.jobs.integration import IntegrationDiverged
+from agent_host.jobs.integration import IntegrationDiverged, RetryLater
 from agent_host.jobs.proc import run_cmd
 
 PROPOSED, APPROVED, RUNNING, WAITING, BLOCKED = "ai:제안", "ai:승인", "ai:진행중", "ai:확인대기", "ai:막힘"
@@ -99,12 +100,8 @@ def parse_after(values: list[str]) -> dict[int, set[int]]:
 
 
 def check_order(after: dict[int, set[int]], numbers: set[int], merged: set[int]) -> str | None:
-    """맡은 이슈 밖의 앞 이슈나 순환이 있으면 이유를 돌려준다."""
+    """순환이 있으면 이유를 돌려준다. 맡지 않은 앞 이슈는 그 이슈만 건너뛰고 나머지는 돈다."""
     used = {n: v for n, v in after.items() if n in numbers}
-    for number, needs in sorted(used.items()):
-        unknown = sorted(needs - numbers - merged)
-        if unknown:
-            return f"#{number} 이 기다리는 #{unknown[0]} 은 맡은 이슈가 아니다"
     state: dict[int, int] = {}
 
     def walk(n: int) -> bool:
@@ -169,11 +166,13 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
         safely(lambda: gh.comment(repo, number, f"승인 뒤 내용이 바뀌었다. 확인하고 `{APPROVED}`를 다시 붙여 주세요."), f"#{number} 댓글")
 
     safely(lambda: gh.ensure_labels(repo, ALL_LABELS), "라벨 준비")
-    running_path = state_dir / "running.json"
+    running_path = state_dir / f"running-{repo.replace('/', '--')}.json"     # 저장소별이다. 전역이면 다른 저장소의 같은 번호 이슈로 이어 간다
     running: dict = json.loads(running_path.read_text(encoding="utf-8")) if running_path.exists() else {}
 
     def save_running() -> None:
-        running_path.write_text(json.dumps(running, ensure_ascii=False), encoding="utf-8")
+        temp = running_path.with_name(f"{running_path.name}.tmp")
+        temp.write_text(json.dumps(running, ensure_ascii=False), encoding="utf-8")
+        os.replace(temp, running_path)
 
     # 죽기 전에 이 PC 가 맡았던 이슈. 다른 PC 의 진행중 이슈는 기록이 없으므로 건드리지 않는다
     recovered = []
@@ -268,7 +267,8 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
     active: dict[Future, dict] = {}
     limited: list[tuple[dict, float | None]] = []     # 한도에 닿아 멈춘 작업과 풀리는 시각
     finished: set[int] = set(merged)    # 끝까지 완료해 뒤 이슈가 기댈 수 있는 이슈
-    dead: set[int] = set()              # 완료하지 못한 이슈
+    numbers = {i["number"] for i in queue}
+    dead: set[int] = {x for needs in after.values() for x in needs} - numbers - merged     # 완료하지 못한 이슈. 맡지 않은 앞 이슈도 기다려도 끝나지 않는다
     taken = 0
     closing = False                     # 새 작업을 시작하지 않는다
 
@@ -288,7 +288,7 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
                 if broken and not item.get("resuming"):
                     pending.remove(item)
                     dead.add(number)
-                    reason = f"앞 이슈 #{broken[0]} 이 완료되지 않았다"
+                    reason = f"앞 이슈 #{broken[0]} 이 완료되지 않았다"     # 승인을 그대로 두어 다음 실행이 다시 집는다
                     report["skipped"].append({"number": number, "title": item["title"], "reason": reason})
                     notify("job_skipped", number, reason)
                     _write_report(report_path, repo, report)
@@ -341,12 +341,18 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
                 except LimitReached as e:
                     limited.append((job, e.reset_at))
                     continue
-                except IntegrationDiverged as e:    # 사람이 통합 브랜치를 고쳤을 수 있다. 더 합치지 않는다
-                    notify("crash", number, str(e)[:300])
+                except IntegrationDiverged as e:    # 사람이 통합 브랜치를 고쳤을 수 있다. 더 합치지 않고 맡은 기록을 둔다
+                    notify("job_paused", number, str(e)[:300])
                     report["stopped"] = str(e)
+                    report["left"].append(number)
                     closing = True
                     dead.add(number)
-                    settle(job, {"status": "error", "detail": str(e)[:300], "url": ""})
+                    continue
+                except RetryLater as e:     # 원격이 잠깐 끊겼다. 인수 시험까지 끝낸 작업을 잃지 않게 다음 실행이 잇는다
+                    notify("job_paused", number, str(e)[:300])
+                    report["warnings"].append(f"#{number}: {str(e)[:200]}")
+                    report["left"].append(number)
+                    dead.add(number)
                     continue
                 except Exception as e:  # noqa: BLE001 — 한 작업이 터져도 다음 작업은 한다
                     notify("crash", number, str(e)[:300])

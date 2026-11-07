@@ -46,7 +46,7 @@ def world(tmp_path):
 
 
 def opened(world, run_id="r1", tests=no_tests):
-    return open_integration(world["repo"], world["home"], SLUG, run_id, tests)
+    return open_integration(world["repo"], world["home"], SLUG, run_id)
 
 
 def job_branch(world, integ, name, file, text):
@@ -74,10 +74,8 @@ def remote(world, name):
 
 def test_처음_열면_main에서_브랜치를_만들어_올리고_기준_실패를_적는다(world):
     main = git(world["repo"], "rev-parse", "HEAD")
-    integ = opened(world, tests=lambda f: (frozenset({"test_old"}), "", False))
+    integ = opened(world)
     assert integ.branch == "auto/r1" and integ.base == main and integ.tip() == main
-    assert remote(world, "auto/r1") == main
-    assert state(world)["baseline_failed"] == ["test_old"]
 
 
 def test_다시_열면_같은_브랜치를_잇는다(world):
@@ -166,13 +164,14 @@ def test_충돌이면_통합_브랜치가_그대로다(world):
 def test_기준에_없던_시험_실패면_합치지_않는다(world):
     integ = opened(world)
     a = job_branch(world, integ, "a", "b.txt", "b")
-    result = merge(integ, 1, "a", a, tests=lambda f: (frozenset({"test_new"}), "끝부분", False))
+    tests = lambda f: (frozenset({"test_new"}) if (Path(f) / "b.txt").exists() else frozenset(), "끝부분", False)
+    result = merge(integ, 1, "a", a, tests=tests)
     assert not result.ok and result.kind == "tests" and "test_new" in result.detail
-    assert integ.tip() == integ.base == remote(world, "auto/r1") and integ.merged == []
+    assert integ.tip() == integ.base and integ.merged == [] and remote(world, "auto/r1") == "refs/heads/auto/r1"     # 첫 합치기 전이라 원격에 없다
 
 
 def test_기준에_있던_실패는_막지_않는다(world):
-    integ = opened(world, tests=lambda f: (frozenset({"test_old"}), "", False))
+    integ = opened(world)
     a = job_branch(world, integ, "a", "b.txt", "b")
     assert merge(integ, 1, "a", a, tests=lambda f: (frozenset({"test_old"}), "", False)).ok
 
@@ -180,7 +179,7 @@ def test_기준에_있던_실패는_막지_않는다(world):
 def test_시험_시간_초과면_합치지_않는다(world):
     integ = opened(world)
     a = job_branch(world, integ, "a", "b.txt", "b")
-    result = merge(integ, 1, "a", a, tests=lambda f: (frozenset(), "", True))
+    result = merge(integ, 1, "a", a, tests=lambda f: (frozenset(), "", (Path(f) / "b.txt").exists()))
     assert not result.ok and result.kind == "tests"
 
 
@@ -214,8 +213,8 @@ def test_시험은_합친_폴더에서_돈다(world):
     integ = opened(world)
     a = job_branch(world, integ, "a", "b.txt", "내용")
     seen = []
-    merge(integ, 1, "a", a, tests=lambda f: seen.append((Path(f) / "b.txt").read_text(encoding="utf-8")) or (frozenset(), "", False))
-    assert seen == ["내용"]
+    merge(integ, 1, "a", a, tests=lambda f: seen.append((Path(f) / "b.txt").exists()) or (frozenset(), "", False))
+    assert seen == [False, True]     # 기준 시험은 합치기 전, 다음은 합친 폴더
 
 
 def test_앞선_시험이_남긴_파일이_다음_합치기에_남지_않는다(world):
@@ -453,3 +452,118 @@ def test_합치는_동안_어느_이슈인지_알린다(world):
     a = job_branch(world, integ, "a", "b.txt", "b")
     merge(integ, 4, "a", a)
     assert seen == [4, None]
+
+
+# ---------- 독립 검토 ----------
+
+def test_처음_열어도_원격에_올리지_않고_시험을_돌리지_않는다(world):
+    # 독립 검토: 이슈 없는 회차마다 프로젝트 시험을 돌리고 원격 브랜치를 남겼다
+    def boom(folder):
+        raise AssertionError("돌리면 안 된다")
+    integ = opened(world, tests=boom)
+    assert remote(world, "auto/r1") in ("", "refs/heads/auto/r1")
+    assert integ.tip() == integ.base
+    _finish(integ, issues=[])
+    assert opened(world, "r2").branch == "auto/r2"
+
+
+def test_첫_합치기에서_기준_시험을_돌리고_브랜치를_올린다(world):
+    seen = []
+
+    def tests(folder):
+        seen.append((Path(folder) / "b.txt").exists())
+        return frozenset({"test_old"}), "", False
+    integ = opened(world)
+    a = job_branch(world, integ, "a", "b.txt", "b")
+    assert merge(integ, 1, "a", a, tests=tests).ok
+    assert seen == [False, True] and state(world)["baseline_failed"] == ["test_old"]
+    assert remote(world, "auto/r1") == integ.tip()
+
+
+def test_응답만_끊긴_push는_다음_합치기가_알아본다(world, monkeypatch):
+    import agent_host.jobs.integration as module
+    integ = opened(world)
+    a = job_branch(world, integ, "a", "b.txt", "b")
+    c = job_branch(world, integ, "c", "c.txt", "c")
+    real = module.remote_heads
+    calls = {"n": 0}
+
+    def flaky(repo, remote="origin"):
+        calls["n"] += 1
+        return None if calls["n"] == 2 else real(repo, remote)     # 첫 번째는 합치기 전 확인, 두 번째가 push 뒤 확인
+    monkeypatch.setattr(module, "remote_heads", flaky)
+    first = merge(integ, 1, "a", a)
+    assert not first.ok and first.kind == "push" and state(world)["pending"]
+    assert merge(integ, 2, "c", c).ok
+    assert [m["number"] for m in integ.merged] == [1, 2] and state(world)["pending"] is None
+
+
+def test_main을_합쳐_올린_뒤_기록_전에_끊겨도_잇는다(world):
+    integ = _two_merged(world)
+    tip = integ.tip()
+    _advance_main(world, "team.txt", "팀원")
+    _finish(integ, publish=lambda *a: "(열지 못함)")
+    landed = remote(world, "auto/r1")
+    assert landed != tip
+    data = state(world)
+    data.update(tip=tip, pending={"number": None, "job": None, "sha": landed})
+    (world["home"] / "integration" / "me--repo.json").write_text(json.dumps(data), encoding="utf-8")
+    again = opened(world, "r2")
+    assert again.tip() == landed and len(again.merged) == 2
+
+
+def test_끝낼_때_원격_끝이_다르면_PR을_열지_않는다(world):
+    integ = _two_merged(world)
+    git(world["repo"], "push", "-q", "origin", f"{integ.merged[0]['sha']}:refs/heads/auto/r1", "--force")
+    result, bodies = _finish(integ)
+    assert bodies == [] and "다르다" in result["error"]
+
+
+def test_폴더를_맞추지_못하면_합치지_않는다(world):
+    from agent_host.jobs.integration import RetryLater
+    integ = opened(world)
+    a = job_branch(world, integ, "a", "b.txt", "b")
+    folder = integ.folder()
+    (folder / "x.txt").write_text("남은 커밋", encoding="utf-8")
+    git(folder, "add", ".")
+    git(folder, "-c", "user.name=p", "-c", "user.email=p@example.invalid", "commit", "-qm", "남은 합치기")
+    real = integ.git
+    integ.git = lambda *args, cwd=None: real("status", cwd=cwd) if args[0] == "reset" else real(*args, cwd=cwd)
+    with pytest.raises(RetryLater):
+        merge(integ, 1, "a", a)
+    assert integ.merged == []
+
+
+def test_기준에서도_시험_명령이_실패하면_통과로_치지_않는다(world):
+    integ = opened(world)
+    a = job_branch(world, integ, "a", "b.txt", "b")
+    result = merge(integ, 1, "a", a, tests=lambda f: (frozenset({"(시험 명령 실패)"}), "", False))
+    assert not result.ok and result.kind == "tests"
+
+
+def test_남의_잠금을_지우지_않는다(world):
+    path = world["home"] / "integration" / "me--repo.lock"
+    with run_lock(world["home"], SLUG):
+        path.write_text(json.dumps({"pid": os.getpid(), "started": None, "token": "남의 것"}), encoding="utf-8")
+    assert path.exists()
+
+
+def test_동시에_잠금을_잡으면_하나만_된다(world):
+    got, refused = [], []
+    barrier = threading.Barrier(6)
+    done = threading.Event()
+
+    def take():
+        barrier.wait()
+        try:
+            with run_lock(world["home"], SLUG):
+                got.append(1)
+                done.wait(1)
+        except RunLocked:
+            refused.append(1)
+    threads = [threading.Thread(target=take) for _ in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(got) == 1 and len(refused) == 5

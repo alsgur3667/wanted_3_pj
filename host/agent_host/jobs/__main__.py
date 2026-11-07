@@ -28,7 +28,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 
 from agent_host.jobs.cli_worker import CliWorker, LimitReached
 from agent_host.jobs.graph import build_graph, decide, job_status, resume_job, run_job
-from agent_host.jobs.integration import Integration, RunLocked, finish_integration, open_integration, run_lock
+from agent_host.jobs.integration import Integration, IntegrationDiverged, RunLocked, finish_integration, open_integration, run_lock, state_path as integration_state_path
 from agent_host.jobs.proc import run_cmd
 from agent_host.jobs.progress import ProgressLog
 from agent_host.jobs.queue import NIGHT_LIMIT, GhCli, parse_after, run_night
@@ -61,6 +61,10 @@ def gh_draft_pr(repo: Path):
 def gh_integration_pr(repo: Path):
     """통합 브랜치에서 main 으로 가는 초안 PR 을 연다. 병합은 사람이 한다."""
     def publish(branch: str, title: str, body: str) -> str:
+        # 앞 실행이 PR 을 연 직후 끊겼으면 이미 있다. 또 만들면 실패만 반복된다
+        found = run_cmd(["gh", "pr", "list", "--head", branch, "--state", "open", "--json", "url", "--jq", ".[0].url"], cwd=repo, timeout=120).out.strip()
+        if found.startswith("http"):
+            return found
         done = run_cmd(["gh", "pr", "create", "--draft", "--base", "main", "--head", branch, "--title", title, "--body", body], cwd=repo, timeout=120)
         return done.out.strip() or f"(PR 을 열지 못함: {done.err[:200]})"
     return publish
@@ -243,7 +247,14 @@ def _night_locked(a, models: Models, gh, home: Path, slug: str, after: dict[int,
     test_cmd = a.test_cmd.split() if a.test_cmd else None
     finisher = run_steps(a.repo, home, models, run.id, test_cmd)
     try:
-        integration = open_integration(a.repo, home, slug, run.id, finisher._project_tests)
+        try:
+            integration = open_integration(a.repo, home, slug, run.id)
+        except IntegrationDiverged as e:     # 무인 실행이 traceback 으로 끝나지 않게 무엇을 할지 알린다
+            print(f"{e}\n사람이 고친 것이면 확인한 뒤 {integration_state_path(home, slug)} 를 지우고 다시 실행한다. 그러면 지금 main 에서 새 통합 브랜치로 시작한다.")
+            stop_beating()
+            run.event("integration_diverged", note=str(e)[:300])
+            run.finish("stopped")
+            return 2
         def show_merge(number: int | None) -> None:
             run.set_integration(merging=number, merged=[m["number"] for m in integration.merged], rows=list(integration.merged))
         integration.on_merge = show_merge

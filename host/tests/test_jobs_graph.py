@@ -257,3 +257,13 @@ def test_합치기_뒤에_끊겨도_다시_합치지_않는다(tmp_path):
     resume_job(g, "1")
     assert steps.calls.count("integrate") == 1 and job_status(g, "1")["status"] == "done"
 
+
+def test_합치기_전_안전_문제면_고치러_가지_않고_보고한다(tmp_path):
+    class Unsafe(MergingSteps):
+        def integrate(self, state):
+            self._hit("integrate")
+            return Check(False, "안전 문제: 허락되지 않은 브랜치", unsafe=True)
+    steps = Unsafe()
+    g = _merging(tmp_path, steps)
+    run_job(g, "1", "이슈")
+    assert job_status(g, "1")["status"] == "unsafe" and steps.calls.count("implement") == 1
