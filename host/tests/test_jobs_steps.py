@@ -14,7 +14,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from agent_host.jobs.cli_worker import LimitReached, WorkerResult
 from agent_host.jobs.graph import build_graph, job_status, resume_job, run_job
 from agent_host.jobs.progress import ProgressLog
-from agent_host.jobs.steps import JobSteps, Models
+from agent_host.jobs.steps import JobSteps, Models, lost_tests
 
 ISSUE = "할인 계산이 틀리다. 0 ~ 100 으로 제한한다."
 GOOD = "def discount(p, r):\n    r = min(max(r, 0), 100)\n    return p - p * r / 100\n"
@@ -1087,3 +1087,57 @@ def test_인수_시험_작성자가_없는_도구를_부르면_한_번_더_묻�
     _, g, _ = make(world, w)
     run_job(g, "7", ISSUE)
     assert job_status(g, "7")["status"] == "done"
+
+
+# 11/07 #52: 시험 하나가 틀렸다는 판정으로 파일 전체를 새로 써서 60fps · 고리 색 시험이 사라졌다
+TWO_TESTS = ("```python\nfrom shop import discount\n\ndef test_limit():\n    assert discount(1000, 150) == 0\n\n"
+             "def test_wrong():\n    assert discount(1000, 10) == 'WRONG_MARK'\n```")
+DROPS_LIMIT = "```python\nfrom shop import discount\n\ndef test_fixed():\n    assert discount(1000, 150) == 0\n```"
+KEEPS_LIMIT = ("```python\nfrom shop import discount\n\ndef test_limit():\n    assert discount(1000, 150) == 0\n\n"
+               "def test_fixed():\n    assert discount(1000, 10) == 900\n```")
+
+
+def test_판정으로_다시_써도_실패하지_않은_시험을_없애면_받지_않는다(world):
+    w = FakeWorker(acceptance=[TWO_TESTS, DROPS_LIMIT, KEEPS_LIMIT], arbiter="TEST\n없는 동작을 요구한다")
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    st = job_status(g, "7")
+    assert st["status"] == "done" and "test_limit" in st["acceptance"] and "WRONG_MARK" not in st["acceptance"]
+    assert len(_kind(w, "acceptance")) == 3
+
+
+def test_실패하지_않은_시험의_내용을_바꿔도_받지_않는다(world):
+    loosened = KEEPS_LIMIT.replace("discount(1000, 150) == 0", "discount(1000, 150) is not None")
+    w = FakeWorker(acceptance=[TWO_TESTS, loosened, loosened], arbiter="TEST\n없는 동작을 요구한다")
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    assert "is not None" not in job_status(g, "7")["acceptance"]
+
+
+def test_다시_쓸_때_기존_시험과_고칠_시험의_이름을_준다(world):
+    w = FakeWorker(acceptance=[TWO_TESTS, KEEPS_LIMIT], arbiter="TEST\n없는 동작을 요구한다")
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    second = _kind(w, "acceptance")[1]["prompt"]
+    assert "WRONG_MARK" in second and "test_wrong" in second and "그대로" in second
+
+
+def test_판정_이유가_시험을_다시_쓰는_쪽에_잘리지_않고_간다(world):
+    # 11/07 #47: 800 자에서 끊겨 시험을 쓴 쪽이 «설명이 끊겼다»고 적었다
+    w = FakeWorker(acceptance=[TWO_TESTS, KEEPS_LIMIT], arbiter="TEST\n" + "가" * 2000 + "끝표시")
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    assert "끝표시" in _kind(w, "acceptance")[1]["prompt"]
+
+
+@pytest.mark.parametrize("failed,new,bad", [
+    (("test_b",), "def test_a():\n    assert 1\n\ndef test_b():\n    assert 3\n", False),
+    (("test_b",), "def test_a():\n    assert 1\n\ndef test_c():\n    assert 3\n", False),
+    (("test_b",), "def test_b():\n    assert 3\n", True),
+    (("test_b",), "def test_a():\n    assert 2\n\ndef test_b():\n    assert 3\n", True),
+    (("test_b[1]", "test_b[2]"), "def test_a():\n    assert 1\n\ndef test_b():\n    assert 3\n", False),
+    ((), "def test_c():\n    assert 3\n", False),     # 무엇이 실패했는지 모르는 옛 체크포인트
+])
+def test_다시_쓴_시험_검사(failed, new, bad):
+    old = "def test_a():\n    assert 1\n\ndef test_b():\n    assert 2\n"
+    assert bool(lost_tests(old, new, failed)) is bad

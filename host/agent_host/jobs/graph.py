@@ -25,6 +25,7 @@ class Check:
     detail: str = ""
     sha: str = ""    # 통과한 커밋
     private: str = ""    # 시험 실패 내용. 시험 코드가 섞여 있어 작업자에게 넘기지 않는다
+    failed: tuple[str, ...] = ()    # 실패한 시험 이름
 
 
 @dataclass(frozen=True)
@@ -66,6 +67,7 @@ class JobState(TypedDict, total=False):
     acceptance: str  # 인수 시험 코드. 디스크에 두지 않는다
     qa_sha: str      # QA 를 통과한 커밋
     qa_detail: str   # 마지막 QA 실패 내용. 시험 코드가 섞여 있어 작업자에게 넘기지 않는다
+    qa_failed: list[str]    # 마지막 QA 에서 실패한 시험 이름. 판정이 시험을 다시 쓸 때 이것만 고치게 한다
     repairs: int     # 인수 시험을 다시 쓴 횟수
     repaired: bool   # 방금 인수 시험을 다시 썼다
     url: str
@@ -119,7 +121,7 @@ def build_graph(steps: Steps, checkpointer, max_attempts: int = MAX_ATTEMPTS, lo
         def node(state: JobState) -> dict:
             result = run(state)
             record(name, state, ok=result.ok, note=result.detail)
-            return {"last_ok": result.ok, "feedback": result.detail, "qa_detail": result.private, **({"qa_sha": result.sha} if result.sha else {})}
+            return {"last_ok": result.ok, "feedback": result.detail, "qa_detail": result.private, "qa_failed": list(result.failed), **({"qa_sha": result.sha} if result.sha else {})}
         return node
 
     def arbitrate(state: JobState) -> dict:

@@ -1,0 +1,45 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>판정이 고친 인수 시험 점검 (2026-11-07)</title><style>/* docs/flow 세 페이지가 함께 쓰는 글꼴 · 색 · 기본 글자 규칙(docs/flow/DESIGN.md 2절).
+   각 페이지의 생성 도구가 이 파일을 읽어 페이지 <style> 맨 앞에 넣는다. 페이지는 지금처럼 파일 하나로 열린다.
+   값을 바꿀 때는 이 파일만 고치고 세 페이지를 다시 만든다. */
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+:root{
+  --ink:#1a1f2e;--sub:#5f677a;--line:#e3e6ee;--bg:#f6f7fa;--paper:#fff;--soft:#f1f3f7;
+  --acc:#2563eb;--acc-soft:#e8f0ff;
+  --human:#fff3e0;--human-line:#f08c00;--code:#e8f0ff;--code-line:#2563eb;--ai:#f3ecff;--ai-line:#6d28d9;
+  --ev-exp:#e8f0ff;--ev-exp-ink:#1d4ed8;--ev-now:#f3ecff;--ev-now-ink:#6d28d9;--ev-rev:#f1f3f7;--ev-rev-ink:#5f677a;
+  --note:#fff6e5;--note-line:#f0b429;--r:14px;--head:56px;
+  --font:"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --mono:Consolas,"D2Coding",monospace;
+  color-scheme:light;
+}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15.5px;line-height:1.65}
+button,input,select,textarea{font-family:inherit}
+a{color:var(--acc)}
+a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+code,pre,kbd{font-family:var(--mono)}
+/* 오른쪽 위 «디자인» 드롭다운(세 페이지 공통) */
+.pick{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);flex-shrink:0}
+.pick select{font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 30px 6px 12px;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%235f677a' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 10px center;appearance:none;cursor:pointer}
+@media (max-width:900px){.pick>span{display:none}}
+/* 디자인 고르기(오른쪽 위 «디자인» 드롭다운) — body[data-design] 값마다 강조색을 바꾼다. 위쪽 탭(정보 화면 메뉴)과는 별개다 */
+body[data-design=matrix]{--acc:#2563eb;--acc-soft:#e8f0ff}
+body[data-design=docs]{--acc:#635bff;--acc-soft:#efeeff}
+body[data-design=flow]{--acc:#5b4bdb;--acc-soft:#ecebff}
+body[data-design=editorial]{--acc:#0a7d5a;--acc-soft:#e6f4ee;--bg:#fff}
+
+pre{background:var(--soft);padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:13.5px;line-height:1.5}
+main{max-width:980px;margin:0 auto;padding:32px 20px 64px;min-width:0;flex:1}
+.page{display:flex;gap:8px;max-width:1240px;margin:0 auto}
+.toc{width:210px;flex-shrink:0;position:sticky;top:0;align-self:flex-start;max-height:100vh;overflow:auto;padding:34px 8px 20px 16px;box-sizing:border-box;font-size:13.5px}
+.toc a{display:block;padding:5px 8px;border-radius:7px;color:var(--sub);text-decoration:none}
+.toc a:hover{background:var(--soft);color:var(--ink)}
+@media (max-width:860px){.toc{display:none}.page{display:block}}
+h1{font-size:28px;margin:0 0 12px} h2{font-size:20px;margin:36px 0 12px}
+.wrap{overflow-x:auto;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);margin:12px 0}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--soft);white-space:nowrap} tr:last-child td{border-bottom:0}
+code{background:var(--soft);padding:1px 5px;border-radius:5px;font-size:.92em}
+</style></head><body><div class="page"><nav class="toc" aria-label="목차"><a href="#s1">결과</a><a href="#s2">이슈 조건별 비교</a><a href="#s3">이유도 잘렸다</a><a href="#s4">고친 것</a></nav><main><h1>판정이 고친 인수 시험 점검 (2026-11-07)</h1><p>11/07 무인 실행에서 판정 역할이 #47 · #52 의 인수 시험을 틀렸다고 보고 다시 쓰게 했다. 그 시험이 약해졌는지 고치기 전과 뒤를 체크포인트 이력에서 꺼내 비교했다. 시험 저장소는 <code>pjh6954/quiet-space-voyage</code> 이다.</p><h2 id="s1">결과</h2><p><strong>일부 조건이 약해지거나 사라졌다.</strong> 판정의 이유 자체는 말이 된다. 문제는 시험 하나가 틀렸다는 판정으로 파일 전체를 새로 쓴 것이다. 함수 이름이 모두 바뀌었고 통과하던 시험의 기준까지 달라졌다.</p><div class="wrap"><table><thead><tr><th>이슈</th><th>시험 수(앞 → 뒤)</th><th>같은 이름으로 남은 시험</th></tr></thead><tbody><tr><td>#47</td><td>23 → 20</td><td>0</td></tr><tr><td>#52</td><td>23 → 18</td><td>0</td></tr></tbody></table></div><h2 id="s2">이슈 조건별 비교</h2><div class="wrap"><table><thead><tr><th>이슈</th><th>조건</th><th>판단</th><th>차이</th></tr></thead><tbody><tr><td>#52</td><td>60fps 를 지킨다</td><td><strong>없어짐</strong></td><td>함수 하나당 8ms 미만 시험이 사라졌다</td></tr><tr><td>#52</td><td>고리는 옅은 베이지와 회백색이다</td><td><strong>없어짐</strong></td><td>채도 상한 시험이 사라졌다. 이후 사람이 화면으로 본 고리 색은 양호했다</td></tr><tr><td>#52</td><td>태양빛 반사가 지금보다 작고 흰 번짐이 적다</td><td><strong>약해짐</strong></td><td>절대 기준(폭 1.8 미만 · 에너지 상한)이 «이전보다 2% 줄면 통과»가 됐다</td></tr><tr><td>#52</td><td>경계 근처만 붉다</td><td><strong>약해짐</strong></td><td>대낮에는 파랗다는 확인이 사라졌다</td></tr><tr><td>#52</td><td>톤 매핑 뒤에도 단차가 없다</td><td><strong>없어짐</strong></td><td>함수 단차 시험은 0.015 → 0.012 로 강해졌다</td></tr><tr><td>#52</td><td>낮 쪽 밝기 하한</td><td>유지 · 강해짐</td><td>실제 생성한 행성으로 확인을 더했다</td></tr><tr><td>#52</td><td>고리의 고운 줄</td><td>비슷함</td><td>전체 400 → 300, 구역당 30 → 60</td></tr><tr><td>#52</td><td>가스 행성 띠 경계</td><td>강해짐</td><td>앞 판에 없던 경계 연속성 시험이 생겼다</td></tr><tr><td>#47</td><td>용암의 뜨거운 곳과 식는 곳 색</td><td><strong>약해짐</strong></td><td>색 비율을 재던 시험이 «그런 색을 내는 함수가 있다»로 바뀌었다. 판정이 지적한 시험이 이것이고, 잘못된 가정을 고치면서 기준도 낮아졌다</td></tr><tr><td>#47</td><td>낮 쪽 고리 밝기</td><td><strong>약해짐</strong></td><td>상위 5% 0.55 · 두꺼운 곳 평균 0.4 → 상위 10% 0.4</td></tr><tr><td>#47</td><td>저녁 대기 붉음</td><td><strong>약해짐</strong></td><td>대낮 대비 붉어지는지 확인이 사라졌다</td></tr><tr><td>#47</td><td>경계 단차</td><td><strong>약해짐</strong></td><td>0.003 → 0.01</td></tr><tr><td>#47</td><td>가스 행성 색</td><td>섞임</td><td>모든 색을 검사해 강해졌고, 밝기 · 대비 기준은 낮아졌다</td></tr><tr><td>#47</td><td>비행 물리 · API 불변</td><td>강해짐</td><td>실제 HTTP 호출과 값 비교로 바뀌었다</td></tr></tbody></table></div><p>약해진 조건 때문에 잘못된 결과가 실제로 들어갔는지는 확인하지 못했다. 사람이 화면으로 본 판단은 <code>2026-11-07-automation-progress-overnight.md</code> 에 있고, 60fps 는 시험과 측정 모두 하지 않았다.</p><h2 id="s3">이유도 잘렸다</h2><p>판정 이유를 시험 쓰는 호출에 800자까지만 넘겼다. #47 의 새 시험 머리말에 시험을 쓴 쪽이 «판정자의 설명이 <code>lavaCr</code> 에서 끊겨 있었다»고 적어 두었다.</p><h2 id="s4">고친 것</h2><p>통합 브랜치의 재시험이 인수 시험에 기대므로 3단계 구현 전에 고쳤다.</p><ul><li>시험을 다시 쓸 때 지금 시험 파일과 실패한 시험 이름을 함께 준다.</li><li>실패하지 않은 시험을 없애거나 한 글자라도 바꾼 답은 코드가 거절하고 되살리라고 다시 묻는다. 두 번 안에 못 지키면 지금 시험을 그대로 둔다.</li><li>실패한 시험은 고치거나 없앨 수 있다. 이 시험의 기준이 낮아지는 것은 코드로 막지 못한다. 위 #47 용암 시험이 그런 경우다.</li><li>도우미 함수의 변경은 막지 않는다. 시험 실행 환경을 잘못 짐작한 문제가 도우미에 있을 수 있기 때문이다.</li><li>판정 이유는 6,000자까지 넘긴다. 작업자에게 넘기는 800자 제한은 그대로다.</li></ul><p>재현 시험은 <code>host/tests/test_jobs_steps.py</code> 의 <code>test_판정으로_다시_써도_실패하지_않은_시험을_없애면_받지_않는다</code> 등 다섯 묶음이다.</p></main></div></body></html>

@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 import secrets
@@ -53,6 +54,7 @@ DETAIL_LIMIT = 6000
 PRIVATE_STEPS = ("acceptance", "arbitrate")    # 인수 시험이 드러나는 호출
 TOKEN_KEYS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")
 NOTE_TO_WORKER = 800
+NOTE_TO_ACCEPTANCE = 6000     # 비공개 호출이다. 11/07 #47: 800 자에서 끊겨 시험을 쓴 쪽이 설명을 다 읽지 못했다
 _VERDICT = re.compile(r"^[*`#\s]*(TEST|CODE)\b[*`:\s]*", re.IGNORECASE)
 # 11/06 데모 앱: 올바른 코드 셋이 모두 포기로 끝났다. 한 시험은 __file__ 로 저장소를 찾았고, 한 시험은 구현이 쓰지 않는 함수를 바꿔치기했다
 ACCEPTANCE_RULES = ("시험 파일은 저장소 밖 임시 폴더에 놓고 돌린다. 현재 폴더(`os.getcwd()`)가 저장소 루트다. `__file__` 로 저장소 위치를 구하지 않는다. "
@@ -106,6 +108,22 @@ def read_junit(path: Path) -> Junit:
     bad = [(c.get("name") or "?", c.find("failure") if c.find("failure") is not None else c.find("error")) for c in cases]
     details = "\n\n".join(f"### {name}\n{(node.text or node.get('message') or '').strip()}" for name, node in bad if node is not None)
     return Junit(len(cases), failed, skipped, details=details[:DETAIL_LIMIT])
+
+
+def _test_sources(code: str) -> dict[str, str]:
+    """시험 함수의 이름과 원문. 클래스 안의 시험도 센다."""
+    tree = ast.parse(code)
+    return {n.name: ast.get_source_segment(code, n) or "" for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test_")}
+
+
+def lost_tests(old: str, new: str, failed: Sequence[str]) -> list[str]:
+    """다시 쓴 시험에서 없어지거나 바뀐, 실패하지 않은 시험. 무엇이 실패했는지 모르면(옛 체크포인트) 비교하지 않는다.
+    11/07 #52: 시험 하나가 틀렸다는 판정으로 파일 전체를 새로 써서 60fps · 고리 색 시험이 사라졌다."""
+    if not failed:
+        return []
+    allowed = {name.split("[")[0] for name in failed}
+    before, after = _test_sources(old), _test_sources(new)
+    return sorted(name for name, source in before.items() if name not in allowed and after.get(name) != source)
 
 
 class JobSteps:
@@ -367,14 +385,21 @@ class JobSteps:
     def write_acceptance(self, state) -> Acceptance:
         return self._write_acceptance(state, "", self.tree)
 
-    def _write_acceptance(self, state, hint: str, cwd: Path) -> Acceptance:
+    def _write_acceptance(self, state, hint: str, cwd: Path, keep: tuple[str, Sequence[str]] | None = None) -> Acceptance:
+        """keep(지금 시험, 실패한 시험 이름)을 주면 실패한 시험만 고치게 하고, 다른 시험을 건드린 답은 받지 않는다."""
         problem = ""
         for _ in range(ACCEPTANCE_TRIES):
             prompt = self._issue_into(Prompt("acceptance", marks=(self._mark,)).fixed("너는 QA 담당이다. 이슈의 요구를 확인하는 pytest 인수 시험을 쓴다. 파일은 고치지 않는다. 코드는 읽어도 된다.\n"), state).fixed(
                 "\n\n이슈에 적힌 조건과 경계를 모두 확인하라. 건너뛰는 시험과 xfail 은 쓰지 않는다. 파이썬 코드 블록 하나로만 답하라. 저장소의 모듈을 그대로 import 한다.\n"
                 f"{ACCEPTANCE_RULES}").data("hint", hint)
+            if keep and keep[1]:
+                prompt.fixed("\n\n지금 시험 파일이다. 아래 이름의 시험만 고치거나 없앤다. 나머지 test_ 함수는 한 글자도 바꾸지 말고 그대로 두고, 파일 전체를 돌려준다.\n고칠 시험: ").data(
+                    "failed_tests", ", ".join(keep[1])).fixed("\n").data("acceptance", keep[0])
             r = self._ask_read_only("acceptance", prompt, self.models.acceptance, "designer", self.max_turns, cwd=cwd)
             code, problem = self._check_acceptance(r)
+            if not problem and keep:
+                lost = lost_tests(keep[0], code, keep[1])
+                problem = f"고치라고 하지 않은 시험을 없애거나 바꿨다. 원문 그대로 되살려라: {', '.join(lost)}" if lost else ""
             if not problem:
                 return Acceptance(code)
             hint = f"\n이전 시험의 문제: {problem}"
@@ -484,7 +509,7 @@ class JobSteps:
         if junit.skipped:
             return Check(False, "QA 실패: 건너뛴 시험이 있다")
         if junit.failed:
-            return Check(False, "QA 실패: " + ", ".join(junit.failed), private=junit.details)
+            return Check(False, "QA 실패: " + ", ".join(junit.failed), private=junit.details, failed=tuple(junit.failed))
         (self.job_dir / "qa.json").write_text(json.dumps({"sha": sha, "total": junit.total}), encoding="utf-8")
         return Check(True, sha=sha)
 
@@ -510,10 +535,10 @@ class JobSteps:
         reason = text[found.end():].strip()
         if found.group(1).upper() == "CODE":
             return Arbitration(feedback=f"{state.get('feedback') or ''}\n판정: {reason[:NOTE_TO_WORKER]}", note=f"코드 쪽 문제: {reason[:NOTE_IN_PR]}")
-        hint = f"{ARBITER_HINT}{reason[:NOTE_TO_WORKER]}"
+        hint = f"{ARBITER_HINT}{reason[:NOTE_TO_ACCEPTANCE]}"
         # 작업자 코드를 보고 쓰면 코드에 맞춘 시험이 된다. 고치기 전 코드만 있는 폴더에서 쓴다
         with self._checkout(self._base()) as folder:
-            made = self._write_acceptance(state, hint, folder)
+            made = self._write_acceptance(state, hint, folder, keep=(state.get("acceptance") or "", state.get("qa_failed") or ()))
         if made.code is None:
             return Arbitration(note=f"시험이 틀렸다고 보았으나 다시 쓰지 못했다({made.problem})")    # 시험이 그대로 살아 있으므로 이유를 공개하지 않는다
         return Arbitration(code=made.code, note=f"시험을 다시 썼다: {reason[:NOTE_IN_PR]}")
