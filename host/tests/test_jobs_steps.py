@@ -1316,7 +1316,9 @@ def test_push를_못_하면_작업_실패이고_작업자를_부르지_않는다
     assert len(prompts(w, "worker")) == 1
 
 
-def test_앞_이슈_시험_실패_내용이_프롬프트와_공개_기록에_없다(world):
+def test_앞_이슈_시험_실패_내용이_프롬프트와_공개_기록에_없다(world, monkeypatch):
+    # 비공개 기록은 작업이 끝난 뒤 공개된다(앞 이슈의 시험도 그 작업이 끝날 때 공개됐다). 도는 동안 공개 칸에 없는지 본다
+    monkeypatch.setattr("agent_host.jobs.records.JobRecords.publish_private", lambda self: None)
     integ, _, _, _ = _integrated(world, FakeWorker())
     _merged_change(world, integ, "other", "other.txt", "먼저")
     secret = "def test_prev_name():\n    assert 'PREV_SECRET_MARK' == 1\n"
@@ -1473,3 +1475,65 @@ def test_같은_이름_메서드도_클래스별로_비교한다():
     old = "class A:\n    def test_x(self):\n        assert 1\n\nclass B:\n    def test_x(self):\n        assert 2\n\ndef test_b():\n    assert 3\n"
     new = old.replace("assert 1", "pass")
     assert lost_tests(old, new, ("test_b",))
+
+
+# ---------- 앞 이슈 시험 판정(11/07 #63) ----------
+
+class EarlierFails(StubIntegration):
+    """처음에는 앞 이슈 #5 의 시험이 실패하고, 판정이 빼면 합쳐진다."""
+
+    def __init__(self, world):
+        super().__init__(world, [MergeResult(True, sha="x")])
+        self.waived = []
+
+    def merge(self, *a):
+        self.calls += 1
+        if self.waived:
+            return MergeResult(True, sha="x")
+        return MergeResult(False, "acceptance", "합친 뒤 이슈 #5 의 인수 시험 실패: test_rows", owner=5, owner_job="job-5",
+                           failed=("test_rows",), private="EARLIER_FAIL_MARK")
+
+    def waive(self, job, names, by, reason):
+        self.waived.append((job, list(names), by, reason))
+
+
+def _earlier(world, verdict):
+    stub = EarlierFails(world)
+    w = FakeWorker(arbiter=verdict)
+    loads = {"job-5": ("def test_rows():\n    assert 'EARLIER_TEST_MARK'\n", "앞 이슈: 목록을 ROWS 로 둔다")}
+    _, steps, g, _ = _integrated(world, w, integration=stub, load=lambda job: loads[job][0])
+    steps.load_issue = lambda job: loads[job][1]
+    return stub, w, g
+
+
+def test_앞_이슈_시험이_구현을_가정했다고_판정하면_빼고_합친다(world):
+    stub, w, g = _earlier(world, "TEST\n뒤 이슈가 이슈대로 구조를 바꿨고 앞 시험이 옛 구조를 가정한다")
+    run_job(g, "7", ISSUE)
+    st = job_status(g, "7")
+    assert st["status"] == "done" and stub.calls == 2 and len(prompts(w, "worker")) == 1
+    assert stub.waived[0][:3] == ("job-5", ["test_rows"], 7) and "옛 구조" in stub.waived[0][3]
+    judge = [c for c in w.calls if c.get("kind") == "arbiter"][0]["prompt"]
+    assert "EARLIER_TEST_MARK" in judge and "EARLIER_FAIL_MARK" in judge and "앞 이슈: 목록을 ROWS" in judge and ISSUE in judge
+
+
+def test_코드가_틀렸다고_판정하면_작업자가_고친다(world):
+    stub, w, g = _earlier(world, "CODE\n뒤 이슈가 앞 이슈의 동작을 깼다")
+    run_job(g, "7", ISSUE)
+    assert stub.waived == [] and len(prompts(w, "worker")) == 2
+    assert "EARLIER_TEST_MARK" not in prompts(w, "worker")[1] and "EARLIER_FAIL_MARK" not in prompts(w, "worker")[1]
+
+
+def test_앞_이슈_시험_원문이_공개_기록에_없다(world, monkeypatch):
+    monkeypatch.setattr("agent_host.jobs.records.JobRecords.publish_private", lambda self: None)
+    _, _, g = _earlier(world, "TEST\n옛 구조를 가정한다")
+    run_job(g, "7", ISSUE)
+    for path in world["job"].rglob("*"):
+        if path.is_file() and ".job-private" not in str(path):
+            text = path.read_text(encoding="utf-8", errors="replace")
+            assert "EARLIER_TEST_MARK" not in text and "EARLIER_FAIL_MARK" not in text, path
+
+
+def test_판정_답을_알아볼_수_없으면_빼지_않는다(world):
+    stub, w, g = _earlier(world, "모르겠다")
+    run_job(g, "7", ISSUE)
+    assert stub.waived == [] and len(prompts(w, "worker")) == 2

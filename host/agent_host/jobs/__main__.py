@@ -100,15 +100,20 @@ def job_id_for(item: dict, slug: str) -> str:
 
 def read_acceptance(home: Path, job_id: str) -> str:
     """끝난 작업의 인수 시험을 체크포인트에서 읽는다. 합친 뒤 다시 돌릴 때만 메모리에 둔다."""
+    return read_job_value(home, job_id, "acceptance")
+
+
+def read_job_value(home: Path, job_id: str, key: str) -> str:
+    """끝난 작업의 상태 값(인수 시험 · 이슈 글)을 체크포인트에서 읽는다."""
     conn = sqlite3.connect(home / "checkpoints.db", check_same_thread=False, timeout=CHECKPOINT_WAIT_SEC)
     try:
         saved = SqliteSaver(conn, serde=checkpoint_serde(load_sealer(home))).get({"configurable": {"thread_id": str(job_id)}})
     finally:
         conn.close()
-    code = (saved or {}).get("channel_values", {}).get("acceptance")
-    if not code:
-        raise RuntimeError(f"작업 {job_id} 의 인수 시험을 찾지 못했다")
-    return code
+    value = (saved or {}).get("channel_values", {}).get(key)
+    if not value:
+        raise RuntimeError(f"작업 {job_id} 의 {key} 를 찾지 못했다")
+    return value
 
 
 def open_graph(job_id: str, repo: Path, models: Models, publish, home: Path | None = None, worker=None, test_cmd=None, ready=None, run_records=None,
@@ -123,7 +128,8 @@ def open_graph(job_id: str, repo: Path, models: Models, publish, home: Path | No
     records = JobRecords(job_dir, private, default_masker(extra=[str(Path(repo).resolve())]),
                          run_id=run_records.id if run_records else None, on_failure=run_records.count_failure if run_records else None, sealer=sealer)
     steps = JobSteps(repo, job_dir, str(job_id), worker, models, test_cmd=test_cmd, publish=publish, ready=ready, records=records,
-                     work_dir=home.parent / WORK_FOLDER / str(job_id), integration=integration, number=number, load_acceptance=lambda job: read_acceptance(home, job))
+                     work_dir=home.parent / WORK_FOLDER / str(job_id), integration=integration, number=number, load_acceptance=lambda job: read_acceptance(home, job),
+                     load_issue=lambda job: read_job_value(home, job, "issue"))
     conn = sqlite3.connect(home / "checkpoints.db", check_same_thread=False, timeout=CHECKPOINT_WAIT_SEC)
     return build_graph(steps, SqliteSaver(conn, serde=checkpoint_serde(sealer)), log=ProgressLog(job_dir, records=records)), job_dir
 

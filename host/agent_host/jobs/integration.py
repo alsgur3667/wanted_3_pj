@@ -46,6 +46,10 @@ class MergeResult:
     kind: str = ""      # conflict · tests · acceptance · push
     detail: str = ""    # 작업자에게 넘겨도 되는 글. 인수 시험 내용을 넣지 않는다
     sha: str = ""
+    owner: int | None = None     # 인수 시험이 실패한 이슈
+    owner_job: str = ""
+    failed: tuple[str, ...] = ()
+    private: str = ""    # 실패 원문. 시험 코드가 섞여 있어 판정에만 넘긴다
 
 
 def _name(slug: str) -> str:
@@ -147,6 +151,15 @@ class Integration:
                 self.data["jobs"].append(name)
                 self._save()
 
+    def waive(self, job: str, names, by: int, reason: str) -> None:
+        """판정이 구현을 가정했다고 본 앞 이슈의 시험을 뺀다. PR 맨 위에 적어 사람이 확인한다."""
+        with self._lock:
+            self.data.setdefault("waived", {}).setdefault(job, []).append({"names": sorted(names), "by": by, "reason": reason})
+            self._save()
+
+    def waived_names(self, job: str) -> set[str]:
+        return {n for row in self.data.get("waived", {}).get(job, []) for n in row["names"]}
+
     def mark_opened(self, url: str) -> None:
         with self._lock:
             self.data.update(state="opened", pr=url)
@@ -207,7 +220,7 @@ class Integration:
                 if isinstance(done, MergeResult):
                     return done
                 problem = (self._project_problem(project_tests, folder) or
-                           self._acceptance_problem(number, acceptance, run_acceptance, load_acceptance, folder))
+                           self._acceptance_problem(number, acceptance, run_acceptance, load_acceptance, folder, job))
                 if problem:
                     return problem
                 return self._publish(number, job, done)
@@ -249,14 +262,19 @@ class Integration:
             return MergeResult(False, "tests", "합친 뒤 시험 실패: " + ", ".join(sorted(new)) + "\n" + tail[-TAIL_IN_DETAIL:])
         return None
 
-    def _acceptance_problem(self, number: int, acceptance: str, run_acceptance: Callable, load_acceptance: Callable, folder: Path) -> MergeResult | None:
-        """이 이슈와 먼저 합친 이슈의 인수 시험. 실패한 이슈 번호와 시험 이름만 돌려주고 내용은 넘기지 않는다."""
-        for owner, code in ((number, acceptance), *((row["number"], load_acceptance(row["job"])) for row in self.merged)):
+    def _acceptance_problem(self, number: int, acceptance: str, run_acceptance: Callable, load_acceptance: Callable, folder: Path,
+                            job: str = "") -> MergeResult | None:
+        """이 이슈와 먼저 합친 이슈의 인수 시험. 작업자에게는 실패한 이슈 번호와 시험 이름만 넘긴다."""
+        for owner, owner_job, code in ((number, job, acceptance), *((row["number"], row["job"], load_acceptance(row["job"])) for row in self.merged)):
             junit = run_acceptance(code, folder)
-            if junit is None or not junit.readable or junit.total == 0 or junit.skipped:
-                return MergeResult(False, "acceptance", f"합친 뒤 이슈 #{owner} 의 인수 시험을 확인하지 못했다")
-            if junit.failed:
-                return MergeResult(False, "acceptance", f"합친 뒤 이슈 #{owner} 의 인수 시험 실패: " + ", ".join(junit.failed))
+            problem = _acceptance_verdict(junit, self.waived_names(owner_job))
+            if problem is None:
+                continue
+            failed = tuple(f for f in (junit.failed if junit else ()) if f.split("[")[0] not in self.waived_names(owner_job))
+            if not failed:
+                return MergeResult(False, "acceptance", f"합친 뒤 이슈 #{owner} 의 인수 시험을 확인하지 못했다", owner=owner, owner_job=owner_job)
+            return MergeResult(False, "acceptance", f"합친 뒤 이슈 #{owner} 의 인수 시험 실패: " + ", ".join(failed),
+                               owner=owner, owner_job=owner_job, failed=failed, private=junit.details)
         return None
 
     def _publish(self, number: int | None, job: str | None, sha: str) -> MergeResult:
@@ -280,6 +298,18 @@ class Integration:
             self.git("worktree", "remove", "--force", str(self._folder))
             shutil.rmtree(self._folder.parent, ignore_errors=True)
             self.git("worktree", "prune")
+
+
+def _acceptance_verdict(junit, waived: set[str]) -> str | None:
+    """인수 시험 결과의 문제. 판정이 뺀 시험의 실패는 문제가 아니지만, 빼고 나서 남은 시험이 없으면 확인하지 못한 것이다."""
+    if junit is None or not junit.readable or junit.total == 0 or junit.skipped:
+        return "확인하지 못했다"
+    hit = [f for f in junit.failed if f.split("[")[0] in waived]
+    if len(junit.failed) > len(hit):
+        return "실패"
+    if hit and junit.total - len(hit) <= 0:
+        return "확인하지 못했다"
+    return None
 
 
 def _settle(data: dict, seen: str | None) -> None:
@@ -325,15 +355,21 @@ def _final_failures(integration: Integration, folder: Path, project_tests: Calla
         found.append("프로젝트 시험 실패: " + ", ".join(sorted(new)))
     for row in integration.merged:
         junit = run_acceptance(load_acceptance(row["job"]), folder)
-        if junit is None or not junit.readable or junit.total == 0 or junit.skipped:
+        waived = integration.waived_names(row["job"])
+        problem = _acceptance_verdict(junit, waived)
+        if problem == "확인하지 못했다":
             found.append(f"이슈 #{row['number']} 의 인수 시험을 확인하지 못했다")
-        elif junit.failed:
-            found.append(f"이슈 #{row['number']} 의 인수 시험 실패: " + ", ".join(junit.failed))
+        elif problem:
+            found.append(f"이슈 #{row['number']} 의 인수 시험 실패: " + ", ".join(f for f in junit.failed if f.split("[")[0] not in waived))
     return found
 
 
 def _pr_body(integration: Integration, issues: list[dict], left: list[dict], result: dict) -> str:
     titles = {i["number"]: i.get("title", "") for i in issues}
+    numbers = {row["job"]: row["number"] for row in integration.merged}
+    waived = [f"판정이 이슈 #{numbers.get(job, '?')} 의 인수 시험 {', '.join(w['names'])} 을 #{w['by']} 이 바꾼 구현을 가정한 시험으로 보고 빼고 합쳤다: {w['reason']}"
+              for job, rows in integration.data.get("waived", {}).items() for w in rows]
+    result = {**result, "notes": [*result["notes"], *waived]}
     trouble = result["final_failed"] or result["main_conflict"] or result["notes"]
     lines = ["상태: 확인 필요" if trouble or result["review"] else "상태: 시험 통과", ""]
     if trouble:

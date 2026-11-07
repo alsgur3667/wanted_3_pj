@@ -567,3 +567,52 @@ def test_동시에_잠금을_잡으면_하나만_된다(world):
     for t in threads:
         t.join()
     assert len(got) == 1 and len(refused) == 5
+
+
+# ---------- 앞 이슈 시험 판정(11/07 #63) ----------
+
+def _earlier_fails(code, folder):
+    return Junit(2, ("test_rows",), 0, details="시험 원문") if code == "code-a" else Junit(1, (), 0)
+
+
+def test_앞_이슈_시험_실패는_어느_작업의_무슨_시험인지_돌려준다(world):
+    integ = opened(world)
+    a = job_branch(world, integ, "a", "b.txt", "b")
+    c = job_branch(world, integ, "c", "c.txt", "c")
+    assert merge(integ, 1, "a", a).ok
+    result = merge(integ, 2, "c", c, acceptance=_earlier_fails)
+    assert result.kind == "acceptance" and result.owner == 1 and result.owner_job == "a" and result.failed == ("test_rows",)
+    assert result.private == "시험 원문" and "시험 원문" not in result.detail
+
+
+def test_판정이_뺀_앞_이슈_시험은_다시_돌리지_않고_PR에_적는다(world):
+    integ = opened(world)
+    a = job_branch(world, integ, "a", "b.txt", "b")
+    c = job_branch(world, integ, "c", "c.txt", "c")
+    assert merge(integ, 1, "a", a).ok
+    integ.waive("a", ["test_rows"], 2, "#2 가 이슈대로 목록 구조를 바꿨다")
+    assert merge(integ, 2, "c", c, acceptance=_earlier_fails).ok
+    assert state(world)["waived"]["a"][0]["names"] == ["test_rows"]
+    result, bodies = _finish(integ, acceptance=_earlier_fails)
+    assert result["final_failed"] == []
+    body = bodies[0][2]
+    assert "test_rows" in body and "#2 가 이슈대로" in body and body.index("test_rows") < body.index("Closes #1")
+
+
+def test_빼지_않은_다른_시험이_실패하면_여전히_막는다(world):
+    integ = opened(world)
+    a = job_branch(world, integ, "a", "b.txt", "b")
+    c = job_branch(world, integ, "c", "c.txt", "c")
+    assert merge(integ, 1, "a", a).ok
+    integ.waive("a", ["test_other"], 2, "이유")
+    assert not merge(integ, 2, "c", c, acceptance=_earlier_fails).ok
+
+
+def test_빼면_남는_시험이_없으면_확인하지_못한_것이다(world):
+    integ = opened(world)
+    a = job_branch(world, integ, "a", "b.txt", "b")
+    c = job_branch(world, integ, "c", "c.txt", "c")
+    assert merge(integ, 1, "a", a).ok
+    integ.waive("a", ["test_rows"], 2, "이유")
+    only = lambda code, folder: Junit(1, ("test_rows",), 0) if code == "code-a" else Junit(1, (), 0)
+    assert not merge(integ, 2, "c", c, acceptance=only).ok
