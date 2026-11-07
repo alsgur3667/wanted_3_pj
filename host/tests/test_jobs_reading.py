@@ -399,3 +399,9 @@ def test_합치기_단계가_막대에_있다(tmp_path):
     _lines(tmp_path / "j1" / "progress.jsonl", [{"at": "2026-11-07T10:00:00", "step": "integrate", "attempt": 1, "ok": True}])
     assert "integrate" in reading.job_detail(tmp_path, "j1")["done_steps"]
 
+
+def test_이어_간_실행의_전체_수에_앞서_합친_이슈를_더한다(tmp_path):
+    # 11/07 실제 시험: 끊겼다 이어 간 실행이 7개 중 1개를 합쳤는데 1 / 6 으로 보였다
+    _planned(tmp_path, plan=[{"number": 2, "title": "둘", "after": [1]}], integration={"branch": "auto/r1", "merged": [1], "merging": None, "pr": None})
+    assert reading.run_detail(tmp_path, "r1")["integration"]["total"] == 2
+

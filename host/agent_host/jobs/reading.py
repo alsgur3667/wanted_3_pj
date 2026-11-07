@@ -284,7 +284,7 @@ def run_detail(home: Path, run_id: str) -> dict | None:
     shown = None
     if integration:
         shown = {k: integration.get(k) for k in ("branch", "merging", "pr", "final_failed", "review", "main_conflict", "error")}
-        shown.update(merged=integration.get("merged") or [], total=len(plan) or len(integration.get("merged") or []))
+        shown.update(merged=integration.get("merged") or [], total=len(set(plan) | set(integration.get("merged") or [])))
     return {**{k: run.get(k) for k in keep}, "alive": alive, "issues": issues, "integration": shown, "has_report": (Path(home) / "runs" / run_id / "report.md").exists()}
 
 
