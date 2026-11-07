@@ -153,3 +153,11 @@ def test_limit_nap_records_reset_and_status(home, monkeypatch):
     cli._limit_nap(d, 500)
     assert seen == [(1500.0, "limit", 1500)]
     assert d.data["status"] == "running" and d.data["limit_reset_at"] is None
+
+
+def test_chunk_merged_includes_earlier_run(home):
+    """11/08 실제 시험: 멈추기 전 실행에서 합친 #69 가 덩어리 결과에서 빠졌다."""
+    d = make(home)
+    d.data["issues"] = [{"key": k, "chunk": c, "title": k, "body": "", "after": [], "number": n, "body_hash": "h", "state": "ready"}
+                        for k, c, n in (("a", 1, 69), ("b", 1, 70), ("z", 0, 50))]
+    assert cli._chunk_merged(d, 1, [50, 69, 70], [70]) == [69, 70]

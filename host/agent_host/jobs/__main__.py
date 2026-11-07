@@ -426,6 +426,12 @@ def direction_test_cmds(repo: Path):
     return cmds if has_flutter(cmds) else None
 
 
+def _chunk_merged(d: Direction, chunk: int, integration_merged: list[int], done_now: list[int]) -> list[int]:
+    """이 덩어리 이슈 중 통합 브랜치에 들어간 것. 멈추기 전 실행에서 합친 이슈도 넣는다(11/08 실제 시험)."""
+    mine = {r["number"] for r in d.issues_of(chunk) if r.get("number")}
+    return sorted(n for n in {*integration_merged, *done_now} if n in mine)
+
+
 def make_direction_deps(d: Direction, home: Path, gh, models: Models) -> Deps:
     repo, slug = Path(d.data["repo"]), d.data["slug"]
     me = gh.me()
@@ -507,8 +513,8 @@ def run_direction_chunk(d: Direction, home: Path, gh, me: str, models: Models, c
         run.finish("stopped")
         write_report(run.dir, home)
         return ChunkResult([], [], [], [], integration.branch, integration.tip(), None, "", limit, stopped)
-    merged_now = [r["number"] for r in report["done"]]
     numbers = [m["number"] for m in integration.merged]
+    merged_now = _chunk_merged(d, chunk, numbers, [r["number"] for r in report["done"]])
     left = [{"number": r["number"], "title": r.get("title", ""), "reason": r.get("reason") or word}
             for key, word in (("gave_up", "포기"), ("blocked", "막힘"), ("failed", "실패"), ("skipped", "건너뜀")) for r in report[key]
             if "number" in r and r["number"] not in numbers]
