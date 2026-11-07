@@ -338,3 +338,64 @@ def test_도구가_더_남았는지_알려_준다(tmp_path):
     _lines(tmp_path / "job-7" / "tools.jsonl", [{"id": i, "event": "start"} for i in range(3)])
     assert reading.tools_after(tmp_path, "job-7", 0, limit=2)["more"] is True
     assert reading.tools_after(tmp_path, "job-7", 2, limit=2)["more"] is False
+
+
+# ---------- 통합 브랜치와 대기 이슈 ----------
+
+def _planned(home, jobs=None, plan=None, integration=None, alive=True):
+    _run(home, jobs=jobs or {}, titles={"1": "하나"}, pid=NOW_PID if alive else 999999)
+    path = home / "runs" / "r1" / "run.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["plan"] = plan if plan is not None else [{"number": 1, "title": "하나", "after": []}, {"number": 2, "title": "둘", "after": [1]}]
+    if integration is not None:
+        data["integration"] = integration
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
+def test_시작_전_이슈가_대기로_앞_이슈와_보인다(tmp_path):
+    _planned(tmp_path)
+    issues = reading.run_detail(tmp_path, "r1")["issues"]
+    assert [(i["number"], i["state"], i["after"]) for i in issues] == [(1, "queued", []), (2, "queued", [1])]
+    assert issues[1]["title"] == "둘" and issues[1]["job"] is None
+
+
+def test_시작한_이슈는_한_번만_보인다(tmp_path):
+    (tmp_path / "j1").mkdir()
+    _planned(tmp_path, jobs={"1": "j1"})
+    issues = reading.run_detail(tmp_path, "r1")["issues"]
+    assert [i["number"] for i in issues] == [1, 2] and issues[0]["job"] == "j1"
+
+
+def test_건너뛴_이슈가_이유와_보인다(tmp_path):
+    _planned(tmp_path)
+    _event(tmp_path, "r1", "job_skipped", 2, "앞 이슈 #1 이 완료되지 않았다")
+    row = reading.run_detail(tmp_path, "r1")["issues"][1]
+    assert row["state"] == "skipped" and row["status"] == "skipped" and "앞 이슈 #1" in row["reason"]
+
+
+def test_통합_진행이_보인다(tmp_path):
+    _planned(tmp_path, integration={"branch": "auto/r1", "merged": [1], "merging": None, "pr": None})
+    found = reading.run_detail(tmp_path, "r1")["integration"]
+    assert found["branch"] == "auto/r1" and found["merged"] == [1] and found["total"] == 2
+
+
+def test_합치는_중인_이슈는_합치기_단계로_보인다(tmp_path):
+    (tmp_path / "j1").mkdir()
+    _planned(tmp_path, jobs={"1": "j1"}, integration={"branch": "auto/r1", "merged": [], "merging": 1, "pr": None})
+    row = reading.run_detail(tmp_path, "r1")["issues"][0]
+    assert row["state"] == "running" and row["current"]["step"] == "integrate" and "합쳐" in row["now"]
+    assert row["integrating"] is True
+
+
+def test_옛_실행_기록도_읽는다(tmp_path):
+    (tmp_path / "j1").mkdir()
+    _run(tmp_path, jobs={"1": "j1"})
+    detail = reading.run_detail(tmp_path, "r1")
+    assert detail["integration"] is None and detail["issues"][0]["integrating"] is False
+
+
+def test_합치기_단계가_막대에_있다(tmp_path):
+    (tmp_path / "j1").mkdir()
+    _lines(tmp_path / "j1" / "progress.jsonl", [{"at": "2026-11-07T10:00:00", "step": "integrate", "attempt": 1, "ok": True}])
+    assert "integrate" in reading.job_detail(tmp_path, "j1")["done_steps"]
+

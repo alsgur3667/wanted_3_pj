@@ -139,6 +139,26 @@ def _optional(path: Path):
         return None
 
 
+def _integration_lines(run: dict, run_dir: Path) -> list[str]:
+    found = run.get("integration")
+    if not isinstance(found, dict):
+        return []
+    lines = ["", "## 통합 브랜치", "", f"- 브랜치 `{found.get('branch')}`", f"- 초안 PR: {found.get('pr') or '열지 않음'}"]
+    if found.get("main_conflict"):
+        lines.append("- 도중에 바뀐 main 과 충돌해 합치지 않았다. 사람이 풀어야 한다")
+    lines += [f"- 최종 시험: {_one_line(x)}" for x in found.get("final_failed") or []]
+    if found.get("review"):
+        lines.append(f"- 통합 리뷰: {_one_line(found['review'])}")
+    if found.get("error"):
+        lines.append(f"- {_one_line(found['error'])}")
+    for row in found.get("rows") or []:
+        sha = row.get("sha", "")
+        lines.append(f"- #{row.get('number')} 합침: [이 이슈의 변경](https://github.com/{run.get('repo')}/compare/{sha}%5E...{sha})")
+    events, _ = _rows(run_dir / "events.jsonl")
+    lines += [f"- #{e.get('issue')} 건너뜀: {_one_line(e.get('note') or '')}" for e in events if e.get("kind") == "job_skipped"]
+    return lines
+
+
 def render_report(run: dict, m: dict, home: Path) -> str:
     home = Path(home)
     words = " · ".join(f"{STATUS_WORDS.get(k, k)} {v}" for k, v in m["counts"].items()) or "처리한 이슈 없음"
@@ -157,6 +177,7 @@ def render_report(run: dict, m: dict, home: Path) -> str:
         lines.append("")
     lines += ["## 이슈별 결과", "", "| 이슈 | 작업 | 결과 | 시도 | 호출 | 턴 | 시간 | 토큰 | 문제 |", "|---|---|---|---|---|---|---|---|---|"]
     lines += [f"| #{r['number']} | {_cell(r['job'])} | {STATUS_WORDS.get(r['status'], r['status'])} | {r['attempts']} | {r['calls']} | {r['turns']} | {_minutes(r['sec'])} | {_tokens(r['tokens'])} | {r['problems']} |" for r in m["issues"]]
+    lines += _integration_lines(run, run_dir)
     lines += ["", "## 문제와 원인", ""]
     if m["problems"]:
         lines.append("종류별: " + " · ".join(f"`{k}` {v}" for k, v in sorted(m["problems"].items(), key=lambda kv: -kv[1])))

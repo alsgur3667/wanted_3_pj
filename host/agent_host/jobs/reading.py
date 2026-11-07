@@ -15,9 +15,10 @@ from agent_host.jobs.records import _pid_alive, _process_started
 SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 TREE_PART = re.compile(r"job-work[\\/]+[^\\/]+[\\/]+tree(?:[\\/]+|$)")
 PR_LINE = re.compile(r"초안 PR: (https?://\S+)")
-STEPS = ("design", "acceptance", "implement", "test", "review", "qa", "submit")
+STEPS = ("design", "acceptance", "implement", "test", "review", "qa", "integrate", "submit")
 PRIVATE_STEPS = ("acceptance", "arbitrate")
 PREPARING = "작업 폴더를 준비하는 중"
+MERGING = "통합 브랜치에 합쳐 시험하는 중"
 HIDDEN_NOW = "시험 작성 중(세부는 끝난 뒤 공개)"
 LIMIT_WAIT = "사용 한도가 풀리기를 기다리는 중"
 CUT_CALL = "실행이 끊겨 끝나지 않은 호출"
@@ -256,16 +257,35 @@ def run_detail(home: Path, run_id: str) -> dict | None:
     alive = _alive(run)
     events = _rows(Path(home) / "runs" / run_id / "events.jsonl")
     titles = run.get("titles") or {}
+    plan = {r["number"]: r for r in run.get("plan") or [] if isinstance(r, dict) and isinstance(r.get("number"), int)}
+    integration = run.get("integration") if isinstance(run.get("integration"), dict) else None
+    merging = integration.get("merging") if integration else None
+    skipped = {e.get("issue"): e.get("note") or "" for e in events if e.get("kind") == "job_skipped"}
     for number, job in sorted((run.get("jobs") or {}).items(), key=lambda kv: int(kv[0])):
         folder = _job_dir(home, job)
         row = _job_summary(folder) if folder else {"status": None, "state": "queued", "current": None, "now": "", "done_steps": [], "attempts": 0, "started_at": None, "ended_at": None}
         if alive and row["state"] == "queued":     # 실행기가 맡았고 첫 호출 전이다. 기다리는 것이 아니라 작업 폴더를 만드는 중이다
             row = {**row, "state": "running", "now": PREPARING}
         row = _after_events(row, int(number), events, alive)
-        issues.append({"number": int(number), "job": job, "title": titles.get(number, ""), **row})
-    issues += _waiting_elsewhere(home, run_id, {i["job"] for i in issues})
+        if alive and merging == int(number) and row["state"] == "running":
+            row = {**row, "current": {"step": "integrate", "started_at": None}, "now": MERGING}
+        issues.append({"number": int(number), "job": job, "title": titles.get(number, ""), "after": (plan.get(int(number)) or {}).get("after") or [],
+                       "integrating": integration is not None, **row})
+    started = {i["number"] for i in issues}
+    for number, item in plan.items():
+        if number not in started:
+            reason = skipped.get(number)
+            issues.append({"number": number, "job": None, "title": item.get("title") or "", "after": item.get("after") or [], "integrating": integration is not None,
+                           "status": None if reason is None else "skipped", "state": "queued" if reason is None else "skipped", "current": None, "now": "", "done_steps": [],
+                           "attempts": 0, "started_at": None, "ended_at": None, **({} if reason is None else {"reason": reason})})
+    issues.sort(key=lambda i: i["number"])
+    issues += _waiting_elsewhere(home, run_id, {i["job"] for i in issues if i["job"]})
     keep = ("id", "repo", "status", "started_at", "ended_at", "heartbeat", "models", "start_commit", "runner_commit")
-    return {**{k: run.get(k) for k in keep}, "alive": alive, "issues": issues, "has_report": (Path(home) / "runs" / run_id / "report.md").exists()}
+    shown = None
+    if integration:
+        shown = {k: integration.get(k) for k in ("branch", "merging", "pr", "final_failed", "review", "main_conflict", "error")}
+        shown.update(merged=integration.get("merged") or [], total=len(plan) or len(integration.get("merged") or []))
+    return {**{k: run.get(k) for k in keep}, "alive": alive, "issues": issues, "integration": shown, "has_report": (Path(home) / "runs" / run_id / "report.md").exists()}
 
 
 def report_text(home: Path, run_id: str) -> str | None:

@@ -444,3 +444,12 @@ def test_PR을_못_열면_다음_실행이_다시_연다(world):
     result, bodies = _finish(again)
     assert result["url"] and len(bodies) == 1
 
+
+def test_합치는_동안_어느_이슈인지_알린다(world):
+    integ = opened(world)
+    seen = []
+    integ.on_merge = seen.append
+    a = job_branch(world, integ, "a", "b.txt", "b")
+    merge(integ, 4, "a", a)
+    assert seen == [4, None]
+

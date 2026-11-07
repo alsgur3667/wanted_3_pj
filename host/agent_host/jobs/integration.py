@@ -83,6 +83,7 @@ class Integration:
         self._lock = threading.Lock()
         self._folder = self.home.parent / WORK_FOLDER / run_id / "integration"
         self._hooks = self.home / STATE_FOLDER / "no-hooks"
+        self.on_merge: Callable[[int | None], None] | None = None     # 화면에 지금 합치는 이슈를 알린다
 
     @property
     def branch(self) -> str:
@@ -158,15 +159,27 @@ class Integration:
                 if row["job"] == job:
                     return MergeResult(True, sha=row["sha"])
             self._check_remote()
-            folder = self.folder()
-            done = self._merge_commit(number, job, branch, folder)
-            if isinstance(done, MergeResult):
-                return done
-            problem = (self._project_problem(project_tests, folder) or
-                       self._acceptance_problem(number, job, acceptance, run_acceptance, load_acceptance, folder))
-            if problem:
-                return problem
-            return self._publish(number, job, done)
+            self._tell(number)
+            try:
+                folder = self.folder()
+                done = self._merge_commit(number, job, branch, folder)
+                if isinstance(done, MergeResult):
+                    return done
+                problem = (self._project_problem(project_tests, folder) or
+                           self._acceptance_problem(number, job, acceptance, run_acceptance, load_acceptance, folder))
+                if problem:
+                    return problem
+                return self._publish(number, job, done)
+            finally:
+                self._tell(None)
+
+    def _tell(self, number: int | None) -> None:
+        """기록이 고장 나도 합치기는 계속된다."""
+        if self.on_merge:
+            try:
+                self.on_merge(number)
+            except Exception:  # noqa: BLE001
+                pass
 
     def _merge_commit(self, number: int, job: str, branch: str, folder: Path) -> str | MergeResult:
         self._hooks.mkdir(parents=True, exist_ok=True)

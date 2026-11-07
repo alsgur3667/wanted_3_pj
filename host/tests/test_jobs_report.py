@@ -192,3 +192,26 @@ def test_기록_실패_수를_기록_일부_없음에_넣는다(home):
     path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "failures": 2}), encoding="utf-8")
     m = build_metrics(home / "runs" / "r1", home)
     assert m["missing"] == 2 and "기록 일부 없음" in render_report(json.loads(path.read_text(encoding="utf-8")), m, home)
+
+
+def test_보고서에_합친_이슈와_비교_링크와_건너뜀이_있다(home):
+    run_dir = home / "runs" / "r1"
+    data = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+    data["repo"] = "o/r"
+    data["plan"] = [{"number": 7, "title": "일곱", "after": []}, {"number": 8, "title": "여덟", "after": [7]}]
+    data["integration"] = {"branch": "auto/r1", "merged": [7], "rows": [{"number": 7, "job": "x", "sha": "abc1234"}], "pr": "https://example.invalid/pull/3",
+                           "final_failed": ["이슈 #7 의 인수 시험 실패: test_a"], "review": "도움말 표에 키가 없다", "main_conflict": True}
+    (run_dir / "run.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    with (run_dir / "events.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"at": "2026-11-07T10:00:00", "kind": "job_skipped", "issue": 8, "note": "앞 이슈 #7 이 완료되지 않았다"}, ensure_ascii=False) + "\n")
+    text = render_report(data, build_metrics(run_dir, home), home)
+    assert "`auto/r1`" in text and "https://example.invalid/pull/3" in text
+    assert "https://github.com/o/r/compare/abc1234%5E...abc1234" in text
+    assert "#8" in text and "앞 이슈 #7" in text and "test_a" in text and "도움말 표" in text and "main" in text
+
+
+def test_옛_실행_보고서에는_통합_절이_없다(home):
+    run_dir = home / "runs" / "r1"
+    data = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+    assert "## 통합 브랜치" not in render_report(data, build_metrics(run_dir, home), home)
+

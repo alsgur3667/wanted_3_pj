@@ -176,7 +176,7 @@ def close_integration(a, gh, run: RunRecords, integration: Integration, report: 
     base = integration.base
     result = finish_integration(integration, issues, left, steps._project_tests, steps._run_acceptance, lambda job: read_acceptance(home, job),
                                 lambda text, folder: steps.review_integration(text, folder, base), gh_integration_pr(a.repo) if a.publish else None, clean=steps.records.masker.clean)
-    run.set_integration(merged=numbers, pr=result["url"] or None, final_failed=result["final_failed"], review=result["review"], main_conflict=result["main_conflict"], error=result["error"])
+    run.set_integration(merged=numbers, rows=list(integration.merged), pr=result["url"] or None, final_failed=result["final_failed"], review=result["review"], main_conflict=result["main_conflict"], error=result["error"])
     run.event("integration_end", note=result["url"] or result["error"])
     if result["url"]:
         for n in numbers:
@@ -234,13 +234,13 @@ def _night_locked(a, models: Models, gh, home: Path, slug: str, after: dict[int,
     finisher = run_steps(a.repo, home, models, run.id, test_cmd)
     try:
         integration = open_integration(a.repo, home, slug, run.id, finisher._project_tests)
-        run.set_integration(branch=integration.branch, merged=[m["number"] for m in integration.merged], pr=None)
+        def show_merge(number: int | None) -> None:
+            run.set_integration(merging=number, merged=[m["number"] for m in integration.merged], rows=list(integration.merged))
+        integration.on_merge = show_merge
+        run.set_integration(branch=integration.branch, merged=[m["number"] for m in integration.merged], rows=list(integration.merged), merging=None, pr=None)
         runner = make_night_runner(a.repo, models, home, None, test_cmd=test_cmd, ready=gh_ready(a.repo), slug=slug, run_records=run, integration=integration)
 
-        def on_event(kind: str, issue: int | None = None, note: str = "") -> None:
-            run.event(kind, issue, note)
-            run.set_integration(merged=[m["number"] for m in integration.merged])
-        report = run_night(gh, a.github, gh.me(), runner, home, limit=a.limit, until=time.time() + a.until_hours * 3600, on_event=on_event,
+        report = run_night(gh, a.github, gh.me(), runner, home, limit=a.limit, until=time.time() + a.until_hours * 3600, on_event=run.event,
                            parallel=a.parallel, after=after, merged={m["number"] for m in integration.merged}, on_plan=run.set_plan)
         if end_status(report) == "done":
             close_integration(a, gh, run, integration, report, finisher, home)
