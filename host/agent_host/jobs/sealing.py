@@ -88,15 +88,20 @@ def load_sealer(home: Path) -> Sealer:
     home = Path(home)
     home.mkdir(parents=True, exist_ok=True)
     path = home / KEY_FILE
-    try:
-        with path.open("xb") as f:
-            key = os.urandom(KEY_BYTES)
-            f.write(_dpapi(key, protect=True))
-        if os.name != "nt":
-            os.chmod(path, 0o600)
-        return Sealer(key)
-    except FileExistsError:
-        pass
+    if not path.exists():
+        # 다 쓴 파일만 제자리에 놓는다. 곧바로 열어 쓰면 동시에 읽는 쪽이 빈 열쇠를 읽는다(11/07 측정: 스레드 6개 15회에 35건)
+        key = os.urandom(KEY_BYTES)
+        temp = home / f"{KEY_FILE}.{os.urandom(4).hex()}.tmp"
+        try:
+            temp.write_bytes(_dpapi(key, protect=True))
+            if os.name != "nt":
+                os.chmod(temp, 0o600)
+            os.link(temp, path)     # 이미 있으면 실패하므로 먼저 만든 열쇠를 덮지 않는다
+            return Sealer(key)
+        except FileExistsError:
+            pass
+        finally:
+            temp.unlink(missing_ok=True)
     try:
         key = _dpapi(path.read_bytes(), protect=False)
     except OSError as e:

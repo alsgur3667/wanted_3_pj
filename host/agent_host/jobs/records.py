@@ -185,9 +185,11 @@ class RunRecords:
 
     def event(self, kind: str, issue: int | None = None, note: str = "") -> None:
         try:
-            self.dir.mkdir(parents=True, exist_ok=True)
-            with (self.dir / "events.jsonl").open("a", encoding="utf-8", errors="backslashreplace") as f:
-                f.write(self.masker.clean(json.dumps({"at": _now(), "kind": kind, "issue": issue, "note": note}, ensure_ascii=False)) + "\n")
+            line = self.masker.clean(json.dumps({"at": _now(), "kind": kind, "issue": issue, "note": note}, ensure_ascii=False)) + "\n"
+            with self._lock:     # 잠금 없이 덧붙이면 동시에 쓴 줄이 오류 없이 사라진다(11/07 측정: 1,200줄 중 4줄)
+                self.dir.mkdir(parents=True, exist_ok=True)
+                with (self.dir / "events.jsonl").open("a", encoding="utf-8", errors="backslashreplace") as f:
+                    f.write(line)
         except (OSError, ValueError):
             self.count_failure()
 

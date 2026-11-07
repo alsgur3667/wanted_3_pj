@@ -39,6 +39,7 @@ from agent_host.jobs.steps import JobSteps, Models
 
 EXIT_LIMIT = 75
 HEARTBEAT_SEC = 15
+CHECKPOINT_WAIT_SEC = 30     # 동시에 도는 작업의 쓰기를 기다린다. 기본 5초는 11/07 측정에서 database is locked 로 끝났다
 WORK_FOLDER = "job-work"
 
 
@@ -94,7 +95,7 @@ def open_graph(job_id: str, repo: Path, models: Models, publish, home: Path | No
                          run_id=run_records.id if run_records else None, on_failure=run_records.count_failure if run_records else None, sealer=sealer)
     steps = JobSteps(repo, job_dir, str(job_id), worker, models, test_cmd=test_cmd, publish=publish, ready=ready, records=records,
                      work_dir=home.parent / WORK_FOLDER / str(job_id))
-    conn = sqlite3.connect(home / "checkpoints.db", check_same_thread=False)
+    conn = sqlite3.connect(home / "checkpoints.db", check_same_thread=False, timeout=CHECKPOINT_WAIT_SEC)
     return build_graph(steps, SqliteSaver(conn, serde=checkpoint_serde(sealer)), log=ProgressLog(job_dir, records=records)), job_dir
 
 
