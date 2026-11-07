@@ -75,6 +75,7 @@ class Models:
     worker: str
     judge: str
     acceptance: str
+    chief: str = "opus"
 
 
 @dataclass(frozen=True)

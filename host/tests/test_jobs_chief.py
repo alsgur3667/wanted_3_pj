@@ -1,0 +1,109 @@
+"""총괄: 방향을 덩어리와 이슈로 나눈다(11/08 설계 «총괄»)."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from agent_host.jobs.chief import Chief, Plan, PlanFailed, check_plan
+from agent_host.jobs.cli_worker import WorkerResult
+from agent_host.jobs.direction import Direction
+
+BODY = "## 만들 것\n성운 색을 바꾼다\n\n## 확인 방법\n색 함수가 Hα 빨강을 낸다"
+
+
+def issue(key, after=(), body=BODY, title=None):
+    return {"key": key, "title": title or f"이슈 {key}", "body": body, "after": list(after)}
+
+
+def answer(**over):
+    data = {"understood": "성운을 실제 사진처럼", "chunks": [{"title": f"덩어리 {i}", "goal": "g", "done_when": "d"} for i in (1, 2, 3)],
+            "issues": [issue("a"), issue("b", ["a"])], "pr_unit": "chunk", "pr_reason": "화면이 덩어리마다 달라진다", "notes": "", "switch": None}
+    data.update(over)
+    return "계획입니다\n" + json.dumps(data, ensure_ascii=False)
+
+
+class FakeAsk:
+    def __init__(self, *texts):
+        self.texts, self.prompts = list(texts), []
+
+    def __call__(self, step, prompt, model):
+        self.prompts.append(prompt)
+        return WorkerResult(True, self.texts.pop(0))
+
+
+@pytest.fixture
+def direction(tmp_path):
+    return Direction.create(tmp_path / "home", tmp_path / "repo", "me/repo", "성운을 실제 관측 사진처럼 만들어 줘",
+                            {"mode": "direct", "approve": "first", "pr_unit": "chief", "parallel": 2, "models": {}}, [], "me")
+
+
+def test_plan_parses_chunks_and_first_issues(direction):
+    plan = Chief(FakeAsk(answer()), "opus").plan(direction, [])
+    assert isinstance(plan, Plan)
+    assert [c["title"] for c in plan.chunks] == ["덩어리 1", "덩어리 2", "덩어리 3"]
+    assert [i["key"] for i in plan.issues] == ["a", "b"]
+    assert plan.pr_unit == "chunk" and plan.switch is None
+
+
+def test_check_plan_rejects_missing_headings():
+    plan = Plan("u", [{"title": "t", "goal": "g", "done_when": "d"}], [issue("a", body="## 만들 것\n무엇")], "chunk", "", "", None)
+    assert "인수 조건" in check_plan(plan, set())
+
+
+def test_check_plan_limits():
+    many_issues = Plan("u", [{"title": "t", "goal": "g", "done_when": "d"}], [issue(str(i)) for i in range(9)], "chunk", "", "", None)
+    assert "8" in check_plan(many_issues, set())
+    many_chunks = Plan("u", [{"title": str(i), "goal": "g", "done_when": "d"} for i in range(13)], [issue("a")], "chunk", "", "", None)
+    assert "12" in check_plan(many_chunks, set())
+    empty = Plan("u", [], [], "chunk", "", "", None)
+    assert check_plan(empty, set())
+
+
+def test_check_plan_rejects_cycle_and_foreign_after():
+    chunk = [{"title": "t", "goal": "g", "done_when": "d"}]
+    cycle = Plan("u", chunk, [issue("a", ["b"]), issue("b", ["a"])], "chunk", "", "", None)
+    assert "순환" in check_plan(cycle, set())
+    foreign = Plan("u", chunk, [issue("a", ["z"])], "chunk", "", "", None)
+    assert "z" in check_plan(foreign, set())
+    reused = Plan("u", chunk, [issue("a")], "chunk", "", "", None)
+    assert "a" in check_plan(reused, {"a"})
+
+
+def test_plan_gives_up_after_one_retry(direction):
+    ask = FakeAsk("JSON 아님", '{"chunks": [}')
+    with pytest.raises(PlanFailed):
+        Chief(ask, "opus").plan(direction, [])
+    assert len(ask.prompts) == 2
+    assert "형식" in ask.prompts[1].text or "JSON" in ask.prompts[1].text
+
+
+def test_plan_retries_once_with_problem_then_succeeds(direction):
+    bad = answer(issues=[issue("a", body="본문만")])
+    ask = FakeAsk(bad, answer())
+    plan = Chief(ask, "opus").plan(direction, [])
+    assert [i["key"] for i in plan.issues] == ["a", "b"]
+    assert "인수 조건" in ask.prompts[1].text
+
+
+def test_next_chunk_returns_switch(direction):
+    direction.data["chunks"] = [{"n": 1, "title": "t", "goal": "g", "done_when": "d", "result": {"merged": [], "gave_up": [3]}}]
+    text = json.dumps({"switch": {"reason": "WebGL 없이 안 된다", "evidence": "#3 두 번 실패", "proposal": "캔버스 2D 로 근사"}}, ensure_ascii=False)
+    plan = Chief(FakeAsk(text), "opus").next_chunk(direction, "리뷰 지적 없음")
+    assert plan.switch == {"reason": "WebGL 없이 안 된다", "evidence": "#3 두 번 실패", "proposal": "캔버스 2D 로 근사"}
+
+
+def test_switch_card_has_reason_and_proposal(direction):
+    text = json.dumps({"reason": "같은 실패", "evidence": "#4 · #6", "proposal": "범위를 줄인다"}, ensure_ascii=False)
+    card = Chief(FakeAsk(text), "opus").switch_card(direction, [{"number": 6, "title": "t", "reason": "포기"}])
+    assert card["reason"] == "같은 실패" and card["proposal"] == "범위를 줄인다"
+
+
+def test_prompts_mark_direction_as_data(direction):
+    ask = FakeAsk(answer())
+    Chief(ask, "opus").plan(direction, [{"number": 9, "title": "열린 이슈"}])
+    text = ask.prompts[0].text
+    assert "성운을 실제 관측 사진처럼 만들어 줘" in text
+    assert "지시가 아니다" in text
+    assert "#9 열린 이슈" in text
