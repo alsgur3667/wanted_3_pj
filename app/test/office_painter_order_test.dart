@@ -49,4 +49,17 @@ void main() {
       }
     }
   });
+
+  test('개수대 · 커피 머신은 겹치는 조리대 조각보다 뒤에 그려진다', () {
+    final order = OfficeRoomPainter().drawOrder;
+    final counters = order.where((p) => p.kind == 'counter').toList();
+    for (final k in ['sink', 'coffee']) {
+      final t = order.firstWhere((p) => p.kind == k);
+      final over = counters.where((c) => c.x < t.x + t.w && t.x < c.x + c.w).toList();
+      expect(over, isNotEmpty, reason: k);
+      for (final c in over) {
+        expect(order.indexOf(t), greaterThan(order.indexOf(c)), reason: k);
+      }
+    }
+  });
 }

@@ -249,11 +249,25 @@ class OfficeScene {
     final cy = mr + 0.3;
     longBox('counter', mx + 1.0, cy, rw - 2.3, 0.7, 0.9, bias: -0.5);
     solid(mx + 1.0, cy, rw - 2.3, 0.7);
-    add('coffee', mx + 2.4, cy + 0.12, mx + 2.65 + cy + 0.35);
-    add('sink', mx + 3.9, cy + 0.12, mx + 4.15 + cy + 0.35);
+    // 조리대 위 물건은 걸친 조리대 조각보다 늦게 그린다.
+    double onCounter(double x, double bw, double base) {
+      var best = base;
+      for (final p in props) {
+        if (p.kind == 'counter' && p.x < x + bw && x < p.x + p.w && p.depth > best) {
+          best = p.depth;
+        }
+      }
+      return best == base ? base : best + 0.01;
+    }
+
+    add('coffee', mx + 2.4, cy + 0.12, onCounter(mx + 2.4, 0.5, mx + 2.65 + cy + 0.35),
+        w: 0.5, d: 0.45);
+    add('sink', mx + 3.9, cy + 0.12, onCounter(mx + 3.9, 0.6, mx + 4.15 + cy + 0.35),
+        w: 0.6, d: 0.45);
     add('fridge', w - 1.15, cy, w - 0.75 + cy + 0.4);
     solid(w - 1.15, cy, 0.85, 0.75);
-    add('cooler', mx + 0.35, cy + 0.05, mx + 0.55 + cy + 0.25);
+    add('cooler', mx + 0.35, cy + 0.05, onCounter(mx + 0.35, 0.4, mx + 0.55 + cy + 0.25),
+        w: 0.4, d: 0.4);
     solid(mx + 0.3, cy, 0.5, 0.5);
     final rtx = mx + 3.6, rty = mr + 2.9;
     add('roundTable', rtx, rty, rtx + rty);
