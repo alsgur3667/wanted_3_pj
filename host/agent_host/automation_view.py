@@ -18,6 +18,8 @@ from agent_host.jobs.direction import Direction, list_directions
 SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 MINE = ("waiting", "blocked", "skipped")
 MERGE_FILE = "merge.json"
+SEEN_FILE = "pr_seen.json"     # GitHub 에서 읽은 PR 상태(병합 · 닫힘). 앱 밖에서 병합한 PR 을 확인으로 남기지 않는다
+SETTLED = ("MERGED", "CLOSED")
 MISJUDGED_FILE = "misjudged.jsonl"
 MARKABLE = ("review_fix", "qa_code", "qa_test", "qa_unknown")     # 리뷰 지적과 판정 줄만 오판으로 표시한다
 QA_KINDS = ("qa_code", "qa_test", "qa_unknown")
@@ -119,7 +121,8 @@ def summary(home: Path) -> dict:
         counts = counts_of(shown["issues"])
         waiting = sum(i["state"] in MINE for i in shown["issues"])
         target = review_target(home, latest)
-        pending = bool(target and target["pr"] and not target["merge"])
+        seen = (target or {}).get("seen") or {}
+        pending = bool(target and target["pr"] and not target["merge"] and seen.get("state") not in SETTLED)
         review = not shown["alive"] and (waiting > 0 or pending)
     return {**base, "waiting": waiting, "counts": counts, "review": review}
 
@@ -140,14 +143,14 @@ def review_target(home: Path, run_id: str) -> dict | None:
             last = done[-1] if done else {}
             return {"pr": d.data.get("end_pr"), "branch": d.data.get("end_branch") or last.get("branch") or f"auto/dir-{d.id}", "tip": last.get("tip"),
                     "runs": [c["run_id"] for c in chunks if c.get("run_id")], "merge_path": d.dir / MERGE_FILE,
-                    "merge": read_json(d.dir / MERGE_FILE), "direction": d}
+                    "merge": read_json(d.dir / MERGE_FILE), "seen": read_json(d.dir / SEEN_FILE), "direction": d}
         path = Path(home) / "runs" / run_id / MERGE_FILE
         return {"pr": mine.get("pr_url"), "branch": mine.get("branch"), "tip": mine.get("tip"), "runs": [run_id], "merge_path": path,
-                "merge": read_json(path), "direction": d}
+                "merge": read_json(path), "seen": read_json(path.parent / SEEN_FILE), "direction": d}
     integration = run.get("integration") if isinstance(run.get("integration"), dict) else {}
     path = Path(home) / "runs" / run_id / MERGE_FILE
     return {"pr": integration.get("pr"), "branch": integration.get("branch"), "tip": None, "runs": [run_id], "merge_path": path,
-            "merge": read_json(path), "direction": None}
+            "merge": read_json(path), "seen": read_json(path.parent / SEEN_FILE), "direction": None}
 
 
 def _last_failure(home: Path, job: str | None) -> str:

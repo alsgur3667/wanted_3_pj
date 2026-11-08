@@ -75,6 +75,11 @@ def pr_state(home: Path, run_id: str, gh) -> dict:
         pr, me = gh.pr_view(target["pr"]), gh.me()
     except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as e:
         raise ActionRefused(502, f"PR 상태를 읽지 못했다: {e}") from None
+    if pr.get("state") in view.SETTLED:     # 앱 밖에서 병합하거나 닫았다. 사이드바 «확인»에서 뺀다
+        try:
+            (Path(target["merge_path"]).parent / view.SEEN_FILE).write_text(json.dumps({"at": _now(), "state": pr.get("state"), "head": pr.get("headRefOid")}), encoding="utf-8")
+        except OSError:
+            pass
     return {"url": target["pr"], "state": pr.get("state"), "draft": bool(pr.get("isDraft")), "head": pr.get("headRefOid"), "me": me, "owner": owner,
             "is_owner": me == owner}
 

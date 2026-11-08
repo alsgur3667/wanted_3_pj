@@ -335,3 +335,17 @@ def test_끝난_실행은_숫자_기록으로_세어_실행마다_전체를_다�
     assert seen == ["r1"]      # 숫자 기록(metrics.json)이 없는 실행만 상세를 읽는다
     r2 = next(r for r in got["rows"] if r["id"] == "r2")
     assert (r2["merged"], r2["gave_up"], r2["skipped"], r2["tried"]) == (1, 1, 1, 2)
+
+
+def test_GitHub_에서_이미_병합한_PR_은_확인으로_남기지_않는다(tmp_path, home):
+    c = _client(tmp_path, gh=FakeGh(state="MERGED"))
+    assert c.get("/automation/summary", headers=H).json()["review"] is True
+    assert c.get("/automation/runs/r2/pr", headers=H).json()["state"] == "MERGED"
+    got = c.get("/automation/summary", headers=H).json()
+    assert got["review"] is True and got["waiting"] == 2     # 포기 · 건너뜀은 아직 볼 것이다
+    (home / "job-8" / "progress.jsonl").unlink()
+    (home / "runs" / "r2" / "events.jsonl").unlink()
+    run = json.loads((home / "runs" / "r2" / "run.json").read_text(encoding="utf-8"))
+    run.update(jobs={"7": "job-7"}, plan=[{"number": 7, "title": "성운", "after": []}])
+    (home / "runs" / "r2" / "run.json").write_text(json.dumps(run), encoding="utf-8")
+    assert c.get("/automation/summary", headers=H).json()["review"] is False
