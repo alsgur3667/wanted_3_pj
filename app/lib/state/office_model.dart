@@ -110,12 +110,61 @@ class OfficeCounts {
     this.total = 0,
   });
   final int running, blocked, waiting, done, total;
+
+  ({int done, int total}) get progress => (done: done, total: total);
+}
+
+const String idleText = '쉬는 중';
+
+class BlockedIssue {
+  const BlockedIssue({this.number, required this.title, required this.sessionKey});
+  final int? number;
+  final String title;
+  final String sessionKey;
+}
+
+/// 이슈 줄이 지금 실행의 것인지. 다른 실행(elsewhere)이거나 이번 실행 시작 전에 끝났으면 아니다.
+bool _inCurrentRun(Map<String, dynamic> run, Map<String, dynamic> e) {
+  if (e['elsewhere'] == true) return false;
+  final ended = DateTime.tryParse((e['ended_at'] ?? '').toString());
+  final started = DateTime.tryParse((run['started_at'] ?? '').toString());
+  if (ended == null || started == null) return true;
+  return !ended.isBefore(started);
+}
+
+String? _stepOf(Map<String, dynamic> e) {
+  final cur = e['current'];
+  String? step = cur is Map ? cur['step'] as String? : null;
+  if (step == null) {
+    final ds = e['done_steps'];
+    if (ds is List && ds.isNotEmpty) step = ds.last?.toString();
+  }
+  return step;
 }
 
 class OfficeSnapshot {
-  const OfficeSnapshot(this.seats, this.counts);
+  const OfficeSnapshot(
+    this.seats,
+    this.counts, {
+    this.blockedIssues = const [],
+    this.roleActivity = _idleActivity,
+  });
   final Map<OfficeRole, List<Seat>> seats;
   final OfficeCounts counts;
+  final List<BlockedIssue> blockedIssues;
+  final Map<OfficeRole, String> roleActivity;
+
+  ({int done, int total}) get progress => counts.progress;
+
+  static const Map<OfficeRole, String> _idleActivity = {
+    OfficeRole.chief: idleText,
+    OfficeRole.designer: idleText,
+    OfficeRole.acceptance: idleText,
+    OfficeRole.worker: idleText,
+    OfficeRole.reviewer: idleText,
+    OfficeRole.qa: idleText,
+    OfficeRole.arbiter: idleText,
+  };
 
   static Map<OfficeRole, List<Seat>> _empty() =>
       {for (final r in OfficeRole.values) r: <Seat>[]};
@@ -129,31 +178,62 @@ class OfficeSnapshot {
     final issues = (run['issues'] as List? ?? const [])
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
-        .where((e) => e['elsewhere'] != true)
+        .where((e) => _inCurrentRun(run, e))
         .toList();
     int count(bool Function(Map<String, dynamic>) f) => issues.where(f).length;
+    final alive = run['alive'] == true;
     final counts = OfficeCounts(
-      running: count((e) =>
-          e['state'] == 'running' ||
-          (e['state'] == 'queued' && e['job'] != null)),
-      blocked: count((e) => e['state'] == 'blocked'),
+      running: !alive
+          ? 0
+          : count((e) =>
+              e['state'] == 'running' ||
+              (e['state'] == 'queued' && e['job'] != null)),
+      blocked: !alive ? 0 : count((e) => e['state'] == 'blocked'),
       waiting: count((e) => e['state'] == 'waiting'),
       done: count((e) => e['state'] == 'done'),
       total: issues.length,
     );
-    if (run['alive'] != true) return OfficeSnapshot(seats, counts);
+    if (!alive) return OfficeSnapshot(seats, counts);
+
+    int num0(Map<String, dynamic> e) => (e['number'] as int?) ?? 1 << 30;
+    final blockedIssues = [
+      for (final e in issues.where((e) => e['state'] == 'blocked').toList()
+        ..sort((a, b) => num0(a).compareTo(num0(b))))
+        BlockedIssue(
+          number: e['number'] as int?,
+          title: (e['title'] ?? '').toString(),
+          sessionKey: _sessionKeyOf(e, _stepOf(e)),
+        ),
+    ];
+    final byRole = <OfficeRole, List<Map<String, dynamic>>>{};
+    for (final e in issues.where((e) => e['state'] == 'running')) {
+      byRole.putIfAbsent(roleOfStep(_stepOf(e)), () => []).add(e);
+    }
+    final activity = <OfficeRole, String>{
+      for (final r in OfficeRole.values) r: idleText,
+    };
+    byRole.forEach((r, list) {
+      list.sort((a, b) => num0(a).compareTo(num0(b)));
+      final f = list.first;
+      final n = f['number'];
+      final head = '${n == null ? '' : '#$n '}${f['title'] ?? ''}'.trim();
+      activity[r] = list.length > 1 ? '$head 외 ${list.length - 1}건' : head;
+    });
+    for (final d in directions) {
+      if (d['alive'] != 'dead' && d['waiting'] == null) {
+        final t = (d['text'] ?? '').toString();
+        if (t.isNotEmpty) activity[OfficeRole.chief] = t;
+        break;
+      }
+    }
+
 
     for (final e in issues) {
       final state = e['state'];
       if (state != 'running' && state != 'blocked' && state != 'waiting') {
         continue;
       }
-      final cur = e['current'];
-      String? step = cur is Map ? cur['step'] as String? : null;
-      if (step == null) {
-        final ds = e['done_steps'];
-        if (ds is List && ds.isNotEmpty) step = ds.last?.toString();
-      }
+      final step = _stepOf(e);
       final now = (e['now'] ?? '').toString();
       final status = state == 'blocked'
           ? SeatStatus.blocked
@@ -184,6 +264,7 @@ class OfficeSnapshot {
         ));
       }
     }
-    return OfficeSnapshot(seats, counts);
+    return OfficeSnapshot(seats, counts,
+        blockedIssues: blockedIssues, roleActivity: activity);
   }
 }
