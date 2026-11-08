@@ -254,9 +254,11 @@ def _after(d: Direction, deps: Deps, c: int, ch: dict) -> Outcome:
     if plan.switch:
         d.save()
         return _wait_switch(d, c, plan.switch)
-    if plan.chunks:
+    if plan.chunks:     # 총괄은 남은 덩어리를 늘 다시 쓴다. 첫 덩어리가 이번 이슈의 덩어리다(11/09)
+        before = [{k: x.get(k) for k in ("title", "goal", "done_when")} for x in d.data["chunks"] if x["n"] > c]
         d.data["chunks"] = [x for x in d.data["chunks"] if x["n"] <= c] + [{"n": c + 1 + i, **x, "result": None} for i, x in enumerate(plan.chunks)]
-        d.event("chunks_changed", note=plan.changes[:300], chunk=c)
+        if plan.chunks != before:
+            d.event("chunks_changed", note=plan.changes[:300], chunk=c)
     if not any(x["n"] == c + 1 for x in d.data["chunks"]):
         d.data["chunks"].append({"n": c + 1, "title": "남은 실패 다시 하기", "goal": "포기 · 막힘 이슈를 다른 방식으로 다시 한다", "done_when": "다시 쓴 이슈를 합친다",
                                  "result": None})

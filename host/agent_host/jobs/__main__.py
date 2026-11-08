@@ -179,7 +179,7 @@ def end_status(report: dict) -> str:
     return "stopped" if report["limit_reset_at"] or report["stopped"] or report["left"] else "done"
 
 
-def run_steps(repo: Path, home: Path, models: Models, run_id: str, test_cmd, test_cmds=None) -> JobSteps:
+def run_steps(repo: Path, home: Path, models: Models, run_id: str, test_cmd, test_cmds=None, refs: Path | None = None) -> JobSteps:
     """작업 하나에 딸리지 않는 시험과 통합 리뷰. 기록은 작업과 같은 형식으로 남는다."""
     name = f"integration-{run_id}"
     job_dir = home / name
@@ -187,7 +187,7 @@ def run_steps(repo: Path, home: Path, models: Models, run_id: str, test_cmd, tes
     private = private_dir_for(job_dir)
     worker = CliWorker(settings=deny_rules(job_dir, Path.home(), repo, private_dir=private, jobs_root=home))
     records = JobRecords(job_dir, private, default_masker(extra=[str(Path(repo).resolve())]))
-    return JobSteps(repo, job_dir, name, worker, models, test_cmd=test_cmd, records=records, work_dir=home.parent / WORK_FOLDER / name, test_cmds=test_cmds)
+    return JobSteps(repo, job_dir, name, worker, models, test_cmd=test_cmd, records=records, work_dir=home.parent / WORK_FOLDER / name, test_cmds=test_cmds, refs=refs)
 
 
 def read_issue_text(gh, repo: str, number: int, run: RunRecords) -> dict:
@@ -436,7 +436,7 @@ def _chunk_merged(d: Direction, chunk: int, integration_merged: list[int], done_
 def make_direction_deps(d: Direction, home: Path, gh, models: Models) -> Deps:
     repo, slug = Path(d.data["repo"]), d.data["slug"]
     me = gh.me()
-    helper = run_steps(repo, home, models, f"direction-{d.id}", None, direction_test_cmds(repo))
+    helper = run_steps(repo, home, models, f"direction-{d.id}", None, direction_test_cmds(repo), refs=d.dir / "refs")
 
     def ask(step_name, prompt, model):
         return helper._ask_read_only(step_name, prompt, model, "chief", CHIEF_TURNS, cwd=_chief_folder(d, home, repo))

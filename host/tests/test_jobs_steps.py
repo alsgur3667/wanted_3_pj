@@ -404,6 +404,44 @@ def test_인수_시험_작성자에게_실행_위치와_구현_가정_금지를_
     assert "os.getcwd()" in prompt and "__file__" in prompt and "바꿔치기" in prompt
 
 
+# 11/09 실시험 3 #58: 인수 시험이 main 과의 diff 로 «다른 파일을 안 바꿨다»를 확인했다.
+# 덩어리 브랜치는 앞 덩어리 위에 있어 맞게 짠 코드도 세 번 모두 떨어져 포기로 끝났다.
+GIT_ACCEPT = ("```python\nimport subprocess\nfrom shop import discount\n\ndef test_scope():\n"
+              "    out = subprocess.run(['git', 'diff', '--name-only', 'main'], capture_output=True, text=True).stdout\n"
+              "    assert discount(1000, 10) == 900 and 'other.py' not in out\n```")
+
+
+def test_인수_시험_작성자에게_git_기록을_보지_말라고_알린다(world):
+    w = FakeWorker()
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    assert "git 기록" in _kind(w, "acceptance")[0]["prompt"]
+
+
+def test_git_을_부르는_인수_시험은_받지_않고_다시_쓰게_한다(world):
+    w = FakeWorker(acceptance=[GIT_ACCEPT, ACCEPT])
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    second = _kind(w, "acceptance")[1]
+    assert "이전 시험의 문제: 시험이 git" in second["prompt"]
+    assert job_status(g, "7")["status"] == "done"
+
+
+def test_통합_리뷰는_한국어로_쓰고_참고_자료를_폴더에_둔다(world, tmp_path):
+    """11/09 실시험 3: 덩어리 리뷰가 영어로 나왔고, 리뷰어가 원본 office.js 가 폴더에 없어 깊이 값을 대조하지 못했다."""
+    refs = tmp_path / "refs"
+    refs.mkdir()
+    (refs / "office.js").write_text("// 원본", encoding="utf-8")
+    w = FakeWorker(review="OK")
+    steps, _, _ = make(world, w, refs=refs)
+    base = git(world["repo"], "rev-parse", "HEAD")
+    assert steps.review_integration("#1 이슈", world["repo"], base) == ""
+    prompt = prompts(w, "reviewer")[-1]
+    assert "한국어로 쓴다" in prompt and ".auto-ref" in prompt
+    assert (world["repo"] / ".auto-ref" / "office.js").exists()
+    assert ".auto-ref" not in git(world["repo"], "status", "--porcelain")
+
+
 def test_인수_시험이_틀렸다고_판정하면_다시_쓰고_시도를_쓰지_않는다(world):
     w = FakeWorker(acceptance=[WRONG_ACCEPT, ACCEPT], arbiter="TEST\n시험이 없는 동작을 요구한다")
     _, g, _ = make(world, w)

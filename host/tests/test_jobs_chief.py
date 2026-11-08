@@ -109,7 +109,24 @@ def test_prompts_mark_direction_as_data(direction):
     assert "#9 열린 이슈" in text
 
 
-EMPTY_NEXT = json.dumps({"issues": [issue("z")], "chunks": [], "changes": "", "switch": None}, ensure_ascii=False)
+LEFT = [{"title": "덩어리 2", "goal": "g", "done_when": "d"}]
+EMPTY_NEXT = json.dumps({"issues": [issue("z")], "chunks": LEFT, "changes": "", "switch": None}, ensure_ascii=False)
+
+
+def test_다음_덩어리는_남은_덩어리를_늘_다시_쓰고_첫_덩어리가_이번_이슈의_덩어리다(direction):
+    """11/09 실시험 3: 총괄이 2덩어리에서 못 끝낸 가구 이슈를 다시 쓰면서 덩어리 목록은 비워 두었다.
+    가구 이슈가 «3. 캐릭터» 덩어리에 들어가 캐릭터 목표가 끝난 것으로 기록됐다."""
+    direction.data["chunks"] = [{"n": 1, "title": "가구", "goal": "g", "done_when": "d", "result": {"merged": [], "gave_up": [50]}},
+                                {"n": 2, "title": "캐릭터", "goal": "g", "done_when": "d", "result": None}]
+    no_chunks = json.dumps({"issues": [issue("z")], "chunks": [], "changes": "", "switch": None}, ensure_ascii=False)
+    carried = json.dumps({"issues": [issue("z")], "chunks": [{"title": "가구 마저", "goal": "g", "done_when": "d"},
+                                                             {"title": "캐릭터", "goal": "g", "done_when": "d"}],
+                          "changes": "가구를 먼저 끝낸다", "switch": None}, ensure_ascii=False)
+    ask = FakeAsk(no_chunks, carried)
+    plan = Chief(ask, "opus").next_chunk(direction, "")
+    assert [c["title"] for c in plan.chunks] == ["가구 마저", "캐릭터"]
+    assert "첫 덩어리가 이번 이슈" in ask.prompts[0].text
+    assert "덩어리가 없다" in ask.prompts[1].text
 
 
 def _next_prompt(direction):
@@ -136,7 +153,7 @@ def test_retry_choice_requires_rewriting_the_blocked_issue(direction):
     direction.data.update(choice_pending=True, choice_kind="retry")
     direction.data["chunks"] = [{"n": 1, "title": "t", "goal": "g", "done_when": "d", "result": {"merged": [], "blocked": [29]}}]
     direction.data["issues"] = [{"key": "p", "number": 29, "title": "저장 API", "state": "blocked", "retry_of": 23, "chunk": 1}]
-    again = json.dumps({"issues": [{**issue("r"), "retry_of": 29}], "chunks": [], "changes": "", "switch": None}, ensure_ascii=False)
+    again = json.dumps({"issues": [{**issue("r"), "retry_of": 29}], "chunks": LEFT, "changes": "", "switch": None}, ensure_ascii=False)
     ask = FakeAsk(EMPTY_NEXT, again)
     plan = Chief(ask, "opus").next_chunk(direction, "")
     assert plan.retry_of == {"r": 29}
