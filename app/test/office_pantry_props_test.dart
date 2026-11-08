@@ -21,6 +21,17 @@ void main() {
     }
   });
 
+  test('정수기 물통은 돔 모양이다', () {
+    final p = OfficeScene.standard().props.firstWhere((p) => p.kind == 'cooler');
+    final path = coolerBottlePath(p);
+    final b = path.getBounds();
+    final cx = (b.left + b.right) / 2;
+    expect(path.contains(Offset(cx, b.top + 2)), isTrue);
+    expect(path.contains(Offset(b.left + 0.5, b.top + 1)), isFalse);
+    expect(path.contains(Offset(b.right - 0.5, b.top + 1)), isFalse);
+    expect(path.contains(Offset(cx, b.center.dy)), isTrue);
+  });
+
   test('부엌 가구를 모두 그려도 예외가 없다', () {
     final rec = PictureRecorder();
     final c = Canvas(rec);

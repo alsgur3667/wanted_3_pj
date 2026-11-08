@@ -1,6 +1,8 @@
 // 원본 office.js(MIT, Copyright (c) 2026 cheoyu)를 참조해 새로 짰다. 라이선스 전문: assets/licenses/office_js_LICENSE.txt
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../iso.dart';
 import '../office_palette.dart';
 import '../office_plan.dart';
@@ -112,11 +114,48 @@ void _fridge(Canvas c, OfficeProp p) {
   }
 }
 
+const double _coolerR = 0.15, _coolerCylH = 0.28;
+
+Offset _coolerCenter(OfficeProp p) => iso(p.x + 0.2, p.y + 0.2, 0.95);
+
+/// 정수기 돔 물통: 아래는 원기둥, 위는 반구.
+@visibleForTesting
+Path coolerBottlePath(OfficeProp p) {
+  final o = _coolerCenter(p);
+  final rx = isoFloorRx(_coolerR), ry = isoFloorRy(_coolerR);
+  final top = o.dy - _coolerCylH * tileH;
+  const pi = 3.14159265358979;
+  return Path()
+    ..moveTo(o.dx - rx, top)
+    ..lineTo(o.dx - rx, o.dy)
+    ..arcTo(Rect.fromCenter(center: o, width: 2 * rx, height: 2 * ry), pi, -pi, false)
+    ..lineTo(o.dx + rx, top)
+    // 반구: 위끝에서 왼쪽으로 반원(반지름 rx 가로, 세로는 1.3배)
+    ..arcTo(Rect.fromCenter(center: Offset(o.dx, top), width: 2 * rx, height: 2 * rx * 1.3),
+        0, -pi, false)
+    ..close();
+}
+
 void _cooler(Canvas c, OfficeProp p) {
   isoBox(c, p.x, p.y, 0, 0.4, 0.4, 0.95, top: _white, left: _whiteL, right: _whiteR);
-  const blue = Color(0xCC7FB8E6);
-  isoBox(c, p.x + 0.05, p.y + 0.05, 0.95, 0.3, 0.3, 0.4,
-      top: const Color(0xCCA9D2F2), left: blue, right: const Color(0xCC6AA3D1));
+  c.drawPath(coolerBottlePath(p), Paint()..color = const Color(0xCC7FB8E6));
+  final o = _coolerCenter(p);
+  final rx = isoFloorRx(_coolerR), ry = isoFloorRy(_coolerR);
+  c.drawPath(
+      Path()
+        ..moveTo(o.dx - rx * 0.55, o.dy - 0.1 * tileH)
+        ..lineTo(o.dx - rx * 0.55, o.dy - _coolerCylH * tileH + 2),
+      Paint()
+        ..color = const Color(0xCCA9D2F2)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round);
+  c.drawPath(
+      Path()..addArc(Rect.fromCenter(center: o, width: 2 * rx, height: 2 * ry), 0, 3.14159265),
+      Paint()
+        ..color = const Color(0xCC6AA3D1)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1);
   final yf = p.y + 0.4;
   isoPoly(c, [
     iso(p.x + 0.17, yf, 0.62),
