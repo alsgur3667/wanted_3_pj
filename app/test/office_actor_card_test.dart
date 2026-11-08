@@ -1,0 +1,184 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import 'package:agent_desktop/api/host_client.dart';
+import 'package:agent_desktop/state/automation_controller.dart';
+import 'package:agent_desktop/state/office_controller.dart';
+import 'package:agent_desktop/state/office_model.dart';
+import 'package:agent_desktop/ui/office/character_painter.dart' show nameTagAnchor;
+import 'package:agent_desktop/ui/office/iso.dart';
+import 'package:agent_desktop/ui/office/office_page.dart';
+import 'package:agent_desktop/ui/office/office_painter.dart';
+import 'package:agent_desktop/ui/theme.dart';
+
+Map<String, dynamic> issue(int n, String state, {String? session}) => {
+      'number': n,
+      'job': 'job-$n',
+      'title': '제목 $n',
+      'now': '시험을 고치는 중 $n',
+      'state': state,
+      'current': {'step': 'work'},
+      if (session != null) 'session_id': session,
+    };
+
+void main() {
+  late List<Map<String, dynamic>> issues;
+  Future<http.Response> handle(http.Request r) async {
+    final p = r.url.path;
+    Object body;
+    if (p == '/automation/summary') {
+      body = {'running': 1, 'waiting': 0, 'latest': 'r1'};
+    } else if (p == '/automation/runs/r1') {
+      body = {'id': 'r1', 'alive': true, 'status': 'running', 'issues': issues};
+    } else if (p == '/automation/directions') {
+      body = [];
+    } else {
+      body = {'layout': 'a'};
+    }
+    return http.Response.bytes(utf8.encode(jsonEncode(body)), 200);
+  }
+
+  (int, String, String)? opened;
+
+  Future<OfficeController> boot(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    opened = null;
+    final ctrl = OfficeController(AutomationController(HostClient(client: MockClient(handle))));
+    await tester.pumpWidget(MaterialApp(
+      theme: buildTheme(Brightness.dark),
+      home: Scaffold(
+        body: OfficePage(ctrl: ctrl, onOpenIssue: (n, j, t) => opened = (n, j, t)),
+      ),
+    ));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 200));
+    return ctrl;
+  }
+
+  setUp(() {
+    // 작업자 책상은 둘뿐이라 셋째는 선다
+    issues = [
+      issue(5, 'blocked', session: 'sess-5'),
+      issue(6, 'running'),
+      issue(7, 'running'),
+    ];
+  });
+
+  final paintKey = find.byKey(const Key('office-room-paint'));
+
+  OfficeRoomPainter painter(WidgetTester t) =>
+      t.widget<CustomPaint>(paintKey).painter as OfficeRoomPainter;
+
+  Offset toScreen(WidgetTester t, Offset scene) {
+    final f = painter(t).fit(t.getSize(paintKey));
+    return t.getTopLeft(paintKey) + f.translate + scene * f.scale;
+  }
+
+  Offset bodyOf(WidgetTester t, {required bool standing, required int number}) {
+    final p = painter(t);
+    final c = standing
+        ? p.scene.standSpots[p.standOccupants.keys.single]
+        : p.scene.desks[p.occupants.keys.firstWhere((d) => p.tags[d]!.text.contains('#$number'))].seat;
+    final b = iso(c.dx, c.dy, 0.34);
+    return toScreen(t, b + const Offset(0, -18));
+  }
+
+  testWidgets('앉은 캐릭터를 누르면 카드가 열리고 역할 · 번호 · 상태가 보인다', (tester) async {
+    await boot(tester);
+    expect(find.byKey(const Key('office-actor-card')), findsNothing);
+    await tester.tapAt(bodyOf(tester, standing: false, number: 5));
+    await tester.pump();
+    final card = find.byKey(const Key('office-actor-card'));
+    expect(card, findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('작업자 #5')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('현재 상태 막힘')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('sess-5')), findsOneWidget);
+  });
+
+  testWidgets('이름표를 눌러도 같은 캐릭터가 선택된다', (tester) async {
+    await boot(tester);
+    final p = painter(tester);
+    final d = p.occupants.keys.firstWhere((d) => p.tags[d]!.text.contains('#5'));
+    final i = p.tags.keys.where((k) => k >= 0 && k < p.scene.desks.length).toList().indexOf(d);
+    await tester.tapAt(toScreen(tester, p.nameTagLayout[i].tag.center));
+    await tester.pump();
+    expect(find.text('작업자 #5'), findsOneWidget);
+  });
+
+  testWidgets('선 캐릭터를 눌러도 카드가 열린다', (tester) async {
+    await boot(tester);
+    await tester.tapAt(bodyOf(tester, standing: true, number: 7));
+    await tester.pump();
+    expect(find.byKey(const Key('office-actor-card')), findsOneWidget);
+    expect(find.text('작업자 #7'), findsOneWidget);
+  });
+
+  testWidgets('빈 바닥과 닫기를 누르면 카드가 사라진다', (tester) async {
+    await boot(tester);
+    final card = find.byKey(const Key('office-actor-card'));
+    await tester.tapAt(bodyOf(tester, standing: false, number: 5));
+    await tester.pump();
+    expect(card, findsOneWidget);
+    await tester.tapAt(tester.getTopLeft(paintKey) + const Offset(20, 300));
+    await tester.pump();
+    expect(card, findsNothing);
+    await tester.tapAt(bodyOf(tester, standing: false, number: 5));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('office-actor-card-close')));
+    await tester.pump();
+    expect(card, findsNothing);
+  });
+
+  testWidgets('작업 이력 · 상세는 그 이슈 번호로 콜백을 부른다', (tester) async {
+    await boot(tester);
+    await tester.tapAt(bodyOf(tester, standing: false, number: 5));
+    await tester.pump();
+    await tester.tap(find.text('작업 이력 · 상세'));
+    await tester.pump();
+    expect(opened, (5, 'job-5', '제목 5'));
+  });
+
+  testWidgets('카드는 방 그림 안에 있고 상황판과 겹치지 않는다', (tester) async {
+    await boot(tester);
+    await tester.tapAt(bodyOf(tester, standing: false, number: 5));
+    await tester.pump();
+    final card = tester.getRect(find.byKey(const Key('office-actor-card')));
+    final room = tester.getRect(paintKey);
+    final panel = tester.getRect(find.byKey(const Key('office-status-panel')));
+    expect(room.contains(card.topLeft) && room.contains(card.bottomRight), isTrue);
+    expect(card.overlaps(panel), isFalse);
+    expect(card.center.dy, closeTo(room.center.dy, 40));
+  });
+
+  testWidgets('카드 글자에 영어 낱말이 없고 없는 값은 미확인이다', (tester) async {
+    await boot(tester);
+    await tester.tapAt(bodyOf(tester, standing: false, number: 6));
+    await tester.pump();
+    final texts = tester.widgetList<Text>(find.descendant(
+        of: find.byKey(const Key('office-actor-card')), matching: find.byType(Text)));
+    for (final t in texts) {
+      expect(RegExp(r'[A-Za-z]{3,}').hasMatch(t.data ?? ''), isFalse, reason: t.data);
+    }
+    expect(find.text('미확인'), findsWidgets);
+  });
+
+  test('hitActor: 몸 가운데는 맞고 바닥은 null', () {
+    final p = OfficeRoomPainter(
+      occupants: {0: 0},
+      tags: const {0: OfficeNameTag('작업자 #1', SeatStatus.working)},
+    );
+    const size = Size(1200, 800);
+    final f = p.fit(size);
+    final s = p.scene.desks[0].seat;
+    final b = iso(s.dx, s.dy, 0.34);
+    final hit = p.hitActor(f.translate + (b + const Offset(0, -18)) * f.scale, size);
+    expect(hit, (standing: false, index: 0));
+    expect(p.hitActor(const Offset(5, 5), size), isNull);
+  });
+}

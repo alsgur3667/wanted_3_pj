@@ -141,8 +141,8 @@ class OfficeRoomPainter extends CustomPainter {
     return layoutNameTags(inputs, otherBodies: others);
   }();
 
-  @override
-  void paint(Canvas canvas, Size size) {
+  /// 장면 좌표 p 는 화면의 `translate + p * scale` 에 그려진다.
+  ({double scale, Offset translate}) fit(Size size) {
     final left = iso(0, plan.d).dx;
     final right = iso(plan.w, 0).dx;
     final top = iso(0, 0, wallH).dy - 20;
@@ -150,10 +150,48 @@ class OfficeRoomPainter extends CustomPainter {
     final bw = right - left, bh = bottom - top;
     final avail = size.height - topInset;
     final s = math.min(2.0, math.min(size.width / bw, avail / bh));
+    return (
+      scale: s,
+      translate: Offset((size.width - bw * s) / 2 - left * s,
+          topInset + (avail - bh * s) / 2 - top * s),
+    );
+  }
+
+  /// 누른 자리([local], 그림 영역 [size] 기준)의 캐릭터. 몸이나 이름표 어디든 맞는다.
+  /// 없으면 null.
+  ({bool standing, int index})? hitActor(Offset local, Size size) {
+    final f = fit(size);
+    final p = (local - f.translate) / f.scale;
+    final lay = nameTagLayout;
+    var t = 0;
+    for (final e in tags.entries) {
+      if (e.key < 0 || e.key >= scene.desks.length) continue;
+      if (lay[t++].tag.contains(p)) return (standing: false, index: e.key);
+    }
+    for (final e in standTags.entries) {
+      if (e.key < 0 || e.key >= scene.standSpots.length) continue;
+      if (lay[t++].tag.contains(p)) return (standing: true, index: e.key);
+    }
+    for (final c in paintOrder.reversed) {
+      if (c is SeatedCharacter) {
+        if (seatedCharacterRect(c.desk.seat).contains(p)) {
+          return (standing: false, index: scene.desks.indexOf(c.desk));
+        }
+      } else if (c is StandingCharacter) {
+        if (standingCharacterRect(c.spot).contains(p)) {
+          return (standing: true, index: scene.standSpots.indexOf(c.spot));
+        }
+      }
+    }
+    return null;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final f = fit(size);
     canvas.save();
-    canvas.translate(
-        (size.width - bw * s) / 2 - left * s, topInset + (avail - bh * s) / 2 - top * s);
-    canvas.scale(s);
+    canvas.translate(f.translate.dx, f.translate.dy);
+    canvas.scale(f.scale);
     _floor(canvas);
     _walls(canvas);
     _rightWall(canvas);
