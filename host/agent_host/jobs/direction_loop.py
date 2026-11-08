@@ -239,7 +239,7 @@ def _after(d: Direction, deps: Deps, c: int, ch: dict) -> Outcome:
             return _wait_switch(d, c, card)
     remaining = [x for x in d.data["chunks"] if x["n"] > c]
     unseen = [r for r in d.data["issues"] if r["state"] in FAILED_STATES and not r.get("seen_by_chief") and not r.get("retry_of")]
-    if not remaining and not unseen:
+    if not remaining and not unseen and not d.data.get("choice_pending"):     # 사람이 대안 · 재시도를 골랐으면 끝내지 않고 다시 계획한다(11/08 실제 시험)
         return _finish(d, deps)
     if c + 1 > MAX_CHUNKS:
         return _wait_switch(d, c, {"reason": f"덩어리 상한 {MAX_CHUNKS}개에 닿았다", "evidence": "", "proposal": "남은 일을 새 방향으로 맡긴다"})
@@ -250,6 +250,7 @@ def _after(d: Direction, deps: Deps, c: int, ch: dict) -> Outcome:
         return "wait"
     for r in unseen:
         r["seen_by_chief"] = True
+    d.data["choice_pending"] = False
     if plan.switch:
         d.save()
         return _wait_switch(d, c, plan.switch)
@@ -328,6 +329,8 @@ def apply_choice(d: Direction, choice: Literal["alternative", "retry", "end"], n
         d.data["added"].append({"at": _now(), "text": text})
     elif choice == "retry":
         d.data["added"].append({"at": _now(), "text": f"같은 방향으로 다시 시도: {note}"})
+    if choice in ("alternative", "retry"):
+        d.data["choice_pending"] = True
     elif choice == "end":
         d.data["ending"] = True
     else:

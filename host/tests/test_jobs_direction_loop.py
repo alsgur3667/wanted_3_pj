@@ -208,6 +208,18 @@ def test_choice_alternative_appends_added_text(tmp_path):
     assert drive(d, deps)[0] == "done"
 
 
+def test_choice_alternative_on_last_chunk_plans_again(tmp_path):
+    """11/08 실제 시험: 마지막 덩어리에서 다시 쓴 이슈가 또 실패해 전환 카드가 떴다. 대안을 골랐는데 계획 없이 끝났다."""
+    retry = Plan("", [], [{**iss("r"), "after": []}], None, "", "", None, retry_of={"r": 101})
+    d, chief, w = make(tmp_path), FakeChief(first=first_plan(n_chunks=1), nexts=[retry]), World(outcomes={1: {"a": "gave_up"}, 2: {"r": "gave_up"}})
+    deps = w.deps(d, chief)
+    assert drive(d, deps)[0] == "wait" and d.data["wait"]["kind"] == "switch"
+    apply_choice(d, "alternative", "")
+    assert drive(d, deps)[0] == "done"
+    assert [r[0] for r in w.runs] == [1, 2, 3]
+    assert sum(1 for c in chief.calls if c[0] == "next") == 2
+
+
 def test_choice_retry_resets_counter(tmp_path):
     d, chief, w = make(tmp_path), FakeChief(), World(outcomes={1: {"_empty": True}, 2: {"_empty": True}})
     deps = w.deps(d, chief)
