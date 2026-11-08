@@ -91,7 +91,8 @@ def _me() -> str:
     return GhCli().me()
 
 
-def attach(router: APIRouter, home: Callable[[], Path], store, launch=None, alive=None, me=None) -> None:
+def attach(router: APIRouter, home: Callable[[], Path], store, launch=None, alive=None, me=None) -> Callable[[str, Callable[[Direction], None]], dict]:
+    """방향 경로를 붙이고, 기록을 바꾼 뒤 실행기를 띄우는 함수를 돌려준다(이슈 «다시 시도»가 같은 길을 쓴다)."""
     launch = launch or (lambda d: launcher.launch(d, sys.executable, launcher.default_base(), HOST_DIR))
     alive = alive or launcher.alive
     me = me or _me
@@ -226,3 +227,5 @@ def attach(router: APIRouter, home: Callable[[], Path], store, launch=None, aliv
     @router.post("/directions/{direction_id}/resume")
     async def resume(direction_id: str):
         return await run_in_threadpool(resume_now, direction_id)
+
+    return change

@@ -89,6 +89,39 @@ class HostClient {
   Future<Map<String, dynamic>> automationCall(String id, int call, String kind) async =>
       await _json(_http.get(_u('/automation/jobs/$id/calls/$call/$kind'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
 
+  // 끝난 뒤 · 기록 탭 · 오판 · 화면 대조 그림(11/08)
+  Future<Map<String, dynamic>> automationHistory({String? repo, int? days}) async {
+    final query = {if (repo != null) 'repo': repo, if (days != null) 'days': '$days'};
+    return await _json(_http.get(_u('/automation/history', query.isEmpty ? null : query), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> automationReview(String id) async =>
+      await _json(_http.get(_u('/automation/runs/$id/review'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+
+  /// PR 상태를 GitHub 에서 다시 읽는다. gh 호출이라 조금 오래 걸린다
+  Future<Map<String, dynamic>> automationPr(String id) async =>
+      await _json(_http.get(_u('/automation/runs/$id/pr'), headers: _headers).timeout(const Duration(seconds: 70))) as Map<String, dynamic>;
+
+  /// 승인 병합. 호스트가 병합 직전 PR 을 다시 읽어 [commit] 과 다르면 409 로 거절한다
+  Future<Map<String, dynamic>> mergeRun(String id, String method, String commit, {bool ownerOk = false}) async =>
+      await _json(_http
+          .post(_u('/automation/runs/$id/merge'), headers: {..._headers, 'Content-Type': 'application/json'},
+              body: jsonEncode({'method': method, 'commit': commit, 'owner_ok': ownerOk}))
+          .timeout(const Duration(seconds: 150))) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> retryJob(String id, String note, int attempts) => _post('/automation/jobs/$id/retry', {'note': note, 'attempts': attempts});
+
+  Future<Map<String, dynamic>> markMisjudged(String id, int n, String note) => _post('/automation/jobs/$id/problems/$n/misjudged', {'note': note});
+
+  Future<Map<String, dynamic>> automationShots(String id, int attempt) async =>
+      await _json(_http.get(_u('/automation/jobs/$id/shots/$attempt'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+
+  Future<List<int>> automationShot(String id, int attempt, String name) async {
+    final r = await _http.get(_u('/automation/jobs/$id/shots/$attempt/${Uri.encodeComponent(name)}'), headers: _headers).timeout(readTimeout);
+    if (r.statusCode >= 400) throw HostException('그림을 읽지 못했다', r.statusCode);
+    return r.bodyBytes;
+  }
+
   Future<String> automationView() async =>
       (await _json(_http.get(_u('/automation/view'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>)['view'] as String;
 

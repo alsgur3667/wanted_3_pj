@@ -48,7 +48,8 @@ def _client(tmp_path, **kw):
 
 def test_요약(tmp_path, home):
     got = _client(tmp_path).get("/automation/summary", headers=H).json()
-    assert got == {"running": 0, "waiting": 1, "latest": "r1"}
+    # 끝난(합친) 이슈는 사람이 볼 것이 아니다. 11/08 «내가 볼 것 43» 은 끝난 이슈를 확인 대기로 셌다
+    assert got == {"running": 0, "waiting": 0, "latest": "r1", "counts": {"merged": 1, "gave_up": 0, "blocked": 0, "skipped": 0}, "review": False}
 
 
 def test_실행_목록과_상세(tmp_path, home):
@@ -115,7 +116,8 @@ def test_없는_보기는_거절한다(tmp_path, home):
 def test_기록이_없어도_빈_값이다(tmp_path, monkeypatch):
     monkeypatch.setenv("AGENT_JOBS_DIR", str(tmp_path / "없음"))
     c = _client(tmp_path)
-    assert c.get("/automation/summary", headers=H).json() == {"running": 0, "waiting": 0, "latest": None}
+    assert c.get("/automation/summary", headers=H).json() == {"running": 0, "waiting": 0, "latest": None,
+                                                               "counts": {"merged": 0, "gave_up": 0, "blocked": 0, "skipped": 0}, "review": False}
     assert c.get("/automation/runs", headers=H).json() == []
 
 

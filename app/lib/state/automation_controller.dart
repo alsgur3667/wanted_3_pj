@@ -204,6 +204,69 @@ class AutomationController extends ChangeNotifier {
 
   Future<String> reportText(String runId) => client.automationReport(runId);
 
+  // ---------- 끝난 뒤 · 기록 탭 · 오판(11/08) ----------
+
+  /// 최근 실행에서 사람이 볼 것이 남았나(포기 · 막힘 · 건너뜀, 또는 main 으로 보내지 않은 PR)
+  bool get needsReview => summary?['review'] == true || waiting > 0;
+  Map<String, dynamic> get counts => (summary?['counts'] as Map?)?.cast<String, dynamic>() ?? const {};
+
+  /// 최근 실행이 끝났고 방향도 더 돌지 않는다. 지금 탭이 «끝난 뒤» 화면이 된다
+  bool get latestFinished {
+    final r = run;
+    if (r == null || r['alive'] == true || directionActive) return false;
+    return r['status'] == 'done' || r['status'] == 'stopped';
+  }
+
+  Map<String, dynamic>? history;
+  String? historyRepo;
+  int? historyDays = 30;
+  bool historyFailed = false;
+
+  Future<void> loadHistory() async {
+    try {
+      history = await client.automationHistory(repo: historyRepo, days: historyDays);
+      historyFailed = false;
+    } on Object {
+      historyFailed = true;
+    }
+    _notify();
+  }
+
+  Future<void> filterHistory({required String? repo, required int? days}) {
+    historyRepo = repo;
+    historyDays = days;
+    _notify();
+    return loadHistory();
+  }
+
+  Future<Map<String, dynamic>> review(String runId) => client.automationReview(runId);
+
+  Future<Map<String, dynamic>> prState(String runId) => client.automationPr(runId);
+
+  Future<Map<String, dynamic>> merge(String runId, String method, String commit, {bool ownerOk = false}) async {
+    final done = await client.mergeRun(runId, method, commit, ownerOk: ownerOk);
+    unawaited(refresh());
+    return done;
+  }
+
+  Future<Map<String, dynamic>> retry(String jobId, String note, int attempts) async {
+    final done = await client.retryJob(jobId, note, attempts);
+    unawaited(refresh());
+    return done;
+  }
+
+  Future<void> markMisjudged(String jobId, int n, String note) async {
+    await client.markMisjudged(jobId, n, note);
+    if (_jobId == jobId) {
+      problems = await client.automationProblems(jobId);
+      _notify();
+    }
+  }
+
+  Future<Map<String, dynamic>> shots(String jobId, int attempt) => client.automationShots(jobId, attempt);
+
+  Future<List<int>> shot(String jobId, int attempt, String name) => client.automationShot(jobId, attempt, name);
+
   void _notify() {
     if (!_disposed) notifyListeners();
   }

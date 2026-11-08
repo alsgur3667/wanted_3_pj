@@ -316,7 +316,7 @@ class _SidebarState extends State<_Sidebar> {
                       onTap: () => ctrl.show(Screen.automation),
                       trailing: auto.running > 0
                           ? _RunningBadge(count: auto.running)
-                          : auto.waiting > 0
+                          : auto.needsReview     // 볼 이슈나 main 으로 보낼 PR 이 남았다
                           ? Text('확인', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: c.accent))
                           : null,
                     );

@@ -9,6 +9,7 @@ const stageLabels = {
   'implement': '구현',
   'test': '시험',
   'review': '리뷰',
+  'look': '화면 대조',     // 11/08 실행기가 리뷰와 QA 사이에 찍은 화면을 기준 그림과 대조한다
   'qa': 'QA',
   'submit': '보고',
 };

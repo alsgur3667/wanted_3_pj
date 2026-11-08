@@ -1,0 +1,172 @@
+"""자동화 끝난 뒤의 사람 동작: 승인 병합 · 다시 시도 요청 · 오판 표시(11/06 설계 «main 병합» · «다시 시도» · «실행 기록»).
+
+실행기 기록은 고쳐 쓰지 않는다. 사람의 동작은 호스트가 따로 둔 파일(merge.json · retry_requests.jsonl · misjudged.jsonl)에 덧붙인다.
+방향이 사람의 선택을 기다릴 때의 다시 시도만 기존 방향 선택(`apply_choice`)으로 넘긴다.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import threading
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
+
+from agent_host import automation_view as view
+from agent_host.jobs.direction_loop import apply_choice
+
+GH_TIMEOUT = 60
+RETRY_FILE = "retry_requests.jsonl"
+METHODS = ("merge", "squash")
+_write = threading.Lock()
+
+
+class ActionRefused(Exception):
+    """사람에게 이유를 보여 주고 멈춘다. status 는 HTTP 코드다."""
+
+    def __init__(self, status: int, detail: str):
+        super().__init__(detail)
+        self.status, self.detail = status, detail
+
+
+class GhPr:
+    """공식 gh CLI 로 PR 을 읽고 병합한다. 토큰은 gh 가 관리한다."""
+
+    def _run(self, *args: str) -> str:
+        done = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=GH_TIMEOUT)
+        if done.returncode != 0:
+            raise RuntimeError(f"gh 실패: {(done.stderr or '').strip()[:300]}")
+        return done.stdout
+
+    def me(self) -> str:
+        return self._run("api", "user", "--jq", ".login").strip()
+
+    def pr_view(self, url: str) -> dict:
+        return json.loads(self._run("pr", "view", url, "--json", "url,state,isDraft,headRefOid,baseRefName"))
+
+    def pr_ready(self, url: str) -> None:
+        self._run("pr", "ready", url)
+
+    def pr_merge(self, url: str, method: str, sha: str) -> None:
+        # 머리 커밋이 승인한 것과 다르면 GitHub 가 병합을 거절한다. 읽은 뒤 병합하기 전에 커밋이 추가되는 틈을 막는다
+        self._run("pr", "merge", url, f"--{method}", "--match-head-commit", sha)
+
+
+def _now() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def _append(path: Path, row: dict) -> None:
+    with _write:
+        with Path(path).open("a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def pr_state(home: Path, run_id: str, gh) -> dict:
+    target = view.review_target(home, run_id)
+    if target is None:
+        raise ActionRefused(404, "기록이 없다")
+    if not target["pr"]:
+        raise ActionRefused(409, "main 으로 보낼 PR 이 없다")
+    run = view.read_run(home, run_id) or {}
+    owner = (run.get("repo") or "").split("/")[0]
+    try:
+        pr, me = gh.pr_view(target["pr"]), gh.me()
+    except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as e:
+        raise ActionRefused(502, f"PR 상태를 읽지 못했다: {e}") from None
+    if pr.get("state") in view.SETTLED:     # 앱 밖에서 병합하거나 닫았다. 사이드바 «확인»에서 뺀다
+        try:
+            (Path(target["merge_path"]).parent / view.SEEN_FILE).write_text(json.dumps({"at": _now(), "state": pr.get("state"), "head": pr.get("headRefOid")}), encoding="utf-8")
+        except OSError:
+            pass
+    return {"url": target["pr"], "state": pr.get("state"), "draft": bool(pr.get("isDraft")), "head": pr.get("headRefOid"), "me": me, "owner": owner,
+            "is_owner": me == owner}
+
+
+def merge(home: Path, run_id: str, method: str, commit: str, owner_ok: bool, gh, remember: Callable[[str, str], None]) -> dict:
+    """승인 병합. 병합 직전에 PR 을 다시 읽어 승인한 커밋과 다르면 멈춘다."""
+    if method not in METHODS:
+        raise ActionRefused(422, "병합 방식은 merge 또는 squash 다")
+    target = view.review_target(home, run_id)
+    shown = view.run_view(home, run_id)
+    if target is None or shown is None:
+        raise ActionRefused(404, "기록이 없다")
+    if not target["pr"]:
+        raise ActionRefused(409, "main 으로 보낼 PR 이 없다")
+    if target["merge"]:
+        raise ActionRefused(409, "이미 병합했다")
+    d = target["direction"]
+    if shown.get("alive") or (d is not None and d.data.get("status") in ("planning", "running")):
+        raise ActionRefused(409, "실행이 아직 돈다. 끝난 뒤 병합한다")
+    integration = (view.read_run(home, run_id) or {}).get("integration") or {}
+    if integration.get("final_failed"):
+        raise ActionRefused(409, "최종 시험에서 떨어진 이슈가 있어 병합하지 않는다")
+    state = pr_state(home, run_id, gh)
+    if state["state"] != "OPEN":
+        raise ActionRefused(409, f"PR 이 열려 있지 않다({state['state']})")
+    if state["head"] != commit:
+        raise ActionRefused(409, "승인한 커밋과 PR 의 마지막 커밋이 다르다. 그 뒤 커밋이 추가됐다. 화면을 다시 읽고 확인한다")
+    if not state["is_owner"] and not owner_ok:
+        raise ActionRefused(409, f"저장소 주인({state['owner']})이 아니다. 소유자 확인을 받은 뒤 병합한다")
+    try:
+        if state["draft"]:
+            gh.pr_ready(state["url"])
+        gh.pr_merge(state["url"], method, commit)
+    except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
+        raise ActionRefused(502, f"병합하지 못했다: {e}") from None
+    record = {"at": _now(), "method": method, "commit": commit, "pr": state["url"], "by": state["me"], "owner_ok": bool(owner_ok), "run": run_id}
+    path = Path(target["merge_path"])
+    path.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+    remember(run_repo(home, run_id), method)
+    return record
+
+
+def run_repo(home: Path, run_id: str) -> str:
+    return (view.read_run(home, run_id) or {}).get("repo") or ""
+
+
+def _find_run(home: Path, job_id: str) -> tuple[str | None, dict | None, int | None]:
+    folder = Path(home) / "runs"
+    for path in sorted((p for p in folder.iterdir() if p.is_dir()), key=lambda p: p.name, reverse=True) if folder.is_dir() else []:
+        run = view.read_run(home, path.name)
+        for number, job in ((run or {}).get("jobs") or {}).items():
+            if job == job_id:
+                return path.name, run, int(number)
+    return None, None, None
+
+
+def retry(home: Path, job_id: str, note: str, attempts: int, change) -> dict:
+    """요청을 적어 다시 시도. 방향이 선택을 기다리면 «같은 방향으로 다시»로 넘기고, 아니면 실행기가 읽을 명령 파일에 남긴다."""
+    folder = view.job_folder(home, job_id)
+    if folder is None:
+        raise ActionRefused(404, "기록이 없다")
+    run_id, run, number = _find_run(home, job_id)
+    if run_id:
+        shown = view.run_view(home, run_id) or {}
+        row = next((i for i in shown.get("issues", []) if i.get("job") == job_id), None)
+        if shown.get("alive") and row and row["state"] in ("running", "queued"):
+            raise ActionRefused(409, "이 이슈는 아직 도는 중이다")
+    label = f"#{number}" if number is not None else job_id
+    text = f"{label} 다시 시도(시도 {attempts}회 더): {note}"
+    d = view.direction_of(home, run or {})
+    if d is not None and (d.data.get("wait") or {}).get("kind") in ("failed", "switch"):
+        result = change(d.id, lambda found: apply_choice(found, "retry", text))
+        return {"how": "direction", "direction": result.get("id") if isinstance(result, dict) else d.id}
+    _append(folder / RETRY_FILE, {"at": _now(), "number": number, "run": run_id, "note": note, "attempts": attempts})
+    return {"how": "recorded"}
+
+
+def mark_misjudged(home: Path, job_id: str, n: int, note: str) -> dict:
+    rows = view.problem_rows(home, job_id)
+    if rows is None or not 0 <= n < len(rows):
+        raise ActionRefused(404, "그 문제 기록이 없다")
+    row = rows[n]
+    if row.get("kind") not in view.MARKABLE:
+        raise ActionRefused(409, "리뷰 지적이나 판정 줄만 오판으로 표시한다")
+    if row.get("misjudged"):
+        return row
+    folder = view.job_folder(home, job_id)
+    _append(folder / view.MISJUDGED_FILE, {"at": _now(), "problem": n, "kind": row.get("kind"), "step": row.get("step"), "note": note,
+                                           "summary": str(row.get("summary") or "")[:200]})
+    return view.problem_rows(home, job_id)[n]

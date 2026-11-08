@@ -311,6 +311,19 @@ void main() {
       expect(find.textContaining('자동화 작업 2개 진행 중'), findsOneWidget);
     });
 
+    testWidgets('끝난 카드는 최근 실행의 합침 포기 건너뜀을 센다', (tester) async {
+      await login(tester, {'running': 0, 'waiting': 2, 'latest': 'r1', 'counts': {'merged': 3, 'gave_up': 1, 'blocked': 0, 'skipped': 1}, 'review': true});
+      expect(find.textContaining('합침 3 · 포기 1 · 건너뜀 1 · main 으로 보내기 전에 확인해 주세요'), findsOneWidget);
+      expect(find.textContaining('확인할 이슈'), findsNothing);
+    });
+
+    testWidgets('볼 이슈가 없어도 main 으로 보낼 PR 이 남았으면 확인이 보인다', (tester) async {
+      await login(tester, {'running': 0, 'waiting': 0, 'latest': 'r1', 'counts': {'merged': 2, 'gave_up': 0, 'blocked': 0, 'skipped': 0}, 'review': true});
+      expect(find.text('확인'), findsOneWidget);
+      expect(find.byKey(const Key('automation-home-card')), findsOneWidget);
+      expect(find.textContaining('합침 2 · main 으로 보내기 전에 확인해 주세요'), findsOneWidget);
+    });
+
     testWidgets('끝나면 확인이 보이고 카드를 누르면 화면으로 간다', (tester) async {
       final ctrl = await login(tester, {'running': 0, 'waiting': 3, 'latest': 'r1'});
       expect(find.text('확인'), findsOneWidget);

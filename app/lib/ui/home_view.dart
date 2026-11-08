@@ -831,8 +831,18 @@ class _AutomationCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final auto = ctrl.automation;
-    if (!auto.available || (auto.running == 0 && auto.waiting == 0)) return const SizedBox.shrink();
+    if (!auto.available || (auto.running == 0 && !auto.needsReview)) return const SizedBox.shrink();
     final running = auto.running > 0;
+    // 시안 «홈 · 요약 카드»: 최근 실행의 합침 · 포기 · 건너뜀과, 사람이 할 일
+    final n = auto.counts;
+    final gaveUp = ((n['gave_up'] as num?) ?? 0) + ((n['blocked'] as num?) ?? 0);
+    final parts = [
+      if (((n['merged'] as num?) ?? 0) > 0) '합침 ${n['merged']}',
+      if (gaveUp > 0) '포기 $gaveUp',
+      if (((n['skipped'] as num?) ?? 0) > 0) '건너뜀 ${n['skipped']}',
+    ];
+    final ask = auto.summary?['review'] == true ? 'main 으로 보내기 전에 확인해 주세요' : '확인할 이슈 ${auto.waiting}개가 있어요';
+    final line = n.isEmpty ? (auto.waiting > 0 ? '확인할 이슈 ${auto.waiting}개가 있어요' : '') : [...parts, ask].join(' · ');
     return Padding(
       key: const Key('automation-home-card'),
       padding: const EdgeInsets.only(bottom: 18),
@@ -853,7 +863,7 @@ class _AutomationCard extends StatelessWidget {
                       running ? '자동화 작업 ${auto.running}개 진행 중' : '자동화 작업이 끝났어요',
                       style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: c.text),
                     ),
-                    if (auto.waiting > 0) Text('확인할 이슈 ${auto.waiting}개가 있어요', style: TextStyle(fontSize: 13.5, color: c.muted)),
+                    if (!running && line.isNotEmpty) Text(line, style: TextStyle(fontSize: 13.5, color: c.muted)),
                   ],
                 ),
               ),
