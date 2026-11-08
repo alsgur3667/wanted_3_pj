@@ -8,7 +8,7 @@ import '../theme.dart';
 import 'name_tag_painter.dart';
 import 'office_painter.dart';
 
-/// 사무실 화면. 위 줄에 배치 드롭다운, 아래에 사무실 그림과 빈 판을 둔다.
+/// 사무실 화면. 위 줄에 배치 드롭다운, 방 위에 제목 · 안내 글을 겹친다.
 class OfficePage extends StatefulWidget {
   const OfficePage({super.key, required this.ctrl});
 
@@ -49,17 +49,23 @@ class _OfficePageState extends State<OfficePage> {
               Row(
                 key: const Key('office-top-bar'),
                 children: [
-                  Text('사무실', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: c.text)),
                   const Spacer(),
                   DropdownButton<String>(
                     key: const Key('office-layout-dropdown'),
                     value: b ? 'b' : 'a',
                     dropdownColor: c.card,
                     underline: const SizedBox.shrink(),
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 14, color: c.text),
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(fontSize: 14, color: c.text),
                     items: const [
-                      DropdownMenuItem(value: 'a', child: Text('A: 사무실 + 오른쪽 상황판')),
-                      DropdownMenuItem(value: 'b', child: Text('B: 위 숫자 카드 + 사무실 + 아래 상세')),
+                      DropdownMenuItem(
+                        value: 'a',
+                        child: Text('A: 사무실 + 오른쪽 상황판'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'b',
+                        child: Text('B: 위 숫자 카드 + 사무실 + 아래 상세'),
+                      ),
                     ],
                     onChanged: (v) {
                       if (v != null) ctrl.setLayout(v);
@@ -79,7 +85,9 @@ class _OfficePageState extends State<OfficePage> {
                                 Expanded(
                                   child: Container(
                                     height: 64,
-                                    margin: EdgeInsets.only(right: i < 3 ? 12 : 0),
+                                    margin: EdgeInsets.only(
+                                      right: i < 3 ? 12 : 0,
+                                    ),
                                     decoration: _panel(c),
                                   ),
                                 ),
@@ -120,14 +128,22 @@ class _OfficePageState extends State<OfficePage> {
   }
 
   BoxDecoration _panel(AppColors c) => BoxDecoration(
-        color: c.sidebar,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: c.border),
-      );
+    color: c.sidebar,
+    borderRadius: BorderRadius.circular(10),
+    border: Border.all(color: c.border),
+  );
 
   Widget _heading(AppColors c, String t) => Align(
-      alignment: Alignment.topLeft,
-      child: Text(t, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: c.muted)));
+    alignment: Alignment.topLeft,
+    child: Text(
+      t,
+      style: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w700,
+        color: c.muted,
+      ),
+    ),
+  );
 }
 
 class _Room extends StatelessWidget {
@@ -135,38 +151,103 @@ class _Room extends StatelessWidget {
 
   final OfficeController ctrl;
 
+  static const _bg = Color(0xFF121318);
+  static const _titleInset = 72.0;
+
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     final byDesk = ctrl.seats.byDesk;
     final standing = ctrl.seats.standing;
     final scene = ctrl.scene;
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
       child: ColoredBox(
-        color: const Color(0xFF1C1C1A),
-        child: CustomPaint(
-          key: const Key('office-room-paint'),
-          painter: OfficeRoomPainter(
-            scene: scene,
-            occupants: {for (final e in byDesk.entries) e.key: appearanceOf(e.value.sessionKey)},
-            tags: {
-              for (final e in byDesk.entries)
-                e.key: OfficeNameTag(
-                    nameTagText(e.value.status, scene.desks[e.key].role, e.value.number), e.value.status)
-            },
-            sessionKeys: {for (final e in byDesk.entries) e.key: e.value.sessionKey},
-            standOccupants: {
-              for (final e in standing.entries) e.key: appearanceOf(e.value.seat.sessionKey)
-            },
-            standTags: {
-              for (final e in standing.entries)
-                e.key: OfficeNameTag(
-                    nameTagText(e.value.seat.status, e.value.role, e.value.seat.number),
-                    e.value.seat.status)
-            },
-            standKeys: {for (final e in standing.entries) e.key: e.value.seat.sessionKey},
-          ),
-          size: Size.infinite,
+        color: _bg,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: CustomPaint(
+                key: const Key('office-room-paint'),
+                painter: OfficeRoomPainter(
+                  topInset: _titleInset,
+                  scene: scene,
+                  occupants: {
+                    for (final e in byDesk.entries)
+                      e.key: appearanceOf(e.value.sessionKey),
+                  },
+                  tags: {
+                    for (final e in byDesk.entries)
+                      e.key: OfficeNameTag(
+                        nameTagText(
+                          e.value.status,
+                          scene.desks[e.key].role,
+                          e.value.number,
+                        ),
+                        e.value.status,
+                      ),
+                  },
+                  sessionKeys: {
+                    for (final e in byDesk.entries) e.key: e.value.sessionKey,
+                  },
+                  standOccupants: {
+                    for (final e in standing.entries)
+                      e.key: appearanceOf(e.value.seat.sessionKey),
+                  },
+                  standTags: {
+                    for (final e in standing.entries)
+                      e.key: OfficeNameTag(
+                        nameTagText(
+                          e.value.seat.status,
+                          e.value.role,
+                          e.value.seat.number,
+                        ),
+                        e.value.seat.status,
+                      ),
+                  },
+                  standKeys: {
+                    for (final e in standing.entries)
+                      e.key: e.value.seat.sessionKey,
+                  },
+                ),
+                size: Size.infinite,
+              ),
+            ),
+            Positioned(
+              left: 24,
+              top: 24,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '자동화 사무실',
+                    key: const Key('office-scene-kicker'),
+                    style: TextStyle(fontSize: 12, color: c.muted),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '팀이 움직이는 공간',
+                    key: const Key('office-scene-title'),
+                    style: const TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Positioned(
+              left: 24,
+              bottom: 24,
+              child: Text(
+                '관측 전용 · 이동은 연출',
+                key: const Key('office-scene-caption'),
+                style: TextStyle(fontSize: 12, color: c.muted),
+              ),
+            ),
+          ],
         ),
       ),
     );

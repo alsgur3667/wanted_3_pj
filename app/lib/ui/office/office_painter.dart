@@ -49,6 +49,9 @@ class OfficeRoomPainter extends CustomPainter {
   @visibleForTesting
   final void Function(String layer)? onLayer;
 
+  /// 방 그림 위쪽에 비워 두는 높이(장면 제목 자리).
+  final double topInset;
+
   OfficeRoomPainter(
       {OfficeScene? scene, OfficePalette? palette, this.now, this.occupants = const <int, int>{},
       this.tags = const <int, OfficeNameTag>{},
@@ -56,7 +59,8 @@ class OfficeRoomPainter extends CustomPainter {
       this.standOccupants = const <int, int>{},
       this.standTags = const <int, OfficeNameTag>{},
       this.standKeys = const <int, String>{},
-      this.onLayer})
+      this.onLayer,
+      this.topInset = 0})
       : scene = scene ?? OfficeScene.standard(),
         palette = palette ?? OfficePalette.dark;
 
@@ -98,10 +102,11 @@ class OfficeRoomPainter extends CustomPainter {
     final top = iso(0, 0, wallH).dy - 20;
     final bottom = iso(plan.w, plan.d).dy + 10;
     final bw = right - left, bh = bottom - top;
-    final s = math.min(2.0, math.min(size.width / bw, size.height / bh));
+    final avail = size.height - topInset;
+    final s = math.min(2.0, math.min(size.width / bw, avail / bh));
     canvas.save();
     canvas.translate(
-        (size.width - bw * s) / 2 - left * s, (size.height - bh * s) / 2 - top * s);
+        (size.width - bw * s) / 2 - left * s, topInset + (avail - bh * s) / 2 - top * s);
     canvas.scale(s);
     _floor(canvas);
     _walls(canvas);
@@ -309,6 +314,7 @@ class OfficeRoomPainter extends CustomPainter {
   @override
   bool shouldRepaint(OfficeRoomPainter old) =>
       old.scene != scene ||
+      old.topInset != topInset ||
       old.palette != palette ||
       old.now != now ||
       !mapEquals(old.occupants, occupants) ||
