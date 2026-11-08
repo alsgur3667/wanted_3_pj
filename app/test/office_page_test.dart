@@ -5,6 +5,7 @@ import 'package:agent_desktop/api/host_client.dart';
 import 'package:agent_desktop/state/chat_controller.dart';
 import 'package:agent_desktop/ui/home_page.dart';
 import 'package:agent_desktop/ui/office/office_page.dart';
+import 'package:agent_desktop/ui/office/office_painter.dart';
 import 'package:agent_desktop/ui/theme.dart';
 
 import 'chat_controller_test.dart' show FakeHost;
@@ -93,5 +94,42 @@ void main() {
     for (final t in tester.widgetList<Text>(texts)) {
       expect(RegExp(r'\b[a-z]+\b').hasMatch(t.data ?? ''), isFalse, reason: t.data);
     }
+  });
+
+  testWidgets('장면 제목과 안내 글이 방 위에 겹친다', (tester) async {
+    final host = FakeHost()..automationSummary = summary;
+    await openHome(tester, host);
+    await tester.tap(find.text('사무실'));
+    await tester.pumpAndSettle();
+    expect(find.text('자동화 사무실'), findsOneWidget);
+    expect(find.text('팀이 움직이는 공간'), findsOneWidget);
+    expect(find.text('관측 전용 · 이동은 연출'), findsOneWidget);
+    expect(
+        find.descendant(of: find.byKey(const Key('office-top-bar')), matching: find.text('사무실')),
+        findsNothing);
+    final room = tester.getRect(find.byKey(const Key('office-room-paint')));
+    final top = Rect.fromLTRB(room.left, room.top, room.center.dx, room.center.dy);
+    final bottom = Rect.fromLTRB(room.left, room.center.dy, room.center.dx, room.bottom);
+    for (final k in ['office-scene-kicker', 'office-scene-title']) {
+      final r = tester.getRect(find.byKey(Key(k)));
+      expect(top.contains(r.topLeft) && top.contains(r.bottomRight), isTrue, reason: k);
+    }
+    final cap = tester.getRect(find.byKey(const Key('office-scene-caption')));
+    expect(bottom.contains(cap.topLeft) && bottom.contains(cap.bottomRight), isTrue);
+  });
+
+  testWidgets('화면의 글자에 영문 대문자 낱말이 없다', (tester) async {
+    final host = FakeHost()..automationSummary = summary;
+    await openHome(tester, host);
+    await tester.tap(find.text('사무실'));
+    await tester.pumpAndSettle();
+    final texts = find.descendant(of: find.byType(OfficePage), matching: find.byType(Text));
+    for (final t in tester.widgetList<Text>(texts)) {
+      expect(RegExp(r'[A-Z]{2,}').hasMatch(t.data ?? ''), isFalse, reason: t.data);
+    }
+  });
+
+  test('위쪽 여백이 바뀌면 다시 그린다', () {
+    expect(OfficeRoomPainter(topInset: 72).shouldRepaint(OfficeRoomPainter()), isTrue);
   });
 }
