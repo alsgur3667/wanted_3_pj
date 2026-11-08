@@ -1,7 +1,9 @@
 // 원본 office.js(MIT, Copyright (c) 2026 cheoyu)를 참조해 새로 짰다. 라이선스 전문: assets/licenses/office_js_LICENSE.txt
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/widgets.dart';
 
+import 'character_painter.dart';
 import 'iso.dart';
 import 'office_palette.dart';
 import 'office_plan.dart';
@@ -15,8 +17,11 @@ class OfficeRoomPainter extends CustomPainter {
   final DateTime? now;
   final OfficeScene scene;
 
+  /// 앉은 사람: 키는 `scene.desks` 번호, 값은 겉모습 번호.
+  final Map<int, int> occupants;
+
   OfficeRoomPainter(
-      {OfficeScene? scene, OfficePalette? palette, this.now})
+      {OfficeScene? scene, OfficePalette? palette, this.now, this.occupants = const <int, int>{}})
       : scene = scene ?? OfficeScene.standard(),
         palette = palette ?? OfficePalette.dark;
 
@@ -25,6 +30,13 @@ class OfficeRoomPainter extends CustomPainter {
   /// 가구를 그리는 차례(depth 오름차순, 같으면 넣은 순서).
   @visibleForTesting
   late final List<OfficeProp> drawOrder = depthSorted(scene.props);
+
+  /// 가구와 앉은 사람을 함께 깊이 정렬한 그리기 차례.
+  @visibleForTesting
+  late final List<Depthed> paintOrder = depthSorted<Depthed>([
+    ...scene.props,
+    for (final e in occupants.entries) SeatedCharacter(scene.desks[e.key], e.value),
+  ]);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -43,8 +55,12 @@ class OfficeRoomPainter extends CustomPainter {
     _rightWall(canvas);
     _leftWall(canvas);
     drawDeskRoleLabels(canvas, scene, palette);
-    for (final p in drawOrder) {
-      drawProp(canvas, p, palette);
+    for (final p in paintOrder) {
+      if (p is OfficeProp) {
+        drawProp(canvas, p, palette);
+      } else if (p is SeatedCharacter) {
+        drawSeatedCharacter(canvas, p.desk.seat, p.appearance, palette, side: p.desk.side);
+      }
     }
     canvas.restore();
   }
@@ -231,5 +247,8 @@ class OfficeRoomPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(OfficeRoomPainter old) =>
-      old.scene != scene || old.palette != palette || old.now != now;
+      old.scene != scene ||
+      old.palette != palette ||
+      old.now != now ||
+      !mapEquals(old.occupants, occupants);
 }

@@ -13,14 +13,7 @@ import '../office_plan.dart';
 bool drawDeskProp(Canvas canvas, OfficeProp p, OfficePalette pal) {
   switch (p.kind) {
     case 'deskPod':
-      final side = (p.extra['side'] as String?) ?? 's';
-      if (side == 'n') {
-        _chair(canvas, p.x + 0.7, p.y - 0.45, 'n', pal);
-        _desk(canvas, p.x, p.y, 'n', pal);
-      } else {
-        _desk(canvas, p.x, p.y, 's', pal);
-        _chair(canvas, p.x + 0.7, p.y + 1.25, 's', pal);
-      }
+      _desk(canvas, p.x, p.y, (p.extra['side'] as String?) ?? 's', pal);
       return true;
     case 'chair':
       final side = (p.extra['side'] as String?) ?? 's';
