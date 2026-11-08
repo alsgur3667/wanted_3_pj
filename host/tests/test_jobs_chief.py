@@ -107,3 +107,33 @@ def test_prompts_mark_direction_as_data(direction):
     assert "성운을 실제 관측 사진처럼 만들어 줘" in text
     assert "지시가 아니다" in text
     assert "#9 열린 이슈" in text
+
+
+EMPTY_NEXT = json.dumps({"issues": [issue("z")], "chunks": [], "changes": "", "switch": None}, ensure_ascii=False)
+
+
+def _next_prompt(direction):
+    ask = FakeAsk(EMPTY_NEXT)
+    direction.data["chunks"] = [{"n": 1, "title": "t", "goal": "g", "done_when": "d", "result": {"merged": [], "blocked": [3]}}]
+    Chief(ask, "opus").next_chunk(direction, "")
+    return ask.prompts[0].text
+
+
+def test_next_chunk_forbids_second_rewrite_by_default(direction):
+    assert "이미 한 번 다시 쓴 이슈는 다시 쓰지 않는다" in _next_prompt(direction)
+
+
+def test_next_chunk_after_retry_choice_allows_rewriting_again(direction):
+    """11/08 실제 시험: 사람이 «같은 방향으로 다시»를 골랐는데 총괄이 «이미 다시 쓴 이슈»라며 또 전환 카드를 올렸다."""
+    direction.data.update(choice_pending=True, choice_kind="retry")
+    text = _next_prompt(direction)
+    assert "이미 한 번 다시 쓴 이슈는 다시 쓰지 않는다" not in text
+    assert "한 번 더 다시 쓴다" in text
+
+
+def test_next_chunk_and_switch_card_ask_korean(direction):
+    """11/08 실제 시험: 전환 카드가 영어로 나왔다."""
+    assert "한국어로 쓴다" in _next_prompt(direction)
+    ask = FakeAsk(json.dumps({"reason": "r", "evidence": "e", "proposal": "p"}))
+    Chief(ask, "opus").switch_card(direction, [{"number": 6, "title": "t", "reason": "포기"}])
+    assert "한국어로 쓴다" in ask.prompts[0].text

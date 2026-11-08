@@ -331,6 +331,7 @@ def apply_choice(d: Direction, choice: Literal["alternative", "retry", "end"], n
         d.data["added"].append({"at": _now(), "text": f"같은 방향으로 다시 시도: {note}"})
     if choice in ("alternative", "retry"):
         d.data["choice_pending"] = True
+        d.data["choice_kind"] = choice
     elif choice == "end":
         d.data["ending"] = True
     else:

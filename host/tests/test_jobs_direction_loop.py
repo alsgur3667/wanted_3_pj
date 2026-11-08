@@ -281,3 +281,12 @@ def test_stop_file_returns_stopped(tmp_path):
     (d.dir / "stop").write_text("after_step", encoding="utf-8")
     assert drive(d, w.deps(d, chief))[0] == "stopped"
     assert d.data["status"] == "stopped" and w.runs == []
+
+
+@pytest.mark.parametrize("choice", ["alternative", "retry"])
+def test_choice_records_kind_for_chief(tmp_path, choice):
+    sw = Plan("", [], [], None, "", "", {"reason": "답이 없다", "evidence": "e", "proposal": "p"})
+    d, chief, w = make(tmp_path), FakeChief(nexts=[sw]), World()
+    drive(d, w.deps(d, chief))
+    apply_choice(d, choice, "")
+    assert d.data["choice_pending"] is True and d.data["choice_kind"] == choice

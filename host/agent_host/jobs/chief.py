@@ -116,6 +116,14 @@ def _to_plan(data: dict) -> Plan:
                 str(data.get("changes") or ""), retry)
 
 
+def _rewrite_rule(direction) -> str:
+    """사람이 전환 카드에서 «같은 방향으로 다시»를 골랐으면 이미 다시 쓴 이슈도 한 번 더 쓴다(11/08 실제 시험)."""
+    if direction.data.get("choice_pending") and direction.data.get("choice_kind") == "retry":
+        return ("사람이 방금 전환 카드에서 «같은 방향으로 다시 시도»를 골랐다(added 마지막 줄). 막힌 이슈는 이미 다시 쓴 이슈라도 "
+                "added 의 설명을 반영해 한 번 더 다시 쓴다(retry_of 에 원래 이슈 번호). 이번에는 switch 를 쓰지 않는다.\n")
+    return "이미 한 번 다시 쓴 이슈는 다시 쓰지 않는다.\n"
+
+
 class Chief:
     def __init__(self, asker: Callable, model: str):
         self.ask, self.model = asker, model
@@ -190,7 +198,7 @@ class Chief:
             "review", review_notes or "(없음)").fixed(f"\n</review-{mark}>\n남은 덩어리:\n").data(
             "left", "\n".join(f"- {c['title']}: {c['goal']} (끝 기준: {c['done_when']})" for c in left) or "(없음 — 리뷰 지적이나 실패만 처리)").fixed(
             "\n\n다음 덩어리의 이슈를 쓴다. 리뷰가 찾은 빠진 점과 포기 · 막힘 이슈를 반영한다. 실패한 이슈를 다른 방식으로 다시 쓸 때는 retry_of 에 원래 이슈 번호를 쓴다. "
-            "이미 한 번 다시 쓴 이슈는 다시 쓰지 않는다.\n"
+            + _rewrite_rule(direction) + "한국어로 쓴다.\n"
             "남은 덩어리를 나누거나 합쳐도 된다. 그때 chunks 에 남은 덩어리 전체(다음 덩어리 포함)를 다시 쓰고 changes 에 이유를 쓴다. 바꾸지 않으면 chunks 를 비운다.\n"
             "방향 원문이 요구하는 결과를 빼야만 하거나, 시도한 결과로 보아 방향대로는 답이 없으면 이슈 대신 switch 에 이유 · 근거(어떤 시도가 어떻게 실패했나) · 대안을 쓴다.\n"
             + ISSUE_RULES +
@@ -205,7 +213,7 @@ class Chief:
         prompt = self._direction_part(Prompt("chief_switch", marks=(mark,)).fixed(
             "너는 총괄이다. 다시 쓴 이슈까지 실패해 방향을 계속할지 사람에게 물어야 한다. 파일은 고치지 않는다.\n"), direction, mark)
         prompt.fixed(f"<failed-{mark}>\n").data("failed", listing).fixed(
-            f"\n</failed-{mark}>\n사람이 한 번에 이해할 수 있게 왜 막혔는지, 근거, 대신 할 수 있는 방법을 쓴다. 마지막에 JSON 하나만 둔다:\n"
+            f"\n</failed-{mark}>\n사람이 한 번에 이해할 수 있게 왜 막혔는지, 근거, 대신 할 수 있는 방법을 쓴다. 한국어로 쓴다. 마지막에 JSON 하나만 둔다:\n"
             '{"reason": "", "evidence": "", "proposal": ""}')
         r = self.ask("chief_switch", prompt, self.model)
         try:
