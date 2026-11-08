@@ -327,6 +327,20 @@ def test_지난_실행의_확인_대기도_목록에_나온다(tmp_path):
     assert [(i["number"], i["job"], i["title"], i["state"]) for i in issues] == [(7, "job-7", "성운", "waiting")]
 
 
+def test_지난_실행_줄에만_elsewhere_표시가_붙는다(tmp_path):
+    _run(tmp_path, "r1", status="done", jobs={"5": "job-5"})
+    _submit(tmp_path, "job-5")
+    _run(tmp_path, "r2", jobs={"7": "job-7", "8": "job-8"})
+    issues = reading.run_detail(tmp_path, "r2")["issues"]
+    assert [(i["job"], i["elsewhere"]) for i in issues] == [("job-7", False), ("job-8", False), ("job-5", True)]
+
+
+def test_계획에만_있는_줄도_elsewhere_가_거짓이다(tmp_path):
+    _planned(tmp_path, jobs={})
+    issues = reading.run_detail(tmp_path, "r1")["issues"]
+    assert issues and all(i["elsewhere"] is False for i in issues)
+
+
 def test_같은_작업을_두_번_세지_않는다(tmp_path):
     _run(tmp_path, "r2", status="done", jobs={"7": "job-7"})
     _run(tmp_path, "r1", status="crashed", jobs={"7": "job-7"})
