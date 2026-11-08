@@ -41,6 +41,11 @@ class OfficeRoomPainter extends CustomPainter {
   /// 책상 번호 → 세션 키.
   final Map<int, String> sessionKeys;
 
+  /// 서 있는 사람: 키는 `scene.standSpots` 번호, 값은 겉모습 번호.
+  final Map<int, int> standOccupants;
+  final Map<int, OfficeNameTag> standTags;
+  final Map<int, String> standKeys;
+
   /// 시험용: 층을 그릴 때마다 이름을 알린다('furniture', 'nameTags').
   @visibleForTesting
   final void Function(String layer)? onLayer;
@@ -49,6 +54,9 @@ class OfficeRoomPainter extends CustomPainter {
       {OfficeScene? scene, OfficePalette? palette, this.now, this.occupants = const <int, int>{},
       this.tags = const <int, OfficeNameTag>{},
       this.sessionKeys = const <int, String>{},
+      this.standOccupants = const <int, int>{},
+      this.standTags = const <int, OfficeNameTag>{},
+      this.standKeys = const <int, String>{},
       this.onLayer})
       : scene = scene ?? OfficeScene.standard(),
         palette = palette ?? OfficePalette.dark;
@@ -59,7 +67,14 @@ class OfficeRoomPainter extends CustomPainter {
   @visibleForTesting
   List<String> get drawnSessionKeys {
     final ks = occupants.keys.where((k) => k >= 0 && k < scene.desks.length).toList()..sort();
-    return [for (final k in ks) sessionKeys[k] ?? ''];
+    final ss = standOccupants.keys
+        .where((k) => k >= 0 && k < scene.standSpots.length)
+        .toList()
+      ..sort();
+    return [
+      for (final k in ks) sessionKeys[k] ?? '',
+      for (final k in ss) standKeys[k] ?? '',
+    ];
   }
 
   /// 가구를 그리는 차례(depth 오름차순, 같으면 넣은 순서).
@@ -72,6 +87,9 @@ class OfficeRoomPainter extends CustomPainter {
     ...scene.props,
     for (final e in occupants.entries)
       if (e.key >= 0 && e.key < scene.desks.length) SeatedCharacter(scene.desks[e.key], e.value),
+    for (final e in standOccupants.entries)
+      if (e.key >= 0 && e.key < scene.standSpots.length)
+        StandingCharacter(scene.standSpots[e.key], e.value),
   ]);
 
   @override
@@ -96,6 +114,8 @@ class OfficeRoomPainter extends CustomPainter {
         drawProp(canvas, p, palette);
       } else if (p is SeatedCharacter) {
         drawSeatedCharacter(canvas, p.desk.seat, p.appearance, palette, side: p.desk.side);
+      } else if (p is StandingCharacter) {
+        drawSeatedCharacter(canvas, p.spot, p.appearance, palette, side: 'n');
       }
     }
     onLayer?.call('furniture');
@@ -104,6 +124,11 @@ class OfficeRoomPainter extends CustomPainter {
       if (e.key < 0 || e.key >= scene.desks.length) continue;
       drawNameTag(canvas, nameTagAnchor(scene.desks[e.key].seat), e.value.text, e.value.status,
           palette);
+    }
+    for (final e in standTags.entries) {
+      if (e.key < 0 || e.key >= scene.standSpots.length) continue;
+      drawNameTag(canvas, nameTagAnchor(scene.standSpots[e.key]), e.value.text,
+          e.value.status, palette);
     }
     canvas.restore();
   }
@@ -290,5 +315,8 @@ class OfficeRoomPainter extends CustomPainter {
       old.now != now ||
       !mapEquals(old.occupants, occupants) ||
       !mapEquals(old.tags, tags) ||
-      !mapEquals(old.sessionKeys, sessionKeys);
+      !mapEquals(old.sessionKeys, sessionKeys) ||
+      !mapEquals(old.standOccupants, standOccupants) ||
+      !mapEquals(old.standTags, standTags) ||
+      !mapEquals(old.standKeys, standKeys);
 }

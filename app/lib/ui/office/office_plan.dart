@@ -107,7 +107,11 @@ class OfficeScene {
   final List<OfficeProp> props;
   final List<OfficeDesk> desks;
   final Offset door;
-  const OfficeScene(this.room, this.grid, this.props, this.desks, this.door);
+
+  /// 책상보다 세션이 많을 때 남는 세션이 서 있는 자리(업무석 통로의 고정 좌표).
+  final List<Offset> standSpots;
+  const OfficeScene(this.room, this.grid, this.props, this.desks, this.door,
+      {this.standSpots = const []});
 
   List<OfficeDesk> deskOf(OfficeRole role) =>
       [for (final d in desks) if (d.role == role) d];
@@ -308,6 +312,14 @@ class OfficeScene {
         OfficeDesk(roleAt[i]!, rawDesks[i].$1, rawDesks[i].$2, rawDesks[i].$3, rawDesks[i].$4),
     ];
 
-    return OfficeScene(room, grid, props, desks, Offset(0.4, dd - 1.2));
+    return OfficeScene(room, grid, props, desks, Offset(0.4, dd - 1.2),
+        standSpots: const [
+          Offset(4.85, 2.6),
+          Offset(4.85, 3.6),
+          Offset(2.0, 5.0),
+          Offset(3.5, 5.0),
+          Offset(6.5, 5.0),
+          Offset(8.0, 5.0),
+        ]);
   }
 }

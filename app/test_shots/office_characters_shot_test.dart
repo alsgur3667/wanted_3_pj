@@ -26,8 +26,15 @@ void main() {
     final desk = scene.desks[e.value];
     final isW = desk.role == OfficeRole.worker;
     final st = isW ? SeatStatus.blocked : statuses[e.key % statuses.length];
-    tags[e.value] = OfficeNameTag(nameTagText(st, desk.role, isW ? 57 : 50 + e.key), st);
+    tags[e.value] = OfficeNameTag(nameTagText(st, desk.role, desk.role == OfficeRole.chief ? null : isW ? 57 : 50 + e.key), st);
   }
+
+  // 넘치는 작업자 둘을 통로에 세운다(일하는 중, 막힘).
+  final standOccupants = <int, int>{0: 40, 2: 77};
+  final standTags = <int, OfficeNameTag>{
+    0: OfficeNameTag(nameTagText(SeatStatus.working, OfficeRole.worker, 58), SeatStatus.working),
+    2: OfficeNameTag(nameTagText(SeatStatus.blocked, OfficeRole.worker, 59), SeatStatus.blocked),
+  };
 
   testWidgets('앉은 캐릭터 촬영', (tester) async {
     tester.view.physicalSize = const Size(1200, 760);
@@ -43,7 +50,7 @@ void main() {
           child: SizedBox.expand(
             child: CustomPaint(
               key: const Key('room'),
-              painter: OfficeRoomPainter(now: DateTime(2026, 1, 1, 10, 10), occupants: occupants, tags: tags),
+              painter: OfficeRoomPainter(now: DateTime(2026, 1, 1, 10, 10), occupants: occupants, tags: tags, standOccupants: standOccupants, standTags: standTags),
             ),
           ),
         ),

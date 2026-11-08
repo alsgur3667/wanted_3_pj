@@ -138,6 +138,7 @@ class _Room extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final byDesk = ctrl.seats.byDesk;
+    final standing = ctrl.seats.standing;
     final scene = ctrl.scene;
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
@@ -154,6 +155,16 @@ class _Room extends StatelessWidget {
                     nameTagText(e.value.status, scene.desks[e.key].role, e.value.number), e.value.status)
             },
             sessionKeys: {for (final e in byDesk.entries) e.key: e.value.sessionKey},
+            standOccupants: {
+              for (final e in standing.entries) e.key: appearanceOf(e.value.seat.sessionKey)
+            },
+            standTags: {
+              for (final e in standing.entries)
+                e.key: OfficeNameTag(
+                    nameTagText(e.value.seat.status, e.value.role, e.value.seat.number),
+                    e.value.seat.status)
+            },
+            standKeys: {for (final e in standing.entries) e.key: e.value.seat.sessionKey},
           ),
           size: Size.infinite,
         ),

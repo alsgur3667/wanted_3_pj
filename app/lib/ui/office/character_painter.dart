@@ -74,6 +74,16 @@ class SeatedCharacter implements Depthed {
   double get depth => desk.seat.dx + desk.seat.dy + 0.01;
 }
 
+/// 통로에 서 있는 사람. 앉은 사람과 같은 모양으로 그린다.
+class StandingCharacter implements Depthed {
+  final Offset spot;
+  final int appearance;
+  const StandingCharacter(this.spot, this.appearance);
+
+  @override
+  double get depth => spot.dx + spot.dy + 0.01;
+}
+
 /// 머리 꼭대기(−38) 바로 위, 이름표를 붙일 자리.
 Offset nameTagAnchor(Offset seat) {
   final b = iso(seat.dx, seat.dy, 0.34);

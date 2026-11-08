@@ -7,8 +7,9 @@ import 'office_palette.dart';
 import 'office_text.dart';
 
 /// 이름표에 쓰는 «상태 · 역할 #번호».
-String nameTagText(SeatStatus s, OfficeRole r, int? number) =>
-    '${s.label} · ${r.label}${number != null ? ' #$number' : ''}';
+String nameTagText(SeatStatus s, OfficeRole r, int? number) => r == OfficeRole.chief
+    ? '${s.label} · ${r.label} 방향'
+    : '${s.label} · ${r.label}${number != null ? ' #$number' : ''}';
 
 /// [name] 앞에 «상태 · » 가 없으면 붙인다(이미 있으면 그대로).
 String withStatusLabel(SeatStatus s, String name) =>
