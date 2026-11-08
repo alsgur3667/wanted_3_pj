@@ -191,6 +191,19 @@ class OfficeScene {
       add('panel', px - 0.18, pyy - 0.05, px - 0.1 + pyy + 0.86,
           w: 0.08, d: 1.82, h: 1.15, color: panel, extra: {'side': true});
       solid(px - 0.18, pyy + 0.8, 3.25, 0.12, 0.05);
+      if (p == 1) {
+        var d = px + 0.5 + pyy + 0.86;
+        for (final q in props) {
+          if (q.kind == 'panel' &&
+              q.extra['piece'] == 0 &&
+              q.y > pyy + 0.5 &&
+              q.x < px + 0.5 &&
+              px + 0.5 < q.x + q.w) {
+            d = q.depth + 0.01;
+          }
+        }
+        add('plant', px + 0.5, pyy + 0.86, d, extra: {'onPanel': true, 'z': 1.15});
+      }
     }
 
     final rx = ow - 1.15;
@@ -218,6 +231,8 @@ class OfficeScene {
       final fby = fy + 0.4;
       add('foosball', fx, fby, fx + 0.8 + fby + 0.4, w: 1.6, d: 0.8);
       solid(fx, fby, 1.6, 0.8, 0.05);
+      add('cat', fx - 1.2, fby - 0.2, (fx - 1.2) + (fby - 0.2));
+      solid(fx - 1.2, fby - 0.2, 0.4, 0.4, 0.0);
       final bx = ow - 2.0, by = fy;
       add('booth', bx, by, bx + 0.65 + by + 0.05, extra: {'part': 'back'});
       add('booth', bx, by, bx + 1.3 + by + 0.65 + 0.3, extra: {'part': 'front'});
@@ -248,8 +263,6 @@ class OfficeScene {
       add('stool', cx, mty - 0.4, cx + mty - 0.45, h: 0.4, color: const Color(0xFF555C66));
       add('stool', cx, mty + 1.8, cx + mty + 1.78, h: 0.4, color: const Color(0xFF555C66));
     }
-    add('plant', w - 0.45, 0.45, w - 0.45 + 0.45);
-    solid(w - 0.65, 0.25, 0.4, 0.4);
 
     // 탕비실
     final cy = mr + 0.3;

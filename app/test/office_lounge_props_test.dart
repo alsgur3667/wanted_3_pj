@@ -5,6 +5,14 @@ import 'package:agent_desktop/ui/office/office_plan.dart';
 import 'package:agent_desktop/ui/office/props/lounge_props.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _PathColorCanvas implements Canvas {
+  final colors = <int>[];
+  @override
+  void drawPath(Path path, Paint paint) => colors.add(paint.color.toARGB32());
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
 void main() {
   const pal = OfficePalette.dark;
   const kinds = ['couch', 'coffeeTable', 'beanbag', 'shelf', 'arcade', 'lamp'];
@@ -37,5 +45,13 @@ void main() {
       expect(p.extra['piece'], isNotNull);
       expect(shelfBookCount(p), greaterThanOrEqualTo(3));
     }
+  });
+
+  test('오락기 몸체는 짙은 남보라', () {
+    final p = OfficeScene.standard().props.firstWhere((p) => p.kind == 'arcade');
+    final c = _PathColorCanvas();
+    drawLoungeProp(c, p, pal);
+    expect(c.colors, contains(officeArcadeBody.toARGB32()));
+    expect(c.colors, isNot(contains(0xFF6B4FA0)));
   });
 }

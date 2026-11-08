@@ -101,7 +101,7 @@ void _shelf(Canvas c, OfficeProp p, OfficePalette pal) {
 }
 
 void _arcade(Canvas c, OfficeProp p) {
-  const body = Color(0xFF6B4FA0);
+  const body = officeArcadeBody;
   isoBox(c, p.x, p.y, 0, 0.7, 0.7, 1.6,
       top: shade(body, 20), left: body, right: shade(body, -20));
   final yf = p.y + 0.7;
