@@ -92,4 +92,34 @@ void main() {
     expect(c.bounds!.width, lessThanOrEqualTo(tileW * 0.6));
     expect(c.rounds, greaterThanOrEqualTo(2));
   });
+
+  for (final sc in [1.0, 1.5]) {
+    test('catShape 엎드린 모양 s=$sc', () {
+      final k = catShape(const Offset(100, 100), sc);
+      expect(k.body.width, greaterThanOrEqualTo(k.body.height * 1.6));
+      expect(k.headCenter.dx, lessThan(k.body.center.dx));
+      expect(k.tailTip.dx, greaterThan(k.body.right));
+      expect(k.tailTip.dy, lessThan(k.tailStart.dy));
+      expect(k.ears.length, 2);
+      expect(k.bounds.height, lessThan(k.bounds.width));
+    });
+  }
+
+  test('고양이 화면 사각형은 축구 게임대 · 탁구대와 겹치지 않는다', () {
+    final cat = pick('cat');
+    final r = catShape(iso(cat.x, cat.y, 0), 1).bounds;
+    for (final p in OfficeScene.standard().props) {
+      if (p.kind != 'foosball' && p.kind != 'pingpong') continue;
+      final pts = [
+        for (final x in [p.x, p.x + p.w])
+          for (final y in [p.y, p.y + p.d])
+            for (final z in [0.0, p.h]) iso(x, y, z),
+      ];
+      var q = Rect.fromPoints(pts.first, pts.first);
+      for (final o in pts) {
+        q = q.expandToInclude(Rect.fromPoints(o, o));
+      }
+      expect(r.overlaps(q), isFalse, reason: p.kind);
+    }
+  });
 }
