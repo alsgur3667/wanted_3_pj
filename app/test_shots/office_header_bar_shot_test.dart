@@ -65,7 +65,9 @@ void main() {
   testWidgets('선택 상자 펼침', (tester) async {
     await pump(tester);
     await tester.tap(find.byKey(const Key('office-layout-select')));
-    await tester.pump(const Duration(milliseconds: 400));
-    await expectLater(find.byType(OfficePage), matchesGoldenFile('office_header_bar_open.png'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('B: 위 숫자 카드 + 사무실 + 아래 상세'), findsOneWidget);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('office_header_bar_open.png'));
   });
 }

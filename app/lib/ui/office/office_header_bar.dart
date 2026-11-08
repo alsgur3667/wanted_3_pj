@@ -17,24 +17,23 @@ class OfficeHeaderBar extends StatelessWidget {
     return Container(
       key: const Key('office-header'),
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: c.border)),
+      ),
       child: Row(
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('프로젝트 관측', style: officeKickerStyle(c.muted)),
-              const SizedBox(height: 2),
-              Text(
-                '에이전트 사무실',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: c.text,
-                ),
-              ),
-            ],
+          Text(
+            '에이전트 사무실',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: c.text,
+            ),
           ),
+          const SizedBox(width: 12),
+          Container(width: 1, height: 16, color: c.border),
+          const SizedBox(width: 12),
+          Text('프로젝트 관측', style: officeKickerStyle(c.muted)),
           const Spacer(),
           ListenableBuilder(
             listenable: ctrl.auto,
