@@ -73,25 +73,31 @@ void _plant(Canvas c, OfficeProp p, OfficePalette pal) {
 
 /// 바닥에 앉은 주황 고양이: 몸 · 머리 · 귀 · 꼬리.
 void _cat(Canvas c, OfficeProp p) {
+  const k = 1.7;
   final x = p.x, y = p.y;
-  isoBox(c, x, y, 0, 0.3, 0.22, 0.2,
+  // 앉은 몸: 뒤쪽이 높은 둥근 덩어리처럼 두 상자를 쌓는다.
+  isoBox(c, x, y, 0, 0.26 * k, 0.22 * k, 0.12 * k,
       top: shade(officeCat, 15), left: officeCat, right: shade(officeCat, -20));
-  isoBox(c, x + 0.02, y + 0.2, 0.12, 0.2, 0.16, 0.18,
+  isoBox(c, x + 0.03 * k, y + 0.03 * k, 0.12 * k, 0.2 * k, 0.16 * k, 0.12 * k,
+      top: shade(officeCat, 15), left: officeCat, right: shade(officeCat, -20));
+  // 머리: 앞(화면 아래쪽)으로 내민다.
+  isoBox(c, x + 0.02 * k, y + 0.2 * k, 0.2 * k, 0.2 * k, 0.16 * k, 0.14 * k,
       top: shade(officeCat, 20), left: officeCat, right: shade(officeCat, -20));
-  for (final ex in [x + 0.03, x + 0.15]) {
+  for (final ex in [x + 0.03 * k, x + 0.13 * k]) {
     isoPoly(c, [
-      iso(ex, y + 0.24, 0.30),
-      iso(ex + 0.05, y + 0.24, 0.30),
-      iso(ex + 0.025, y + 0.24, 0.40),
+      iso(ex, y + 0.2 * k, 0.34 * k),
+      iso(ex + 0.06 * k, y + 0.2 * k, 0.34 * k),
+      iso(ex + 0.03 * k, y + 0.2 * k, 0.46 * k),
     ], officeCatDark);
   }
+  // 위로 말린 꼬리.
   isoPoly(c, [
-    iso(x + 0.3, y + 0.04, 0.02),
-    iso(x + 0.45, y + 0.04, 0.02),
-    iso(x + 0.45, y + 0.04, 0.22),
-    iso(x + 0.41, y + 0.04, 0.22),
-    iso(x + 0.41, y + 0.04, 0.06),
-    iso(x + 0.3, y + 0.04, 0.06),
+    iso(x + 0.26 * k, y + 0.04 * k, 0.0),
+    iso(x + 0.42 * k, y + 0.04 * k, 0.0),
+    iso(x + 0.42 * k, y + 0.04 * k, 0.3 * k),
+    iso(x + 0.36 * k, y + 0.04 * k, 0.3 * k),
+    iso(x + 0.36 * k, y + 0.04 * k, 0.08 * k),
+    iso(x + 0.26 * k, y + 0.04 * k, 0.08 * k),
   ], officeCatDark);
 }
 

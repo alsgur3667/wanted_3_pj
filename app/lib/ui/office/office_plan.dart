@@ -231,8 +231,8 @@ class OfficeScene {
       final fby = fy + 0.4;
       add('foosball', fx, fby, fx + 0.8 + fby + 0.4, w: 1.6, d: 0.8);
       solid(fx, fby, 1.6, 0.8, 0.05);
-      add('cat', fx - 0.6, fby + 0.1, (fx - 0.6) + (fby + 0.1));
-      solid(fx - 0.6, fby + 0.1, 0.3, 0.3, 0.0);
+      add('cat', fx - 1.2, fby - 0.2, (fx - 1.2) + (fby - 0.2));
+      solid(fx - 1.2, fby - 0.2, 0.4, 0.4, 0.0);
       final bx = ow - 2.0, by = fy;
       add('booth', bx, by, bx + 0.65 + by + 0.05, extra: {'part': 'back'});
       add('booth', bx, by, bx + 1.3 + by + 0.65 + 0.3, extra: {'part': 'front'});
