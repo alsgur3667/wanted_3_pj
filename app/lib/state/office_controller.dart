@@ -9,6 +9,18 @@ import 'seat_assignment.dart';
 /// 배치 B 탭: all 전체 칩, seated 자리에 앉은 세션 칩만, linked 이슈가 붙은 세션 칩만.
 enum OfficeChipFilter { all, seated, linked }
 
+/// 작업 이력 칸의 기록 선택: current 지금 실행, directions 최근 방향.
+enum OfficeHistorySource { current, directions }
+
+/// 실행 카드 하나. issueCount 는 실행을 열기 전에는 null.
+class HistoryRun {
+  const HistoryRun({required this.id, required this.title, this.at, this.issueCount});
+  final String id;
+  final String title;
+  final String? at;
+  final int? issueCount;
+}
+
 /// 사무실 화면의 상태. run 은 AutomationController 가 읽고, 여기서는 방향 목록과 배치 선택을 더한다.
 class OfficeController extends ChangeNotifier {
   OfficeController(this.auto);
@@ -22,6 +34,120 @@ class OfficeController extends ChangeNotifier {
   /// 선택한 세션의 키(작업이 없는 자리도 고를 수 있다).
   String? selectedKey;
   List<Map<String, dynamic>> directions = [];
+
+  OfficeHistorySource historySource = OfficeHistorySource.current;
+  String? historyRunId;
+  Map<String, dynamic>? historyRun;
+  Map<String, dynamic>? historyIssue;
+  Map<String, dynamic>? historyJob;
+  int _histToken = 0;
+
+  List<HistoryRun> get historyRuns {
+    if (historySource == OfficeHistorySource.current) {
+      final r = auto.run;
+      if (r == null) return const [];
+      return [
+        HistoryRun(
+          id: (r['id'] ?? '').toString(),
+          title: directionTitle ?? '지금 실행',
+          at: r['started_at']?.toString(),
+          issueCount: (r['issues'] as List?)?.length,
+        ),
+      ];
+    }
+    final chunks = ((auto.direction?['chunks'] as List?) ?? const []).whereType<Map>();
+    final text = (auto.direction?['text'] ?? '').toString();
+    return [
+      for (final c in chunks)
+        if (c['run_id'] != null)
+          HistoryRun(
+            id: c['run_id'].toString(),
+            title: '덩어리 ${c['n'] ?? ''} · $text'.trim(),
+            at: c['created_at']?.toString(),
+            issueCount: historyRunId == c['run_id'].toString()
+                ? (historyRun?['issues'] as List?)?.length
+                : null,
+          ),
+    ];
+  }
+
+  List<Map<String, dynamic>> get historyIssues => [
+    for (final e in (historyRun?['issues'] as List? ?? const []))
+      if (e is Map) Map<String, dynamic>.from(e),
+  ];
+
+  void setHistorySource(OfficeHistorySource s) {
+    if (s == historySource) return;
+    historySource = s;
+    _clearHistory();
+    _notify();
+  }
+
+  void _clearHistory() {
+    _histToken++;
+    historyRunId = null;
+    historyRun = null;
+    historyIssue = null;
+    historyJob = null;
+  }
+
+  Future<void> selectRun(String id) async {
+    final token = ++_histToken;
+    historyRunId = id;
+    historyIssue = null;
+    historyJob = null;
+    historyRun = auto.run != null && auto.run!['id']?.toString() == id ? auto.run : null;
+    _notify();
+    if (historyRun != null) return;
+    try {
+      final r = await client.automationRun(id);
+      if (token != _histToken) return;
+      historyRun = r;
+    } on Object {
+      // 읽지 못하면 빈 칸으로 둔다
+    }
+    _notify();
+  }
+
+  Future<void> selectHistoryIssue(Map<String, dynamic> issue) async {
+    final token = ++_histToken;
+    historyIssue = issue;
+    historyJob = null;
+    _notify();
+    final job = issue['job'];
+    if (job == null) return;
+    try {
+      final d = await client.automationJob(job.toString());
+      if (token != _histToken) return;
+      historyJob = d;
+    } on Object {
+      // 요약만 보인다
+    }
+    _notify();
+  }
+
+  Future<void> refreshAll() async {
+    await auto.refresh();
+    await _loadDirections();
+    final id = historyRunId;
+    if (id != null) {
+      try {
+        final r = await client.automationRun(id);
+        if (id == historyRunId) historyRun = r;
+      } on Object {
+        // 앞 값을 둔다
+      }
+    }
+    _reassign();
+    _notify();
+  }
+
+  /// 지금 실행의 보고 글. 실행이 없으면 null.
+  Future<String?> reportText() async {
+    final id = auto.run?['id'];
+    if (id == null) return null;
+    return auto.reportText(id.toString());
+  }
 
   bool _busy = false;
   bool _disposed = false;
@@ -109,6 +235,7 @@ class OfficeController extends ChangeNotifier {
     }
     selectedJob = null;
     selectedKey = null;
+    _clearHistory();
     _seats = SeatAssignment.empty;
   }
 
