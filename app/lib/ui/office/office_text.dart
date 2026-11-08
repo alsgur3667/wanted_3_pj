@@ -3,7 +3,7 @@ import 'package:flutter/painting.dart';
 
 /// 사무실 그림의 모든 글자가 지나는 글꼴 경로.
 const kOfficeFont = 'Malgun Gothic';
-const kOfficeFontFallback = ['Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR'];
+const kOfficeFontFallback = ['Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI Symbol'];
 
 /// 시험이 사무실 그림에 쓰인 글자를 모으는 훅.
 @visibleForTesting

@@ -88,6 +88,25 @@ void main() {
     expect(isoFloorRy(1, th: 64), 2 * isoFloorRy(1));
   });
 
+  test('벽시계 변환은 왼쪽 벽 iso 축을 따라 기울고 원이 타원이 된다', () async {
+    final m = OfficeRoomPainter.clockMatrix();
+    final u = iso(0, 0) - iso(0, 1);
+    expect(m[0], u.dx);
+    expect(m[1], u.dy);
+    expect(m[1], isNot(0));
+    expect(m[1] / m[0], closeTo(u.dy / u.dx, 1e-9));
+    final b = (Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: 0.34)))
+        .transform(m)
+        .getBounds();
+    expect((b.width - b.height).abs(), greaterThan(1));
+    final ink = await inkBounds((c) {
+      c.transform(m);
+      c.drawPath(Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: 0.34)),
+          Paint()..color = const Color(0xFF000000));
+    });
+    expect((ink.width - ink.height).abs(), greaterThan(1));
+  });
+
   test('isoQuadX · isoQuadY · isoLine 을 그려도 예외가 없다', () {
     final rec = PictureRecorder();
     final c = Canvas(rec);

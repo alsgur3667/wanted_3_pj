@@ -104,6 +104,29 @@ void onWall(Canvas canvas, WallSide side, double a, double z,
   canvas.restore();
 }
 
+/// 벽 한 칸(가로 1칸 · 높이 1칸)을 화면으로 옮기는 4×4 행렬(열 우선).
+/// 열 0 = 벽 가로축, 열 1 = 높이축(아래 +).
+Float64List wallMatrix(WallSide side) {
+  final u = side == WallSide.y0 ? iso(1, 0) - iso(0, 0) : iso(0, 0) - iso(0, 1);
+  return Float64List.fromList([
+    u.dx, u.dy, 0, 0, //
+    0, tileH, 0, 0,
+    0, 0, 1, 0,
+    0, 0, 0, 1,
+  ]);
+}
+
+/// 벽 위 그림을 칸 단위로 그린다. 원은 벽 기울기대로 찌그러진다.
+void onWallUnits(Canvas canvas, WallSide side, double a, double z,
+    void Function(Canvas) fn) {
+  final o = side == WallSide.y0 ? iso(a, 0, z) : iso(0, a, z);
+  canvas.save();
+  canvas.translate(o.dx, o.dy);
+  canvas.transform(wallMatrix(side));
+  fn(canvas);
+  canvas.restore();
+}
+
 /// 깊이 정렬용 그릴 거리. depth(x+y) 가 작은 것부터 그린다.
 /// depth 로 정렬할 수 있는 것.
 abstract interface class Depthed {

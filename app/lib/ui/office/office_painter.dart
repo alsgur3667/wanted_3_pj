@@ -1,5 +1,6 @@
 // 원본 office.js(MIT, Copyright (c) 2026 cheoyu)를 참조해 새로 짰다. 라이선스 전문: assets/licenses/office_js_LICENSE.txt
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/widgets.dart';
 
@@ -245,22 +246,7 @@ class OfficeRoomPainter extends CustomPainter {
       isoPoly(c, [P(0, ps.y, 0.95), P(0, ps.y + 0.9, 0.95), P(0, ps.y + 0.9, 1.95), P(0, ps.y, 1.95)],
           ps.color);
       onWall(c, WallSide.x0, ps.y + 0.45, 1.4, (cv) {
-        if (ps.text.endsWith('✓')) {
-          _text(cv, ps.text.substring(0, ps.text.length - 1).trim(), 8, FontWeight.w800,
-              const Color(0xFFFFFFFF),
-              center: true);
-          cv.drawPath(
-              Path()
-                ..moveTo(-4, 6)
-                ..lineTo(-1.5, 9)
-                ..lineTo(4, 3),
-              Paint()
-                ..color = const Color(0xFFFFFFFF)
-                ..style = PaintingStyle.stroke
-                ..strokeWidth = 1.6);
-        } else {
-          _text(cv, ps.text, 8, FontWeight.w800, const Color(0xFFFFFFFF), center: true);
-        }
+        _text(cv, ps.text, 8, FontWeight.w800, const Color(0xFFFFFFFF), center: true);
       });
     }
     _clock(c);
@@ -271,15 +257,15 @@ class OfficeRoomPainter extends CustomPainter {
   void _clock(Canvas c) {
     final p = palette;
     final t = now ?? DateTime(2026, 1, 1, 10, 10);
-    onWall(c, WallSide.x0, 1.0, 1.85, (cv) {
-      cv.drawCircle(Offset.zero, 11, Paint()..color = p.bubble);
-      cv.drawCircle(
-          Offset.zero,
-          11,
+    onWallUnits(c, WallSide.x0, 1.0, 1.85, (cv) {
+      final face = Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: clockRadius));
+      cv.drawPath(face, Paint()..color = p.bubble);
+      cv.drawPath(
+          face,
           Paint()
             ..color = p.trim
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 2);
+            ..strokeWidth = 2 / 32);
       void hand(double ang, double len, double w) {
         cv.drawLine(Offset.zero, Offset(math.sin(ang) * len, -math.cos(ang) * len),
             Paint()
@@ -287,10 +273,16 @@ class OfficeRoomPainter extends CustomPainter {
               ..strokeWidth = w);
       }
 
-      hand(((t.hour % 12) + t.minute / 60) / 12 * math.pi * 2, 5.5, 2);
-      hand(t.minute / 60 * math.pi * 2, 8, 1.4);
+      hand(((t.hour % 12) + t.minute / 60) / 12 * math.pi * 2, 0.17, 2 / 32);
+      hand(t.minute / 60 * math.pi * 2, 0.25, 1.4 / 32);
     });
   }
+
+  /// 벽시계 반지름(칸).
+  static const double clockRadius = 0.34;
+
+  @visibleForTesting
+  static Float64List clockMatrix() => wallMatrix(WallSide.x0);
 
   void _door(Canvas c) {
     final p = palette;
