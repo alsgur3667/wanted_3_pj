@@ -1451,6 +1451,14 @@ def test_인수_시험_파일을_비공개_기록_칸에_둔다(world):
     assert ".job-private" in written and not Path(written).exists()
 
 
+def test_인수_시험이_future_import로_시작해도_돌아간다(world):
+    """실시험 3 #23: 실행기가 앞에 붙인 줄 때문에 from __future__ 가 SyntaxError 가 됐다."""
+    steps, _, _ = make(world, FakeWorker())
+    code = '"""설명."""\nfrom __future__ import annotations\n\ndef test_x() -> None:\n    import sys\n    assert sys.path\n'
+    junit = steps._run_acceptance(code, world["repo"])
+    assert junit.total == 1 and not junit.failed
+
+
 def test_호스트_git은_저장소_훅을_돌리지_않는다(world):
     mark = world["tmp"] / "hooked"
     hook = world["repo"] / ".git" / "hooks" / "pre-push"

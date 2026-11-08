@@ -88,6 +88,25 @@ class Junit:
     details: str = ""    # 실패한 시험의 내용. 시험 코드가 섞여 있어 작업자에게 넘기지 않는다
 
 
+def _insert_head(head: str, code: str) -> str:
+    """실행기가 붙이는 줄을 시험 맨 앞의 문서 문자열 · from __future__ 뒤에 넣는다. 앞에 두면 SyntaxError 다(11/08 #23)."""
+    try:
+        body = ast.parse(code).body
+    except SyntaxError:
+        return head + code
+    end = 0
+    for i, node in enumerate(body):
+        doc = i == 0 and isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
+        if not (doc or (isinstance(node, ast.ImportFrom) and node.module == "__future__")):
+            break
+        end = node.end_lineno or end
+    if not end:
+        return head + code
+    lines = code.splitlines(keepends=True)
+    top = "".join(lines[:end])
+    return top + ("" if top.endswith("\n") else "\n") + head + "".join(lines[end:])
+
+
 CONTENT_KEYS = frozenset({"content", "old_string", "new_string", "edits", "new_source"})     # 파일에 쓰는 내용. 경로 · 명령이 아니다
 
 
@@ -502,7 +521,7 @@ class JobSteps:
                 (suite / "flutter_accept.py").write_text(flutter_tests.HELPER_SOURCE, encoding="utf-8")
                 head += f"_s.path.insert(0, {str(suite)!r})\n_ROOT = {str(folder)!r}\n"
             test = suite / "test_acceptance.py"
-            test.write_text(head + code, encoding="utf-8")
+            test.write_text(_insert_head(head, code), encoding="utf-8")
             xml = secret / "r.xml"
             try:
                 r = run_cmd([sys.executable, "-I", "-B", "-m", "pytest", str(test), "-q", "-p", "no:cacheprovider", "--noconftest", "--rootdir", str(suite),
