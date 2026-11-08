@@ -8,15 +8,24 @@ import '../../state/seat_assignment.dart';
 import '../theme.dart';
 import 'name_tag_painter.dart';
 import 'office_actor_card.dart';
+import 'office_header_bar.dart';
 import 'office_painter.dart';
 import 'office_plan.dart' show OfficeScene;
 import 'office_text.dart' show officeKickerStyle;
 
-/// 사무실 화면. 위 줄에 배치 드롭다운, 방 위에 제목 · 안내 글을 겹친다.
+/// 사무실 화면. 맨 위에 머리줄 · 선택줄, 방 위에 제목 · 안내 글을 겹친다.
 class OfficePage extends StatefulWidget {
-  const OfficePage({super.key, required this.ctrl, this.onOpenIssue});
+  const OfficePage({
+    super.key,
+    required this.ctrl,
+    this.onOpenIssue,
+    this.onOpenDashboard,
+  });
 
   final OfficeController ctrl;
+
+  /// «자동화 대시보드» 링크를 눌렀을 때 자동화 화면을 여는 콜백.
+  final VoidCallback? onOpenDashboard;
 
   /// «작업 이력 · 상세» 를 눌렀을 때 그 이슈의 기록 화면을 여는 콜백.
   final void Function(int number, String job, String title)? onOpenIssue;
@@ -48,97 +57,81 @@ class _OfficePageState extends State<OfficePage> {
       listenable: ctrl,
       builder: (context, _) {
         final b = ctrl.layout == 'b';
-        return Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                key: const Key('office-top-bar'),
-                children: [
-                  const Spacer(),
-                  DropdownButton<String>(
-                    key: const Key('office-layout-dropdown'),
-                    value: b ? 'b' : 'a',
-                    dropdownColor: c.card,
-                    underline: const SizedBox.shrink(),
-                    style: Theme.of(context).textTheme.bodyMedium
-                        ?.copyWith(fontSize: 14, color: c.text),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'a',
-                        child: Text('A: 사무실 + 오른쪽 상황판'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'b',
-                        child: Text('B: 위 숫자 카드 + 사무실 + 아래 상세'),
-                      ),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) ctrl.setLayout(v);
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Expanded(
-                child: b
-                    ? Column(
-                        children: [
-                          Row(
-                            key: const Key('office-stat-cards'),
-                            children: [
-                              for (var i = 0; i < 4; i++)
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            OfficeHeaderBar(
+              ctrl: ctrl,
+              onOpenDashboard: widget.onOpenDashboard,
+            ),
+            OfficeSelectBar(ctrl: ctrl),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: b
+                          ? Column(
+                              children: [
+                                Row(
+                                  key: const Key('office-stat-cards'),
+                                  children: [
+                                    for (var i = 0; i < 4; i++)
+                                      Expanded(
+                                        child: Container(
+                                          height: 64,
+                                          margin: EdgeInsets.only(
+                                            right: i < 3 ? 12 : 0,
+                                          ),
+                                          decoration: _panel(c),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
                                 Expanded(
-                                  child: Container(
-                                    height: 64,
-                                    margin: EdgeInsets.only(
-                                      right: i < 3 ? 12 : 0,
-                                    ),
-                                    decoration: _panel(c),
+                                  child: _Room(
+                                    ctrl: ctrl,
+                                    onOpenIssue: widget.onOpenIssue,
                                   ),
                                 ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          Expanded(
-                            child: _Room(
-                              ctrl: ctrl,
-                              onOpenIssue: widget.onOpenIssue,
+                                const SizedBox(height: 12),
+                                Container(
+                                  key: const Key('office-detail-panel'),
+                                  height: 140,
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: _panel(c),
+                                  child: _heading(c, '상세'),
+                                ),
+                              ],
+                            )
+                          : Row(
+                              children: [
+                                Expanded(
+                                  child: _Room(
+                                    ctrl: ctrl,
+                                    onOpenIssue: widget.onOpenIssue,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Container(
+                                  key: const Key('office-status-panel'),
+                                  width: 320,
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: _panel(c),
+                                  child: _heading(c, '상황판'),
+                                ),
+                              ],
                             ),
-                          ),
-                          const SizedBox(height: 12),
-                          Container(
-                            key: const Key('office-detail-panel'),
-                            height: 140,
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(14),
-                            decoration: _panel(c),
-                            child: _heading(c, '상세'),
-                          ),
-                        ],
-                      )
-                    : Row(
-                        children: [
-                          Expanded(
-                            child: _Room(
-                              ctrl: ctrl,
-                              onOpenIssue: widget.onOpenIssue,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Container(
-                            key: const Key('office-status-panel'),
-                            width: 320,
-                            padding: const EdgeInsets.all(14),
-                            decoration: _panel(c),
-                            child: _heading(c, '상황판'),
-                          ),
-                        ],
-                      ),
+                    ),
+                  ],
+                ),
               ),
-            ],
-          ),
+            ),
+          ],
         );
       },
     );
@@ -187,7 +180,12 @@ class _Room extends StatelessWidget {
             Positioned.fill(
               child: LayoutBuilder(
                 builder: (context, box) {
-                  final painter = _painter(byDesk, standing, scene, ctrl.seats.roleByDesk);
+                  final painter = _painter(
+                    byDesk,
+                    standing,
+                    scene,
+                    ctrl.seats.roleByDesk,
+                  );
                   return GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTapUp: (d) => _tap(

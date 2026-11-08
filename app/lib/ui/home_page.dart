@@ -96,6 +96,7 @@ class _HomePageState extends State<HomePage> {
                         Screen.automation => AutomationPage(ctrl: ctrl.automation),
                         Screen.office => OfficePage(
                           ctrl: ctrl.office,
+                          onOpenDashboard: () => ctrl.show(Screen.automation),
                           onOpenIssue: (n, job, t) {
                             ctrl.automation
                                 .requestOpen(number: n, job: job, title: t);

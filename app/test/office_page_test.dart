@@ -64,7 +64,7 @@ void main() {
     await openHome(tester, host);
     await tester.tap(find.text('사무실'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('office-layout-dropdown')));
+    await tester.tap(find.byKey(const Key('office-layout-select')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('A: 사무실 + 오른쪽 상황판').last);
     await tester.pumpAndSettle();
@@ -101,13 +101,13 @@ void main() {
     await openHome(tester, host);
     await tester.tap(find.text('사무실'));
     await tester.pumpAndSettle();
-    expect(find.text('프로젝트 관측'), findsOneWidget);
+    expect(find.byKey(const Key('office-scene-kicker')), findsOneWidget);
     final kicker = tester.widget<Text>(find.byKey(const Key('office-scene-kicker')));
     expect(kicker.style!.letterSpacing, greaterThan(0));
     expect(find.text('팀이 움직이는 공간'), findsOneWidget);
     expect(find.text('관측 전용 · 이동은 연출'), findsOneWidget);
     expect(
-        find.descendant(of: find.byKey(const Key('office-top-bar')), matching: find.text('사무실')),
+        find.descendant(of: find.byKey(const Key('office-header')), matching: find.text('사무실')),
         findsNothing);
     final room = tester.getRect(find.byKey(const Key('office-room-paint')));
     final top = Rect.fromLTRB(room.left, room.top, room.center.dx, room.center.dy);

@@ -54,6 +54,7 @@ class FakeHost {
   final List<Map<String, dynamic>> bodies = []; // 메시지 · 올리기 · 요약 본문
   bool summaryOn = true;
   String officeLayout = 'a';
+  bool automationDown = false;
   final List<Map<String, dynamic>> officeLayoutPuts = [];
   int pickCount = 0;
   String? rejectMessage; // 있으면 메시지 보내기에 422 와 이 안내로 답한다
@@ -166,6 +167,7 @@ class FakeHost {
           }
           return json({'layout': officeLayout});
         }
+        if (path == '/automation/summary' && automationDown) return http.Response('', 500);
         if (path == '/automation/summary' && automationSummary != null) return json(automationSummary!);
         if (path == '/health') return healthy ? json({'ok': true}) : http.Response('', 500);
         if (path == '/presets') {
