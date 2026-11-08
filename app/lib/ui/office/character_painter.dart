@@ -73,3 +73,9 @@ class SeatedCharacter implements Depthed {
   @override
   double get depth => desk.seat.dx + desk.seat.dy + 0.01;
 }
+
+/// 머리 꼭대기(−38) 바로 위, 이름표를 붙일 자리.
+Offset nameTagAnchor(Offset seat) {
+  final b = iso(seat.dx, seat.dy, 0.34);
+  return Offset(b.dx.roundToDouble(), b.dy.roundToDouble() - 42);
+}
