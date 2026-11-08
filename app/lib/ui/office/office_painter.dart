@@ -208,6 +208,13 @@ class OfficeRoomPainter extends CustomPainter {
         }
       });
     }
+    _clock(c);
+    _door(c);
+  }
+
+  /// 왼쪽 벽 모서리 근처의 둥근 시계.
+  void _clock(Canvas c) {
+    final p = palette;
     final t = now ?? DateTime(2026, 1, 1, 10, 10);
     onWall(c, WallSide.x0, 1.0, 1.85, (cv) {
       cv.drawCircle(Offset.zero, 11, Paint()..color = p.bubble);
@@ -228,6 +235,11 @@ class OfficeRoomPainter extends CustomPainter {
       hand(((t.hour % 12) + t.minute / 60) / 12 * math.pi * 2, 5.5, 2);
       hand(t.minute / 60 * math.pi * 2, 8, 1.4);
     });
+  }
+
+  void _door(Canvas c) {
+    final p = palette;
+    Offset P(double x, double y, double z) => iso(x, y, z);
     final dy = plan.doorY;
     isoPoly(c, [P(0, dy - 0.6, 0), P(0, dy + 0.6, 0), P(0, dy + 0.6, 1.8), P(0, dy - 0.6, 1.8)], p.trim);
     isoPoly(c, [P(0, dy - 0.52, 0), P(0, dy + 0.52, 0), P(0, dy + 0.52, 1.72), P(0, dy - 0.52, 1.72)],
