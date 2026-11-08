@@ -27,8 +27,58 @@ LAUNCH_GRACE_SEC = 60
 DETACHED_PROCESS = 0x00000008
 CREATE_NEW_PROCESS_GROUP = 0x00000200
 CREATE_NO_WINDOW = 0x08000000
+CREATE_BREAKAWAY_FROM_JOB = 0x01000000
 SILENT_SEC = 60
-_popen = subprocess.Popen     # 시험에서 바꿔 끼운다
+
+# 중간 프로세스: 실행기를 띄우고 그 pid 를 알린 뒤 바로 끝난다. 실행기의 부모가 사라지므로
+# 앱이 사라질 때 호스트가 부르는 `taskkill /PID 호스트 /T` 가 실행기에 닿지 않는다(11/08 실제 시험).
+# 작업 개체(job object)에서도 빠져나오기를 시도하고, 그것이 막힌 환경이면 플래그 없이 띄운다.
+_TRAMPOLINE = r"""
+import json, subprocess, sys
+a = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+log = open(a["log"], "ab")
+kw = dict(cwd=a["cwd"], env=a["env"], stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, close_fds=True)
+p = None
+for flags in (a["flags"] | 0x01000000, a["flags"]):
+    try:
+        p = subprocess.Popen(a["cmd"], creationflags=flags, **kw)
+        break
+    except OSError:
+        continue
+if p is None:
+    p = subprocess.Popen(a["cmd"], creationflags=a["flags"], **kw)
+sys.stdout.write(str(p.pid))
+"""
+
+
+class _Spawned:
+    def __init__(self, pid: int):
+        self.pid = pid
+
+
+def _detach(cmd: list[str], cwd: str, env: dict, log: str, creationflags: int) -> _Spawned:
+    if sys.platform != "win32":
+        with open(log, "ab") as out:
+            return _Spawned(subprocess.Popen(cmd, cwd=cwd, env=env, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                             close_fds=True, start_new_session=True).pid)
+    args = json.dumps({"cmd": cmd, "cwd": cwd, "env": env, "log": log, "flags": creationflags}, ensure_ascii=False).encode("utf-8")
+    done = subprocess.run([sys.executable, "-I", "-c", _TRAMPOLINE], input=args, capture_output=True, timeout=60,
+                          creationflags=CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB if _can_breakaway() else CREATE_NO_WINDOW)
+    if done.returncode != 0 or not done.stdout.strip().isdigit():
+        raise RuntimeError(f"실행기를 띄우지 못했다: {done.stderr.decode('utf-8', 'replace')[-300:]}")
+    return _Spawned(int(done.stdout.strip()))
+
+
+def _can_breakaway() -> bool:
+    """작업 개체 밖으로 나가는 플래그가 허용되는지 한 번 시험한다."""
+    try:
+        subprocess.run([sys.executable, "-c", "pass"], capture_output=True, timeout=30, creationflags=CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB)
+        return True
+    except OSError:
+        return False
+
+
+_popen = _detach     # 시험에서 바꿔 끼운다
 
 
 def default_base() -> Path:
@@ -79,13 +129,7 @@ def runner_snapshot(host_dir: Path, base: Path) -> tuple[Path, str]:
 
 def spawn_detached(cmd: list[str], cwd: str | Path, env: dict, log: str | Path) -> int:
     flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW if sys.platform == "win32" else 0
-    out = open(log, "ab")     # noqa: SIM115 — 자식이 물려받는다
-    try:
-        p = _popen(cmd, cwd=str(cwd), env=env, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                             creationflags=flags, close_fds=True, start_new_session=sys.platform != "win32")
-    finally:
-        out.close()
-    return p.pid
+    return _popen(cmd, cwd=str(cwd), env=dict(env), log=str(log), creationflags=flags).pid
 
 
 def _write_launch(direction: Direction, info: dict) -> None:

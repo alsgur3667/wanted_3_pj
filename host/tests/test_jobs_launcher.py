@@ -164,3 +164,30 @@ def test_launched_runner_survives_parent(tmp_path):
         assert _pid_alive(pid)
     finally:
         subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows 프로세스 트리")
+def test_launched_runner_survives_parent_tree_kill(tmp_path):
+    """11/08 실제 시험: 앱이 사라지면 호스트는 taskkill /T 로 자기 트리를 끝낸다(parent_watch.end_this_process). 실행기는 살아 있어야 한다."""
+    marker = tmp_path / "child.pid"
+    child = f"import os, time; open(r'{marker}', 'w').write(str(os.getpid())); time.sleep(30)"
+    parent = textwrap.dedent(f"""
+        import os, subprocess, sys, time
+        sys.path.insert(0, r'{os.getcwd()}')
+        from agent_host.jobs.launcher import spawn_detached
+        spawn_detached([sys.executable, '-c', {child!r}], r'{tmp_path}', dict(os.environ), r'{tmp_path / 'log.txt'}')
+        for _ in range(100):
+            if os.path.exists(r'{marker}') and open(r'{marker}').read():
+                break
+            time.sleep(0.1)
+        subprocess.run(['taskkill', '/PID', str(os.getpid()), '/T', '/F'], capture_output=True)
+        time.sleep(5)
+    """)
+    subprocess.run([sys.executable, "-c", parent], timeout=60)
+    pid = int(marker.read_text())
+    time.sleep(0.5)
+    from agent_host.jobs.records import _pid_alive
+    try:
+        assert _pid_alive(pid)
+    finally:
+        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
