@@ -9,7 +9,6 @@ import 'package:agent_desktop/api/host_client.dart';
 import 'package:agent_desktop/state/automation_controller.dart';
 import 'package:agent_desktop/state/office_controller.dart';
 import 'package:agent_desktop/state/office_model.dart';
-import 'package:agent_desktop/ui/office/character_painter.dart' show nameTagAnchor;
 import 'package:agent_desktop/ui/office/iso.dart';
 import 'package:agent_desktop/ui/office/office_actor_card.dart';
 import 'package:agent_desktop/ui/office/office_page.dart';
