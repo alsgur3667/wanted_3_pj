@@ -46,6 +46,7 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
   @override
   void dispose() {
     _flow.dispose();
+    widget.ctrl.closeJob();
     widget.ctrl.close();
     super.dispose();
   }
