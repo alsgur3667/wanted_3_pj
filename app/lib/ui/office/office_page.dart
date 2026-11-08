@@ -213,9 +213,14 @@ class _Room extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    '자동화 사무실',
+                    '프로젝트 관측',
                     key: const Key('office-scene-kicker'),
-                    style: TextStyle(fontSize: 12, color: c.muted),
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 2.2,
+                      color: c.muted,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(
