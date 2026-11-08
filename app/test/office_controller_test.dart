@@ -42,6 +42,12 @@ class FakeOffice {
         layout = (jsonDecode(r.body) as Map)['layout'] as String;
       }
       body = {'layout': layout};
+    } else if (path == '/automation/jobs/j1') {
+      body = {'job': 'j1', 'title': '성운'};
+    } else if (path == '/automation/jobs/j1/problems') {
+      body = [];
+    } else if (path == '/automation/jobs/j1/tools') {
+      body = {'next': 0, 'rows': [], 'more': false};
     } else {
       return http.Response('{}', 404);
     }
@@ -100,6 +106,37 @@ void main() {
     expect(c.snapshot.counts.running, 1);
     c.close();
     c.dispose();
+    auto.dispose();
+  });
+
+  test('사무실을 닫아도 자동화 화면의 작업 상세는 남는다', () async {
+    final f = FakeOffice();
+    final auto = AutomationController(f.client);
+    final c = OfficeController(auto);
+    await auto.open();
+    await auto.openJob('j1');
+    expect(auto.job, isNotNull);
+    await c.open();
+    c.close();
+    expect(auto.job, isNotNull);
+    f.asked.clear();
+    await auto.refresh();
+    expect(f.asked, contains('/automation/jobs/j1'));
+    c.dispose();
+    auto.close();
+    auto.dispose();
+  });
+
+  test('자동화 화면 하나만 닫으면 작업 상세가 비워진다', () async {
+    final f = FakeOffice();
+    final auto = AutomationController(f.client);
+    await auto.open();
+    await auto.openJob('j1');
+    expect(auto.job, isNotNull);
+    auto.close();
+    expect(auto.job, isNull);
+    expect(auto.tools, isEmpty);
+    expect(auto.problems, isEmpty);
     auto.dispose();
   });
 }

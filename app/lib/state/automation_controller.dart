@@ -69,7 +69,7 @@ class AutomationController extends ChangeNotifier {
 
   void close() {
     if (_watching > 0) _watching--;
-    closeJob();
+    if (_watching == 0) closeJob();
   }
 
   Future<void> refresh() async {
