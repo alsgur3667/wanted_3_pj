@@ -29,7 +29,7 @@ class AutomationController extends ChangeNotifier {
   bool available = false;
   bool disconnected = false;
 
-  bool _watching = false;
+  int _watching = 0; // 보고 있는 화면 수
   String? _jobId;
   int _toolsNext = 0;
   int _jobToken = 0;
@@ -57,7 +57,7 @@ class AutomationController extends ChangeNotifier {
 
   /// 페이지를 열 때
   Future<void> open() async {
-    _watching = true;
+    _watching++;
     await refresh();
     try {
       view = await client.automationView();
@@ -68,7 +68,7 @@ class AutomationController extends ChangeNotifier {
   }
 
   void close() {
-    _watching = false;
+    if (_watching > 0) _watching--;
     closeJob();
   }
 
@@ -79,7 +79,7 @@ class AutomationController extends ChangeNotifier {
       summary = await client.automationSummary();
       available = true;
       disconnected = false;
-      if (_watching) {
+      if (_watching > 0) {
         final latest = summary?['latest'] as String?;
         run = latest == null ? null : await client.automationRun(latest);
         final id = _jobId;

@@ -95,6 +95,12 @@ class HostClient {
   Future<void> automationSetView(String view) async =>
       await _json(_http.put(_u('/automation/view'), headers: _headers, body: jsonEncode({'view': view})));
 
+  Future<String> officeLayout() async =>
+      (await _json(_http.get(_u('/automation/office-layout'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>)['layout'] as String;
+
+  Future<void> setOfficeLayout(String layout) async => await _json(
+      _http.put(_u('/automation/office-layout'), headers: _headers, body: jsonEncode({'layout': layout})).timeout(readTimeout));
+
   // 방향 맡기기(11/08). 기록을 만들고 바꾸면 호스트가 실행기를 띄운다
   Future<Map<String, dynamic>> _post(String path, [Map<String, dynamic>? body]) async =>
       await _json(_http.post(_u(path), headers: {..._headers, 'Content-Type': 'application/json'}, body: jsonEncode(body ?? {}))
