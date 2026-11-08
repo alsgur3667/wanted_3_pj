@@ -58,6 +58,11 @@ class OfficeController extends ChangeNotifier {
 
   OfficeSnapshot get snapshot => OfficeSnapshot.from(auto.run, directions);
 
+  OfficeCounts get counts => snapshot.counts;
+  List<BlockedIssue> get blockedIssues => snapshot.blockedIssues;
+  ({int done, int total}) get progress => snapshot.progress;
+  Map<OfficeRole, String> get roleActivity => snapshot.roleActivity;
+
   Future<void> open() async {
     if (!_open) {
       _open = true;
