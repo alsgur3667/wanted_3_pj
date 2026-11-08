@@ -178,6 +178,8 @@ class OfficeScene {
           // 앞(s) 책상은 칸막이 마지막 조각보다 늦게 그려지도록 +0.1.
           add('deskPod', x, y, x + 0.7 + y + 0.4 + (side == 's' ? 0.1 : 0),
               w: 1.4, d: 0.8, extra: {'pod': p, 'side': side, 'k': k});
+          // 의자는 책상과 따로 그려, 캐릭터가 책상과 의자 사이에 끼어 그려질 수 있게 한다.
+          add('chair', seat.dx, seat.dy, seat.dx + seat.dy - 0.06, extra: {'side': side});
           solid(x, y, 1.4, 0.8, 0.08);
         }
       }

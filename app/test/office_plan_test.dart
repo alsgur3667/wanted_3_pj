@@ -33,14 +33,14 @@ void main() {
     expect(s.grid.blocked(-1, -1), isTrue);
   });
 
-  test('kind 26가지와 조각 수', () {
+  test('kind 27가지와 조각 수', () {
     const kinds = {
       'deskPod', 'panel', 'rack', 'printer', 'plant', 'pingpong', 'vending',
       'foosball', 'booth', 'glassX', 'glassY', 'meetingTable', 'stool',
       'counter', 'coffee', 'sink', 'fridge', 'cooler', 'roundTable',
-      'barStool', 'shelf', 'couch', 'coffeeTable', 'beanbag', 'arcade', 'lamp',
+      'barStool', 'shelf', 'couch', 'coffeeTable', 'beanbag', 'arcade', 'lamp', 'chair',
     };
-    expect(kinds.length, 26);
+    expect(kinds.length, 27);
     expect(s.props.map((p) => p.kind).toSet(), kinds);
     int n(String k) => s.props.where((p) => p.kind == k).length;
     expect(n('panel'), 10);
