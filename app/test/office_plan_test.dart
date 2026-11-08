@@ -90,4 +90,14 @@ void main() {
         isTrue);
     expect(s.props.where((p) => p.kind == 'plant' && p.x > w - 1.5 && p.y < 1.5), isEmpty);
   });
+
+  test('고양이와 축구 게임대 사이에 한 칸 이상 빈다', () {
+    final cat = s.props.firstWhere((p) => p.kind == 'cat');
+    final foos = s.props.firstWhere((p) => p.kind == 'foosball');
+    expect(cat.x, lessThan(foos.x));
+    expect(cat.y, lessThan(foos.y));
+    final gapX = foos.x - (cat.x + cat.w / 2);
+    final gapY = foos.y - (cat.y + cat.d / 2);
+    expect(gapX > gapY ? gapX : gapY, greaterThanOrEqualTo(1.0));
+  });
 }
