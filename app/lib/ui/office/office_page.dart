@@ -1,0 +1,144 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../state/office_controller.dart';
+import '../theme.dart';
+import 'office_painter.dart';
+
+/// 사무실 화면. 위 줄에 배치 드롭다운, 아래에 사무실 그림과 빈 판을 둔다.
+class OfficePage extends StatefulWidget {
+  const OfficePage({super.key, required this.ctrl});
+
+  final OfficeController ctrl;
+
+  @override
+  State<OfficePage> createState() => _OfficePageState();
+}
+
+class _OfficePageState extends State<OfficePage> {
+  @override
+  void initState() {
+    super.initState();
+    unawaited(widget.ctrl.open());
+  }
+
+  @override
+  void dispose() {
+    // 트리가 잠겨 있는 동안 알림을 보내지 않도록 한 박자 늦춘다
+    final ctrl = widget.ctrl;
+    scheduleMicrotask(ctrl.close);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final ctrl = widget.ctrl;
+    return ListenableBuilder(
+      listenable: ctrl,
+      builder: (context, _) {
+        final b = ctrl.layout == 'b';
+        return Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                key: const Key('office-top-bar'),
+                children: [
+                  Text('사무실', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: c.text)),
+                  const Spacer(),
+                  DropdownButton<String>(
+                    key: const Key('office-layout-dropdown'),
+                    value: b ? 'b' : 'a',
+                    dropdownColor: c.card,
+                    underline: const SizedBox.shrink(),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 14, color: c.text),
+                    items: const [
+                      DropdownMenuItem(value: 'a', child: Text('A: 사무실 + 오른쪽 상황판')),
+                      DropdownMenuItem(value: 'b', child: Text('B: 위 숫자 카드 + 사무실 + 아래 상세')),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) ctrl.setLayout(v);
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: b
+                    ? Column(
+                        children: [
+                          Row(
+                            key: const Key('office-stat-cards'),
+                            children: [
+                              for (var i = 0; i < 4; i++)
+                                Expanded(
+                                  child: Container(
+                                    height: 64,
+                                    margin: EdgeInsets.only(right: i < 3 ? 12 : 0),
+                                    decoration: _panel(c),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          const Expanded(child: _Room()),
+                          const SizedBox(height: 12),
+                          Container(
+                            key: const Key('office-detail-panel'),
+                            height: 140,
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(14),
+                            decoration: _panel(c),
+                            child: _heading(c, '상세'),
+                          ),
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          const Expanded(child: _Room()),
+                          const SizedBox(width: 12),
+                          Container(
+                            key: const Key('office-status-panel'),
+                            width: 320,
+                            padding: const EdgeInsets.all(14),
+                            decoration: _panel(c),
+                            child: _heading(c, '상황판'),
+                          ),
+                        ],
+                      ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  BoxDecoration _panel(AppColors c) => BoxDecoration(
+        color: c.sidebar,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: c.border),
+      );
+
+  Widget _heading(AppColors c, String t) => Align(
+      alignment: Alignment.topLeft,
+      child: Text(t, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: c.muted)));
+}
+
+class _Room extends StatelessWidget {
+  const _Room();
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: ColoredBox(
+        color: const Color(0xFF1C1C1A),
+        child: CustomPaint(painter: OfficeRoomPainter(), size: Size.infinite),
+      ),
+    );
+  }
+}
