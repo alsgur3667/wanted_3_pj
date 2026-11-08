@@ -1,5 +1,6 @@
 // 원본 office.js(MIT, Copyright (c) 2026 cheoyu)를 참조해 새로 짰다. 라이선스 전문: assets/licenses/office_js_LICENSE.txt
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui';
 
 import '../iso.dart';
@@ -116,16 +117,75 @@ void _arcade(Canvas c, OfficeProp p) {
   }
 }
 
+/// 갓 꼭짓점 4개. [poleTop] 은 갓 아랫변의 가운데. 화면에서 수평인 사다리꼴.
+/// 순서: 윗변 왼쪽, 윗변 오른쪽, 아랫변 오른쪽, 아랫변 왼쪽.
+List<Offset> lampShadePath(Offset poleTop, double s) {
+  final x = poleTop.dx;
+  final yb = poleTop.dy;
+  final yt = yb - 0.55 * s;
+  return [
+    Offset(x - 0.225 * s, yt),
+    Offset(x + 0.225 * s, yt),
+    Offset(x + 0.45 * s, yb),
+    Offset(x - 0.45 * s, yb),
+  ];
+}
+
+const lampGlowColors = <Color>[
+  Color(0x73E0A860),
+  Color(0x40E0A860),
+  Color(0x1FE0A860),
+  Color(0x14E0A860),
+];
+const lampGlowStops = <double>[0, 0.55, 0.9, 1];
+
+/// 2:1 타원 안에서 가운데가 밝은 방사 그라데이션.
+Paint lampGlowPaint(Rect ellipse) {
+  final cx = ellipse.center.dx;
+  final cy = ellipse.center.dy;
+  final k = ellipse.height / ellipse.width;
+  final m = Float64List.fromList([
+    1, 0, 0, 0, //
+    0, k, 0, 0,
+    0, 0, 1, 0,
+    0, cy * (1 - k), 0, 1,
+  ]);
+  return Paint()
+    ..shader = Gradient.radial(ellipse.center, ellipse.width / 2,
+        lampGlowColors, lampGlowStops, TileMode.clamp, m);
+}
+
+Rect lampGlowRect(OfficeProp p) {
+  final o = iso(p.x, p.y);
+  final rx = isoFloorRx(1.15);
+  final ry = isoFloorRy(1.15);
+  return Rect.fromCenter(center: o, width: rx * 2, height: ry * 2);
+}
+
+void drawLampGlow(Canvas c, OfficeProp p) {
+  final r = lampGlowRect(p);
+  c.drawOval(r, lampGlowPaint(r));
+  c.drawOval(
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = const Color(0x55B07840));
+}
+
 void _lamp(Canvas c, OfficeProp p) {
-  isoFloorEllipse(c, p.x, p.y, 0.8, 0.8, 0, const Color(0x33FFE9B0));
-  const pole = Color(0xFF55555A);
-  isoBox(c, p.x - 0.02, p.y - 0.02, 0, 0.04, 0.04, 1.4,
-      top: shade(pole, 20), left: pole, right: shade(pole, -12));
-  const shadeC = Color(0xFFF3E3C0);
+  const baseC = Color(0xFF3A3A40);
+  const d = 0.14;
   isoPoly(c, [
-    iso(p.x - 0.12, p.y, 1.4),
-    iso(p.x + 0.12, p.y, 1.4),
-    iso(p.x + 0.2, p.y, 1.7),
-    iso(p.x - 0.2, p.y, 1.7),
-  ], shadeC, stroke: shade(shadeC, -30));
+    iso(p.x - d, p.y, 0.03),
+    iso(p.x, p.y - d, 0.03),
+    iso(p.x + d, p.y, 0.03),
+    iso(p.x, p.y + d, 0.03),
+  ], baseC);
+  final poleTop = iso(p.x, p.y, 1.6);
+  isoLine(c, iso(p.x, p.y, 0.03), poleTop, const Color(0xFF55555A), 2.5);
+  const shadeC = Color(0xFFF3E3B5);
+  final pts = lampShadePath(poleTop, 20);
+  isoPoly(c, pts, shadeC);
+  isoLine(c, pts[2], pts[3], shade(shadeC, -45), 1.5);
 }

@@ -11,6 +11,7 @@ import 'office_palette.dart';
 import 'office_text.dart';
 import 'package:agent_desktop/state/office_model.dart' show SeatStatus;
 import 'office_plan.dart';
+import 'props/lounge_props.dart' show drawLampGlow;
 import 'props/props.dart';
 
 export 'office_plan.dart' show OfficePoster, OfficeRoomPlan;
@@ -193,6 +194,9 @@ class OfficeRoomPainter extends CustomPainter {
     canvas.translate(f.translate.dx, f.translate.dy);
     canvas.scale(f.scale);
     _floor(canvas);
+    for (final p in scene.props.where((p) => p.kind == 'lamp')) {
+      drawLampGlow(canvas, p);
+    }
     _walls(canvas);
     _rightWall(canvas);
     _leftWall(canvas);
