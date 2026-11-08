@@ -50,6 +50,22 @@ def test_direction_command_runs_to_done(home, monkeypatch):
     assert Direction.load(home, d.id).data["status"] == "done" and len(world.runs) == 3
 
 
+def test_멈춘_방향을_이어_가면_계획하는_동안에도_진행_중으로_보인다(home, monkeypatch):
+    """11/09 실시험 3: 이어 가기 뒤 총괄이 다음 덩어리를 계획하는 몇 분 동안 상태가 «멈춤»으로 남았다."""
+    d = make(home)
+    d.data["status"] = "stopped"
+    d.save()
+    seen = []
+
+    class Watching(FakeChief):
+        def plan(self, direction, open_issues):
+            seen.append(Direction.load(home, d.id).data["status"])
+            return super().plan(direction, open_issues)
+    fake_deps(monkeypatch, chief=Watching())
+    assert cli.main(["direction", d.id]) == 0
+    assert seen == ["running"]
+
+
 def test_second_runner_exits_without_writing(home, monkeypatch):
     d = make(home)
     fake_deps(monkeypatch)
