@@ -62,7 +62,21 @@ PRIVATE_STEPS = ("acceptance", "arbitrate")    # 인수 시험이 드러나는 �
 TOKEN_KEYS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")
 NOTE_TO_WORKER = 800
 NOTE_TO_ACCEPTANCE = 6000     # 비공개 호출이다. 11/07 #47: 800 자에서 끊겨 시험을 쓴 쪽이 설명을 다 읽지 못했다
-_VERDICT = re.compile(r"^[*`#\s]*(TEST|CODE)\b[*`:\s]*", re.IGNORECASE)
+ZOOM_NOTE = ("zoom/ 은 그림마다 3×3 으로 겹쳐 자르고 키운 조각이다. 이름은 ref-<그림>-<행><열>.png · shot-<그림>-<행><열>.png 이고 행 1 이 위, 열 1 이 왼쪽이다. "
+             "동물 · 소품 · 글자 · 표시처럼 작은 것의 모양 · 자세 · 방향을 적기 전에, 기준 그림과 찍은 그림에서 그것이 든 조각을 열어 확인한다.")
+_VERDICT_LINE = re.compile(r"^[*`#>\s]*([A-Za-z]+)[*`\s]*(?::\s*(.*))?$")
+
+
+def _verdict(text: str, words: tuple[str, ...]) -> tuple[str, str, str] | None:
+    """판정만 있는 첫 줄(«FIX», «**OK**», «CODE: 이유»)을 찾아 (판정, 그 뒤 글, 판정 줄부터의 글)을 돌려준다. 없으면 None.
+    11/09 실시험 3 #58 · #69 · #98: 판정자가 «Status: …» 줄을 먼저 써서, 첫 줄만 보던 읽기가 판정을 놓쳤다.
+    작업자는 시험 이름만 받고 이유 없이 다시 고쳤다. «OK, 읽었다» 처럼 판정 뒤에 다른 말이 붙은 줄은 판정으로 보지 않는다."""
+    lines = (text or "").splitlines()
+    for i, line in enumerate(lines):
+        found = _VERDICT_LINE.match(line)
+        if found and found.group(1).upper() in words:
+            return found.group(1).upper(), "\n".join([found.group(2) or "", *lines[i + 1:]]).strip(), "\n".join(lines[i:]).strip()
+    return None
 # 11/06 데모 앱: 올바른 코드 셋이 모두 포기로 끝났다. 한 시험은 __file__ 로 저장소를 찾았고, 한 시험은 구현이 쓰지 않는 함수를 바꿔치기했다
 ACCEPTANCE_RULES = ("시험 파일은 저장소 밖 임시 폴더에 놓고 돌린다. 현재 폴더(`os.getcwd()`)가 저장소 루트다. `__file__` 로 저장소 위치를 구하지 않는다. "
                     "하위 프로세스는 `cwd=os.getcwd()` 로 띄운다.\n"
@@ -742,10 +756,10 @@ class JobSteps:
             "\n\n한국어로 쓴다. 첫 줄에 OK 또는 FIX 만 쓰고, 다음 줄부터 이유를 써라.")
         r = self._ask_read_only("review", prompt, self.models.judge, "reviewer", REVIEW_TURNS)
         text = (r.text or "").strip()
-        first = text.splitlines()[0].strip().strip("*`#: ").upper() if text else ""
-        if r.ok and first == "OK":
+        found = _verdict(text, ("OK", "FIX"))
+        if r.ok and found and found[0] == "OK":
             return Check(True)
-        return Check(False, f"리뷰 지적: {text[:1200] or r.error}")
+        return Check(False, f"리뷰 지적: {(found[2] if found else text)[:1200] or r.error}")
 
     def look(self, state) -> Check:
         """화면 대조: 이슈에 `## 화면 기준`이 있으면 깨끗한 폴더에서 촬영 시험을 돌리고, 판정자가 기준 그림과 나란히 본다(11/08 실시험 3)."""
@@ -786,6 +800,7 @@ class JobSteps:
             for png in before:
                 shutil.copy2(png, room / "before" / png.name)
         shots = ", ".join(f"shot/{p.name}" for p in sorted(kept.iterdir()))
+        zoomed = screens.zoom_room(room)
         prompt = self._issue_into(Prompt("look", marks=(self._mark,)).fixed(
             "너는 화면 검수자다. 기준 그림과, 이번 커밋을 깨끗한 폴더에서 찍은 그림을 Read 로 직접 열어 나란히 비교한다. 파일은 고치지 않는다.\n"), state).fixed(
             "\n\n이 폴더의 ref/ 는 기준 그림(원본 화면 · 시안)이다: ").data("refs", ", ".join(f"ref/{r}" for r in spec.refs)).fixed(
@@ -793,7 +808,11 @@ class JobSteps:
             # 11/09 실시험 3 #82: 맡은 점은 매번 같음이었는데 이미 있던 이름표 겹침(다른 이슈 몫)으로 세 번 떨어졌다
             "\nbefore/ 는 이 이슈를 시작하기 전 코드로 같은 촬영 시험을 찍은 그림이다: ", when=bool(before)).data(
             "before", ", ".join(f"before/{p.name}" for p in before), when=bool(before)).fixed(
+            "\n" + ZOOM_NOTE, when=zoomed).fixed(
             "\n\n아래 점마다 찍은 그림이 기준 그림과 같은지 본다:\n").data("points", "\n".join(f"- {p}" for p in spec.points)).fixed(
+            # 11/09 실시험 3 #103: 이슈 글이 «기준 그림의 고양이는 엎드려 있다»고 잘못 적었고, 판정자도 그대로 읽고 통과시켰다
+            "\n\n이슈 글이 기준 그림을 설명한 말은 틀릴 수 있다. 기준 그림의 모습은 그림을 열어 직접 확인하고, 이슈 글과 기준 그림이 다르면 기준 그림을 따른다. "
+            "찍은 그림이 이슈 글대로여도 기준 그림과 다르면 FIX 이고, 둘째 줄을 «이슈 글이 기준 그림과 다르다:» 로 시작해 기준 그림의 실제 모습을 쓴다.").fixed(
             "\n\n이 이슈가 맡지 않은 부분(다른 이슈가 만들 소품 등)이 아직 없는 것은 문제 삼지 않는다. "
             "그러나 시점 · 배치 · 그리는 방식이 기준과 다르면 FIX 다. 촬영 시험이 앱이 실제로 쓰는 화면 위젯이 아니라 따로 만든 그림을 찍었으면 FIX 다. ").fixed(
             "before/ 그림에도 이미 있던 문제는 위 점에 들지 않으면 FIX 로 하지 않는다. 그런 문제는 «이미 있던 문제:» 줄에 적는다(덩어리 끝 대조와 총괄이 맡는다). "
@@ -806,10 +825,10 @@ class JobSteps:
         r = self._ask_read_only("look", prompt, self.models.judge, "reviewer", REVIEW_TURNS, cwd=room)
         text = (r.text or "").strip()
         self.records.write_text(f"look-a{self._attempt}.txt", text or r.error)
-        first = text.splitlines()[0].strip().strip("*`#: ").upper() if text else ""
-        if r.ok and first == "OK":
+        found = _verdict(text, ("OK", "FIX"))
+        if r.ok and found and found[0] == "OK":
             return Check(True)
-        return Check(False, f"화면 대조 지적(찍은 그림: shots/a{self._attempt}/): {text[:1500] or r.error}\n"
+        return Check(False, f"화면 대조 지적(찍은 그림: shots/a{self._attempt}/): {(found[2] if found else text)[:1500] or r.error}\n"
                             f"촬영 시험을 직접 돌려 나온 그림을 Read 로 열고 {REF_FOLDER}/ 의 기준 그림과 비교해 고쳐라.")
 
     def _before_shots(self, spec, code: str, env: dict) -> list[Path]:
@@ -922,12 +941,11 @@ class JobSteps:
             "\n\n한국어로 쓴다(11/09 실시험 3 에서 영어로 나왔다). 첫 줄에 OK 또는 FIX 만 쓰고, 다음 줄부터 이유를 써라.")
         r = self._ask_read_only("review", prompt, self.models.designer, "reviewer", REVIEW_TURNS, cwd=folder)
         text = (r.text or "").strip()
-        lines = text.splitlines()
-        first = lines[0].strip().strip("*`#: ").upper() if lines else ""
-        if r.ok and first == "OK":
+        found = _verdict(text, ("OK", "FIX")) if r.ok else None
+        if found and found[0] == "OK":
             code = ""
-        elif r.ok and first == "FIX":
-            code = "\n".join(lines[1:]).strip()[:DETAIL_LIMIT] or "지적했으나 이유를 적지 않았다"
+        elif found:
+            code = found[1][:DETAIL_LIMIT] or "지적했으나 이유를 적지 않았다"
         else:
             code = f"통합 리뷰를 읽지 못했다: {(text or r.error)[:300]}"
         return "\n\n".join(x for x in (code, self.look_whole(folder)) if x)
@@ -971,10 +989,12 @@ class JobSteps:
             shutil.copy2(p, target)
         for name in names.values():
             shutil.copy2(kept / name, room / "shot" / name)
+        zoomed = screens.zoom_room(room)
         prompt = Prompt("look_whole").fixed(
             "너는 화면 검수자다. 여러 이슈를 합친 결과를 실행기가 깨끗한 폴더에서 새로 찍었다. 기준 그림과 찍은 그림을 Read 로 직접 열어 나란히 비교한다. 파일은 고치지 않는다.\n"
             "ref/ 는 사람이 원하는 모습의 기준 그림이다: ").data("refs", ", ".join(f"ref/{p.relative_to(self.refs).as_posix()}" for p in refs)).fixed(
             "\nshot/ 은 찍은 그림이다: ").data("shots", ", ".join(f"shot/{n}" for n in sorted(names.values()))).fixed(
+            "\n" + ZOOM_NOTE, when=zoomed).fixed(
             "\n\n이슈 범위와 상관없이 다른 점을 모두 찾는다. 아직 만들지 않은 부분도 적는다.\n"
             "- 기준 그림에 있는데 찍은 그림에 없는 것(물건 · 동물 · 장식 · 표시)\n"
             "- 기준 그림에 없는데 찍은 그림에 생긴 것(글자 · 표시 · 물건)\n"
@@ -986,12 +1006,11 @@ class JobSteps:
         r = self._ask_read_only("look_whole", prompt, self.models.judge, "reviewer", REVIEW_TURNS, cwd=room)
         text = (r.text or "").strip()
         self.records.write_text(f"look-whole-{sha[:7]}.txt", text or r.error)
-        lines = text.splitlines()
-        first = lines[0].strip().strip("*`#: ").upper() if lines else ""
-        if r.ok and first == "OK":
+        found = _verdict(text, ("OK", "FIX")) if r.ok else None
+        if found and found[0] == "OK":
             seen = ""
-        elif r.ok and first == "FIX":
-            seen = "\n".join(lines[1:]).strip()[:DETAIL_LIMIT] or "다르다고 했으나 이유를 적지 않았다"
+        elif found:
+            seen = found[1][:DETAIL_LIMIT] or "다르다고 했으나 이유를 적지 않았다"
         else:
             seen = f"판정을 읽지 못했다: {(text or r.error)[:300]}"
         body = "\n".join(x for x in (seen, failed) if x)
@@ -1013,10 +1032,10 @@ class JobSteps:
             "한국어로 쓴다. 첫 줄에 TEST 또는 CODE 만 쓰고, 다음 줄부터 이유를 쓴다. 이유에 시험 코드를 옮겨 적지 말고 요구와 동작으로 설명한다.")
         r = self._ask_read_only("arbitrate", prompt, self.models.designer, "designer", self.max_turns)
         text = (r.text or "").strip()
-        found = _VERDICT.match(text) if r.ok else None
-        if not found or found.group(1).upper() != "TEST":
+        found = _verdict(text, ("TEST", "CODE")) if r.ok else None
+        if not found or found[0] != "TEST":
             return None
-        return text[found.end():].strip() or "앞 시험이 구현을 가정했다"
+        return found[1] or "앞 시험이 구현을 가정했다"
 
     def arbitrate(self, state) -> Arbitration:
         """QA 가 걸렸을 때 시험과 코드 중 어느 쪽이 틀렸는지 본다. 작업자 코드가 실패 내용을 꾸며도 얻는 것은 이슈만 보고 다시 쓴 시험뿐이다."""
@@ -1034,11 +1053,11 @@ class JobSteps:
             "한국어로 쓴다. 첫 줄에 TEST 또는 CODE 만 쓰고, 다음 줄부터 이유를 쓴다. 이유에 시험 코드를 옮겨 적지 말고 요구와 동작으로 설명한다.")
         r = self._ask_read_only("arbitrate", prompt, self.models.designer, "designer", self.max_turns)
         text = (r.text or "").strip()
-        found = _VERDICT.match(text) if r.ok else None
+        found = _verdict(text, ("TEST", "CODE")) if r.ok else None
         if not found:
             return Arbitration(note="판정을 알아볼 수 없어 시험을 그대로 둔다")     # 답 글에 살아 있는 시험이 섞일 수 있다. 전문은 비공개 원문에 있다
-        reason = text[found.end():].strip()
-        if found.group(1).upper() == "CODE":
+        reason = found[1]
+        if found[0] == "CODE":
             return Arbitration(feedback=f"{state.get('feedback') or ''}\n판정: {reason[:NOTE_TO_WORKER]}", note=f"코드 쪽 문제: {reason[:NOTE_IN_PR]}")
         hint = f"{ARBITER_HINT}{reason[:NOTE_TO_ACCEPTANCE]}"
         # 작업자 코드를 보고 쓰면 코드에 맞춘 시험이 된다. 고치기 전 코드만 있는 폴더에서 쓴다

@@ -19,6 +19,7 @@ from agent_host.jobs.progress import ProgressLog
 MAX_ATTEMPTS = 3
 MERGE_RETRIES = 1
 LATE_ROUNDS = 2     # 시도를 다 쓴 뒤 처음 걸린 관문에 더 주는 횟수의 합
+GATE_NOTE = 800     # 포기 이유에 붙이는 다른 관문 지적 하나의 길이
 
 
 @dataclass(frozen=True)
@@ -77,6 +78,7 @@ class JobState(TypedDict, total=False):
     failed_gates: list[str]    # 한 번이라도 실패한 관문(test · review · look · qa)
     late_retry: bool # 방금 실패한 관문이 시도를 다 쓴 뒤 처음 실패했다. 한 번 더 고친다
     late_rounds: int # 시도 상한 뒤에 더 준 횟수
+    gate_notes: dict # 관문 이름 → 그 관문의 마지막 실패 지적. 포기 이유에 함께 남긴다
     url: str
 
 
@@ -138,7 +140,8 @@ def build_graph(steps: Steps, checkpointer, max_attempts: int = MAX_ATTEMPTS, lo
                 seen = list(state.get("failed_gates") or [])
                 late = (state.get("attempts", 0) >= max_attempts and name not in seen and state.get("late_rounds", 0) < LATE_ROUNDS)
                 out.update(failed_gates=[*seen, name] if name not in seen else seen, late_retry=late,
-                           late_rounds=state.get("late_rounds", 0) + (1 if late else 0))
+                           late_rounds=state.get("late_rounds", 0) + (1 if late else 0),
+                           gate_notes={**(state.get("gate_notes") or {}), name: (result.detail or "")[:GATE_NOTE]})
             return out
         return node
 
@@ -161,8 +164,13 @@ def build_graph(steps: Steps, checkpointer, max_attempts: int = MAX_ATTEMPTS, lo
         return {"last_ok": False, "feedback": result.detail, "merges": state.get("merges", 0) + 1}
 
     def give_up(state: JobState) -> dict:
-        record("give_up", state, ok=False, note=state.get("feedback") or "")
-        return {"status": "gave_up"}
+        # 11/09 실시험 3 #98: 화면 대조는 «넓혀라», 인수 시험은 «좁혀라»로 반대를 요구했는데 포기 이유에는 마지막 QA 실패만 남았다.
+        # 총괄이 이슈 글의 모순을 보도록 다른 관문의 마지막 지적도 남긴다
+        last = state.get("feedback") or ""
+        others = [note for note in (state.get("gate_notes") or {}).values() if note and note[:200] not in last]
+        feedback = last + ("\n\n다른 관문의 마지막 지적:\n" + "\n".join(f"- {n}" for n in others) if others else "")
+        record("give_up", state, ok=False, note=feedback)
+        return {"status": "gave_up", "feedback": feedback}
 
     def report(state: JobState) -> dict:
         status = "done" if state.get("status") == "running" else state["status"]

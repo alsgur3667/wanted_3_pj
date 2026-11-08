@@ -274,12 +274,13 @@ def test_버리면_작업_폴더와_로컬_브랜치를_지운다(world):
 
 
 def test_리뷰는_첫_줄이_OK일_때만_통과한다(world):
-    for reply in ("OK가 아니다. 구현이 없다", "OK? 아니요\nFIX", "okay... not really"):
+    for i, reply in enumerate(("OK가 아니다. 구현이 없다", "OK? 아니요\nFIX", "okay... not really", "OK, 파일을 읽었다\nFIX\n결함이 있다")):
         w = FakeWorker(review=reply)
-        steps = JobSteps(world["repo"], world["tmp"] / reply[:2], "x", w, Models("h", "h", "h", "h"))
+        steps = JobSteps(world["repo"], world["tmp"] / f"bad{i}", f"x{i}", w, Models("h", "h", "h", "h"))
         steps.prepare({"issue": ISSUE})
         assert steps.review({"issue": ISSUE}).ok is False
-    for reply in ("OK\n좋다", "**OK**\n좋다"):
+    # 11/09 실시험 3 #98: 판정자가 «Status: …» 줄을 먼저 썼다. 판정만 있는 첫 줄을 읽는다
+    for reply in ("OK\n좋다", "**OK**\n좋다", "Status: 파일을 다 읽었다.\n\nOK\n좋다"):
         steps = JobSteps(world["repo"], world["tmp"] / "ok", "y", FakeWorker(review=reply), Models("h", "h", "h", "h"))
         steps.prepare({"issue": ISSUE})
         assert steps.review({"issue": ISSUE}).ok is True
@@ -471,6 +472,15 @@ def test_코드가_틀렸다고_판정하면_이유를_넘기되_시험_코드�
     second = prompts(w, "worker")[1]
     assert "비율을 100 으로 제한하지 않는다는이유" in second and "test_limit" in second
     assert "discount(1000, 150)" not in second
+
+
+def test_판정_앞에_상태_줄이_있어도_판정을_읽는다(world):
+    """11/09 실시험 3 #58 · #69 · #98: 판정자가 «Status: …» 를 먼저 써서 판정을 못 읽고, 작업자는 시험 이름만 받았다."""
+    w = FakeWorker(codes=(HALF, GOOD), arbiter="Status: 코드를 다 읽었다.\n\nCODE\n비율을 100 으로 제한하지 않는다는이유")
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    second = prompts(w, "worker")[1]
+    assert "비율을 100 으로 제한하지 않는다는이유" in second and "Status" not in second
 
 
 def test_판정_답을_알아볼_수_없으면_시험을_바꾸지_않는다(world):
@@ -1853,3 +1863,62 @@ def test_권한_거부_사건의_문자열_message_로_합치기가_터지지_�
     out = _tool_inputs([denied, used])
     assert any("../jobs/x" in o for o in out)     # 막힌 시도도 흔적으로 본다
     assert '{"command": "ls"}' in out
+
+
+def test_화면_판정_앞에_상태_줄이_있어도_판정을_읽는다(world, monkeypatch):
+    _fake_shots(monkeypatch)
+    steps = _look_steps(world, LookWorker("Status: 그림을 다 열었다.\n\nOK\n- 바닥이 마름모 격자다: 같음"))
+    assert steps.look({"issue": SCREEN_ISSUE, "attempts": 1}).ok
+
+
+def test_덩어리_화면_판정_앞에_상태_줄이_있어도_읽는다(world, monkeypatch):
+    _fake_all_shots(monkeypatch)
+    steps = _look_steps(world, ChunkLookWorker("Status: 그림을 다 열었다.\n\nFIX\n- 고양이: 기준은 앉아 있다"))
+    notes = steps.review_integration("#1 이슈", world["repo"], git(world["repo"], "rev-parse", "HEAD"))
+    assert "고양이: 기준은 앉아 있다" in notes and "읽지 못했다" not in notes and "Status" not in notes
+
+
+def test_화면_검수자는_이슈_글이_아니라_기준_그림에서_모습을_확인한다(world, monkeypatch):
+    """11/09 실시험 3 #103: 이슈 글이 «기준 그림의 고양이는 엎드려 있다»고 잘못 적었고, 판정자도 기준 그림을 그렇게 읽고 통과시켰다.
+    실제 기준 그림의 고양이는 꼬리를 세우고 앉아 있다."""
+    _fake_shots(monkeypatch)
+    w = LookWorker("OK")
+    _look_steps(world, w).look({"issue": SCREEN_ISSUE, "attempts": 1})
+    prompt = w.calls[0]["prompt"]
+    assert "틀릴 수 있다" in prompt and "이슈 글이 기준 그림과 다르다:" in prompt
+
+
+def _real_png(path: Path):
+    from PIL import Image
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (120, 80), (40, 40, 60)).save(path)
+    return path
+
+
+def test_화면_검수자는_작은_물건을_보도록_키운_조각을_받는다(world, monkeypatch):
+    from agent_host.jobs import screens
+
+    def run(folder, spec, timeout, flutter=None, env=None):
+        return screens.ShotRun(True, [_real_png(Path(folder) / "app" / "test_shots" / "office.png")], "")
+    monkeypatch.setattr(screens, "run_shots", run)
+    w = LookWorker("OK")
+    steps = _look_steps(world, w)
+    _real_png(world["tmp"] / "refs" / "orig.png")
+    steps.look({"issue": SCREEN_ISSUE, "attempts": 1})
+    call = w.calls[0]
+    assert "zoom/ref-orig-11.png" in call["files"] and "zoom/shot-office-33.png" in call["files"]
+    assert "zoom/" in call["prompt"]
+
+
+def test_덩어리_화면_검수자도_키운_조각을_받는다(world, monkeypatch):
+    from agent_host.jobs import screens
+
+    def run(folder, timeout, flutter=None, env=None):
+        return screens.ShotRun(True, [_real_png(Path(folder) / "app" / "test_shots" / "office.png")], "")
+    monkeypatch.setattr(screens, "run_all_shots", run)
+    w = ChunkLookWorker("OK")
+    steps = _look_steps(world, w)
+    _real_png(world["tmp"] / "refs" / "orig.png")
+    steps.review_integration("#1 이슈", world["repo"], git(world["repo"], "rev-parse", "HEAD"))
+    look = [c for c in w.calls if "화면 검수자" in c["prompt"]][0]
+    assert "zoom/ref-orig-22.png" in look["files"] and "zoom/shot-office-11.png" in look["files"] and "zoom/" in look["prompt"]

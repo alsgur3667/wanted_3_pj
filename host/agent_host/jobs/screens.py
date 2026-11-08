@@ -180,3 +180,47 @@ def shot_rules(spec: ScreenSpec, ref_folder: str) -> str:
         "변수가 없으면 건너뛴다. 안 올리면 글자가 네모로 찍힌다.\n"
         f"- PNG 는 커밋하지 않는다. 실행기가 지우고 새로 찍는다. {SHOT_DIR}/ 는 `flutter test` 기본 폴더 밖이라 프로젝트 시험에 끼지 않는다.\n"
         f"- 구현한 뒤 직접 촬영 시험을 돌려 나온 PNG 를 Read 로 열고, 기준 그림과 비교해 아래 점이 모두 같아질 때까지 고친다:\n{points}\n")
+
+
+# 11/09 실시험 3: 판정자가 기준 그림 속 고양이(가로 45px)의 자세를 덩어리마다 반대로 읽었다(엎드림 ↔ 앉음).
+# 큰 그림 한 장은 판정 모델이 줄여서 보므로, 겹쳐 자른 조각을 키워 작은 물건을 따로 보게 한다
+ZOOM_GRID = 3
+ZOOM_SPAN = 0.4       # 조각 하나가 덮는 가로 · 세로 비율. 이웃 조각과 겹쳐 경계에 걸린 물건도 한 조각에 다 든다
+ZOOM_LONG = 1500      # 키운 조각의 긴 변(px)
+ZOOM_MAX = 3.0
+
+
+def zoom_tiles(src: Path, out_dir: Path, prefix: str) -> list[Path]:
+    """그림을 3×3 으로 겹쳐 잘라 키운 조각을 `<prefix>-<행><열>.png` 로 쓴다(행 1 이 위, 열 1 이 왼쪽). 그림을 열 수 없으면 빈 목록이다."""
+    try:
+        from PIL import Image
+        img = Image.open(src)
+        img.load()
+    except Exception:     # 그림이 아니거나(가짜 · 깨진 파일) Pillow 가 없다. 조각 없이 원래 그림으로 판정한다
+        return []
+    img = img.convert("RGB")
+    w, h = img.size
+    tw, th = max(1, round(w * ZOOM_SPAN)), max(1, round(h * ZOOM_SPAN))
+    scale = max(1.0, min(ZOOM_MAX, ZOOM_LONG / max(tw, th)))
+    step_x, step_y = (w - tw) / (ZOOM_GRID - 1), (h - th) / (ZOOM_GRID - 1)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    made = []
+    for r in range(ZOOM_GRID):
+        for c in range(ZOOM_GRID):
+            x, y = round(c * step_x), round(r * step_y)
+            tile = img.crop((x, y, x + tw, y + th)).resize((round(tw * scale), round(th * scale)), Image.LANCZOS)
+            path = out_dir / f"{prefix}-{r + 1}{c + 1}.png"
+            tile.save(path)
+            made.append(path)
+    return made
+
+
+def zoom_room(room: Path) -> bool:
+    """판정 방의 ref/ 와 shot/ 그림을 조각내 zoom/ 에 둔다. 조각을 하나라도 만들었으면 참이다."""
+    made = False
+    for kind in ("ref", "shot"):
+        for p in sorted((room / kind).rglob("*")) if (room / kind).exists() else []:
+            if p.is_file() and p.suffix.lower() in IMAGE_EXT:
+                name = p.relative_to(room / kind).with_suffix("").as_posix().replace("/", "-")
+                made = bool(zoom_tiles(p, room / "zoom", f"{kind}-{name}")) or made
+    return made

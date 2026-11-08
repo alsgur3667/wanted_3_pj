@@ -320,3 +320,21 @@ def test_화면이_끝까지_다르면_포기한다(make):
     s = LookingSteps(looks=(False,))
     run_job(make(s), "1", "이슈")
     assert s.calls.count("look") == 3 and s.reported == ["gave_up"]
+
+
+def test_포기하면_다른_관문의_마지막_지적도_이유에_남긴다(make):
+    """11/09 실시험 3 #98: 화면 대조는 «카드가 화이트보드를 덮게 넓혀라», 인수 시험은 «오른쪽 338px 를 비워라»로 반대를 요구했다.
+    포기 이유에는 마지막 QA 실패만 남아 총괄이 이슈 글의 모순을 볼 수 없었다."""
+    s = LookingSteps(looks=(True, False, True), qas=(False,))
+    g = make(s)
+    run_job(g, "1", "이슈")
+    st = job_status(g, "1")
+    assert st["status"] == "gave_up"
+    assert st["feedback"].startswith("QA 실패: test_limit") and "화면 대조 지적: 바닥이 평면이다" in st["feedback"]
+
+
+def test_한_관문만_걸려_포기하면_이유는_그_지적뿐이다(make):
+    s = LookingSteps(looks=(False,))
+    g = make(s)
+    run_job(g, "1", "이슈")
+    assert job_status(g, "1")["feedback"] == "화면 대조 지적: 바닥이 평면이다"

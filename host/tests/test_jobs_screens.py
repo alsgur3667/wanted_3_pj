@@ -151,3 +151,36 @@ def test_촬영_시험_파일이_없으면_실패다(tmp_path):
     (tmp_path / "c" / "app" / "test_shots" / "office_shot_test.dart").unlink()
     run = run_shots(tmp_path / "c", parse_screen_spec(ISSUE), timeout=60, flutter=[sys.executable, str(fake)])
     assert not run.ok and not run.pngs and "office_shot_test.dart" in run.output
+
+
+def _png(path: Path, size=(300, 200), mark=None):
+    from PIL import Image
+    img = Image.new("RGB", size, (20, 20, 30))
+    if mark:
+        x0, y0, x1, y1 = mark
+        for x in range(x0, x1):
+            for y in range(y0, y1):
+                img.putpixel((x, y), (255, 0, 0))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(path)
+    return path
+
+
+def test_그림을_겹쳐_자른_3x3_조각으로_키운다(tmp_path):
+    """11/09 실시험 3: 판정자가 기준 그림 속 고양이(45px)의 자세를 두 번 반대로 읽었다. 작은 물건은 키운 조각으로 보게 한다."""
+    from PIL import Image
+    from agent_host.jobs.screens import zoom_tiles
+    src = _png(tmp_path / "orig.png", mark=(270, 180, 290, 195))     # 오른쪽 아래 끝에 빨간 점
+    tiles = zoom_tiles(src, tmp_path / "zoom", "ref-orig")
+    assert [t.name for t in tiles] == [f"ref-orig-{r}{c}.png" for r in (1, 2, 3) for c in (1, 2, 3)]
+    first = Image.open(tiles[0])
+    assert first.width > 300 * 0.4 and first.height > 200 * 0.4     # 자른 조각보다 크게 키웠다
+    red = [t.name for t in tiles if (255, 0, 0) in {c for _, c in Image.open(t).convert("RGB").getcolors(1 << 20)}]
+    assert red == ["ref-orig-33.png"]
+
+
+def test_그림이_아니면_조각을_만들지_않는다(tmp_path):
+    from agent_host.jobs.screens import zoom_tiles
+    bad = tmp_path / "x.png"
+    bad.write_bytes(b"\x89PNG fake")
+    assert zoom_tiles(bad, tmp_path / "zoom", "shot-x") == []

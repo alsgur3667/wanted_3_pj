@@ -113,7 +113,9 @@ def _order_problem(issues: list[dict]) -> str | None:
     return None
 
 
-CHUNK_SHAPE = '{"title": "", "goal": "", "done_when": ""}'
+REASON_LAST = 2000    # 바로 앞 덩어리의 포기 · 막힘 이유 길이
+REASON_OLD = 300
+CHUNK_SHAPE ='{"title": "", "goal": "", "done_when": ""}'
 
 
 def check_plan(plan: Plan, merged_keys: set[str], need_chunks: bool = True) -> str | None:
@@ -258,9 +260,12 @@ class Chief:
             r = c["result"]
             lines.append(f"덩어리 {c['n']} «{c['title']}»: 합침 {r.get('merged', [])} · 포기 {r.get('gave_up', [])} · 막힘 {r.get('blocked', [])} · "
                          f"건너뜀 {[s.get('number') for s in r.get('skipped', [])]}")
+        last = done[-1]["n"] if done else None
         for i in direction.data["issues"]:
             if i.get("state") in ("gave_up", "blocked"):
-                lines.append(f"  #{i.get('number')} {i['title']}: {i.get('state')} — {i.get('reason', '')[:300]}"
+                # 11/09 실시험 3 #98: 300 자에서 잘려 판정 이유도, 반대로 요구한 다른 관문 지적도 총괄에게 가지 않았다
+                limit = REASON_LAST if i.get("chunk") == last else REASON_OLD
+                lines.append(f"  #{i.get('number')} {i['title']}: {i.get('state')} — {i.get('reason', '')[:limit]}"
                              + (" (이미 한 번 다시 쓴 이슈)" if i.get("retry_of") else ""))
         prompt = self._direction_part(Prompt("chief_next", marks=(mark,)).fixed(
             "너는 총괄이다. 방향의 앞 덩어리가 끝났다. 결과를 읽고 다음 덩어리의 이슈를 쓴다. 이 폴더는 지금까지 합친 코드다. 파일은 고치지 않는다.\n"), direction, mark)
@@ -276,6 +281,10 @@ class Chief:
             # 11/09 실시험 3: 원본에 없는 «바닥 역할 글자»를 이슈로 만들었고, 원본의 고양이는 어느 덩어리에도 없었다
             "화면 대조가 찾은 다른 점은 하나도 빠뜨리지 않는다. 이번 덩어리 이슈로 고치거나, 남은 덩어리가 맡을 일이면 그 덩어리의 끝 기준에 넣고 changes 에 적는다. "
             "참고 그림에 없는데 생긴 것은 방향 원문이 요구하지 않으면 지운다.\n"
+            # 11/09 실시험 3 #98 · #103: 이슈 글 안의 수치가 참고 그림과 어긋나 관문끼리 반대를 요구했고, 참고 그림을 거꾸로 설명한 이슈가 그대로 합쳐졌다
+            "포기 이유에 관문끼리 반대로 요구한 기록(예: 화면 대조는 넓히라, 인수 시험은 좁히라)이 있으면 이슈 글 안의 요구가 서로 어긋나거나 참고 그림과 어긋난 것이다. "
+            "참고 그림에 맞춰 요구를 하나로 고쳐 다시 쓴다. 화면 대조가 «이슈 글이 기준 그림과 다르다» 고 했으면 그 이슈 글의 설명을 고친다. "
+            "앞 화면 대조와 이번 화면 대조가 참고 그림을 반대로 설명하면, 이슈 글에 그 모습을 단정해 적지 말고 «참고 그림의 그 자리와 같게» 로 쓴다.\n"
             "방향 원문이 요구하는 결과를 빼야만 하거나, 시도한 결과로 보아 방향대로는 답이 없으면 이슈 대신 switch 에 이유 · 근거(어떤 시도가 어떻게 실패했나) · 대안을 쓴다.\n"
             + ISSUE_RULES + _refs_part(names) +
             "마지막에 JSON 하나만 둔다:\n"

@@ -244,3 +244,19 @@ def test_화면_기준의_그림이_참고_자료에_없으면_다시_묻는다(
 def test_참고_그림이_없으면_screen_을_묻지_않는다(direction):
     plan = Chief(FakeAsk(answer()), "opus").plan(direction, [])
     assert [i["key"] for i in plan.issues] == ["a", "b"]
+
+
+def test_총괄은_앞_덩어리_포기_이유를_자르지_않고_관문끼리_어긋난_요구를_고친다(direction):
+    """11/09 실시험 3 #98: 화면 대조는 «카드가 화이트보드를 덮게 넓혀라», 인수 시험은 «오른쪽 338px 를 비워라»로 반대를 요구했다.
+    총괄은 포기 이유를 300 자까지만 받아 판정 이유도 다 못 읽었다."""
+    long_reason = "시도 3회\nQA 실패: test_fit\n판정: " + "가" * 600 + "\n\n다른 관문의 마지막 지적:\n- 화면 대조 지적: 카드가 화이트보드를 덮게 넓혀라"
+    direction.data["chunks"] = [{"n": 1, "title": "old", "goal": "g", "done_when": "d", "result": {"merged": [], "gave_up": [5]}},
+                                {"n": 2, "title": "t", "goal": "g", "done_when": "d", "result": {"merged": [], "gave_up": [98]}}]
+    direction.data["issues"] = [{"key": "o", "number": 5, "title": "옛 이슈", "state": "gave_up", "chunk": 1, "reason": "옛" + "나" * 600},
+                                {"key": "f", "number": 98, "title": "장면 맞춤", "state": "gave_up", "chunk": 2, "reason": long_reason}]
+    ask = FakeAsk(EMPTY_NEXT)
+    Chief(ask, "opus").next_chunk(direction, "")
+    text = ask.prompts[0].text
+    assert "카드가 화이트보드를 덮게 넓혀라" in text     # 바로 앞 덩어리의 포기 이유는 길게 준다
+    assert "나" * 400 not in text     # 오래된 덩어리는 짧게 둔다
+    assert "관문끼리 반대로 요구" in text and "이슈 글이 기준 그림과 다르다" in text
