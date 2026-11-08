@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'iso.dart';
 import 'office_palette.dart';
 import 'office_plan.dart';
+import 'props/desk_props.dart' show drawDeskRoleLabels;
 import 'props/props.dart';
 
 export 'office_plan.dart' show OfficePoster, OfficeRoomPlan;
@@ -41,6 +42,7 @@ class OfficeRoomPainter extends CustomPainter {
     _walls(canvas);
     _rightWall(canvas);
     _leftWall(canvas);
+    drawDeskRoleLabels(canvas, scene, palette);
     for (final p in drawOrder) {
       drawProp(canvas, p, palette);
     }
