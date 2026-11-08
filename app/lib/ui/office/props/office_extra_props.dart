@@ -71,36 +71,89 @@ void _plant(Canvas c, OfficeProp p, OfficePalette pal) {
   _leaf(c, Offset(b.dx, b.dy - 20 * k), 0, 10 * k, 20 * k, shade(pal.plant, 22));
 }
 
-/// 바닥에 앉은 작은 주황 고양이: 그림자 · 말린 꼬리 · 둥근 몸 · 머리 · 세모 귀.
-void _cat(Canvas c, OfficeProp p) {
-  final b = iso(p.x, p.y, 0);
-  c.drawOval(Rect.fromCenter(center: b.translate(0, 1), width: 16, height: 5),
-      Paint()..color = const Color(0x55000000));
+/// 고양이 도형 묶음. 화면 좌표(픽셀)이며 Canvas 와 무관하다.
+class CatShape {
+  final Rect shadow, body;
+  final Offset headCenter;
+  final double headR;
+  final List<Path> ears;
+  final Path tail;
+  final Offset tailStart, tailTip;
+  final double tailWidth;
+  final Rect bounds;
+  const CatShape({
+    required this.shadow,
+    required this.body,
+    required this.headCenter,
+    required this.headR,
+    required this.ears,
+    required this.tail,
+    required this.tailStart,
+    required this.tailTip,
+    required this.tailWidth,
+    required this.bounds,
+  });
+}
+
+/// 몸을 낮추고 엎드린 고양이 도형. [foot] 은 발 위치, [s] 는 크기 배율.
+CatShape catShape(Offset foot, double s) {
+  final shadow = Rect.fromCenter(center: foot.translate(0, s), width: 22 * s, height: 5 * s);
+  final body = Rect.fromCenter(center: foot.translate(1 * s, -4 * s), width: 16 * s, height: 8 * s);
+  final headCenter = Offset(body.left + 1 * s, body.top + 2 * s);
+  final headR = 4 * s;
+  final ears = <Path>[
+    for (final k in [-1.0, 1.0])
+      Path()
+        ..moveTo(headCenter.dx + k * 2.5 * s - 1.8 * s, headCenter.dy - headR * 0.8)
+        ..lineTo(headCenter.dx + k * 2.5 * s, headCenter.dy - headR - 3 * s)
+        ..lineTo(headCenter.dx + k * 2.5 * s + 1.8 * s, headCenter.dy - headR * 0.8)
+        ..close(),
+  ];
+  final tailStart = Offset(body.right - 1 * s, body.center.dy + 1 * s);
+  final tailTip = tailStart.translate(7 * s, -2.5 * s);
   final tail = Path()
-    ..moveTo(b.dx + 4, b.dy - 1)
-    ..cubicTo(b.dx + 13, b.dy - 1, b.dx + 13, b.dy - 10, b.dx + 8, b.dy - 9);
+    ..moveTo(tailStart.dx, tailStart.dy)
+    ..cubicTo(tailStart.dx + 3 * s, tailStart.dy + 1.5 * s, tailStart.dx + 5 * s,
+        tailStart.dy + 1 * s, tailTip.dx, tailTip.dy);
+  const tailWidth = 2.5;
+  var bounds = shadow.expandToInclude(body);
+  bounds = bounds.expandToInclude(Rect.fromCircle(center: headCenter, radius: headR));
+  for (final e in ears) {
+    bounds = bounds.expandToInclude(e.getBounds());
+  }
+  bounds = bounds.expandToInclude(Rect.fromCenter(
+      center: tailTip, width: tailWidth * s, height: tailWidth * s));
+  return CatShape(
+    shadow: shadow,
+    body: body,
+    headCenter: headCenter,
+    headR: headR,
+    ears: ears,
+    tail: tail,
+    tailStart: tailStart,
+    tailTip: tailTip,
+    tailWidth: tailWidth * s,
+    bounds: bounds,
+  );
+}
+
+/// 바닥에 엎드린 작은 주황 고양이: 그림자 · 옆으로 뻗은 꼬리 · 가로로 긴 몸 · 머리 · 세모 귀.
+void _cat(Canvas c, OfficeProp p) {
+  final k = catShape(iso(p.x, p.y, 0), 1);
+  c.drawOval(k.shadow, Paint()..color = const Color(0x55000000));
   c.drawPath(
-      tail,
+      k.tail,
       Paint()
         ..color = officeCatDark
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
+        ..strokeWidth = k.tailWidth
         ..strokeCap = StrokeCap.round);
-  c.drawOval(Rect.fromCenter(center: b.translate(0, -6), width: 13, height: 12),
-      Paint()..color = officeCat);
-  c.drawOval(Rect.fromCenter(center: b.translate(0, -4), width: 6, height: 6),
-      Paint()..color = shade(officeCat, 25));
-  final head = b.translate(-1, -14);
-  c.drawCircle(head, 4.5, Paint()..color = officeCat);
-  for (final s in [-1.0, 1.0]) {
-    final ex = head.dx + s * 2.6;
-    c.drawPath(
-        Path()
-          ..moveTo(ex - 2, head.dy - 2)
-          ..lineTo(ex + s * 0.5, head.dy - 7.5)
-          ..lineTo(ex + 2, head.dy - 2)
-          ..close(),
-        Paint()..color = officeCatDark);
+  c.drawOval(k.body, Paint()..color = officeCat);
+  c.drawOval(Rect.fromLTRB(k.body.left + 1, k.body.center.dy + 1, k.body.right - 1, k.body.bottom),
+      Paint()..color = officeCatDark);
+  c.drawCircle(k.headCenter, k.headR, Paint()..color = officeCat);
+  for (final e in k.ears) {
+    c.drawPath(e, Paint()..color = officeCatDark);
   }
 }
 

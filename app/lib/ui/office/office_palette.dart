@@ -1,8 +1,8 @@
 // 원본 office.js(MIT, Copyright (c) 2026 cheoyu)를 참조해 새로 짰다. 라이선스 전문: assets/licenses/office_js_LICENSE.txt
 import 'dart:ui';
 
-const officeCat = Color(0xFFE0913C);
-const officeCatDark = Color(0xFFB8631F);
+const officeCat = Color(0xFFE0A050);
+const officeCatDark = Color(0xFFB87A34);
 const officeCushion = Color(0xFFE07B4F);
 const officeRackLed = Color(0xFF8A5A30);
 const officeArcadeBody = Color(0xFF2E2350);
