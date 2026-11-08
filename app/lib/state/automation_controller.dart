@@ -55,6 +55,9 @@ class AutomationController extends ChangeNotifier {
     _timer = Timer(nextDelay, _tick);
   }
 
+  @visibleForTesting
+  int get watching => _watching;
+
   /// 페이지를 열 때
   Future<void> open() async {
     _watching++;

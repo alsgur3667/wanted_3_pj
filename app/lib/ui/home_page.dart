@@ -13,6 +13,7 @@ import 'composer.dart';
 import 'demo_panel.dart';
 import 'files_view.dart';
 import 'home_view.dart';
+import 'office/office_page.dart';
 import 'project_dialog.dart';
 import 'theme.dart';
 import 'tool_dialog.dart';
@@ -93,6 +94,7 @@ class _HomePageState extends State<HomePage> {
                         Screen.home => HomeView(ctrl: ctrl, onSettings: _settings),
                         Screen.files => FilesView(ctrl: ctrl),
                         Screen.automation => AutomationPage(ctrl: ctrl.automation),
+                        Screen.office => OfficePage(ctrl: ctrl.office),
                         Screen.agents => PanelPage(
                           title: '에이전트',
                           child: AgentListCard(
@@ -319,6 +321,18 @@ class _SidebarState extends State<_Sidebar> {
                           : auto.waiting > 0
                           ? Text('확인', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: c.accent))
                           : null,
+                    );
+                  },
+                ),
+                ListenableBuilder(
+                  listenable: ctrl.automation,
+                  builder: (context, _) {
+                    if (!ctrl.automation.available) return const SizedBox.shrink();
+                    return _NavTile(
+                      icon: Icons.apartment_outlined,
+                      label: '사무실',
+                      selected: ctrl.view == Screen.office,
+                      onTap: () => ctrl.show(Screen.office),
                     );
                   },
                 ),
