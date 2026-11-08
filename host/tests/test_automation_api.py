@@ -112,6 +112,26 @@ def test_없는_보기는_거절한다(tmp_path, home):
     assert _client(tmp_path).put("/automation/view", headers=H, json={"view": "c"}).status_code == 422
 
 
+def test_배치를_기억한다(tmp_path, home):
+    c = _client(tmp_path)
+    assert c.get("/automation/office-layout", headers=H).json() == {"layout": "a"}
+    assert c.put("/automation/office-layout", headers=H, json={"layout": "b"}).status_code == 200
+    assert c.get("/automation/office-layout", headers=H).json() == {"layout": "b"}
+
+
+def test_없는_배치는_거절한다(tmp_path, home):
+    r = _client(tmp_path).put("/automation/office-layout", headers=H, json={"layout": "c"})
+    assert r.status_code == 422
+
+
+def test_배치는_보기를_바꾸지_않는다(tmp_path, home):
+    c = _client(tmp_path)
+    c.put("/automation/office-layout", headers=H, json={"layout": "b"})
+    assert c.get("/automation/view", headers=H).json() == {"view": "a"}
+    c.put("/automation/view", headers=H, json={"view": "ab"})
+    assert c.get("/automation/office-layout", headers=H).json() == {"layout": "b"}
+
+
 def test_기록이_없어도_빈_값이다(tmp_path, monkeypatch):
     monkeypatch.setenv("AGENT_JOBS_DIR", str(tmp_path / "없음"))
     c = _client(tmp_path)
