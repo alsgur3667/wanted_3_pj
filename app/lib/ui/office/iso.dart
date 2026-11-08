@@ -1,4 +1,5 @@
 // 원본 office.js(MIT, Copyright (c) 2026 cheoyu)를 참조해 새로 짰다. 라이선스 전문: assets/licenses/office_js_LICENSE.txt
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
 
@@ -36,6 +37,45 @@ void isoBox(Canvas canvas, double x, double y, double z, double w, double d,
       [iso(x + w, y, z), iso(x + w, y + d, z), iso(x + w, y + d, z + h), iso(x + w, y, z + h)], right);
   isoPoly(canvas,
       [iso(x, y, z + h), iso(x + w, y, z + h), iso(x + w, y + d, z + h), iso(x, y + d, z + h)], top);
+}
+
+/// 바닥 반지름 [r] 칸이 화면에서 갖는 가로 반지름(px).
+double isoFloorRx(double r, {double tw = tileW}) => r * tw / math.sqrt2;
+
+/// 바닥 반지름 [r] 칸이 화면에서 갖는 세로 반지름(px).
+double isoFloorRy(double r, {double th = tileH}) => r * th / math.sqrt2;
+
+/// 높이 [z] 에 깔린 바닥 타원. 반지름 [rx] · [ry] 는 칸 단위.
+void isoFloorEllipse(Canvas canvas, double cx, double cy, double rx, double ry,
+    double z, Color color,
+    {double tw = tileW, double th = tileH}) {
+  final o = iso(cx, cy, z);
+  canvas.drawOval(
+      Rect.fromCenter(
+          center: o,
+          width: 2 * isoFloorRx(rx, tw: tw),
+          height: 2 * isoFloorRy(ry, th: th)),
+      Paint()..color = color);
+}
+
+/// y 가 고정인 세로 면.
+void isoQuadY(Canvas canvas, double y, double x0, double x1, double z0,
+    double z1, Color color) {
+  isoPoly(canvas,
+      [iso(x0, y, z0), iso(x1, y, z0), iso(x1, y, z1), iso(x0, y, z1)], color);
+}
+
+/// x 가 고정인 세로 면.
+void isoQuadX(Canvas canvas, double x, double y0, double y1, double z0,
+    double z1, Color color) {
+  isoPoly(canvas,
+      [iso(x, y0, z0), iso(x, y1, z0), iso(x, y1, z1), iso(x, y0, z1)], color);
+}
+
+/// 화면 좌표 두 점을 잇는 선.
+void isoLine(Canvas canvas, Offset a, Offset b, Color color,
+    [double width = 1]) {
+  canvas.drawLine(a, b, Paint()..color = color..strokeWidth = width);
 }
 
 /// RGB 에 [amt] 를 더하고 0–255 로 자른다.
