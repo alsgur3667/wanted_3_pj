@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../state/office_controller.dart';
+import '../../state/office_model.dart';
 import '../theme.dart';
+import 'name_tag_painter.dart';
 import 'office_painter.dart';
 
 /// 사무실 화면. 위 줄에 배치 드롭다운, 아래에 사무실 그림과 빈 판을 둔다.
@@ -84,7 +86,7 @@ class _OfficePageState extends State<OfficePage> {
                             ],
                           ),
                           const SizedBox(height: 12),
-                          const Expanded(child: _Room()),
+                          Expanded(child: _Room(ctrl: ctrl)),
                           const SizedBox(height: 12),
                           Container(
                             key: const Key('office-detail-panel'),
@@ -98,7 +100,7 @@ class _OfficePageState extends State<OfficePage> {
                       )
                     : Row(
                         children: [
-                          const Expanded(child: _Room()),
+                          Expanded(child: _Room(ctrl: ctrl)),
                           const SizedBox(width: 12),
                           Container(
                             key: const Key('office-status-panel'),
@@ -129,15 +131,32 @@ class _OfficePageState extends State<OfficePage> {
 }
 
 class _Room extends StatelessWidget {
-  const _Room();
+  const _Room({required this.ctrl});
+
+  final OfficeController ctrl;
 
   @override
   Widget build(BuildContext context) {
+    final byDesk = ctrl.seats.byDesk;
+    final scene = ctrl.scene;
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
       child: ColoredBox(
         color: const Color(0xFF1C1C1A),
-        child: CustomPaint(painter: OfficeRoomPainter(), size: Size.infinite),
+        child: CustomPaint(
+          key: const Key('office-room-paint'),
+          painter: OfficeRoomPainter(
+            scene: scene,
+            occupants: {for (final e in byDesk.entries) e.key: appearanceOf(e.value.sessionKey)},
+            tags: {
+              for (final e in byDesk.entries)
+                e.key: OfficeNameTag(
+                    nameTagText(e.value.status, scene.desks[e.key].role, e.value.number), e.value.status)
+            },
+            sessionKeys: {for (final e in byDesk.entries) e.key: e.value.sessionKey},
+          ),
+          size: Size.infinite,
+        ),
       ),
     );
   }
