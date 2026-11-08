@@ -1,0 +1,43 @@
+import 'dart:ui';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:agent_desktop/ui/office/office_palette.dart';
+import 'package:agent_desktop/ui/office/office_plan.dart';
+import 'package:agent_desktop/ui/office/props/office_extra_props.dart';
+
+class _CountCanvas implements Canvas {
+  int paths = 0;
+  @override
+  void drawPath(Path path, Paint paint) => paths++;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+void main() {
+  final props = OfficeScene.standard().props;
+  OfficeProp pick(String kind) => props.firstWhere((p) => p.kind == kind);
+  const pal = OfficePalette.dark;
+
+  test('rack · printer · plant 은 true, 다른 kind 는 false', () {
+    for (final k in ['rack', 'printer', 'plant']) {
+      expect(drawOfficeExtraProp(_CountCanvas(), pick(k), pal), isTrue, reason: k);
+    }
+    expect(drawOfficeExtraProp(_CountCanvas(), const OfficeProp('sofa', 1, 1, depth: 2), pal), isFalse);
+    expect(drawOfficeExtraProp(_CountCanvas(), const OfficeProp('deskPod', 1, 1, depth: 2), pal), isFalse);
+  });
+
+  test('kind 마다 다각형이 3개 이상', () {
+    for (final k in ['rack', 'printer', 'plant']) {
+      final c = _CountCanvas();
+      drawOfficeExtraProp(c, pick(k), pal);
+      expect(c.paths, greaterThanOrEqualTo(3), reason: k);
+    }
+  });
+
+  test('실제 Canvas 로 그려도 예외가 없다', () {
+    final canvas = Canvas(PictureRecorder());
+    for (final k in ['rack', 'printer', 'plant']) {
+      drawOfficeExtraProp(canvas, pick(k), pal);
+    }
+  });
+}
