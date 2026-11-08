@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -7,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:agent_desktop/ui/office/office_painter.dart';
 import 'package:agent_desktop/ui/office/props/lounge_props.dart';
+import 'package:agent_desktop/ui/office/iso.dart';
 
 void main() {
   setUpAll(() async {
@@ -69,7 +71,8 @@ void main() {
 
       double lum(List<double> c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
       final inner = px(center + Offset(-0.35 * rx, 0.2 * ry));
-      final outer = px(Offset(center.dx - rx - 20, center.dy + 0.2 * ry));
+      // 타원 밖이면서 바닥 위인 점: 바닥 좌표로 뒤쪽(y 감소)으로 1.7칸.
+      final outer = px(toPx(iso(lamp.x, lamp.y - 1.7)) + Offset(0, 0.2 * ry));
       expect(lum(inner) - lum(outer), greaterThanOrEqualTo(12));
 
       double dist(List<double> c) {
@@ -81,8 +84,11 @@ void main() {
         return s;
       }
 
-      final rim = px(Offset(center.dx - rx, center.dy));
-      final inside = px(Offset(center.dx - rx + 6, center.dy));
+      // 둘레 위(왼쪽 위, 바닥 안쪽)와 그 안쪽 6px.
+      const a = -2.6; // 라디안
+      final ux = math.cos(a), uy = math.sin(a);
+      final rim = px(Offset(center.dx + rx * ux, center.dy + ry * uy));
+      final inside = px(Offset(center.dx + rx * ux + 6, center.dy + ry * uy + 3));
       expect(dist(rim), lessThan(dist(inside)));
     });
     expect(out.existsSync() && out.lengthSync() > 0, isTrue);

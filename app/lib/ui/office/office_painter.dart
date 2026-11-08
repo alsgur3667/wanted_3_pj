@@ -194,9 +194,18 @@ class OfficeRoomPainter extends CustomPainter {
     canvas.translate(f.translate.dx, f.translate.dy);
     canvas.scale(f.scale);
     _floor(canvas);
+    canvas.save();
+    canvas.clipPath(Path()
+      ..addPolygon([
+        iso(0, 0),
+        iso(plan.w, 0),
+        iso(plan.w, plan.d),
+        iso(0, plan.d),
+      ], true));
     for (final p in scene.props.where((p) => p.kind == 'lamp')) {
       drawLampGlow(canvas, p);
     }
+    canvas.restore();
     _walls(canvas);
     _rightWall(canvas);
     _leftWall(canvas);
