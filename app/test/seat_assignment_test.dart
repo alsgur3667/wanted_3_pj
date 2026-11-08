@@ -1,0 +1,115 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:agent_desktop/state/office_model.dart';
+import 'package:agent_desktop/state/seat_assignment.dart';
+import 'package:agent_desktop/ui/office/office_plan.dart';
+
+Map<String, dynamic> issue(int n, String state,
+        {String? step, Map<String, dynamic> extra = const {}}) =>
+    {
+      'number': n,
+      'job': 'j$n',
+      'title': '이슈 $n',
+      'state': state,
+      'now': '',
+      'current': step == null ? null : {'step': step},
+      'done_steps': [],
+      'elsewhere': false,
+      ...extra,
+    };
+
+OfficeScene makeScene() => OfficeScene(
+      OfficeRoomPlan.standard(),
+      OfficeGrid(1, 1),
+      const [],
+      [
+        for (final r in OfficeRole.values)
+          if (r == OfficeRole.worker)
+            for (var i = 0; i < 3; i++)
+              OfficeDesk(r, i.toDouble(), 0, 's', Offset.zero)
+          else
+            OfficeDesk(r, 0, 0, 's', Offset.zero),
+      ],
+      Offset.zero,
+    );
+
+void main() {
+  final scene = makeScene();
+  OfficeSnapshot snap(List<Map<String, dynamic>> issues) =>
+      OfficeSnapshot.from({'alive': true, 'issues': issues}, []);
+
+  test('역할 책상에만 앉는다', () {
+    final r = assignSeats(
+        snap([
+          issue(1, 'running', step: 'work'),
+          issue(2, 'running', step: 'work'),
+          issue(3, 'blocked'),
+          issue(4, 'running', step: 'review'),
+        ]),
+        scene);
+    expect(r.byDesk.length, 4);
+    expect(r.overflow, isEmpty);
+    final roles = r.byDesk.keys.map((i) => scene.desks[i].role).toList();
+    expect(roles.where((x) => x == OfficeRole.worker).length, 3);
+    expect(roles.where((x) => x == OfficeRole.reviewer).length, 1);
+  });
+
+  test('남은 세션은 자리를 지키고 새 세션은 빈 자리에 앉는다', () {
+    final a = assignSeats(
+        snap([
+          issue(1, 'running', step: 'work'),
+          issue(2, 'running', step: 'work'),
+          issue(3, 'running', step: 'work'),
+        ]),
+        scene);
+    final b = assignSeats(
+        snap([
+          issue(1, 'running', step: 'work'),
+          issue(2, 'done'),
+          issue(3, 'running', step: 'work'),
+          issue(9, 'running', step: 'work'),
+        ]),
+        scene,
+        previous: a.keyToDesk);
+    expect(b.keyToDesk['j1:work'], a.keyToDesk['j1:work']);
+    expect(b.keyToDesk['j3:work'], a.keyToDesk['j3:work']);
+    expect(b.keyToDesk['j9:work'], a.keyToDesk['j2:work']);
+  });
+
+  test('자리보다 세션이 많으면 overflow', () {
+    final r = assignSeats(
+        snap([for (var i = 1; i <= 4; i++) issue(i, 'running', step: 'work')]),
+        scene);
+    expect(r.byDesk.length, 3);
+    expect(r.overflow.length, 1);
+  });
+
+  test('자료가 없거나 run 이 살아 있지 않으면 비어 있다', () {
+    expect(assignSeats(OfficeSnapshot.from(null, []), scene).byDesk, isEmpty);
+    final dead = OfficeSnapshot.from({
+      'alive': false,
+      'issues': [issue(1, 'running', step: 'work')]
+    }, []);
+    expect(assignSeats(dead, scene).byDesk, isEmpty);
+  });
+
+  test('appearanceOf 는 안정되고 퍼진다', () {
+    expect(appearanceOf('j1:work'), appearanceOf('j1:work'));
+    final vals = {for (var i = 0; i < 20; i++) appearanceOf('j$i:work')};
+    expect(vals.length, greaterThanOrEqualTo(3));
+    for (final v in vals) {
+      expect(v,
+          inInclusiveRange(0, kBodyVariants * kHairVariants * kOutfitVariants - 1));
+    }
+  });
+
+  test('세션 키: id 우선, 없으면 job:step', () {
+    String keyOf(Map<String, dynamic> i) =>
+        snap([i]).seats.values.expand((l) => l).single.sessionKey;
+    expect(
+        keyOf(issue(1, 'running', step: 'work', extra: {'session_id': 'abc'})),
+        'abc');
+    expect(keyOf(issue(1, 'running', step: 'work')), 'j1:work');
+    expect(keyOf(issue(1, 'running', step: 'review')), 'j1:review');
+  });
+}

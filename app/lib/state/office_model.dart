@@ -1,4 +1,5 @@
 // 사무실 화면용 순수 모델. Flutter 에 의존하지 않는다.
+import 'dart:convert';
 
 const String limitWaitText = '사용 한도가 풀리기를 기다리는 중';
 
@@ -44,12 +45,35 @@ class Seat {
     required this.title,
     required this.status,
     this.now = '',
+    this.sessionKey = '',
   });
   final String? job;
   final int? number;
   final String title;
   final SeatStatus status;
   final String now;
+  final String sessionKey;
+}
+
+String _sessionKeyOf(Map<String, dynamic> e, String? step) {
+  for (final k in const ['session_id', 'session']) {
+    final v = e[k];
+    if (v != null && v.toString().isNotEmpty) return v.toString();
+  }
+  return '${e['job']}:${step ?? ''}';
+}
+
+const int kBodyVariants = 4;
+const int kHairVariants = 4;
+const int kOutfitVariants = 6;
+
+/// 세션 키로 정한 겉모습 번호. 0 <= 값 < 몸 × 머리 × 옷. 32비트 FNV-1a.
+int appearanceOf(String sessionKey) {
+  var h = 0x811C9DC5;
+  for (final b in utf8.encode(sessionKey)) {
+    h = ((h ^ b) * 0x01000193) & 0xFFFFFFFF;
+  }
+  return h % (kBodyVariants * kHairVariants * kOutfitVariants);
 }
 
 class OfficeCounts {
@@ -121,6 +145,7 @@ class OfficeSnapshot {
         title: (e['title'] ?? '').toString(),
         status: status,
         now: now,
+        sessionKey: _sessionKeyOf(e, step),
       ));
     }
     for (final d in directions) {
@@ -128,6 +153,7 @@ class OfficeSnapshot {
         seats[OfficeRole.chief]!.add(Seat(
           title: (d['text'] ?? '').toString(),
           status: SeatStatus.working,
+          sessionKey: 'direction:${d['id']}',
         ));
       }
     }
