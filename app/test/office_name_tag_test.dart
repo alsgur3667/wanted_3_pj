@@ -27,6 +27,11 @@ void main() {
     }
   });
 
+  test('총괄 이름표는 번호 대신 방향', () {
+    expect(nameTagText(SeatStatus.working, OfficeRole.chief, null), '일하는 중 · 총괄 방향');
+    expect(nameTagText(SeatStatus.working, OfficeRole.chief, 3), '일하는 중 · 총괄 방향');
+  });
+
   test('drawNameTag 는 예외 없이 그린다', () {
     final c = Canvas(PictureRecorder());
     for (final s in SeatStatus.values) {

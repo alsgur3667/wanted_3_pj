@@ -91,6 +91,16 @@ void main() {
     ctrl.close();
   });
 
+  testWidgets('책상보다 많은 작업자는 통로에 서 있다', (tester) async {
+    issues = [for (var n = 1; n <= 4; n++) issue(n, 'running', 'work')];
+    final ctrl = await boot(tester);
+    final p = painter(tester);
+    expect(p.drawnSessionKeys.toSet(), {for (var n = 1; n <= 4; n++) 'job-$n:work'});
+    expect(p.standTags.length, 2);
+    await tester.pumpWidget(const SizedBox());
+    ctrl.close();
+  });
+
   testWidgets('자료가 없으면 캐릭터가 없다', (tester) async {
     issues = [];
     final ctrl = await boot(tester);

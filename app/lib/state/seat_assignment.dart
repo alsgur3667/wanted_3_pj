@@ -1,8 +1,19 @@
 import '../ui/office/office_plan.dart';
 import 'office_model.dart';
 
+/// 서 있는 자리에 놓인 세션과 그 세션의 역할.
+class StandingSeat {
+  const StandingSeat(this.seat, this.role);
+  final Seat seat;
+  final OfficeRole role;
+}
+
 class SeatAssignment {
-  const SeatAssignment(this.byDesk, this.keyToDesk, this.overflow);
+  const SeatAssignment(this.byDesk, this.keyToDesk, this.overflow,
+      [this.standing = const {}]);
+
+  /// 키는 `scene.standSpots` 안의 번호.
+  final Map<int, StandingSeat> standing;
 
   /// 키는 `scene.desks` 안의 번호.
   final Map<int, Seat> byDesk;
@@ -22,6 +33,8 @@ SeatAssignment assignSeats(
   final byDesk = <int, Seat>{};
   final keyToDesk = <String, int>{};
   final overflow = <Seat>[];
+  final standing = <int, StandingSeat>{};
+  var nextStand = 0;
 
   for (final role in OfficeRole.values) {
     final seats = snap.seats[role] ?? const <Seat>[];
@@ -54,7 +67,12 @@ SeatAssignment assignSeats(
         }
       }
       if (free == null || keyToDesk.containsKey(s.sessionKey)) {
-        overflow.add(s);
+        if (!keyToDesk.containsKey(s.sessionKey) &&
+            nextStand < scene.standSpots.length) {
+          standing[nextStand++] = StandingSeat(s, role);
+        } else {
+          overflow.add(s);
+        }
         continue;
       }
       taken.add(free);
@@ -62,5 +80,5 @@ SeatAssignment assignSeats(
       keyToDesk[s.sessionKey] = free;
     }
   }
-  return SeatAssignment(byDesk, keyToDesk, overflow);
+  return SeatAssignment(byDesk, keyToDesk, overflow, standing);
 }
