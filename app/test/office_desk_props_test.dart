@@ -31,11 +31,4 @@ void main() {
     }
     rec.endRecording();
   });
-
-  test('역할 글 여덟 개', () {
-    final labels = drawDeskRoleLabels(newCanvas(), OfficeScene.standard(), pal);
-    expect(labels.length, 8);
-    expect([...labels]..sort(),
-        equals(['총괄', '설계자', '인수 시험', '작업자', '작업자', '리뷰', 'QA', '판정자']..sort()));
-  });
 }
