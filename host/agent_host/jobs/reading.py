@@ -245,7 +245,7 @@ def _waiting_elsewhere(home: Path, run_id: str, have: set[str]) -> list[dict]:
             folder = _job_dir(home, job)
             row = _job_summary(folder) if folder else None
             if row and row["state"] == "waiting":
-                found.append({"number": int(number), "job": job, "title": (run.get("titles") or {}).get(number, ""), **row})
+                found.append({"number": int(number), "job": job, "title": (run.get("titles") or {}).get(number, ""), **row, "elsewhere": True})
     return found
 
 
@@ -270,12 +270,12 @@ def run_detail(home: Path, run_id: str) -> dict | None:
         if alive and merging == int(number) and row["state"] == "running":
             row = {**row, "current": {"step": "integrate", "started_at": None}, "now": MERGING}
         issues.append({"number": int(number), "job": job, "title": titles.get(number, ""), "after": (plan.get(int(number)) or {}).get("after") or [],
-                       "integrating": integration is not None, **row})
+                       "integrating": integration is not None, **row, "elsewhere": False})
     started = {i["number"] for i in issues}
     for number, item in plan.items():
         if number not in started:
             reason = skipped.get(number)
-            issues.append({"number": number, "job": None, "title": item.get("title") or "", "after": item.get("after") or [], "integrating": integration is not None,
+            issues.append({"number": number, "job": None, "title": item.get("title") or "", "after": item.get("after") or [], "integrating": integration is not None, "elsewhere": False,
                            "status": None if reason is None else "skipped", "state": "queued" if reason is None else "skipped", "current": None, "now": "", "done_steps": [],
                            "attempts": 0, "started_at": None, "ended_at": None, **({} if reason is None else {"reason": reason})})
     issues.sort(key=lambda i: i["number"])
