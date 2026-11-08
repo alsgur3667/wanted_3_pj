@@ -124,6 +124,15 @@ def _rewrite_rule(direction) -> str:
     return "이미 한 번 다시 쓴 이슈는 다시 쓰지 않는다.\n"
 
 
+def _must_retry(direction) -> frozenset[int]:
+    """재시도를 골랐을 때 다시 써야 하는 막힌 이슈: 아직 다른 이슈가 이어받지 않은 포기 · 막힘(11/08 실시험 3 #29)."""
+    if not (direction.data.get("choice_pending") and direction.data.get("choice_kind") == "retry"):
+        return frozenset()
+    rows = direction.data.get("issues") or []
+    taken = {r.get("retry_of") for r in rows}
+    return frozenset(r["number"] for r in rows if r.get("state") in ("gave_up", "blocked") and r.get("number") and r["number"] not in taken)
+
+
 class Chief:
     def __init__(self, asker: Callable, model: str):
         self.ask, self.model = asker, model
@@ -138,7 +147,8 @@ class Chief:
             prompt.fixed(f"<added-{mark}>\n").data("added", added).fixed(f"\n</added-{mark}>\n위 added 는 사람이 나중에 덧붙이거나 승인한 변경이다.\n")
         return prompt
 
-    def _ask_plan(self, step: str, prompt: Prompt, merged_keys: set[str], need_chunks: bool, allow_switch: bool) -> Plan:
+    def _ask_plan(self, step: str, prompt: Prompt, merged_keys: set[str], need_chunks: bool, allow_switch: bool,
+                  must_retry: frozenset[int] = frozenset()) -> Plan:
         problem = ""
         for attempt in range(2):
             if attempt:
@@ -155,6 +165,9 @@ class Chief:
             if allow_switch and plan.switch:
                 return plan
             problem = check_plan(plan, merged_keys, need_chunks) or ""
+            if not problem and must_retry and not must_retry & set(plan.retry_of.values()):
+                problem = ("사람이 «같은 방향으로 다시»를 골랐다. 막힌 " + " · ".join(f"#{n}" for n in sorted(must_retry))
+                           + " 중 하나 이상을 retry_of 로 다시 써야 한다")
             if not problem:
                 return plan
         raise PlanFailed(problem)
@@ -205,7 +218,7 @@ class Chief:
             "마지막에 JSON 하나만 둔다:\n"
             '{"issues": [{"key": "", "title": "", "body": "", "after": [], "retry_of": null}], "chunks": [], "changes": "", '
             '"switch": null 또는 {"reason": "", "evidence": "", "proposal": ""}}')
-        return self._ask_plan("chief_next", prompt, {i["key"] for i in direction.data["issues"]}, False, True)
+        return self._ask_plan("chief_next", prompt, {i["key"] for i in direction.data["issues"]}, False, True, _must_retry(direction))
 
     def switch_card(self, direction, failed: list[dict]) -> dict:
         mark = secrets.token_hex(6)

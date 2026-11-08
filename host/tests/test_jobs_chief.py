@@ -131,6 +131,18 @@ def test_next_chunk_after_retry_choice_allows_rewriting_again(direction):
     assert "한 번 더 다시 쓴다" in text
 
 
+def test_retry_choice_requires_rewriting_the_blocked_issue(direction):
+    """11/08 실시험 3: 사람이 «같은 방향으로 다시»를 골랐는데 총괄이 막힌 #29 를 빼고 정리 이슈만 냈다."""
+    direction.data.update(choice_pending=True, choice_kind="retry")
+    direction.data["chunks"] = [{"n": 1, "title": "t", "goal": "g", "done_when": "d", "result": {"merged": [], "blocked": [29]}}]
+    direction.data["issues"] = [{"key": "p", "number": 29, "title": "저장 API", "state": "blocked", "retry_of": 23, "chunk": 1}]
+    again = json.dumps({"issues": [{**issue("r"), "retry_of": 29}], "chunks": [], "changes": "", "switch": None}, ensure_ascii=False)
+    ask = FakeAsk(EMPTY_NEXT, again)
+    plan = Chief(ask, "opus").next_chunk(direction, "")
+    assert plan.retry_of == {"r": 29}
+    assert "#29" in ask.prompts[1].text
+
+
 def test_next_chunk_and_switch_card_ask_korean(direction):
     """11/08 실제 시험: 전환 카드가 영어로 나왔다."""
     assert "한국어로 쓴다" in _next_prompt(direction)
