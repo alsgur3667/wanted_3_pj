@@ -39,7 +39,7 @@ class OfficeController extends ChangeNotifier {
 
   Iterable<({Seat seat, OfficeRole role})> get _placed sync* {
     for (final e in _seats.byDesk.entries) {
-      yield (seat: e.value, role: scene.desks[e.key].role);
+      yield (seat: e.value, role: _seats.roleByDesk[e.key] ?? scene.desks[e.key].role);
     }
     for (final e in _seats.standing.values) {
       yield (seat: e.seat, role: e.role);

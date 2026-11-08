@@ -62,7 +62,7 @@ void main() {
   }
 
   setUp(() {
-    // 작업자 책상은 둘뿐이라 셋째는 선다
+    // 작업자 책상은 둘뿐이라 셋째는 빈 책상을 빌려 앉는다
     issues = [
       issue(5, 'blocked', session: 'sess-5'),
       issue(6, 'running'),
@@ -83,7 +83,7 @@ void main() {
   Offset bodyOf(WidgetTester t, {required bool standing, required int number}) {
     final p = painter(t);
     final c = standing
-        ? p.scene.standSpots[p.standOccupants.keys.single]
+        ? p.scene.standSpots[p.standOccupants.keys.first]
         : p.scene.desks[p.occupants.keys.firstWhere((d) => p.tags[d]!.text.contains('#$number'))].seat;
     final b = iso(c.dx, c.dy, 0.34);
     return toScreen(t, b + const Offset(0, -18));
@@ -112,11 +112,31 @@ void main() {
   });
 
   testWidgets('선 캐릭터를 눌러도 카드가 열린다', (tester) async {
+    issues = [for (var n = 1; n <= 10; n++) issue(n, 'running')];
     await boot(tester);
-    await tester.tapAt(bodyOf(tester, standing: true, number: 7));
+    final p = painter(tester);
+    final k = p.standOccupants.keys.first;
+    final number = int.parse(RegExp(r'#(\d+)').firstMatch(p.standTags[k]!.text)!.group(1)!);
+    await tester.tapAt(bodyOf(tester, standing: true, number: number));
     await tester.pump();
     expect(find.byKey(const Key('office-actor-card')), findsOneWidget);
-    expect(find.text('작업자 #7'), findsOneWidget);
+    expect(find.text('작업자 #$number'), findsOneWidget);
+  });
+
+  testWidgets('빌린 책상에 앉은 작업자의 카드 구분은 작업자', (tester) async {
+    final ctrl = await boot(tester);
+    final p = painter(tester);
+    final d = p.occupants.keys.firstWhere((d) => p.scene.desks[d].role != OfficeRole.worker);
+    expect(ctrl.seats.roleByDesk[d], OfficeRole.worker);
+    final number =
+        int.parse(RegExp(r'#(\d+)').firstMatch(p.tags[d]!.text)!.group(1)!);
+    expect(p.tags[d]!.text, contains('작업자'));
+    await tester.tapAt(bodyOf(tester, standing: false, number: number));
+    await tester.pump();
+    final card = find.byKey(const Key('office-actor-card'));
+    expect(find.descendant(of: card, matching: find.text('작업자 #$number')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('작업자')), findsWidgets);
+    ctrl.close();
   });
 
   testWidgets('빈 바닥을 누르면 카드가 사라진다', (tester) async {

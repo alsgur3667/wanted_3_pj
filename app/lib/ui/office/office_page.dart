@@ -187,7 +187,7 @@ class _Room extends StatelessWidget {
             Positioned.fill(
               child: LayoutBuilder(
                 builder: (context, box) {
-                  final painter = _painter(byDesk, standing, scene);
+                  final painter = _painter(byDesk, standing, scene, ctrl.seats.roleByDesk);
                   return GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTapUp: (d) => _tap(
@@ -263,6 +263,7 @@ class _Room extends StatelessWidget {
     Map<int, Seat> byDesk,
     Map<int, StandingSeat> standing,
     OfficeScene scene,
+    Map<int, OfficeRole> roleByDesk,
   ) {
     return OfficeRoomPainter(
       topInset: _titleInset,
@@ -275,7 +276,7 @@ class _Room extends StatelessWidget {
           e.key: OfficeNameTag(
             nameTagText(
               e.value.status,
-              scene.desks[e.key].role,
+              roleByDesk[e.key] ?? scene.desks[e.key].role,
               e.value.number,
             ),
             e.value.status,

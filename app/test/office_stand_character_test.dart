@@ -34,6 +34,7 @@ _Rec sit(Offset seat, int a) {
 Rect _box(Iterable<Rect> rs) => rs.reduce((a, b) => a.expandToInclude(b));
 
 void main() {
+  standSpotLayoutTests();
   final scene = OfficeScene.standard();
 
   test('발끝이 칸 바닥 중심 y 에 닿는다', () {
@@ -72,5 +73,41 @@ void main() {
   test('깊이는 발 위치 기준', () {
     final spot = scene.standSpots[0];
     expect(StandingCharacter(spot, 0).depth, closeTo(spot.dx + spot.dy, 0.011));
+  });
+}
+
+Rect _projected(OfficeProp p) {
+  final h = p.kind == 'deskPod' ? 1.25 : p.h;
+  final pts = <Offset>[
+    for (final x in [p.x, p.x + p.w])
+      for (final y in [p.y, p.y + p.d])
+        for (final z in [0.0, h]) iso(x, y, z),
+  ];
+  var r = Rect.fromPoints(pts.first, pts.first);
+  for (final o in pts) {
+    r = r.expandToInclude(Rect.fromPoints(o, o));
+  }
+  return r;
+}
+
+void standSpotLayoutTests() {
+  final scene = OfficeScene.standard();
+  test('서는 자리는 칸막이 · 책상 · 모니터를 가리지 않는다', () {
+    for (final s in scene.standSpots) {
+      final body = standingCharacterRect(s);
+      for (final p in scene.props) {
+        if (p.kind != 'deskPod' && p.kind != 'panel') continue;
+        expect(body.overlaps(_projected(p)), isFalse, reason: '$s vs ${p.kind} ${p.x},${p.y}');
+      }
+    }
+  });
+  test('서는 자리는 서로 화면에서 60px 이상 떨어진다', () {
+    final sp = scene.standSpots;
+    for (var i = 0; i < sp.length; i++) {
+      for (var j = i + 1; j < sp.length; j++) {
+        expect((iso(sp[i].dx, sp[i].dy) - iso(sp[j].dx, sp[j].dy)).distance >= 60, isTrue,
+            reason: '$i,$j');
+      }
+    }
   });
 }

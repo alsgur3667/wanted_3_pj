@@ -21,19 +21,19 @@ void main() {
     }
   });
 
-  test('작업자 다섯 · 책상 셋이면 둘은 서 있는다', () {
+  test('작업자 다섯 · 작업자 책상 셋이어도 모두 빈 책상에 앉는다', () {
     final std = OfficeScene.standard();
     final desks = [...std.desks];
     final i = desks.indexWhere((d) => d.role != OfficeRole.worker);
     final o = desks[i];
-    desks[i] = OfficeDesk(OfficeRole.worker, o.x, o.y, o.side, o.seat);
+    desks[i] = OfficeDesk(OfficeRole.worker, o.x, o.y, o.side, o.seat, pod: o.pod);
     final scene = OfficeScene(std.room, std.grid, std.props, desks, std.door,
         standSpots: std.standSpots);
     final snap = OfficeSnapshot.from(
         {'alive': true, 'issues': [for (var n = 1; n <= 5; n++) issue(n)]}, []);
     final r = assignSeats(snap, scene);
-    expect(r.byDesk.length, 3);
-    expect(r.standing.length, 2);
+    expect(r.byDesk.length, 5);
+    expect(r.standing.length, 0);
     expect(r.overflow, isEmpty);
     for (final k in r.standing.keys) {
       final p = scene.standSpots[k];

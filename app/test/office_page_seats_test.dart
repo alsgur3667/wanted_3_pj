@@ -91,12 +91,13 @@ void main() {
     ctrl.close();
   });
 
-  testWidgets('책상보다 많은 작업자는 통로에 서 있다', (tester) async {
+  testWidgets('작업자 책상보다 많은 작업자는 빈 책상에 앉는다', (tester) async {
     issues = [for (var n = 1; n <= 4; n++) issue(n, 'running', 'work')];
     final ctrl = await boot(tester);
     final p = painter(tester);
     expect(p.drawnSessionKeys.toSet(), {for (var n = 1; n <= 4; n++) 'job-$n:work'});
-    expect(p.standTags.length, 2);
+    expect(p.standTags, isEmpty);
+    expect(p.occupants.length, 4);
     await tester.pumpWidget(const SizedBox());
     ctrl.close();
   });
