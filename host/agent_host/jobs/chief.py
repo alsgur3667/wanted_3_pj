@@ -11,6 +11,9 @@ import secrets
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from pathlib import Path
+
+from agent_host.jobs import screens
 from agent_host.jobs.prompts import Prompt
 
 MAX_ISSUES = 8
@@ -22,6 +25,48 @@ ISSUE_RULES = (
     f"이슈 본문에는 반드시 `{HEAD_MAKE}` 와 `{HEAD_CHECK}` 두 머리말을 둔다. `{HEAD_CHECK}` 에는 시험으로 확인할 수 있는 결과를 쓴다(인수 조건).\n"
     f"한 덩어리의 이슈는 {MAX_ISSUES}개까지, 방향 전체의 덩어리는 {MAX_CHUNKS}개까지다. 이슈 하나는 작업자 한 명이 몇 시간 안에 끝낼 크기로 나눈다.\n"
     "이슈 key 는 덩어리 안에서 겹치지 않는 짧은 글자다. after 에는 같은 덩어리에서 먼저 합쳐야 하는 이슈의 key 를 쓴다.\n")
+
+
+def _ref_names(direction) -> set[str]:
+    folder = Path(direction.dir) / "refs"
+    return {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()} if folder.exists() else set()
+
+
+def _images(names: set[str]) -> set[str]:
+    return {n for n in names if n.lower().endswith(screens.IMAGE_EXT)}
+
+
+def _refs_part(names: set[str]) -> str:
+    """참고 자료 목록과, 그림이 있으면 화면 기준 규칙(11/08 실시험 3: 원본 그림 없이 office.js 만 주어 평면 사무실이 나왔다)."""
+    if not names:
+        return ""
+    text = ("\n참고 자료(이 폴더와 작업자 폴더의 `.auto-ref/` 에 있다. 그림은 Read 로 직접 열어 본다): " + ", ".join(sorted(names)) + "\n")
+    images = _images(names)
+    if images:
+        text += (f"참고 그림이 있다: {', '.join(sorted(images))}. 사람이 원하는 모습이다. 계획 전에 그림을 열어 시점 · 배치 · 그리는 방식을 확인한다.\n"
+                 "이슈마다 `screen` 에 화면을 만들거나 바꾸면 true, 아니면 false 를 쓴다. true 인 이슈 본문에는 "
+                 f"`{screens.SCREEN_HEAD}` 절을 둔다:\n"
+                 "  `그림: <참고 그림 이름>` (여러 개면 쉼표)\n"
+                 f"  `촬영: <앱 패키지 폴더>/{screens.SHOT_DIR}/<이름>_shot_test.dart` (작업자가 쓰는 촬영 시험)\n"
+                 f"  `- ` 목록으로 이 이슈가 끝나면 그림과 같아야 할 점 {screens.MIN_POINTS}개 이상(시점 · 배치 · 그리는 방식처럼 그림을 보고 확인할 수 있는 것)\n"
+                 "실행기가 그 시험으로 화면을 찍어 그림과 나란히 놓고 판정자가 보며, 다르면 작업자에게 돌려보낸다.\n")
+    return text
+
+
+def _screen_problem(plan: Plan, names: set[str]) -> str | None:
+    images = _images(names)
+    for i in plan.issues:
+        spec = screens.parse_screen_spec(i.get("body") or "")
+        if spec:
+            problem = screens.spec_problem(spec, names)
+            if problem:
+                return f"이슈 {i['key']}: {problem}"
+        if images:
+            if not isinstance(i.get("screen"), bool):
+                return f"이슈 {i['key']} 에 screen(true/false)이 없다. 참고 그림이 있는 방향은 이슈마다 화면을 바꾸는지 밝힌다"
+            if i["screen"] and not spec:
+                return f"이슈 {i['key']} 는 화면 이슈(screen true)인데 본문에 `{screens.SCREEN_HEAD}`이 없다"
+    return None
 
 
 class PlanFailed(RuntimeError):
@@ -102,7 +147,7 @@ def _parse(text: str) -> dict:
 
 def _to_plan(data: dict) -> Plan:
     issues = [{"key": str(i.get("key") or ""), "title": str(i.get("title") or ""), "body": str(i.get("body") or ""),
-               "after": [str(a) for a in (i.get("after") or [])]} for i in (data.get("issues") or []) if isinstance(i, dict)]
+               "after": [str(a) for a in (i.get("after") or [])], "screen": i["screen"] if isinstance(i.get("screen"), bool) else None} for i in (data.get("issues") or []) if isinstance(i, dict)]
     retry = {str(i.get("key")): int(i["retry_of"]) for i in (data.get("issues") or []) if isinstance(i, dict) and str(i.get("retry_of") or "").isdigit()}
     chunks = [{"title": str(c.get("title") or ""), "goal": str(c.get("goal") or ""), "done_when": str(c.get("done_when") or "")}
               for c in (data.get("chunks") or []) if isinstance(c, dict)]
@@ -148,7 +193,7 @@ class Chief:
         return prompt
 
     def _ask_plan(self, step: str, prompt: Prompt, merged_keys: set[str], need_chunks: bool, allow_switch: bool,
-                  must_retry: frozenset[int] = frozenset()) -> Plan:
+                  must_retry: frozenset[int] = frozenset(), ref_names: set[str] = frozenset()) -> Plan:
         problem = ""
         for attempt in range(2):
             if attempt:
@@ -164,7 +209,7 @@ class Chief:
                 continue
             if allow_switch and plan.switch:
                 return plan
-            problem = check_plan(plan, merged_keys, need_chunks) or ""
+            problem = check_plan(plan, merged_keys, need_chunks) or _screen_problem(plan, ref_names) or ""
             if not problem and must_retry and not must_retry & set(plan.retry_of.values()):
                 problem = ("사람이 «같은 방향으로 다시»를 골랐다. 막힌 " + " · ".join(f"#{n}" for n in sorted(must_retry))
                            + " 중 하나 이상을 retry_of 로 다시 써야 한다")
@@ -178,24 +223,26 @@ class Chief:
         mark = secrets.token_hex(6)
         listing = "\n".join(f"#{i['number']} {i['title']}" for i in open_issues) or "(없음)"
         unit = direction.data["settings"].get("pr_unit")
+        names = _ref_names(direction)
         prompt = self._direction_part(Prompt("chief_plan", marks=(mark,)).fixed(
             "너는 총괄이다. 사람이 맡긴 방향을 끝까지 만들 계획을 세운다. 이 폴더의 저장소를 읽기 도구로 살펴본다. 파일은 고치지 않는다.\n"), direction, mark)
         replan = direction.data.get("replan")
         if replan:
             prompt.fixed(f"<replan-{mark}>\n").data("replan", replan).fixed(f"\n</replan-{mark}>\n사람이 앞 계획을 보고 위처럼 다시 계획해 달라고 했다.\n")
         prompt.fixed(f"\n열린 이슈:\n").data("open_issues", listing).fixed(
-            "\n\n방향을 덩어리(단계)로 나누고, 첫 덩어리만 이슈까지 나눈다. 뒤 덩어리는 제목 · 목표 · 끝났다고 볼 기준만 쓴다.\n" + ISSUE_RULES +
+            "\n\n방향을 덩어리(단계)로 나누고, 첫 덩어리만 이슈까지 나눈다. 뒤 덩어리는 제목 · 목표 · 끝났다고 볼 기준만 쓴다.\n" + ISSUE_RULES + _refs_part(names) +
             ("PR 단위를 정한다. 덩어리마다 화면이나 기능이 눈에 띄게 달라지면 chunk, 중간 결과가 혼자서 의미가 없으면 end. 이유를 pr_reason 에 쓴다.\n" if unit == "chief" else "") +
             "한국어로 쓰고, 마지막에 JSON 하나만 둔다:\n"
             '{"understood": "이해한 내용", "chunks": [{"title": "", "goal": "", "done_when": ""}], '
-            '"issues": [{"key": "a", "title": "", "body": "## 만들 것\\n...\\n\\n## 확인 방법\\n...", "after": []}], '
+            '"issues": [{"key": "a", "title": "", "body": "## 만들 것\\n...\\n\\n## 확인 방법\\n...", "after": [], "screen": "참고 그림이 있을 때만 true 또는 false"}], '
             '"pr_unit": "chunk 또는 end 또는 null", "pr_reason": "", "notes": "미리 알릴 점"}')
-        return self._ask_plan("chief_plan", prompt, {i["key"] for i in direction.data["issues"]}, True, False)
+        return self._ask_plan("chief_plan", prompt, {i["key"] for i in direction.data["issues"]}, True, False, ref_names=names)
 
     def next_chunk(self, direction, review_notes: str) -> Plan:
         mark = secrets.token_hex(6)
         done = [c for c in direction.data["chunks"] if c.get("result")]
         left = [c for c in direction.data["chunks"] if not c.get("result")]
+        names = _ref_names(direction)
         lines = []
         for c in done:
             r = c["result"]
@@ -214,11 +261,11 @@ class Chief:
             + _rewrite_rule(direction) + "한국어로 쓴다.\n"
             "남은 덩어리를 나누거나 합쳐도 된다. 그때 chunks 에 남은 덩어리 전체(다음 덩어리 포함)를 다시 쓰고 changes 에 이유를 쓴다. 바꾸지 않으면 chunks 를 비운다.\n"
             "방향 원문이 요구하는 결과를 빼야만 하거나, 시도한 결과로 보아 방향대로는 답이 없으면 이슈 대신 switch 에 이유 · 근거(어떤 시도가 어떻게 실패했나) · 대안을 쓴다.\n"
-            + ISSUE_RULES +
+            + ISSUE_RULES + _refs_part(names) +
             "마지막에 JSON 하나만 둔다:\n"
-            '{"issues": [{"key": "", "title": "", "body": "", "after": [], "retry_of": null}], "chunks": [], "changes": "", '
+            '{"issues": [{"key": "", "title": "", "body": "", "after": [], "retry_of": null, "screen": "참고 그림이 있을 때만 true 또는 false"}], "chunks": [], "changes": "", '
             '"switch": null 또는 {"reason": "", "evidence": "", "proposal": ""}}')
-        return self._ask_plan("chief_next", prompt, {i["key"] for i in direction.data["issues"]}, False, True, _must_retry(direction))
+        return self._ask_plan("chief_next", prompt, {i["key"] for i in direction.data["issues"]}, False, True, _must_retry(direction), names)
 
     def switch_card(self, direction, failed: list[dict]) -> dict:
         mark = secrets.token_hex(6)

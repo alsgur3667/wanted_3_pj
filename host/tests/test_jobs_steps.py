@@ -1585,3 +1585,91 @@ def test_prepare_copies_refs_and_excludes(world):
     steps.prepare({})
     assert (steps.tree / ".auto-ref" / "office.js").read_text(encoding="utf-8") == "// 원본"
     assert git(steps.tree, "status", "--porcelain") == ""
+
+
+# ---------- 화면 대조(11/08 실시험 3: 평면 사무실이 모든 단계를 통과했다) ----------
+
+SCREEN_ISSUE = ISSUE + "\n\n## 화면 기준\n그림: orig.png\n촬영: app/test_shots/office_shot_test.dart\n- 바닥이 마름모 격자다\n- 한 사무실로 이어진다\n"
+
+
+class LookWorker:
+    """화면 판정자 흉내: 부를 때 폴더에 무엇이 있었는지 남긴다."""
+
+    def __init__(self, answer):
+        self.answer, self.calls = answer, []
+
+    def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
+        files = sorted(p.relative_to(cwd).as_posix() for p in Path(cwd).rglob("*") if p.is_file())
+        self.calls.append({"prompt": prompt, "role": role, "files": files})
+        return WorkerResult(True, self.answer, turns=1)
+
+
+def _fake_shots(monkeypatch, made=True):
+    from agent_host.jobs import screens
+
+    def run(folder, spec, timeout, flutter=None, env=None):
+        assert env and "AUTO_SHOT_FONT" in env or screens.shot_font() is None
+        if not made:
+            return screens.ShotRun(False, [], "촬영 시험 파일 app/test_shots/office_shot_test.dart 이 커밋에 없다")
+        out = Path(folder) / "app" / "test_shots" / "office.png"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(b"\x89PNG fake")
+        return screens.ShotRun(True, [out], "")
+    monkeypatch.setattr(screens, "run_shots", run)
+
+
+def _look_steps(world, worker):
+    refs = world["tmp"] / "refs"
+    refs.mkdir(exist_ok=True)
+    (refs / "orig.png").write_bytes(b"\x89PNG ref")
+    steps = JobSteps(world["repo"], world["job"], "7", worker, Models("haiku", "haiku", "haiku", "haiku"), refs=refs,
+                     work_dir=world["tmp"] / "work" / "7")
+    steps.prepare({"issue": SCREEN_ISSUE})
+    return steps
+
+
+def test_화면_기준이_없으면_대조하지_않고_통과한다(world):
+    w = LookWorker("FIX\n다르다")
+    steps = _look_steps(world, w)
+    assert steps.look({"issue": ISSUE, "attempts": 1}).ok and not w.calls
+
+
+def test_화면이_기준과_다르면_판정_이유를_들고_돌아간다(world, monkeypatch):
+    _fake_shots(monkeypatch)
+    w = LookWorker("FIX\n- 바닥이 마름모 격자다: 다름. 위에서 본 평면 사각형이다")
+    steps = _look_steps(world, w)
+    check = steps.look({"issue": SCREEN_ISSUE, "attempts": 1})
+    assert not check.ok and "화면 대조" in check.detail and "평면 사각형" in check.detail
+    call = w.calls[0]
+    assert call["role"] == "reviewer" and "ref/orig.png" in call["files"] and "shot/office.png" in call["files"]
+    assert "바닥이 마름모 격자다" in call["prompt"] and "한국어" in call["prompt"]
+    assert (world["job"] / "shots" / "a1" / "office.png").exists()     # 사람이 나중에 본다
+
+
+def test_화면이_기준과_같으면_통과한다(world, monkeypatch):
+    _fake_shots(monkeypatch)
+    steps = _look_steps(world, LookWorker("OK\n- 바닥이 마름모 격자다: 같음"))
+    assert steps.look({"issue": SCREEN_ISSUE, "attempts": 1}).ok
+
+
+def test_촬영_그림이_없으면_판정자를_부르지_않고_돌려보낸다(world, monkeypatch):
+    _fake_shots(monkeypatch, made=False)
+    w = LookWorker("OK")
+    steps = _look_steps(world, w)
+    check = steps.look({"issue": SCREEN_ISSUE, "attempts": 1})
+    assert not check.ok and "office_shot_test.dart" in check.detail and not w.calls
+
+
+def test_화면_기준이_있으면_작업자에게_촬영_규칙을_준다(world):
+    w = FakeWorker()
+    steps = _look_steps(world, w)
+    steps.implement({"issue": SCREEN_ISSUE, "plan": "p", "attempts": 0})
+    text = prompts(w, "worker")[0]
+    assert "app/test_shots/office_shot_test.dart" in text and ".auto-ref/orig.png" in text and "바닥이 마름모 격자다" in text
+
+
+def test_리뷰와_판정은_한국어로_쓰게_한다(world):
+    w = FakeWorker()
+    _, g, _ = make(world, w)
+    run_job(g, "7", ISSUE)
+    assert "한국어로 쓴다" in prompts(w, "reviewer")[0]

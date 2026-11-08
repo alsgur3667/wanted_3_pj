@@ -37,7 +37,7 @@ from agent_host.jobs.sealing import checkpoint_serde, load_sealer
 from agent_host.jobs.records import SUMMARY_LIMIT, JobRecords, RunRecords, crash_kind, default_masker, jobs_home, mark_dead_runs, private_dir_for
 from agent_host.jobs.report import write_report
 from agent_host.jobs.safety import deny_rules
-from agent_host.jobs.steps import JobSteps, Models
+from agent_host.jobs.steps import JobSteps, Models, place_refs
 
 EXIT_LIMIT = 75
 HEARTBEAT_SEC = 15
@@ -404,6 +404,7 @@ def _chief_folder(d: Direction, home: Path, repo: Path) -> Path:
     else:
         folder.parent.mkdir(parents=True, exist_ok=True)
         run_cmd(["git", "worktree", "add", "-q", "--detach", "--force", str(folder), tip], cwd=repo, timeout=300)
+    place_refs(d.dir / "refs", folder)     # 11/08 실시험 3: 총괄이 원본 그림을 보지 못하고 계획했다
     return folder
 
 

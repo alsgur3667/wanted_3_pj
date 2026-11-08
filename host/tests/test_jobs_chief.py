@@ -149,3 +149,52 @@ def test_next_chunk_and_switch_card_ask_korean(direction):
     ask = FakeAsk(json.dumps({"reason": "r", "evidence": "e", "proposal": "p"}))
     Chief(ask, "opus").switch_card(direction, [{"number": 6, "title": "t", "reason": "포기"}])
     assert "한국어로 쓴다" in ask.prompts[0].text
+
+
+# ---------- 화면 기준(11/08 실시험 3: 원본 그림을 주지 않아 평면 사무실이 나왔다) ----------
+
+SCREEN_BODY = BODY + "\n\n## 화면 기준\n그림: orig-office.png\n촬영: app/test_shots/office_shot_test.dart\n- 바닥이 마름모 격자다\n- 한 사무실로 이어진다"
+
+
+@pytest.fixture
+def pictured(tmp_path):
+    png = tmp_path / "orig-office.png"
+    png.write_bytes(b"\x89PNG")
+    js = tmp_path / "office.js"
+    js.write_text("// 원본", encoding="utf-8")
+    return Direction.create(tmp_path / "home", tmp_path / "repo", "me/repo", "사무실을 원본처럼 옮긴다",
+                            {"mode": "direct", "approve": "first", "pr_unit": "chief", "parallel": 2, "models": {}}, [png, js], "me")
+
+
+def test_참고_그림이_있으면_총괄에게_그림과_화면_기준_규칙을_준다(pictured):
+    ask = FakeAsk(answer(issues=[{**issue("a", body=SCREEN_BODY), "screen": True}]))
+    Chief(ask, "opus").plan(pictured, [])
+    text = ask.prompts[0].text
+    assert "orig-office.png" in text and "office.js" in text and "## 화면 기준" in text and "test_shots" in text
+
+
+def test_화면_이슈인데_화면_기준이_없으면_다시_묻는다(pictured):
+    bad = answer(issues=[{**issue("a"), "screen": True}])
+    good = answer(issues=[{**issue("a", body=SCREEN_BODY), "screen": True}])
+    ask = FakeAsk(bad, good)
+    plan = Chief(ask, "opus").plan(pictured, [])
+    assert "## 화면 기준" in plan.issues[0]["body"]
+    assert "화면 기준" in ask.prompts[1].text
+
+
+def test_참고_그림이_있으면_이슈마다_screen_을_밝혀야_한다(pictured):
+    ask = FakeAsk(answer(issues=[issue("a")]), answer(issues=[{**issue("a"), "screen": False}]))
+    Chief(ask, "opus").plan(pictured, [])
+    assert "screen" in ask.prompts[1].text
+
+
+def test_화면_기준의_그림이_참고_자료에_없으면_다시_묻는다(pictured):
+    wrong = SCREEN_BODY.replace("orig-office.png", "mock.png")
+    ask = FakeAsk(answer(issues=[{**issue("a", body=wrong), "screen": True}]), answer(issues=[{**issue("a", body=SCREEN_BODY), "screen": True}]))
+    Chief(ask, "opus").plan(pictured, [])
+    assert "mock.png" in ask.prompts[1].text
+
+
+def test_참고_그림이_없으면_screen_을_묻지_않는다(direction):
+    plan = Chief(FakeAsk(answer()), "opus").plan(direction, [])
+    assert [i["key"] for i in plan.issues] == ["a", "b"]

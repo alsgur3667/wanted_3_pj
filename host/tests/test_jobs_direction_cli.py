@@ -161,3 +161,26 @@ def test_chunk_merged_includes_earlier_run(home):
     d.data["issues"] = [{"key": k, "chunk": c, "title": k, "body": "", "after": [], "number": n, "body_hash": "h", "state": "ready"}
                         for k, c, n in (("a", 1, 69), ("b", 1, 70), ("z", 0, 50))]
     assert cli._chunk_merged(d, 1, [50, 69, 70], [70]) == [69, 70]
+
+
+def test_chief_folder_has_reference_pictures(home, tmp_path):
+    """11/08 실시험 3: 총괄이 원본 그림을 보지 못하고 계획했다. 총괄이 읽는 폴더에도 참고 자료를 둔다."""
+    import subprocess
+
+    def git(cwd, *a):
+        return subprocess.run(["git", *a], cwd=cwd, capture_output=True, text=True).stdout.strip()
+    bare, repo = tmp_path / "o.git", tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "remote", "add", "origin", str(bare))
+    (repo / "a.txt").write_text("a", encoding="utf-8")
+    git(repo, "add", ".")
+    git(repo, "-c", "user.name=p", "-c", "user.email=p@example.invalid", "commit", "-qm", "a")
+    git(repo, "push", "-q", "origin", "main")
+    png = tmp_path / "orig-office.png"
+    png.write_bytes(b"\x89PNG")
+    d = Direction.create(home, repo, "me/repo", "방향", {"mode": "direct", "approve": "first", "pr_unit": "chunk", "parallel": 2, "models": {}}, [png], "me")
+    folder = cli._chief_folder(d, home, repo)
+    assert (folder / ".auto-ref" / "orig-office.png").read_bytes() == b"\x89PNG"
+    assert git(folder, "status", "--porcelain") == ""

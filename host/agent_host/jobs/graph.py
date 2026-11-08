@@ -1,6 +1,6 @@
-"""자동화 작업 흐름: 준비 → 설계 → 인수 시험 작성 → 구현 → 시험 → 리뷰 → QA → (합치기) → 보고 → 확인 대기.
+"""자동화 작업 흐름: 준비 → 설계 → 인수 시험 작성 → 구현 → 시험 → 리뷰 → 화면 대조 → QA → (합치기) → 보고 → 확인 대기.
 
-시험 · 리뷰 · QA 가 걸리면 지적을 들고 구현으로 돌아간다. 상한에 닿으면 포기를 보고한다.
+시험 · 리뷰 · 화면 대조 · QA 가 걸리면 지적을 들고 구현으로 돌아간다. 화면 대조는 이슈에 «## 화면 기준»이 있을 때만 한다(11/08). 상한에 닿으면 포기를 보고한다.
 QA 가 걸리면 판정 단계가 시험과 코드 중 어느 쪽이 틀렸는지 본다. 시험이 틀렸으면 시도를 쓰지 않고 시험을 다시 써서 QA 를 다시 돈다.
 단계마다 체크포인트가 남아, 도중에 죽어도 같은 작업 번호로 이어 가면 끝난 단계를 다시 하지 않는다.
 모델 · 프로세스는 Steps 뒤에 숨겨 이 파일은 흐름만 안다.
@@ -83,6 +83,7 @@ class Steps(Protocol):
     def implement(self, state: JobState) -> str | None: ...
     def run_tests(self, state: JobState) -> Check: ...
     def review(self, state: JobState) -> Check: ...
+    def look(self, state: JobState) -> Check: ...    # 없으면 건너뛴다
     def run_acceptance(self, state: JobState) -> Check: ...
     def integrate(self, state: JobState) -> Check: ...
     def arbitrate(self, state: JobState) -> Arbitration: ...
@@ -205,6 +206,7 @@ def build_graph(steps: Steps, checkpointer, max_attempts: int = MAX_ATTEMPTS, lo
     g.add_node("implement", implement)
     g.add_node("test", checking("test", steps.run_tests))
     g.add_node("review", checking("review", steps.review))
+    g.add_node("look", checking("look", getattr(steps, "look", None) or (lambda state: Check(True))))
     g.add_node("qa", checking("qa", steps.run_acceptance))
     g.add_node("arbitrate", arbitrate)
     g.add_node("integrate", integrate)
@@ -217,7 +219,8 @@ def build_graph(steps: Steps, checkpointer, max_attempts: int = MAX_ATTEMPTS, lo
     g.add_conditional_edges("acceptance", after_acceptance, ["implement", "report"])
     g.add_conditional_edges("implement", after_implement, ["test", "implement", "give_up"])
     g.add_conditional_edges("test", after_check("review"), ["review", "implement", "give_up"])
-    g.add_conditional_edges("review", after_check("qa"), ["qa", "implement", "give_up"])
+    g.add_conditional_edges("review", after_check("look"), ["look", "implement", "give_up"])
+    g.add_conditional_edges("look", after_check("qa"), ["qa", "implement", "give_up"])
     g.add_conditional_edges("qa", after_qa, ["report", "integrate", "arbitrate"])
     g.add_conditional_edges("integrate", after_integrate, ["report", "implement", "give_up"])
     g.add_conditional_edges("arbitrate", after_arbitrate, ["qa", "implement", "give_up"])

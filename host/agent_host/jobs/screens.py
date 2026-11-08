@@ -1,0 +1,145 @@
+"""화면 대조: 화면을 만드는 이슈는 실행기가 직접 찍은 그림을 기준 그림과 나란히 놓고 판정받는다(11/08 실시험 3).
+
+11/08 실시험 3에서 원본은 비스듬히 내려다본 입체 사무실인데, 위에서 본 평면 상자 칸이 시험 · 리뷰 · 인수 시험을 모두 통과해 합쳐졌다.
+시험은 그리기 호출 수만 셌고, 누구도 그림을 보지 않았다. 그래서 이슈 본문에 `## 화면 기준`을 두고 다음을 적게 한다.
+
+    ## 화면 기준
+    그림: orig-office.png, mock-history.png      ← 방향 참고 자료(.auto-ref/)의 그림 이름
+    촬영: app/test_shots/office_shot_test.dart   ← 작업자가 쓰는 촬영 시험(패키지/test_shots/이름_shot_test.dart)
+    - 바닥이 마름모 격자다                          ← 그림에서 같아야 할 점(2개 이상)
+
+촬영 시험은 `flutter test` 기본 폴더(test/) 밖에 두어 프로젝트 시험에 끼지 않는다. 실행기가 깨끗한 폴더에서 작업자가 커밋한 PNG 를 지우고
+`--update-goldens` 로 새로 찍는다. 작업자가 찍었다고 주장하는 그림은 믿지 않는다.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from agent_host.jobs import flutter_tests
+from agent_host.jobs.proc import run_cmd
+
+SCREEN_HEAD = "## 화면 기준"
+IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp", ".gif")
+MIN_POINTS = 2
+SHOT_DIR = "test_shots"
+_SHOT_PATH = re.compile(rf"^(?:[\w.-]+/)*{SHOT_DIR}/\w+_shot_test\.dart$")
+_FONTS = (r"C:\Windows\Fonts\malgun.ttf", "/usr/share/fonts/truetype/nanum/NanumGothic.ttf", "/System/Library/Fonts/AppleSDGothicNeo.ttc")
+
+
+@dataclass(frozen=True)
+class ScreenSpec:
+    refs: list[str]
+    shot: str
+    points: list[str]
+
+    @property
+    def package(self) -> str:
+        head, _, _ = self.shot.rpartition(f"{SHOT_DIR}/")
+        return head.rstrip("/") or "."
+
+    @property
+    def shot_name(self) -> str:
+        return self.shot.rsplit("/", 1)[-1]
+
+
+@dataclass
+class ShotRun:
+    ok: bool
+    pngs: list[Path] = field(default_factory=list)
+    output: str = ""
+
+
+def _section(text: str) -> str | None:
+    lines = (text or "").splitlines()
+    for i, line in enumerate(lines):
+        if line.strip() == SCREEN_HEAD:
+            body = []
+            for rest in lines[i + 1:]:
+                if rest.startswith("## "):
+                    break
+                body.append(rest)
+            return "\n".join(body)
+    return None
+
+
+def parse_screen_spec(issue: str) -> ScreenSpec | None:
+    body = _section(issue)
+    if body is None:
+        return None
+    refs, shot, points = [], "", []
+    for line in body.splitlines():
+        s = line.strip()
+        if s.startswith("그림:"):
+            refs += [x.strip().strip("`") for x in re.split(r"[,·]", s[3:]) if x.strip()]
+        elif s.startswith("촬영:"):
+            shot = s[3:].strip().strip("`").replace("\\", "/")
+        elif s[:2] in ("- ", "* "):
+            points.append(s[2:].strip())
+    return ScreenSpec(refs, shot, points)
+
+
+def spec_problem(spec: ScreenSpec, ref_names: set[str]) -> str | None:
+    """문제 문장 또는 None. ref_names 는 방향 참고 자료의 파일 이름이다."""
+    images = {n for n in ref_names if n.lower().endswith(IMAGE_EXT)}
+    if not spec.refs:
+        return f"`{SCREEN_HEAD}`에 `그림:` 줄이 없다. 참고 그림 가운데 대조할 것을 적는다: {', '.join(sorted(images)) or '(참고 그림 없음)'}"
+    unknown = [r for r in spec.refs if r not in images]
+    if unknown:
+        return f"`{SCREEN_HEAD}`의 그림 {', '.join(unknown)} 은 참고 그림이 아니다. 고를 수 있는 그림: {', '.join(sorted(images)) or '(없음)'}"
+    if not _SHOT_PATH.match(spec.shot):
+        return f"`{SCREEN_HEAD}`의 `촬영:` 경로는 `패키지폴더/{SHOT_DIR}/이름_shot_test.dart` 꼴이어야 한다(지금: {spec.shot or '없음'})"
+    if len(spec.points) < MIN_POINTS:
+        return f"`{SCREEN_HEAD}`에 그림에서 같아야 할 점을 {MIN_POINTS}개 이상 `- ` 목록으로 적는다"
+    return None
+
+
+def shot_font() -> str | None:
+    return next((f for f in _FONTS if os.path.exists(f)), None)
+
+
+def run_shots(folder: Path, spec: ScreenSpec, timeout: float, flutter: list[str] | None = None, env=None) -> ShotRun:
+    """깨끗한 폴더에서 촬영 시험을 돌려 새로 찍힌 PNG 를 모은다. 커밋돼 있던 PNG 는 먼저 지운다."""
+    flutter = flutter or [flutter_tests.FLUTTER]
+    package = Path(folder) / spec.package
+    shots = package / SHOT_DIR
+    if not (shots / spec.shot_name).exists():
+        return ShotRun(False, [], f"촬영 시험 파일 {spec.shot} 이 커밋에 없다")
+    for old in shots.rglob("*.png"):
+        old.unlink()
+    if not (package / ".dart_tool").exists():
+        got = run_cmd([*flutter, "pub", "get"], cwd=package, timeout=timeout, env=env)
+        if got.rc != 0:
+            return ShotRun(False, [], "flutter pub get 실패: " + (got.out + got.err)[-1500:])
+    r = run_cmd([*flutter, "test", f"{SHOT_DIR}/{spec.shot_name}", "--update-goldens", "--reporter", "json"], cwd=package, timeout=timeout, env=env)
+    if r.timed_out:
+        return ShotRun(False, [], f"촬영 시험이 {timeout:g}초 안에 끝나지 않았다")
+    junit = flutter_tests.read_flutter_json(r.out)
+    pngs = sorted(shots.rglob("*.png"))
+    if not junit.readable or junit.total == 0:
+        return ShotRun(False, pngs, "촬영 시험을 돌리지 못했다: " + (r.out + r.err)[-1500:])
+    if junit.failed:
+        return ShotRun(False, pngs, "촬영 시험 실패: " + ", ".join(junit.failed) + "\n" + (r.out + r.err)[-1200:])
+    if not pngs:
+        return ShotRun(False, [], f"촬영 시험은 통과했지만 {SHOT_DIR}/ 에 PNG 가 생기지 않았다. matchesGoldenFile('이름.png') 로 찍는다")
+    return ShotRun(True, pngs, "")
+
+
+def shot_rules(spec: ScreenSpec, ref_folder: str) -> str:
+    """작업자에게 주는 촬영 규칙. 이슈의 기준 점을 그대로 붙인다."""
+    refs = ", ".join(f"{ref_folder}/{r}" for r in spec.refs)
+    points = "\n".join(f"- {p}" for p in spec.points)
+    return (
+        f"\n이 이슈에는 `{SCREEN_HEAD}`이 있다. 실행기가 깨끗한 폴더에서 `{spec.shot}` 를 `flutter test {SHOT_DIR}/{spec.shot_name} --update-goldens` "
+        f"(폴더 {spec.package})로 돌려 나온 PNG 를 기준 그림({refs})과 나란히 놓고 판정자가 본다. 다르면 이 단계에서 돌려보낸다.\n"
+        f"- 이 파일을 만들거나 고쳐 앱이 실제로 쓰는 화면 위젯을 예시 자료로 띄우고 `await expectLater(find.byType(<화면 위젯>), matchesGoldenFile('<이름>.png'))` 로 찍는다. "
+        "따로 만든 그림이나 이미지 파일을 찍지 않는다.\n"
+        "- 화면 크기를 기준 그림의 비율에 맞춘다(예: `tester.view.physicalSize = const Size(1600, 1000); tester.view.devicePixelRatio = 1;`, 끝나면 reset).\n"
+        "- 글자가 보이게 `setUpAll` 에서 환경 변수 `AUTO_SHOT_FONT` 의 글꼴 파일을 앱 테마의 fontFamily 이름과 'Roboto' 두 이름으로 올린다"
+        "(`for (final f in ['<테마 글꼴>', 'Roboto']) await (FontLoader(f)..addFont(Future.value(ByteData.sublistView(File(path).readAsBytesSync())))).load();`). "
+        "변수가 없으면 건너뛴다. 안 올리면 글자가 네모로 찍힌다.\n"
+        f"- PNG 는 커밋하지 않는다. 실행기가 지우고 새로 찍는다. {SHOT_DIR}/ 는 `flutter test` 기본 폴더 밖이라 프로젝트 시험에 끼지 않는다.\n"
+        f"- 구현한 뒤 직접 촬영 시험을 돌려 나온 PNG 를 Read 로 열고, 기준 그림과 비교해 아래 점이 모두 같아질 때까지 고친다:\n{points}\n")

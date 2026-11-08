@@ -32,7 +32,7 @@ from agent_host.jobs.integration import RetryLater
 from agent_host.jobs.proc import CmdResult, git_env, run_cmd, safe_env
 from agent_host.jobs.prompts import Prompt
 from agent_host.jobs.records import CallObserver, JobRecords, default_masker, path_spellings, private_dir_for
-from agent_host.jobs import flutter_tests
+from agent_host.jobs import flutter_tests, screens
 from agent_host.jobs.safety import REF_FOLDER, check_after, forbidden_changes, remote_heads
 
 STATUS_WORDS = {"done": "완료", "gave_up": "포기", "needs_info": "정보 부족", "submit_failed": "제출 실패", "unsafe": "안전 검사 실패"}
@@ -46,7 +46,7 @@ DIFF_LIMIT = 60000
 REVIEW_TURNS = 12
 PLAN_IN_PR = 4000
 NOTE_IN_PR = 600
-STEP_WORDS = {"test": "프로젝트 시험", "review": "리뷰", "qa": "인수 시험", "arbitrate": "인수 시험 판정", "integrate": "합치기"}
+STEP_WORDS = {"test": "프로젝트 시험", "review": "리뷰", "look": "화면 대조", "qa": "인수 시험", "arbitrate": "인수 시험 판정", "integrate": "합치기"}
 MERGE_FEEDBACK = "합치기 실패: "
 REMOTE_UNKNOWN = "원격을 확인하지 못했다"
 CONFLICT_HELP = ("\n이 폴더에서 통합 브랜치를 합치는 중이다. 충돌 표시(<<<<<<<)를 풀어 두 쪽의 의도를 모두 살리고 커밋하라. "
@@ -68,6 +68,21 @@ ACCEPTANCE_RULES = ("시험 파일은 저장소 밖 임시 폴더에 놓고 돌�
                     "하위 프로세스는 `cwd=os.getcwd()` 로 띄운다.\n"
                     "이슈에 적힌 공개 동작만 확인한다. 구현이 어떤 내부 함수를 쓸지 가정하지 않는다. 표준 라이브러리 함수를 바꿔치기해 오류를 넣으면 그 함수를 쓰지 않는 올바른 구현이 떨어진다. "
                     "실패 상황은 어떤 구현에서도 실제로 일어나는 조건(읽기 전용 파일 등)으로 만든다.")
+
+
+def place_refs(refs: Path | None, tree: Path) -> None:
+    """참고 자료를 폴더의 .auto-ref/ 에 두고 git 에서 뺀다. 작업자 폴더와 총괄이 읽는 폴더가 같이 쓴다(11/08)."""
+    if not refs or not Path(refs).exists():
+        return
+    target = Path(tree) / REF_FOLDER
+    shutil.rmtree(target, ignore_errors=True)
+    shutil.copytree(refs, target)
+    found = run_cmd(["git", "rev-parse", "--git-path", "info/exclude"], cwd=tree, timeout=30, env=git_env()).out.strip()
+    exclude = Path(found) if Path(found).is_absolute() else Path(tree) / found
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    lines = exclude.read_text(encoding="utf-8").splitlines() if exclude.exists() else []
+    if f"/{REF_FOLDER}/" not in lines:
+        exclude.write_text("\n".join([*lines, f"/{REF_FOLDER}/"]) + "\n", encoding="utf-8")
 
 
 @dataclass(frozen=True)
@@ -569,18 +584,7 @@ class JobSteps:
 
     def _place_refs(self) -> None:
         """방향의 참고 자료를 작업 폴더의 .auto-ref/ 에 두고 커밋에서 뺀다(11/08 설계 «실행기 프로세스»)."""
-        if not self.refs or not self.refs.exists():
-            return
-        target = self.tree / REF_FOLDER
-        shutil.rmtree(target, ignore_errors=True)
-        shutil.copytree(self.refs, target)
-        exclude = Path(self._git("rev-parse", "--git-path", "info/exclude", cwd=self.tree).out.strip())
-        if not exclude.is_absolute():
-            exclude = self.tree / exclude
-        exclude.parent.mkdir(parents=True, exist_ok=True)
-        lines = exclude.read_text(encoding="utf-8").splitlines() if exclude.exists() else []
-        if f"/{REF_FOLDER}/" not in lines:
-            exclude.write_text("\n".join([*lines, f"/{REF_FOLDER}/"]) + "\n", encoding="utf-8")
+        place_refs(self.refs, self.tree)
 
     def _write_meta(self, meta: dict) -> None:
         temp = self.job_dir / f"meta.json.{secrets.token_hex(4)}.tmp"
@@ -662,6 +666,9 @@ class JobSteps:
             "\n패키지를 설치하지 않는다. 기존 시험을 지우거나 약하게 고치지 않는다.\n"
             "커밋에 쓸 사용자 이름 · 메일을 지어내지 않는다. 커밋이 막히면 변경을 그대로 두라. 실행기가 대신 커밋한다.\n")
         self._issue_into(prompt, state).fixed("\n\n계획:\n").data("plan", state.get("plan") or "").fixed("\n")
+        spec = screens.parse_screen_spec(state["issue"])
+        if spec:     # 11/08 실시험 3: 화면을 찍어 보지 않아 평면 사무실이 통과했다
+            prompt.fixed(screens.shot_rules(spec, REF_FOLDER))
         prompt.fixed("\n이전 시도에서 걸린 내용:\n", when=feedback).data("feedback", feedback, when=feedback).fixed("\n", when=feedback)
         r = self._call("implement", prompt, self.models.worker, "worker", self.max_turns)
         self._commit_leftover(state)
@@ -723,13 +730,65 @@ class JobSteps:
             "프로젝트 시험은 통과했다. 실행기가 깨끗한 폴더에서 돌린 결과이므로 결과를 다시 요구하지 않는다.\n"
             "FIX 는 실제 결함을 파일과 동작으로 지목할 수 있을 때만 쓴다. 확인하지 못했다는 이유만으로 FIX 라고 하지 않는다.\n\n"
             "변경 파일:\n").data("files", files).fixed("\n\n변경 내용:\n").data("diff", diff[:DIFF_LIMIT], cut_from=len(diff) if cut else None).data("cut_note", cut).fixed(
-            "\n\n첫 줄에 OK 또는 FIX 만 쓰고, 다음 줄부터 이유를 써라.")
+            "\n\n한국어로 쓴다. 첫 줄에 OK 또는 FIX 만 쓰고, 다음 줄부터 이유를 써라.")
         r = self._ask_read_only("review", prompt, self.models.judge, "reviewer", REVIEW_TURNS)
         text = (r.text or "").strip()
         first = text.splitlines()[0].strip().strip("*`#: ").upper() if text else ""
         if r.ok and first == "OK":
             return Check(True)
         return Check(False, f"리뷰 지적: {text[:1200] or r.error}")
+
+    def look(self, state) -> Check:
+        """화면 대조: 이슈에 `## 화면 기준`이 있으면 깨끗한 폴더에서 촬영 시험을 돌리고, 판정자가 기준 그림과 나란히 본다(11/08 실시험 3)."""
+        spec = screens.parse_screen_spec(state["issue"])
+        if not spec:
+            return Check(True)
+        self._attempt = state.get("attempts", 0)
+        names = {p.relative_to(self.refs).as_posix() for p in self.refs.rglob("*") if p.is_file()} if self.refs and self.refs.exists() else set()
+        problem = screens.spec_problem(spec, names)
+        if problem:
+            return Check(False, f"화면 대조를 하지 못했다: {problem}")
+        font = screens.shot_font()
+        env = self._test_env() | ({"AUTO_SHOT_FONT": font} if font else {})
+        kept = self.job_dir / "shots" / f"a{self._attempt}"
+        with self._checkout(self._head()) as folder:
+            run = screens.run_shots(folder, spec, self.test_timeout, env=env)
+            shutil.rmtree(kept, ignore_errors=True)
+            kept.mkdir(parents=True, exist_ok=True)
+            for png in run.pngs:
+                shutil.copy2(png, kept / png.name)
+            source = Path(folder) / spec.shot
+            code = source.read_text(encoding="utf-8", errors="replace") if source.exists() else ""
+        if not run.ok:
+            return Check(False, f"화면 대조: {run.output[:DETAIL_LIMIT]}")
+        room = (self.work_dir or self.job_dir) / "look" / f"a{self._attempt}"
+        shutil.rmtree(room, ignore_errors=True)
+        (room / "ref").mkdir(parents=True)
+        (room / "shot").mkdir(parents=True)
+        for name in spec.refs:
+            (room / "ref" / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(self.refs / name, room / "ref" / name)
+        for png in kept.iterdir():
+            shutil.copy2(png, room / "shot" / png.name)
+        (room / "shot" / spec.shot_name).write_text(code, encoding="utf-8")
+        shots = ", ".join(f"shot/{p.name}" for p in sorted(kept.iterdir()))
+        prompt = self._issue_into(Prompt("look", marks=(self._mark,)).fixed(
+            "너는 화면 검수자다. 기준 그림과, 이번 커밋을 깨끗한 폴더에서 찍은 그림을 Read 로 직접 열어 나란히 비교한다. 파일은 고치지 않는다.\n"), state).fixed(
+            "\n\n이 폴더의 ref/ 는 기준 그림(원본 화면 · 시안)이다: ").data("refs", ", ".join(f"ref/{r}" for r in spec.refs)).fixed(
+            "\nshot/ 는 실행기가 찍은 그림과 촬영 시험 코드다: ").data("shots", f"{shots}, shot/{spec.shot_name}").fixed(
+            "\n\n아래 점마다 찍은 그림이 기준 그림과 같은지 본다:\n").data("points", "\n".join(f"- {p}" for p in spec.points)).fixed(
+            "\n\n이 이슈가 맡지 않은 부분(다른 이슈가 만들 소품 등)이 아직 없는 것은 문제 삼지 않는다. "
+            "그러나 시점 · 배치 · 그리는 방식이 기준과 다르면 FIX 다. 촬영 시험이 앱이 실제로 쓰는 화면 위젯이 아니라 따로 만든 그림을 찍었으면 FIX 다. "
+            "글꼴 · 글자 크기의 작은 차이는 판정하지 않는다. 그림을 열지 않고 판정하지 않는다.\n"
+            "한국어로 쓴다. 첫 줄에 OK 또는 FIX 만 쓰고, 다음 줄부터 점마다 같음 · 다름과 그림에서 본 근거를 쓴다.")
+        r = self._ask_read_only("look", prompt, self.models.judge, "reviewer", REVIEW_TURNS, cwd=room)
+        text = (r.text or "").strip()
+        self.records.write_text(f"look-a{self._attempt}.txt", text or r.error)
+        first = text.splitlines()[0].strip().strip("*`#: ").upper() if text else ""
+        if r.ok and first == "OK":
+            return Check(True)
+        return Check(False, f"화면 대조 지적(찍은 그림: shots/a{self._attempt}/): {text[:1500] or r.error}\n"
+                            f"촬영 시험을 직접 돌려 나온 그림을 Read 로 열고 {REF_FOLDER}/ 의 기준 그림과 비교해 고쳐라.")
 
     def run_acceptance(self, state) -> Check:
         code = state.get("acceptance")
@@ -835,7 +894,7 @@ class JobSteps:
             f"\n</fail-{mark}>\n\n이 폴더는 뒤 이슈의 변경이 적용된 저장소다. 필요하면 읽기 · 찾기 도구로 코드를 읽어라.\n"
             "시험이 틀린 경우: 앞 이슈가 요구한 동작은 그대로인데, 시험이 그 동작 대신 특정 구현(자료 구조 이름, 내부 함수, 파일 구조)을 읽는다. 뒤 이슈가 그 구현을 바꾸라고 했거나 바꿀 만했다.\n"
             "코드가 틀린 경우: 뒤 이슈의 변경 때문에 앞 이슈가 요구한 동작이 실제로 사라졌거나 달라졌다. 판단이 서지 않으면 코드가 틀렸다고 쓴다.\n"
-            "첫 줄에 TEST 또는 CODE 만 쓰고, 다음 줄부터 이유를 쓴다. 이유에 시험 코드를 옮겨 적지 말고 요구와 동작으로 설명한다.")
+            "한국어로 쓴다. 첫 줄에 TEST 또는 CODE 만 쓰고, 다음 줄부터 이유를 쓴다. 이유에 시험 코드를 옮겨 적지 말고 요구와 동작으로 설명한다.")
         r = self._ask_read_only("arbitrate", prompt, self.models.designer, "designer", self.max_turns)
         text = (r.text or "").strip()
         found = _VERDICT.match(text) if r.ok else None
@@ -856,7 +915,7 @@ class JobSteps:
             f"\n</fail-{mark}>\n\n이 폴더는 코드가 적용된 저장소다. 필요하면 읽기 · 찾기 도구로 코드를 읽어라.\n"
             f"시험이 틀린 경우: 이슈에 없는 동작을 요구한다, 특정 구현을 가정한다, 시험 실행 환경을 잘못 짐작했다. 시험의 실행 환경: {ACCEPTANCE_RULES}\n"
             "코드가 틀린 경우: 이슈에 적힌 동작을 코드가 지키지 않는다. 판단이 서지 않으면 코드가 틀렸다고 쓴다.\n"
-            "첫 줄에 TEST 또는 CODE 만 쓰고, 다음 줄부터 이유를 쓴다. 이유에 시험 코드를 옮겨 적지 말고 요구와 동작으로 설명한다.")
+            "한국어로 쓴다. 첫 줄에 TEST 또는 CODE 만 쓰고, 다음 줄부터 이유를 쓴다. 이유에 시험 코드를 옮겨 적지 말고 요구와 동작으로 설명한다.")
         r = self._ask_read_only("arbitrate", prompt, self.models.designer, "designer", self.max_turns)
         text = (r.text or "").strip()
         found = _VERDICT.match(text) if r.ok else None

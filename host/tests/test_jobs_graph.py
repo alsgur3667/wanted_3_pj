@@ -267,3 +267,35 @@ def test_합치기_전_안전_문제면_고치러_가지_않고_보고한다(tmp
     g = _merging(tmp_path, steps)
     run_job(g, "1", "이슈")
     assert job_status(g, "1")["status"] == "unsafe" and steps.calls.count("implement") == 1
+
+
+class LookingSteps(Steps):
+    """화면 대조 단계가 있는 실행기(11/08 실시험 3)."""
+
+    def __init__(self, looks=(True,), **kw):
+        super().__init__(**kw)
+        self.looks = list(looks)
+
+    def look(self, state):
+        self._hit("look")
+        ok = self._next(self.looks)
+        return Check(ok, "" if ok else "화면 대조 지적: 바닥이 평면이다")
+
+
+def test_화면_대조는_리뷰_뒤_인수_시험_앞에_돈다(make):
+    s = LookingSteps()
+    run_job(make(s), "1", "이슈")
+    assert s.calls == ["prepare", "design", "acceptance", "implement", "test", "review", "look", "qa", "submit"]
+
+
+def test_화면이_다르면_지적을_들고_구현으로_돌아간다(make):
+    s = LookingSteps(looks=(False, True))
+    run_job(make(s), "1", "이슈")
+    assert s.calls.count("implement") == 2 and s.feedback[1] == "화면 대조 지적: 바닥이 평면이다"
+    assert s.reported == ["done"]
+
+
+def test_화면이_끝까지_다르면_포기한다(make):
+    s = LookingSteps(looks=(False,))
+    run_job(make(s), "1", "이슈")
+    assert s.calls.count("look") == 3 and s.reported == ["gave_up"]
