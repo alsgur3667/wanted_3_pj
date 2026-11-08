@@ -6,6 +6,7 @@ import 'package:agent_desktop/state/automation_controller.dart';
 import 'package:agent_desktop/ui/automation/automation_page.dart';
 import 'package:agent_desktop/ui/automation/job_detail.dart';
 import 'package:agent_desktop/ui/automation/job_logs.dart';
+import 'package:agent_desktop/ui/automation/review_view.dart' show splitSections;
 import 'package:agent_desktop/ui/automation/stage_bar.dart';
 import 'package:agent_desktop/ui/theme.dart';
 
@@ -254,7 +255,7 @@ void main() {
       await open(tester, finished());
       await tester.tap(find.text('실행 보고서'));
       await settle(tester);
-      expect(find.byType(MarkdownBody), findsOneWidget);
+      expect(find.byType(MarkdownBody), findsWidgets);     // 시안처럼 «## » 절마다 카드 하나
       expect(find.textContaining('## 결론'), findsNothing);
       expect(find.text('결론'), findsOneWidget);
     });
@@ -486,6 +487,24 @@ void main() {
       expect(find.byKey(const Key('shots-panel')), findsOneWidget);
       expect(find.descendant(of: find.byKey(const Key('shots-panel')), matching: find.byType(Image)), findsOneWidget);
     });
+  });
+
+  test('원문 줄은 CLI 기록 모양이면 읽을 수 있게 줄이고 아니면 그대로 둔다', () {
+    expect(readableLine('{"type":"assistant","message":{"content":[{"type":"text","text":"고친다"},{"type":"tool_use","name":"Read","input":{"file_path":"a.py"}}]}}'),
+        '답: 고친다\n도구 Read: {"file_path":"a.py"}');
+    expect(readableLine('{"type":"user","message":{"content":[{"type":"tool_result","content":"1\\t줄"}]}}'), '결과: 1\t줄');
+    expect(readableLine('{"type":"system","subtype":"init","cwd":"x"}'), '시스템: init');
+    expect(readableLine('{"type":"assistant","text":"그대로"}'), '{"type":"assistant","text":"그대로"}');
+    expect(readableLine('깨진 줄'), '깨진 줄');
+    expect(readableLine('{"type":"user","message":{"content":[{"type":"tool_result","content":"${'가' * 500}"}]}}').length, lessThan(320));
+  });
+
+  test('보고서는 머리와 «## » 절로 나뉘고 코드 블록 안은 나누지 않는다', () {
+    final parts = splitSections('# 제목\n머리 줄\n## 결론\n합침 1\n```\n## 코드 안\n```\n## 성능\n표');
+    expect(parts.head, '# 제목\n머리 줄\n');
+    expect(parts.sections.length, 2);
+    expect(parts.sections.first, contains('## 코드 안'));
+    expect(parts.sections.last, startsWith('## 성능'));
   });
 
   test('문제 근처의 도구 기록은 그 시각 앞뒤와 실행기 기록을 섞는다', () {

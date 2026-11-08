@@ -153,7 +153,7 @@ class _Note extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Text(
-      '거짓 완료는 합쳤다고 보고했지만 통합 브랜치 최종 시험에서 떨어진 이슈 수예요. 오판은 사람이 «오판»으로 표시한 수이고, 인수 시험 줄은 판정이 시험 쪽이 틀렸다고 본 수예요.',
+      '거짓 완료: 합쳤다고 했지만 통합 브랜치 최종 시험에서 떨어진 이슈. 오판: 사람이 표시한 수(인수 시험 줄은 판정이 시험이 틀렸다고 본 수).',
       style: TextStyle(fontSize: 12.5, color: softText(context)),
     );
   }
@@ -241,7 +241,16 @@ class _Roles extends StatelessWidget {
     Text head(String s) => Text(s, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: softText(context)));
     Text cell(String s, {Color? color, bool bold = false}) =>
         Text(s, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: color ?? c.text, fontWeight: bold ? FontWeight.w700 : FontWeight.w400));
-    final sorted = [...rows]..sort((a, b) => ((b['calls'] as num?) ?? 0).compareTo((a['calls'] as num?) ?? 0));
+    // 시안 순서: 역할(구현 · 인수 시험 · 리뷰 · 판정 · 설계 · 화면 대조)마다 모델 이름 순
+    const order = ['implement', 'acceptance', 'review', 'arbitrate', 'design', 'look'];
+    int rank(Map<String, dynamic> r) {
+      final i = order.indexOf(r['step'] as String? ?? '');
+      return i < 0 ? order.length : i;
+    }
+    final sorted = [...rows]..sort((a, b) {
+        final byRole = rank(a).compareTo(rank(b));
+        return byRole != 0 ? byRole : '${a['model']}'.compareTo('${b['model']}');
+      });
     return Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

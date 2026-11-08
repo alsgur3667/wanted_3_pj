@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -263,15 +264,7 @@ class _ProblemTable extends StatelessWidget {
                         if (marked)
                           Align(alignment: Alignment.centerLeft, child: Pill(text: '오판 표시함', tone: Tone.bad(context), round: false))
                         else if (markableKinds.contains(kind))
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton(
-                              key: Key('misjudge-$i'),
-                              style: TextButton.styleFrom(minimumSize: const Size(0, 28), padding: const EdgeInsets.symmetric(horizontal: 6), visualDensity: VisualDensity.compact),
-                              onPressed: () => onMisjudge(i),
-                              child: Text('오판 표시', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: linkColor(context))),
-                            ),
-                          )
+                          Align(alignment: Alignment.centerLeft, child: LinkText('오판 표시', key: Key('misjudge-$i'), size: 12.5, onTap: () => onMisjudge(i)))
                         else
                           const SizedBox.shrink(),
                       ]),
@@ -312,7 +305,7 @@ class _NearTools extends StatelessWidget {
         ]);
     Text head(String s) => Text(s, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: softText(context)));
     Text cell(String s, {bool code = false}) =>
-        Text(s, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: code ? 12.5 : 13, color: c.text, fontFamily: code ? mono : null));
+        Text(s, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: code ? 12.5 : 13, color: c.text, fontFamily: code ? mono : null, fontFamilyFallback: monoFallback));
     return Container(
       decoration: BoxDecoration(color: c.card, border: Border.all(color: c.border), borderRadius: BorderRadius.circular(12)),
       clipBehavior: Clip.antiAlias,
@@ -404,7 +397,7 @@ class _RawPanelState extends State<RawPanel> {
   @override
   Widget build(BuildContext context) {
     final call = widget.call;
-    final style = const TextStyle(fontFamily: mono, fontSize: 12, height: 1.55, color: _panelText);
+    final style = const TextStyle(fontFamily: mono, fontFamilyFallback: monoFallback, fontSize: 12, height: 1.55, color: _panelText);
     return Container(
       key: const Key('raw-panel'),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -431,7 +424,7 @@ class _RawPanelState extends State<RawPanel> {
                       if (data['hidden'] == true) return Text('인수 시험이 든 호출이에요. 끝난 뒤 공개돼요.', style: style);
                       final lines = '${data['text'] ?? ''}'.split('\n');
                       final from = ((widget.line ?? 0) - 2).clamp(0, lines.length);
-                      final part = lines.skip(from).take(16).map((l) => l.length > 400 ? '${l.substring(0, 400)}…' : l).join('\n');
+                      final part = lines.skip(from).take(16).where((l) => l.trim().isNotEmpty).map(readableLine).join('\n');
                       return SingleChildScrollView(child: SelectableText(part.isEmpty ? '(빈 원문)' : part, style: style));
                     },
                   ),
@@ -536,7 +529,7 @@ class _ShotState extends State<_Shot> {
         builder: (context, snap) {
           final bytes = snap.data;
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(widget.name, style: TextStyle(fontSize: 12.5, fontFamily: mono, color: softText(context))),
+            Text(widget.name, style: TextStyle(fontSize: 12.5, fontFamily: mono, fontFamilyFallback: monoFallback, color: softText(context))),
             const SizedBox(height: 4),
             if (snap.hasError) Text('그림을 읽지 못했어요', style: TextStyle(fontSize: 13, color: c.muted)),
             if (bytes != null)
@@ -565,4 +558,44 @@ Future<void> showShots(BuildContext context, AutomationController ctrl, String j
       child: SizedBox(width: 760, height: 620, child: ShotsPanel(ctrl: ctrl, jobId: jobId, attempt: attempt)),
     ),
   );
+}
+
+/// CLI 원문 한 줄(stream-json)을 사람이 읽을 글로 줄인다. 모양을 모르면 그대로 둔다.
+/// 전체 원문은 «호출 전체 보기»(원문 탭)에서 줄이지 않고 본다
+String readableLine(String line) {
+  Object? row;
+  try {
+    row = jsonDecode(line);
+  } on FormatException {
+    return line;
+  }
+  if (row is! Map) return line;
+  final type = row['type'];
+  final message = row['message'];
+  final content = message is Map ? message['content'] : null;
+  String cut(Object? v) {
+    final s = v is String ? v : jsonEncode(v);
+    return s.length > 300 ? '${s.substring(0, 300)}…' : s;
+  }
+
+  if (content is List) {
+    final parts = <String>[];
+    for (final c in content) {
+      if (c is! Map) continue;
+      switch (c['type']) {
+        case 'text':
+          parts.add('${type == 'assistant' ? '답' : '글'}: ${cut(c['text'])}');
+        case 'tool_use':
+          parts.add('도구 ${c['name']}: ${cut(c['input'])}');
+        case 'tool_result':
+          parts.add('결과: ${cut(c['content'])}');
+        case 'thinking':
+          parts.add('생각 중');
+      }
+    }
+    if (parts.isNotEmpty) return parts.join('\n');
+  }
+  if (type == 'system') return '시스템: ${row['subtype'] ?? ''}';
+  if (type == 'result') return '끝: ${row['subtype'] ?? ''}';
+  return line;
 }

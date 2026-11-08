@@ -27,6 +27,9 @@ Color softText(BuildContext context) => Theme.of(context).brightness == Brightne
 
 const mono = 'Consolas';
 
+/// Consolas 에 한글이 없어 한글은 맑은 고딕으로 그린다
+const monoFallback = ['Malgun Gothic'];
+
 /// 문제 종류의 화면 글자(설계 «실행 기록» 문제 종류)
 const problemWords = {
   'test_fail': '프로젝트 시험 실패',
@@ -142,7 +145,7 @@ ButtonStyle inkButton(BuildContext context, {double height = 40}) {
     minimumSize: Size(0, height),
     padding: const EdgeInsets.symmetric(horizontal: 16),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-    textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+    textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700, fontSize: 14),
   );
 }
 
@@ -155,7 +158,7 @@ ButtonStyle lineButton(BuildContext context, {double height = 34, double size = 
     minimumSize: Size(0, height),
     padding: const EdgeInsets.symmetric(horizontal: 12),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-    textStyle: TextStyle(fontWeight: FontWeight.w700, fontSize: size),
+    textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700, fontSize: size),
   );
 }
 

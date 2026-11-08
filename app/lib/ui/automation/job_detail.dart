@@ -58,66 +58,53 @@ class _JobDetailState extends State<JobDetail> with SingleTickerProviderStateMix
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 28, 0),
+          padding: const EdgeInsets.fromLTRB(28, 20, 28, 0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              TextButton.icon(onPressed: widget.onBack, icon: const Icon(Icons.arrow_back, size: 16), label: Text(widget.backLabel)),
-              Padding(
-                padding: const EdgeInsets.only(left: 8, top: 4),
-                child: Wrap(
-                  spacing: 12,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text('#${widget.number} ${widget.title}', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: c.text)),
-                    if (jobId != null && job?['state'] != 'running')
-                      OutlinedButton(
-                        key: const Key('detail-retry'),
-                        style: lineButton(context, height: 36),
-                        onPressed: () => showRetryDialog(context, ctrl, jobId, '#${widget.number} ${widget.title}'),
-                        child: const Text('요청 적어 다시 시도'),
-                      ),
-                  ],
-                ),
-              ),
-              if (url != null)
-                Padding(
-                  padding: const EdgeInsets.only(left: 8, top: 4),
-                  child: SelectableText(url, style: TextStyle(fontSize: 13, color: c.accent)),
-                ),
+              LinkText(widget.backLabel, onTap: widget.onBack),
               const SizedBox(height: 10),
-              if (job != null)
-                Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: Wrap(
-                    spacing: 10,
-                    runSpacing: 8,
-                    children: [
-                      _Stat(label: '시도', value: '${job['attempts'] ?? 0}'),
-                      _Stat(label: '호출', value: '${job['calls_count'] ?? 0}'),
-                      _Stat(label: '턴', value: '${job['turns'] ?? 0}'),
-                      _Stat(label: '모델 시간', value: '${job['model_sec'] ?? 0}초'),
-                      _Stat(label: '토큰', value: tokens == null ? '기록 없음' : '입력 ${tokens['input']} · 출력 ${tokens['output']}'),
-                    ],
-                  ),
-                ),
+              Row(
+                children: [
+                  Expanded(child: Text('#${widget.number} ${widget.title}', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: c.text))),
+                  if (jobId != null && job?['state'] != 'running')
+                    OutlinedButton(
+                      key: const Key('detail-retry'),
+                      style: lineButton(context, height: 36),
+                      onPressed: () => showRetryDialog(context, ctrl, jobId, '#${widget.number} ${widget.title}'),
+                      child: const Text('요청 적어 다시 시도'),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
             ],
           ),
         ),
-        if (tabs != null) TabBar(
-          controller: tabs,
-          isScrollable: true,
-          tabAlignment: TabAlignment.start,
-          tabs: [
-            const Tab(text: '진행 기록'),
-            Tab(text: '도구 ${tools.length}'),
-            Tab(text: '문제 ${ctrl.problems.length}'),
-            const Tab(text: '원문'),
-            const Tab(text: '성능'),
-          ],
-        ),
-        Divider(height: 1, color: c.border),
+        if (tabs != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 28),
+            child: TabBar(
+              controller: tabs,
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
+              labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+              labelColor: c.text,
+              unselectedLabelColor: softText(context),
+              labelStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+              unselectedLabelStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+              indicatorColor: c.text,
+              indicatorWeight: 3,
+              indicatorSize: TabBarIndicatorSize.tab,
+              dividerColor: c.border,
+              tabs: [
+                const Tab(text: '진행 기록', height: 38),
+                Tab(text: '도구 ${tools.length}', height: 38),
+                Tab(text: '문제 ${ctrl.problems.length}', height: 38),
+                const Tab(text: '원문', height: 38),
+                const Tab(text: '성능', height: 38),
+              ],
+            ),
+          ),
         Expanded(
           child: job == null || jobId == null || tabs == null
               ? Center(child: Text('기록을 읽는 중이에요', style: TextStyle(color: c.muted)))
@@ -128,7 +115,26 @@ class _JobDetailState extends State<JobDetail> with SingleTickerProviderStateMix
                     _ToolsTab(rows: tools),
                     ProblemLogs(ctrl: ctrl, jobId: jobId, problems: ctrl.problems, tools: tools, progress: progress, onOpenCall: _openCall),
                     _CallsTab(ctrl: ctrl, jobId: jobId, calls: calls, focus: _focusCall),
-                    _PerformanceTab(calls: calls),
+                    _PerformanceTab(
+                      calls: calls,
+                      summary: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 8,
+                            children: [
+                              _Stat(label: '시도', value: '${job['attempts'] ?? 0}'),
+                              _Stat(label: '호출', value: '${job['calls_count'] ?? 0}'),
+                              _Stat(label: '턴', value: '${job['turns'] ?? 0}'),
+                              _Stat(label: '모델 시간', value: '${job['model_sec'] ?? 0}초'),
+                              _Stat(label: '토큰', value: tokens == null ? '기록 없음' : '입력 ${tokens['input']} · 출력 ${tokens['output']}'),
+                            ],
+                          ),
+                          if (url != null) ...[const SizedBox(height: 8), SelectableText(url, style: TextStyle(fontSize: 13, color: linkColor(context)))],
+                        ],
+                      ),
+                    ),
                   ],
                 ),
         ),
@@ -203,7 +209,7 @@ class _ProgressTab extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(width: 70, child: Text(_clock(r['at']), style: TextStyle(fontSize: 12.5, color: c.muted, fontFamily: _mono))),
+              SizedBox(width: 70, child: Text(_clock(r['at']), style: TextStyle(fontSize: 12.5, color: c.muted, fontFamily: _mono, fontFamilyFallback: monoFallback))),
               SizedBox(width: 90, child: Text(stageLabel(r['step'] as String?), style: TextStyle(fontWeight: FontWeight.w700, color: r['ok'] == false ? c.danger : c.text))),
               SizedBox(width: 60, child: Text('시도 ${r['attempt'] ?? 0}', style: TextStyle(fontSize: 12.5, color: c.muted))),
               Expanded(child: SelectableText(note, style: TextStyle(color: c.text))),
@@ -235,10 +241,10 @@ class _ToolsTab extends StatelessWidget {
         final ok = r['ok'];
         return Row(
           children: [
-            SizedBox(width: 70, child: Text(_clock(r['at']), style: TextStyle(fontSize: 12.5, color: c.muted, fontFamily: _mono))),
+            SizedBox(width: 70, child: Text(_clock(r['at']), style: TextStyle(fontSize: 12.5, color: c.muted, fontFamily: _mono, fontFamilyFallback: monoFallback))),
             SizedBox(width: 80, child: Text(stageLabel(r['step'] as String?), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.muted))),
             SizedBox(width: 90, child: Text(r['tool'] as String? ?? '', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: ok == false ? c.danger : c.text))),
-            Expanded(child: Text(r['target'] as String? ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.text, fontFamily: _mono))),
+            Expanded(child: Text(r['target'] as String? ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.text, fontFamily: _mono, fontFamilyFallback: monoFallback))),
             SizedBox(width: 70, child: Text(r['sec'] == null ? (r['ended'] == true ? '' : '도는 중') : '${r['sec']}초', textAlign: TextAlign.right, style: TextStyle(fontSize: 12.5, color: c.muted))),
           ],
         );
@@ -406,7 +412,7 @@ class _TextLines extends StatelessWidget {
               child: Text('글이 길어 뒤를 잘랐어요. 전체는 이 PC 의 기록 폴더에 있어요.', style: TextStyle(color: c.danger, fontSize: 13)),
             );
           }
-          return Text(lines[i], style: TextStyle(fontFamily: _mono, fontSize: 12.5, color: c.text));
+          return Text(lines[i], style: TextStyle(fontFamily: _mono, fontFamilyFallback: monoFallback, fontSize: 12.5, color: c.text));
         },
       ),
     );
@@ -414,9 +420,10 @@ class _TextLines extends StatelessWidget {
 }
 
 class _PerformanceTab extends StatelessWidget {
-  const _PerformanceTab({required this.calls});
+  const _PerformanceTab({required this.calls, required this.summary});
 
   final List<Map<String, dynamic>> calls;
+  final Widget summary;     // 요약 숫자와 PR 주소. 시안 «이슈 로그»는 탭 위에 숫자를 두지 않는다
 
   @override
   Widget build(BuildContext context) {
@@ -430,8 +437,8 @@ class _PerformanceTab extends StatelessWidget {
       row['tokens'] = row['tokens']! + ((r['input_tokens'] as num?) ?? 0) + ((r['output_tokens'] as num?) ?? 0);
     }
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: DataTable(
+      padding: const EdgeInsets.fromLTRB(28, 16, 28, 20),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [summary, const SizedBox(height: 12), DataTable(
         columns: const [DataColumn(label: Text('단계')), DataColumn(label: Text('호출')), DataColumn(label: Text('시간(초)')), DataColumn(label: Text('턴')), DataColumn(label: Text('입출력 토큰'))],
         rows: [
           for (final e in steps.entries)
@@ -443,7 +450,7 @@ class _PerformanceTab extends StatelessWidget {
               DataCell(Text('${e.value['tokens']}')),
             ]),
         ],
-      ),
+      )]),
     );
   }
 }

@@ -130,8 +130,9 @@ class _ReviewViewState extends State<ReviewView> {
       if (hasReport) TextButton(onPressed: () => widget.onReport(widget.runId), child: const Text('실행 보고서')),
       ...widget.trailing,
     ];
-    final mine = issues.where((i) => i['state'] != 'done').toList();
-    final merged = issues.where((i) => i['state'] == 'done').toList();
+    // 시안 순서: 합침 → 포기 · 막힘 → 건너뜀
+    final merged = issues.where((i) => _rank(i) == 0).toList();
+    final mine = [...issues.where((i) => _rank(i) == 1), ...issues.where((i) => _rank(i) == 2)];
     return Column(
       key: const Key('review-view'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -178,12 +179,12 @@ class _ReviewViewState extends State<ReviewView> {
     final canMerge = record == null && url != null && pr != null && open && !headDiffers && !failed && (!notOwner || _ownerOk) && !_merging;
     final facts = [
       '합친 이슈 ${counts['merged'] ?? 0}개',
-      failed ? '최종 시험 실패' : (url == null ? '최종 시험 기록 없음' : '최종 시험 통과'),
+      failed ? '합친 뒤 프로젝트 시험 실패' : (url == null ? '합친 뒤 시험 기록 없음' : '합친 뒤 프로젝트 시험 통과'),
       data['main_conflict'] == true ? 'main 과 충돌 있음' : 'main 과 충돌 없음',
     ];
     final title = Text.rich(
       TextSpan(children: [
-        TextSpan(text: branch, style: const TextStyle(fontFamily: mono, fontWeight: FontWeight.w600)),
+        TextSpan(text: branch, style: const TextStyle(fontFamily: mono, fontFamilyFallback: monoFallback, fontWeight: FontWeight.w600)),
         const TextSpan(text: ' 를 main 으로 보내기'),
       ]),
       style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: c.text),
@@ -253,7 +254,7 @@ class _ReviewViewState extends State<ReviewView> {
               ],
               const SizedBox(height: 12),
               Wrap(spacing: 7, runSpacing: 7, children: [
-                for (final i in issues)
+                for (final i in [...issues.where((i) => _rank(i) == 0), ...issues.where((i) => _rank(i) == 1), ...issues.where((i) => _rank(i) == 2)])
                   Builder(builder: (context) {
                     final (word, tone) = issueMark(context, i);
                     return Pill(text: '#${i['number']} $word', tone: tone);
@@ -265,6 +266,11 @@ class _ReviewViewState extends State<ReviewView> {
         },
       ),
     );
+  }
+
+  static int _rank(Map<String, dynamic> i) {
+    if (i['state'] == 'done' || i['status'] == 'done') return 0;
+    return i['state'] == 'skipped' || i['status'] == 'skipped' ? 2 : 1;
   }
 
   static String _short(Object? sha) => '$sha'.length > 7 ? '$sha'.substring(0, 7) : '$sha';
@@ -559,20 +565,28 @@ class _ReportViewState extends State<ReportView> {
       tableBody: TextStyle(fontSize: 13, color: c.text),
       tableBorder: TableBorder(horizontalInside: BorderSide(color: c.border), bottom: BorderSide(color: c.border), top: BorderSide(color: c.border)),
       tableCellsPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      code: TextStyle(fontFamily: mono, fontSize: 12.5, color: c.text, backgroundColor: c.sidebar),
+      code: TextStyle(fontFamily: mono, fontFamilyFallback: monoFallback, fontSize: 12.5, color: c.text, backgroundColor: c.sidebar),
       a: TextStyle(color: linkColor(context), decoration: TextDecoration.underline),
-      h2Padding: const EdgeInsets.only(top: 14, bottom: 2),
+      h2Padding: const EdgeInsets.only(bottom: 4),
+      tableHeadAlign: TextAlign.left,
     );
-    Widget section(String text) => Panel(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          child: MarkdownBody(
-            data: text,
-            styleSheet: sheet,
-            onTapLink: (text, href, title) {
-              if (href != null) unawaited(openGithub(href));
-            },
-          ),
+    Widget markdown(String text) => MarkdownBody(
+          data: text,
+          styleSheet: sheet,
+          onTapLink: (text, href, title) {
+            if (href != null) unawaited(openGithub(href));
+          },
         );
+    Widget section(String text) {
+      final parts = splitSections(text);
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (parts.head.trim().isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 4), child: markdown(parts.head)),
+        for (final s in parts.sections) ...[
+          const SizedBox(height: 13),
+          Panel(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13), child: markdown(s)),
+        ],
+      ]);
+    }
     return Column(
       key: const Key('report-view'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -592,7 +606,7 @@ class _ReportViewState extends State<ReportView> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (_chief != null && _chief!.trim().isNotEmpty) ...[section(_chief!), const SizedBox(height: 13)],
+                          if (_chief != null && _chief!.trim().isNotEmpty) ...[section(_chief!), const SizedBox(height: 22)],
                           if (_text != null) section(_text!) else Text('실행 보고서를 읽지 못했어요: $_error', style: TextStyle(color: c.muted)),
                         ],
                       ),
@@ -603,4 +617,17 @@ class _ReportViewState extends State<ReportView> {
       ],
     );
   }
+}
+
+/// 마크다운을 맨 앞 머리(첫 «## » 앞)와 «## » 절들로 나눈다. 코드 블록 안의 «## »는 나누지 않는다
+({String head, List<String> sections}) splitSections(String text) {
+  final head = StringBuffer();
+  final sections = <StringBuffer>[];
+  var fence = false;
+  for (final line in text.split('\n')) {
+    if (line.trimLeft().startsWith('```')) fence = !fence;
+    if (!fence && line.startsWith('## ')) sections.add(StringBuffer());
+    (sections.isEmpty ? head : sections.last).writeln(line);
+  }
+  return (head: head.toString(), sections: [for (final s in sections) s.toString()]);
 }

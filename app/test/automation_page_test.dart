@@ -243,8 +243,11 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('요약 숫자가 보인다', (tester) async {
+    testWidgets('요약 숫자는 성능 탭에 보인다', (tester) async {
       await openDetail(tester, world()..jobs['job-7'] = job());
+      // 11/08 시안 «이슈 로그»는 탭 위에 숫자를 두지 않는다. 숫자와 PR 주소는 성능 탭으로 옮겼다
+      await tester.tap(find.text('성능'));
+      await tester.pumpAndSettleBounded();
       expect(find.text('호출'), findsWidgets);
       expect(find.textContaining('입력 5'), findsOneWidget);
       expect(find.textContaining('https://example.invalid/pr/1'), findsOneWidget);
@@ -252,6 +255,8 @@ void main() {
 
     testWidgets('토큰이 없으면 기록 없음이다', (tester) async {
       await openDetail(tester, world()..jobs['job-7'] = job(tokens: false));
+      await tester.tap(find.text('성능'));
+      await tester.pumpAndSettleBounded();
       expect(find.text('기록 없음'), findsOneWidget);
     });
 
