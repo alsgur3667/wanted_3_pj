@@ -323,3 +323,15 @@ def test_그림_경로는_작업_기록_폴더_밖으로_나가지_못한다(tmp
     (home / "job-8" / "shots" / "a2").mkdir(parents=True)
     got = _client(tmp_path).get(path, headers=H)
     assert got.status_code in (400, 404, 422) and "시험이 틀렸다" not in got.text
+
+
+def test_끝난_실행은_숫자_기록으로_세어_실행마다_전체를_다시_읽지_않는다(home, monkeypatch):
+    """11/08 실제 기록 36개 실행에서 기록 탭이 3.6초 걸렸다. 실행 상세가 매번 다른 실행을 모두 읽기 때문이다."""
+    from agent_host.jobs import reading
+    seen = []
+    real = reading.run_detail
+    monkeypatch.setattr(reading, "run_detail", lambda h, run_id: seen.append(run_id) or real(h, run_id))
+    got = view.history(home, now=datetime(2026, 11, 6, 12, 0, 0))
+    assert seen == ["r1"]      # 숫자 기록(metrics.json)이 없는 실행만 상세를 읽는다
+    r2 = next(r for r in got["rows"] if r["id"] == "r2")
+    assert (r2["merged"], r2["gave_up"], r2["skipped"], r2["tried"]) == (1, 1, 1, 2)

@@ -21,6 +21,7 @@ MERGE_FILE = "merge.json"
 MISJUDGED_FILE = "misjudged.jsonl"
 MARKABLE = ("review_fix", "qa_code", "qa_test", "qa_unknown")     # 리뷰 지적과 판정 줄만 오판으로 표시한다
 QA_KINDS = ("qa_code", "qa_test", "qa_unknown")
+BLOCKED = ("needs_info", "blocked")     # 막힘(사람이 정보를 줘야 이어 간다)
 
 
 # ---------- 읽기 도우미 ----------
@@ -247,11 +248,16 @@ def history(home: Path, repo: str | None = None, days: int | None = None, now: d
     per_run: dict[str, dict] = {}
     jobs_seen: list[str] = []
     for name, run in picked:
-        shown = run_view(home, name) or {"issues": [], "alive": False}
         metrics = read_json(home / "runs" / name / "metrics.json") or {}
         integration = run.get("integration") if isinstance(run.get("integration"), dict) else {}
-        counts = counts_of(shown["issues"])
-        tried = sum(1 for i in shown["issues"] if i.get("job"))
+        fast = _counts_from_metrics(home, name, run, metrics)
+        if fast is None:
+            shown = run_view(home, name) or {"issues": [], "alive": False}
+            counts = counts_of(shown["issues"])
+            tried = sum(1 for i in shown["issues"] if i.get("job"))
+        else:
+            shown = {"alive": False}
+            counts, tried = fast
         tokens = [((m.get("tokens") or {}).get("input") or 0) + ((m.get("tokens") or {}).get("output") or 0)
                   for m in metrics.get("issues") or [] if m.get("tokens")]
         issue_tokens += tokens
@@ -280,6 +286,19 @@ def history(home: Path, repo: str | None = None, days: int | None = None, now: d
     return {"repos": sorted(repos), "rows": rows, "problems": problems, "roles": roles,
             "totals": {**totals, "avg_issue_sec": round(sum(issue_secs) / len(issue_secs)) if issue_secs else None,
                        "avg_issue_tokens": round(sum(issue_tokens) / len(issue_tokens)) if issue_tokens else None}}
+
+
+def _counts_from_metrics(home: Path, run_id: str, run: dict, metrics: dict) -> tuple[dict, int] | None:
+    """끝난 실행은 숫자 기록(metrics.json)과 건너뜀 사건으로 센다. 실행 상세는 실행마다 다른 실행을 모두 읽어 느리다(11/08 36개에 3.6초).
+    도는 실행이나 숫자 기록이 없는 실행은 None 을 돌려주어 실행 상세로 센다."""
+    issues = metrics.get("issues")
+    if run.get("status") == "running" or not isinstance(issues, list):
+        return None
+    statuses = [m.get("status") for m in issues if isinstance(m, dict)]
+    skipped = {e.get("issue") for e in read_lines(Path(home) / "runs" / run_id / "events.jsonl") if e.get("kind") == "job_skipped"}
+    blocked = sum(s in BLOCKED for s in statuses)
+    merged = statuses.count("done")
+    return {"merged": merged, "gave_up": len(statuses) - merged - blocked, "blocked": blocked, "skipped": len(skipped)}, len(statuses)
 
 
 def _direction_rows(home: Path, per_run: dict[str, dict], repo: str | None, days: int | None, now: datetime) -> list[dict]:
