@@ -38,6 +38,9 @@ class OfficeRoomPainter extends CustomPainter {
   /// 이름표: 키는 `scene.desks` 번호.
   final Map<int, OfficeNameTag> tags;
 
+  /// 책상 번호 → 세션 키.
+  final Map<int, String> sessionKeys;
+
   /// 시험용: 층을 그릴 때마다 이름을 알린다('furniture', 'nameTags').
   @visibleForTesting
   final void Function(String layer)? onLayer;
@@ -45,11 +48,19 @@ class OfficeRoomPainter extends CustomPainter {
   OfficeRoomPainter(
       {OfficeScene? scene, OfficePalette? palette, this.now, this.occupants = const <int, int>{},
       this.tags = const <int, OfficeNameTag>{},
+      this.sessionKeys = const <int, String>{},
       this.onLayer})
       : scene = scene ?? OfficeScene.standard(),
         palette = palette ?? OfficePalette.dark;
 
   OfficeRoomPlan get plan => scene.room;
+
+  /// 시험용: 그려진 세션 키(책상 번호 순).
+  @visibleForTesting
+  List<String> get drawnSessionKeys {
+    final ks = occupants.keys.where((k) => k >= 0 && k < scene.desks.length).toList()..sort();
+    return [for (final k in ks) sessionKeys[k] ?? ''];
+  }
 
   /// 가구를 그리는 차례(depth 오름차순, 같으면 넣은 순서).
   @visibleForTesting
@@ -59,7 +70,8 @@ class OfficeRoomPainter extends CustomPainter {
   @visibleForTesting
   late final List<Depthed> paintOrder = depthSorted<Depthed>([
     ...scene.props,
-    for (final e in occupants.entries) SeatedCharacter(scene.desks[e.key], e.value),
+    for (final e in occupants.entries)
+      if (e.key >= 0 && e.key < scene.desks.length) SeatedCharacter(scene.desks[e.key], e.value),
   ]);
 
   @override
@@ -277,5 +289,6 @@ class OfficeRoomPainter extends CustomPainter {
       old.palette != palette ||
       old.now != now ||
       !mapEquals(old.occupants, occupants) ||
-      !mapEquals(old.tags, tags);
+      !mapEquals(old.tags, tags) ||
+      !mapEquals(old.sessionKeys, sessionKeys);
 }

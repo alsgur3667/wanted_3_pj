@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -24,11 +25,28 @@ void main() {
   });
 
   testWidgets('사무실 화면 촬영', (tester) async {
-    tester.view.physicalSize = const Size(1200, 760);
+    tester.view.physicalSize = const Size(1600, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final client = HostClient(
-        client: MockClient((req) async => http.Response('{"layout":"a"}', 200, headers: {'content-type': 'application/json'})));
+    final client = HostClient(client: MockClient((req) async {
+      final p = req.url.path;
+      Object body = {'layout': 'a'};
+      if (p == '/automation/summary') {
+        body = {'running': 1, 'waiting': 0, 'latest': 'r1'};
+      } else if (p == '/automation/runs/r1') {
+        Map<String, dynamic> it(int n, String st, String step) =>
+            {'number': n, 'job': 'job-$n', 'title': 't$n', 'state': st, 'current': {'step': step}};
+        body = {
+          'id': 'r1',
+          'alive': true,
+          'status': 'running',
+          'issues': [it(1, 'running', 'work'), it(2, 'running', 'work'), it(3, 'blocked', 'review')],
+        };
+      } else if (p == '/automation/directions') {
+        body = [];
+      }
+      return http.Response(jsonEncode(body), 200, headers: {'content-type': 'application/json'});
+    }));
     final ctrl = OfficeController(AutomationController(client));
     final boundaryKey = GlobalKey();
     await tester.pumpWidget(MaterialApp(
@@ -37,6 +55,7 @@ void main() {
         body: RepaintBoundary(key: boundaryKey, child: ColoredBox(color: AppColors.dark.background, child: OfficePage(ctrl: ctrl))),
       ),
     ));
+    await tester.pump(const Duration(milliseconds: 200));
     await tester.pump(const Duration(milliseconds: 200));
     final out = File('test_shots/out/office_page.png');
     await tester.runAsync(() async {

@@ -1,0 +1,101 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import 'package:agent_desktop/api/host_client.dart';
+import 'package:agent_desktop/state/automation_controller.dart';
+import 'package:agent_desktop/state/office_controller.dart';
+import 'package:agent_desktop/state/office_model.dart';
+import 'package:agent_desktop/ui/office/office_page.dart';
+import 'package:agent_desktop/ui/office/office_painter.dart';
+import 'package:agent_desktop/ui/theme.dart';
+
+Map<String, dynamic> issue(int n, String state, String step) => {
+      'number': n,
+      'job': 'job-$n',
+      'title': 't$n',
+      'state': state,
+      'current': {'step': step},
+    };
+
+void main() {
+  List<Map<String, dynamic>> issues = [];
+  bool alive = true;
+  Future<http.Response> handle(http.Request r) async {
+    final p = r.url.path;
+    Object body;
+    if (p == '/automation/summary') {
+      body = {'running': 1, 'waiting': 0, 'latest': 'r1'};
+    } else if (p == '/automation/runs/r1') {
+      body = {'id': 'r1', 'alive': alive, 'status': 'running', 'issues': issues};
+    } else if (p == '/automation/directions') {
+      body = [];
+    } else if (p == '/automation/office-layout') {
+      body = {'layout': 'a'};
+    } else {
+      return http.Response('{}', 404);
+    }
+    return http.Response.bytes(utf8.encode(jsonEncode(body)), 200);
+  }
+
+  OfficeRoomPainter painter(WidgetTester t) =>
+      t.widget<CustomPaint>(find.byKey(const Key('office-room-paint'))).painter as OfficeRoomPainter;
+
+  Future<OfficeController> boot(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final ctrl = OfficeController(AutomationController(HostClient(client: MockClient(handle))));
+    await tester.pumpWidget(MaterialApp(theme: buildTheme(Brightness.dark), home: Scaffold(body: OfficePage(ctrl: ctrl))));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 200));
+    return ctrl;
+  }
+
+  setUp(() {
+    alive = true;
+    issues = [issue(1, 'running', 'work'), issue(2, 'running', 'work'), issue(3, 'blocked', 'review')];
+  });
+
+  testWidgets('worker 둘과 막힌 reviewer 가 앉는다', (tester) async {
+    final ctrl = await boot(tester);
+    final p = painter(tester);
+    expect(p.drawnSessionKeys.length, 3);
+    final roles = p.occupants.keys.map((d) => p.scene.desks[d].role).toList()
+      ..sort((a, b) => a.index - b.index);
+    expect(roles, [OfficeRole.worker, OfficeRole.worker, OfficeRole.reviewer]);
+    final rd = p.occupants.keys.firstWhere((d) => p.scene.desks[d].role == OfficeRole.reviewer);
+    expect(p.tags[rd]!.status, SeatStatus.blocked);
+    expect(p.tags.length, 3);
+    await tester.pumpWidget(const SizedBox());
+    ctrl.close();
+  });
+
+  testWidgets('끝난 세션은 사라지고 남은 둘은 같은 책상', (tester) async {
+    final ctrl = await boot(tester);
+    final before = Map<String, int>.from(ctrl.seats.keyToDesk);
+    expect(before.length, 3);
+    issues = [issue(1, 'done', 'work'), issues[1], issues[2]];
+    await ctrl.auto.refresh();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(painter(tester).drawnSessionKeys.length, 2);
+    expect(ctrl.seats.keyToDesk.length, 2);
+    for (final e in ctrl.seats.keyToDesk.entries) {
+      expect(before[e.key], e.value);
+    }
+    await tester.pumpWidget(const SizedBox());
+    ctrl.close();
+  });
+
+  testWidgets('자료가 없으면 캐릭터가 없다', (tester) async {
+    issues = [];
+    final ctrl = await boot(tester);
+    expect(painter(tester).drawnSessionKeys, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+    ctrl.close();
+  });
+}

@@ -2,7 +2,9 @@ import 'package:flutter/foundation.dart';
 
 import '../api/host_client.dart';
 import 'automation_controller.dart';
+import '../ui/office/office_plan.dart';
 import 'office_model.dart';
+import 'seat_assignment.dart';
 
 /// 사무실 화면의 상태. run 은 AutomationController 가 읽고, 여기서는 방향 목록과 배치 선택을 더한다.
 class OfficeController extends ChangeNotifier {
@@ -19,6 +21,15 @@ class OfficeController extends ChangeNotifier {
   bool _disposed = false;
   bool _open = false;
 
+  /// 장면은 한 번만 만든다(painter 의 shouldRepaint 비교용).
+  final OfficeScene scene = OfficeScene.standard();
+  SeatAssignment _seats = SeatAssignment.empty;
+  SeatAssignment get seats => _seats;
+
+  void _reassign() {
+    _seats = assignSeats(snapshot, scene, previous: _seats.keyToDesk);
+  }
+
   OfficeSnapshot get snapshot => OfficeSnapshot.from(auto.run, directions);
 
   Future<void> open() async {
@@ -33,6 +44,7 @@ class OfficeController extends ChangeNotifier {
       layout = 'a';
     }
     await _loadDirections();
+    _reassign();
     _notify();
   }
 
@@ -43,14 +55,19 @@ class OfficeController extends ChangeNotifier {
       auto.close();
     }
     selectedJob = null;
+    _seats = SeatAssignment.empty;
   }
 
   void _onAuto() {
     if (_busy) {
+      _reassign();
       _notify();
       return;
     }
-    _loadDirections().whenComplete(_notify);
+    _loadDirections().whenComplete(() {
+      _reassign();
+      _notify();
+    });
   }
 
   Future<void> _loadDirections() async {
