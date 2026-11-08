@@ -135,15 +135,8 @@ void _booth(Canvas c, OfficeProp p, OfficePalette pal) {
     isoQuadY(c, p.y, p.x, p.x + s, 0, 2.1, glass);
     isoQuadX(c, p.x, p.y, p.y + s, 0, 2.1, glass);
     isoLine(c, iso(p.x, p.y, 0), iso(p.x, p.y, 2.1), edge, 1.5);
-    const seat = Color(0xFFE07B4F);
     final sx = p.x + 0.45, sy = p.y + 0.45;
-    for (final lx in [sx, sx + 0.3]) {
-      for (final ly in [sy, sy + 0.3]) {
-        isoBox(c, lx, ly, 0, 0.05, 0.05, 0.4,
-            top: seat, left: shade(seat, -25), right: shade(seat, -40));
-      }
-    }
-    isoBox(c, sx - 0.05, sy - 0.05, 0.4, 0.45, 0.45, 0.07,
-        top: shade(seat, 20), left: seat, right: shade(seat, -20));
+    isoBox(c, sx - 0.05, sy - 0.05, 0.01, 0.45, 0.45, 0.05,
+        top: shade(officeCushion, 20), left: officeCushion, right: shade(officeCushion, -20));
   }
 }

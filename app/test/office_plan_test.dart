@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:agent_desktop/state/office_model.dart';
 import 'package:agent_desktop/ui/office/office_plan.dart';
@@ -33,14 +35,14 @@ void main() {
     expect(s.grid.blocked(-1, -1), isTrue);
   });
 
-  test('kind 27가지와 조각 수', () {
+  test('kind 28가지와 조각 수', () {
     const kinds = {
       'deskPod', 'panel', 'rack', 'printer', 'plant', 'pingpong', 'vending',
       'foosball', 'booth', 'glassX', 'glassY', 'meetingTable', 'stool',
       'counter', 'coffee', 'sink', 'fridge', 'cooler', 'roundTable',
-      'barStool', 'shelf', 'couch', 'coffeeTable', 'beanbag', 'arcade', 'lamp', 'chair',
+      'barStool', 'shelf', 'couch', 'coffeeTable', 'beanbag', 'arcade', 'lamp', 'chair', 'cat',
     };
-    expect(kinds.length, 27);
+    expect(kinds.length, 28);
     expect(s.props.map((p) => p.kind).toSet(), kinds);
     int n(String k) => s.props.where((p) => p.kind == k).length;
     expect(n('panel'), 10);
@@ -72,5 +74,20 @@ void main() {
         }
       }
     }
+  });
+
+  test('고양이 1개, 칸막이 위 화분 1개, 회의실 구석에는 화분이 없다', () {
+    expect(s.props.where((p) => p.kind == 'cat').length, 1);
+    final onPanel = s.props.where((p) => p.kind == 'plant' && p.extra['onPanel'] == true).toList();
+    expect(onPanel.length, 1);
+    final orange = s.props.where((p) => p.kind == 'panel' && p.color == const Color(0xFFD98B6A));
+    expect(
+        orange.any((q) =>
+            onPanel.first.x >= q.x - 0.01 &&
+            onPanel.first.x <= q.x + q.w + 0.01 &&
+            onPanel.first.y >= q.y - 0.01 &&
+            onPanel.first.y <= q.y + q.d + 0.01),
+        isTrue);
+    expect(s.props.where((p) => p.kind == 'plant' && p.x > w - 1.5 && p.y < 1.5), isEmpty);
   });
 }

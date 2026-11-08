@@ -1,9 +1,19 @@
 import 'dart:ui';
 
+import 'package:agent_desktop/ui/office/iso.dart';
+
 import 'package:agent_desktop/ui/office/office_palette.dart';
 import 'package:agent_desktop/ui/office/office_plan.dart';
 import 'package:agent_desktop/ui/office/props/play_props.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+class _PathCanvas implements Canvas {
+  final bounds = <Rect>[];
+  @override
+  void drawPath(Path path, Paint paint) => bounds.add(path.getBounds());
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
 
 void main() {
   const pal = OfficePalette.dark;
@@ -56,5 +66,21 @@ void main() {
 
     expect(await countColor(const Color(0xFF123456)), greaterThan(0));
     expect(await countColor(const Color(0xFF654321)), greaterThan(0));
+  });
+
+  test('진열장 안 물건에 높이 0.2 이상 뜬 다리가 없다', () {
+    final p = OfficeScene.standard()
+        .props
+        .firstWhere((p) => p.kind == 'booth' && p.extra['part'] == 'back');
+    final c = _PathCanvas();
+    drawPlayProp(c, p, pal);
+    final sx = p.x + 0.45, sy = p.y + 0.45;
+    final left = iso(sx - 0.05, sy + 0.4).dx, right = iso(sx + 0.4, sy - 0.05).dx;
+    final inside = c.bounds.where((b) => b.left >= left - 0.01 && b.right <= right + 0.01).toList();
+    expect(inside, isNotEmpty);
+    final limit = iso(sx - 0.05, sy - 0.05, 0.2).dy;
+    for (final b in inside) {
+      expect(b.top, greaterThan(limit));
+    }
   });
 }

@@ -5,6 +5,14 @@ import 'package:agent_desktop/ui/office/office_palette.dart';
 import 'package:agent_desktop/ui/office/office_plan.dart';
 import 'package:agent_desktop/ui/office/props/office_extra_props.dart';
 
+class _RectCanvas implements Canvas {
+  final colors = <int>[];
+  @override
+  void drawRect(Rect rect, Paint paint) => colors.add(paint.color.toARGB32());
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
 class _CountCanvas implements Canvas {
   int paths = 0;
   @override
@@ -19,7 +27,7 @@ void main() {
   const pal = OfficePalette.dark;
 
   test('rack · printer · plant 은 true, 다른 kind 는 false', () {
-    for (final k in ['rack', 'printer', 'plant']) {
+    for (final k in ['rack', 'printer', 'plant', 'cat']) {
       expect(drawOfficeExtraProp(_CountCanvas(), pick(k), pal), isTrue, reason: k);
     }
     expect(drawOfficeExtraProp(_CountCanvas(), const OfficeProp('sofa', 1, 1, depth: 2), pal), isFalse);
@@ -27,7 +35,7 @@ void main() {
   });
 
   test('kind 마다 다각형이 3개 이상', () {
-    for (final k in ['rack', 'printer', 'plant']) {
+    for (final k in ['rack', 'printer', 'plant', 'cat']) {
       final c = _CountCanvas();
       drawOfficeExtraProp(c, pick(k), pal);
       expect(c.paths, greaterThanOrEqualTo(3), reason: k);
@@ -36,8 +44,17 @@ void main() {
 
   test('실제 Canvas 로 그려도 예외가 없다', () {
     final canvas = Canvas(PictureRecorder());
-    for (final k in ['rack', 'printer', 'plant']) {
+    for (final k in ['rack', 'printer', 'plant', 'cat']) {
       drawOfficeExtraProp(canvas, pick(k), pal);
     }
+  });
+
+  test('서버 랙 점은 흐린 주황 4~6개뿐', () {
+    final c = _RectCanvas();
+    drawOfficeExtraProp(c, pick('rack'), pal);
+    expect(c.colors.length, inInclusiveRange(4, 6));
+    expect(c.colors.every((e) => e == officeRackLed.toARGB32()), isTrue);
+    expect(c.colors, isNot(contains(0xFF5CF08A)));
+    expect(c.colors, isNot(contains(0xFF4A90E2)));
   });
 }
