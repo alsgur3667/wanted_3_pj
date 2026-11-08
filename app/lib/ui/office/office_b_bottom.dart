@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../state/office_controller.dart';
+import '../../state/office_model.dart';
 import '../theme.dart';
 
 /// 그린 꺾쇠. up 이면 위로 뒤집는다.
@@ -62,6 +63,73 @@ BoxDecoration _box(AppColors c) => BoxDecoration(
   border: Border.all(color: c.border),
 );
 
+/// 배치 B 칩 줄과 안내 문구: 사무실 아래 테두리 띠에 세션 칩, 그 아래 안내 글.
+class OfficeChipRow extends StatelessWidget {
+  const OfficeChipRow({super.key, required this.ctrl});
+  final OfficeController ctrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final seats = <Seat>[
+      ...ctrl.seats.byDesk.values,
+      ...ctrl.seats.standing.values.map((s) => s.seat),
+    ].where((s) => switch (ctrl.chipFilter) {
+          OfficeChipFilter.all => true,
+          OfficeChipFilter.seated => true,
+          OfficeChipFilter.linked => s.job != null,
+        }).toList();
+    final auto = ctrl.auto;
+    final lost = auto.disconnected || auto.lastSeen == null;
+    return Column(
+      key: const Key('office-chip-row'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: _box(c),
+          child: seats.isEmpty
+              ? Text('표시할 세션이 없습니다.', style: TextStyle(fontSize: 12, color: c.muted))
+              : Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final s in seats)
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => s.job != null ? ctrl.select(s.job) : ctrl.selectKey(s.sessionKey),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFF3B8EE0)),
+                          ),
+                          child: Text(
+                            '${s.number != null ? '#${s.number} ' : ''}${s.status.label}',
+                            style: TextStyle(fontSize: 12, color: c.text),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          '장면은 관측한 기록을 표현합니다. 작업의 인과관계나 프로세스 제어 권한을 뜻하지 않습니다.',
+          style: TextStyle(fontSize: 12, color: c.muted),
+        ),
+        if (lost) ...[
+          const SizedBox(height: 4),
+          Text(
+            '연결 원본을 읽지 못했습니다. 마지막 관측은 오래되었을 수 있습니다.',
+            style: TextStyle(fontSize: 12, color: c.muted),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 /// 배치 B «연결 프로젝트 운영 상태».
 class OfficeOpsPanel extends StatefulWidget {
   const OfficeOpsPanel({super.key, required this.ctrl});
@@ -114,52 +182,66 @@ class _OfficeOpsPanelState extends State<OfficeOpsPanel> {
     ];
     return Container(
       key: const Key('office-ops-panel'),
-      padding: const EdgeInsets.all(16),
       decoration: _box(c),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '연결 프로젝트 운영 상태',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: c.text),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '연결 프로젝트 운영 상태',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: c.text),
+                  ),
                 ),
-              ),
-              GestureDetector(
-                key: const Key('office-ops-fold'),
-                behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() => _folded = !_folded),
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: _Chevron(color: c.muted, up: !_folded),
+                GestureDetector(
+                  key: const Key('office-ops-fold'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => _folded = !_folded),
+                  child: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: c.border),
+                    ),
+                    child: _Chevron(color: c.muted, up: _folded),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           if (!_folded) ...[
-            const SizedBox(height: 10),
-            Text(
-              connected
-                  ? '연결됨 · 마지막 관측: ${_hm(seen)}'
-                  : '연결 끊김 · 호스트에 연결하지 못했습니다. 연결을 확인하세요.',
-              key: const Key('office-ops-host'),
-              style: TextStyle(fontSize: 13, color: connected ? c.text : c.muted),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              parts.join(' · '),
-              key: const Key('office-ops-run'),
-              style: TextStyle(fontSize: 13, color: c.muted),
-            ),
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton(
-                key: const Key('office-ops-report'),
-                onPressed: _report,
-                child: const Text('일일 보고 목록'),
+            Divider(height: 1, thickness: 1, color: c.border),
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    connected
+                        ? '연결됨 · 마지막 관측: ${_hm(seen)}'
+                        : '연결 끊김 · 호스트에 연결하지 못했습니다. 연결을 확인하세요.',
+                    key: const Key('office-ops-host'),
+                    style: TextStyle(fontSize: 13, color: connected ? c.text : c.muted),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    parts.join(' · '),
+                    key: const Key('office-ops-run'),
+                    style: TextStyle(fontSize: 13, color: c.muted),
+                  ),
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton(
+                      key: const Key('office-ops-report'),
+                      onPressed: _report,
+                      child: const Text('일일 보고 목록'),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

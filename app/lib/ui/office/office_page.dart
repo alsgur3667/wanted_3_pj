@@ -92,7 +92,8 @@ class _OfficePageState extends State<OfficePage> {
                                       onOpenIssue: widget.onOpenIssue,
                                     ),
                                   ),
-                                  // 칩 줄과 안내 문구는 다른 작업이 넣는다. 그 아래에 오도록 자리만 맞춘다
+                                  const SizedBox(height: 12),
+                                  OfficeChipRow(ctrl: ctrl),
                                   const SizedBox(height: 16),
                                   OfficeOpsPanel(ctrl: ctrl),
                                   const SizedBox(height: 16),
