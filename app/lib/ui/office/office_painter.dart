@@ -1,3 +1,4 @@
+// 원본 office.js(MIT, Copyright (c) 2026 cheoyu)를 참조해 새로 짰다. 라이선스 전문: assets/licenses/office_js_LICENSE.txt
 import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
