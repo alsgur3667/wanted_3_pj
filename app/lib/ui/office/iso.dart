@@ -63,7 +63,13 @@ void onWall(Canvas canvas, WallSide side, double a, double z,
 }
 
 /// 깊이 정렬용 그릴 거리. depth(x+y) 가 작은 것부터 그린다.
-class IsoDrawable {
+/// depth 로 정렬할 수 있는 것.
+abstract interface class Depthed {
+  double get depth;
+}
+
+class IsoDrawable implements Depthed {
+  @override
   final double depth;
   final void Function(Canvas) draw;
   const IsoDrawable(this.depth, this.draw);
@@ -74,7 +80,7 @@ class IsoDrawable {
 }
 
 /// depth 오름차순, 같으면 넣은 순서 유지.
-List<IsoDrawable> depthSorted(List<IsoDrawable> items) {
+List<T> depthSorted<T extends Depthed>(List<T> items) {
   final idx = List<int>.generate(items.length, (i) => i);
   idx.sort((a, b) {
     final c = items[a].depth.compareTo(items[b].depth);

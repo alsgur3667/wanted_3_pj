@@ -4,53 +4,26 @@ import 'package:flutter/widgets.dart';
 
 import 'iso.dart';
 import 'office_palette.dart';
+import 'office_plan.dart';
+import 'props/props.dart';
 
-class OfficePoster {
-  final double y;
-  final String text;
-  final Color color;
-  const OfficePoster(this.y, this.text, this.color);
-}
-
-/// 방 크기와 벽 장식 자리. 일하는 사람이 0–2명일 때의 원본 기본값.
-class OfficeRoomPlan {
-  final double ow, rw, mr, py, d;
-  final List<double> windows;
-  final List<OfficePoster> posters;
-  final double doorY;
-
-  const OfficeRoomPlan._(this.ow, this.rw, this.mr, this.py, this.d,
-      this.windows, this.posters, this.doorY);
-
-  double get w => ow + rw;
-
-  factory OfficeRoomPlan.standard() {
-    const podCols = 2, podRows = 1;
-    const ow = 1.3 + (podCols - 1) * 4.2 + 3.9;
-    const od = podRows * 4.7 + 0.8;
-    final d = math.max(od + 3.6, 14.5);
-    final windows = <double>[];
-    for (double x = 1.0; x < ow - 2.6; x += 2.4) {
-      windows.add(x);
-    }
-    return OfficeRoomPlan._(
-      ow, 7.2, 5.2, 9.9, d, windows,
-      const [
-        OfficePoster(2.2, 'SHIP IT', Color(0xFFC96442)),
-        OfficePoster(4.6, 'TESTS ✓', Color(0xFF10A37F)),
-      ],
-      d - 1.2,
-    );
-  }
-}
+export 'office_plan.dart' show OfficePoster, OfficeRoomPlan;
 
 class OfficeRoomPainter extends CustomPainter {
-  final OfficeRoomPlan plan;
   final OfficePalette palette;
   final DateTime? now;
+  final OfficeScene scene;
 
-  OfficeRoomPainter({OfficeRoomPlan? plan, this.palette = OfficePalette.dark, this.now})
-      : plan = plan ?? OfficeRoomPlan.standard();
+  OfficeRoomPainter(
+      {OfficeScene? scene, OfficePalette? palette, this.now})
+      : scene = scene ?? OfficeScene.standard(),
+        palette = palette ?? OfficePalette.dark;
+
+  OfficeRoomPlan get plan => scene.room;
+
+  /// 가구를 그리는 차례(depth 오름차순, 같으면 넣은 순서).
+  @visibleForTesting
+  late final List<OfficeProp> drawOrder = depthSorted(scene.props);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -68,6 +41,9 @@ class OfficeRoomPainter extends CustomPainter {
     _walls(canvas);
     _rightWall(canvas);
     _leftWall(canvas);
+    for (final p in drawOrder) {
+      drawProp(canvas, p, palette);
+    }
     canvas.restore();
   }
 
@@ -185,7 +161,6 @@ class OfficeRoomPainter extends CustomPainter {
   }
 
   void _leftWall(Canvas c) {
-    final p = palette;
     Offset P(double x, double y, double z) => iso(x, y, z);
     for (final ps in plan.posters) {
       isoPoly(c, [P(0, ps.y, 0.95), P(0, ps.y + 0.9, 0.95), P(0, ps.y + 0.9, 1.95), P(0, ps.y, 1.95)],
@@ -254,5 +229,5 @@ class OfficeRoomPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(OfficeRoomPainter old) =>
-      old.plan != plan || old.palette != palette || old.now != now;
+      old.scene != scene || old.palette != palette || old.now != now;
 }

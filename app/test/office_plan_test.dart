@@ -1,0 +1,62 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:agent_desktop/state/office_model.dart';
+import 'package:agent_desktop/ui/office/office_plan.dart';
+
+void main() {
+  final s = OfficeScene.standard();
+  final ow = s.room.ow, w = s.room.w, py = s.room.py;
+
+  test('자리 8개 · 역할 · 작업자 2자리 · 앉는 곳은 비어 있다', () {
+    expect(s.desks.length, 8);
+    for (final r in OfficeRole.values) {
+      expect(s.deskOf(r), isNotEmpty, reason: '$r');
+    }
+    expect(s.deskOf(OfficeRole.worker).length, 2);
+    for (final d in s.desks) {
+      expect(s.grid.blocked(d.seat.dx, d.seat.dy), isFalse, reason: '${d.seat}');
+    }
+    expect(s.deskOf(OfficeRole.chief).single.side, 's');
+  });
+
+  test('막힌 칸', () {
+    for (final pt in [
+      (3.7, 7.2),
+      (ow + 3.1, 2.4),
+      (w - 0.725, 5.875),
+      (ow + 2.0, 11.3),
+      (w - 0.85, 11.65),
+    ]) {
+      expect(s.grid.blocked(pt.$1, pt.$2), isTrue, reason: '$pt');
+    }
+    expect(s.grid.blocked(s.door.dx, s.door.dy), isFalse);
+    expect(s.grid.blocked(4.7, 6.0), isFalse);
+    expect(s.grid.blocked(-1, -1), isTrue);
+  });
+
+  test('kind 26가지와 조각 수', () {
+    const kinds = {
+      'deskPod', 'panel', 'rack', 'printer', 'plant', 'pingpong', 'vending',
+      'foosball', 'booth', 'glassX', 'glassY', 'meetingTable', 'stool',
+      'counter', 'coffee', 'sink', 'fridge', 'cooler', 'roundTable',
+      'barStool', 'shelf', 'couch', 'coffeeTable', 'beanbag', 'arcade', 'lamp',
+    };
+    expect(kinds.length, 26);
+    expect(s.props.map((p) => p.kind).toSet(), kinds);
+    int n(String k) => s.props.where((p) => p.kind == k).length;
+    expect(n('panel'), 10);
+    expect(n('counter'), 6);
+    expect(n('deskPod'), 8);
+  });
+
+  test('원본 값 표본', () {
+    OfficeProp one(String k) => s.props.firstWhere((p) => p.kind == k);
+    expect(one('pingpong').x, closeTo(2.4, 1e-9));
+    expect(one('pingpong').y, closeTo(6.5, 1e-9));
+    final mt = one('meetingTable');
+    expect([mt.x, mt.y, mt.w, mt.d], [closeTo(ow + 1.6, 1e-9), closeTo(1.7, 1e-9), 3.0, 1.4]);
+    final ar = one('arcade');
+    expect(ar.x, closeTo(w - 1.2, 1e-9));
+    expect(ar.y, closeTo(py + 1.4, 1e-9));
+    expect(s.door, const Offset(0.4, 13.3).translate(0, 0));
+  });
+}
