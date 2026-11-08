@@ -18,10 +18,16 @@ from agent_host.jobs import reading
 
 VIEW_KEY = "automation_view"
 DEFAULT_VIEW = "a"
+LAYOUT_KEY = "office_layout"
+DEFAULT_LAYOUT = "a"
 
 
 class ViewBody(BaseModel):
     view: Literal["a", "b", "ab"]
+
+
+class LayoutBody(BaseModel):
+    layout: Literal["a", "b"]
 
 
 def _found(value):
@@ -74,5 +80,14 @@ def create_automation_router(home: Callable[[], Path], store, launch=None, alive
     async def put_view(body: ViewBody):
         store.set_config(VIEW_KEY, body.view)
         return {"view": body.view}
+
+    @router.get("/office-layout")
+    async def get_layout():
+        return {"layout": store.get_config(LAYOUT_KEY) or DEFAULT_LAYOUT}
+
+    @router.put("/office-layout")
+    async def put_layout(body: LayoutBody):
+        store.set_config(LAYOUT_KEY, body.layout)
+        return {"layout": body.layout}
 
     return router
