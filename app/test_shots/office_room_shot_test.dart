@@ -9,6 +9,19 @@ import 'package:agent_desktop/ui/office/office_painter.dart';
 
 void main() {
   setUpAll(() async {
+    // ✓ 같은 기호용 대체 글꼴(있을 때만).
+    for (final sym in [
+      r'C:\Windows\Fonts\seguisym.ttf',
+      '/System/Library/Fonts/Supplemental/Arial Unicode.ttf',
+      '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+    ]) {
+      final sf = File(sym);
+      if (!sf.existsSync()) continue;
+      await (FontLoader('Segoe UI Symbol')
+            ..addFont(Future.value(ByteData.sublistView(sf.readAsBytesSync()))))
+          .load();
+      break;
+    }
     final path = Platform.environment['AUTO_SHOT_FONT'];
     if (path == null || path.isEmpty) return;
     for (final f in ['Malgun Gothic', 'Roboto']) {
