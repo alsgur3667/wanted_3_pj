@@ -50,11 +50,13 @@ void isoFloorEllipse(Canvas canvas, double cx, double cy, double rx, double ry,
     double z, Color color,
     {double tw = tileW, double th = tileH}) {
   final o = iso(cx, cy, z);
-  canvas.drawOval(
-      Rect.fromCenter(
-          center: o,
-          width: 2 * isoFloorRx(rx, tw: tw),
-          height: 2 * isoFloorRy(ry, th: th)),
+  // 옛 그림과 같은 화소가 나오도록 경로로 칠한다.
+  canvas.drawPath(
+      Path()
+        ..addOval(Rect.fromCenter(
+            center: o,
+            width: 2 * isoFloorRx(rx, tw: tw),
+            height: 2 * isoFloorRy(ry, th: th))),
       Paint()..color = color);
 }
 
