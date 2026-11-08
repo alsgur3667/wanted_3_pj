@@ -59,4 +59,18 @@ void main() {
     expect(ar.y, closeTo(py + 1.4, 1e-9));
     expect(s.door, const Offset(0.4, 13.3).translate(0, 0));
   });
+
+  test('개수대 · 커피 머신은 겹치는 조리대 조각보다 depth 가 크다', () {
+    final props = OfficeScene.standard().props;
+    final counters = props.where((p) => p.kind == 'counter').toList();
+    for (final k in ['sink', 'coffee']) {
+      for (final t in props.where((p) => p.kind == k)) {
+        final over = counters.where((c) => c.x < t.x + t.w && t.x < c.x + c.w).toList();
+        expect(over, isNotEmpty, reason: k);
+        for (final c in over) {
+          expect(t.depth, greaterThan(c.depth), reason: '$k vs counter ${c.extra['piece']}');
+        }
+      }
+    }
+  });
 }
