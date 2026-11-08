@@ -105,8 +105,8 @@ void main() {
     await boot(tester);
     final p = painter(tester);
     final d = p.occupants.keys.firstWhere((d) => p.tags[d]!.text.contains('#5'));
-    final a = nameTagAnchor(p.scene.desks[d].seat);
-    await tester.tapAt(toScreen(tester, a + const Offset(0, -6)));
+    final i = p.tags.keys.where((k) => k >= 0 && k < p.scene.desks.length).toList().indexOf(d);
+    await tester.tapAt(toScreen(tester, p.nameTagLayout[i].tag.center));
     await tester.pump();
     expect(find.text('작업자 #5'), findsOneWidget);
   });
