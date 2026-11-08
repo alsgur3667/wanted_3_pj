@@ -11,6 +11,7 @@ import 'office_actor_card.dart';
 import 'office_header_bar.dart';
 import 'office_painter.dart';
 import 'office_plan.dart' show OfficeScene;
+import 'office_status_board.dart';
 import 'office_text.dart' show officeKickerStyle;
 
 /// 사무실 화면. 맨 위에 머리줄 · 선택줄, 방 위에 제목 · 안내 글을 겹친다.
@@ -122,7 +123,7 @@ class _OfficePageState extends State<OfficePage> {
                                   width: 320,
                                   padding: const EdgeInsets.all(14),
                                   decoration: _panel(c),
-                                  child: _heading(c, '상황판'),
+                                  child: OfficeStatusBoard(ctrl: ctrl),
                                 ),
                               ],
                             ),

@@ -117,8 +117,9 @@ class OfficeCounts {
 const String idleText = '쉬는 중';
 
 class BlockedIssue {
-  const BlockedIssue({this.number, required this.title, required this.sessionKey});
+  const BlockedIssue({this.number, required this.title, required this.sessionKey, this.job});
   final int? number;
+  final String? job;
   final String title;
   final String sessionKey;
 }
@@ -201,6 +202,7 @@ class OfficeSnapshot {
         ..sort((a, b) => num0(a).compareTo(num0(b))))
         BlockedIssue(
           number: e['number'] as int?,
+          job: e['job'] as String?,
           title: (e['title'] ?? '').toString(),
           sessionKey: _sessionKeyOf(e, _stepOf(e)),
         ),
