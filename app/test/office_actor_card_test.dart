@@ -9,8 +9,8 @@ import 'package:agent_desktop/api/host_client.dart';
 import 'package:agent_desktop/state/automation_controller.dart';
 import 'package:agent_desktop/state/office_controller.dart';
 import 'package:agent_desktop/state/office_model.dart';
-import 'package:agent_desktop/ui/office/character_painter.dart' show nameTagAnchor;
 import 'package:agent_desktop/ui/office/iso.dart';
+import 'package:agent_desktop/ui/office/office_actor_card.dart';
 import 'package:agent_desktop/ui/office/office_page.dart';
 import 'package:agent_desktop/ui/office/office_painter.dart';
 import 'package:agent_desktop/ui/theme.dart';
@@ -119,7 +119,7 @@ void main() {
     expect(find.text('작업자 #7'), findsOneWidget);
   });
 
-  testWidgets('빈 바닥과 닫기를 누르면 카드가 사라진다', (tester) async {
+  testWidgets('빈 바닥을 누르면 카드가 사라진다', (tester) async {
     await boot(tester);
     final card = find.byKey(const Key('office-actor-card'));
     await tester.tapAt(bodyOf(tester, standing: false, number: 5));
@@ -130,9 +130,58 @@ void main() {
     expect(card, findsNothing);
     await tester.tapAt(bodyOf(tester, standing: false, number: 5));
     await tester.pump();
-    await tester.tap(find.byKey(const Key('office-actor-card-close')));
+    expect(find.descendant(of: card, matching: find.byType(Icon)), findsNothing);
+    expect(find.byKey(const Key('office-actor-card-close')), findsNothing);
+  });
+
+  testWidgets('머리글 모양이 같다', (tester) async {
+    await boot(tester);
+    await tester.tapAt(bodyOf(tester, standing: false, number: 5));
     await tester.pump();
-    expect(card, findsNothing);
+    final a = tester.widget<Text>(find.byKey(const Key('office-scene-kicker')));
+    final b = tester.widget<Text>(find.byKey(const Key('office-actor-card-kicker')));
+    expect(a.data, '프로젝트 관측');
+    expect(b.data, '선택한 작업자');
+    expect(b.style!.fontSize, a.style!.fontSize);
+    expect(b.style!.fontWeight, a.style!.fontWeight);
+    expect(b.style!.letterSpacing, a.style!.letterSpacing);
+  });
+
+  testWidgets('안내 문구 아래에 단추', (tester) async {
+    await boot(tester);
+    await tester.tapAt(bodyOf(tester, standing: false, number: 5));
+    await tester.pump();
+    final note = find.byKey(const Key('office-actor-card-note'));
+    final history = find.byKey(const Key('office-actor-card-history'));
+    expect(note, findsOneWidget);
+    expect(tester.getRect(note).bottom <= tester.getRect(history).top, isTrue);
+    expect(
+      tester.getTopLeft(find.byKey(const Key('office-actor-card-kicker'))).dy <
+          tester.getTopLeft(find.text('작업자 #5')).dy,
+      isTrue,
+    );
+    expect(tester.getTopLeft(find.text('작업자 #5')).dy < tester.getTopLeft(note).dy, isTrue);
+    expect(
+      (tester.getCenter(find.text('이슈')).dy - tester.getCenter(find.text('제목 5')).dy).abs(),
+      lessThan(8),
+    );
+  });
+
+  testWidgets('총괄 카드 이름', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: OfficeActorCard(
+          seat: Seat(title: '가', status: SeatStatus.working),
+          role: OfficeRole.chief,
+        ),
+      ),
+    ));
+    // 이름(20pt)과 «구분» 값, 두 곳에 «총괄» 이 나온다
+    expect(
+      find.byWidgetPredicate((w) => w is Text && w.data == '총괄' && w.style?.fontSize == 20),
+      findsOneWidget,
+    );
+    expect(find.text('총괄 방향'), findsNothing);
   });
 
   testWidgets('작업 이력 · 상세는 그 이슈 번호로 콜백을 부른다', (tester) async {

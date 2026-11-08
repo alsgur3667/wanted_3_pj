@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../state/office_model.dart';
+import 'office_text.dart' show officeKickerStyle;
 
 const String _unknown = '미확인';
 
@@ -10,13 +11,11 @@ class OfficeActorCard extends StatelessWidget {
     super.key,
     required this.seat,
     required this.role,
-    required this.onClose,
     this.onOpenHistory,
   });
 
   final Seat seat;
   final OfficeRole role;
-  final VoidCallback onClose;
 
   /// 기록 화면으로 가는 콜백. 이슈 번호 · 작업이 없으면 단추가 꺼진다.
   final void Function(int number, String job, String title)? onOpenHistory;
@@ -29,7 +28,7 @@ class OfficeActorCard extends StatelessWidget {
     final number = seat.number;
     final job = seat.job;
     final name = role == OfficeRole.chief
-        ? '${role.label} 방향'
+        ? role.label
         : '${role.label} #${number ?? _unknown}';
     final now = seat.now.isEmpty ? _unknown : seat.now;
     final title = seat.title.isEmpty ? _unknown : seat.title;
@@ -49,24 +48,10 @@ class OfficeActorCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    '선택한 작업자',
-                    style: TextStyle(fontSize: 11, color: _muted),
-                  ),
-                ),
-                InkResponse(
-                  key: const Key('office-actor-card-close'),
-                  onTap: onClose,
-                  radius: 14,
-                  child: const Tooltip(
-                    message: '닫기',
-                    child: Icon(Icons.close, size: 16, color: _muted),
-                  ),
-                ),
-              ],
+            Text(
+              '선택한 작업자',
+              key: const Key('office-actor-card-kicker'),
+              style: officeKickerStyle(_muted),
             ),
             const SizedBox(height: 10),
             Text(
@@ -101,16 +86,12 @@ class OfficeActorCard extends StatelessWidget {
             _row('관측 시각', seat.observedAt ?? _unknown),
             _row('구분', role.label),
             _row('실행', seat.sessionId ?? _unknown),
+            _row('이슈', title),
             const SizedBox(height: 10),
-            Text(
-              title,
-              maxLines: 4,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 11.5,
-                height: 1.5,
-                color: _muted,
-              ),
+            const Text(
+              '상태는 자동화 기록에서 읽으며, 오래된 상태는 미확인으로 표시합니다.',
+              key: Key('office-actor-card-note'),
+              style: TextStyle(fontSize: 11.5, height: 1.5, color: _muted),
             ),
             const SizedBox(height: 16),
             FilledButton(
@@ -146,6 +127,8 @@ class OfficeActorCard extends StatelessWidget {
         Expanded(
           child: Text(
             v,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 11.5, color: Colors.white),
           ),
         ),
