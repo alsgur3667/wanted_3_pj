@@ -53,4 +53,47 @@ void main() {
         .paint(Canvas(rec), const Size(800, 500));
     rec.endRecording().dispose();
   });
+
+  Future<Rect> inkBounds(void Function(Canvas) draw) async {
+    const n = 400;
+    final rec = PictureRecorder();
+    final c = Canvas(rec);
+    c.translate(n / 2, n / 2);
+    draw(c);
+    final img = await rec.endRecording().toImage(n, n);
+    final data = (await img.toByteData())!;
+    var x0 = n, y0 = n, x1 = -1, y1 = -1;
+    for (var y = 0; y < n; y++) {
+      for (var x = 0; x < n; x++) {
+        if (data.getUint8((y * n + x) * 4 + 3) > 0) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+      }
+    }
+    img.dispose();
+    return Rect.fromLTRB(x0.toDouble(), y0.toDouble(), x1 + 1, y1 + 1);
+  }
+
+  test('isoFloorEllipse 화면 반지름은 tileW · tileH 에 비례한다', () async {
+    const col = Color(0xFF000000);
+    final a = await inkBounds((c) => isoFloorEllipse(c, 0, 0, 1, 1, 0, col));
+    final b = await inkBounds((c) =>
+        isoFloorEllipse(c, 0, 0, 1, 1, 0, col, tw: 128, th: 64));
+    expect((b.width / a.width - 2).abs(), lessThan(0.05));
+    expect((b.height / a.height - 2).abs(), lessThan(0.05));
+    expect(isoFloorRx(1, tw: 128), 2 * isoFloorRx(1));
+    expect(isoFloorRy(1, th: 64), 2 * isoFloorRy(1));
+  });
+
+  test('isoQuadX · isoQuadY · isoLine 을 그려도 예외가 없다', () {
+    final rec = PictureRecorder();
+    final c = Canvas(rec);
+    isoQuadX(c, 1, 0, 1, 0, 1, const Color(0xFFFF0000));
+    isoQuadY(c, 1, 0, 1, 0, 1, const Color(0xFFFF0000));
+    isoLine(c, iso(0, 0), iso(1, 1), const Color(0xFF000000), 2);
+    rec.endRecording().dispose();
+  });
 }

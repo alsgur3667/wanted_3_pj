@@ -36,10 +36,6 @@ bool drawPantryProp(Canvas canvas, OfficeProp p, OfficePalette pal) {
   return false;
 }
 
-void _line(Canvas c, Offset a, Offset b, Color col) {
-  c.drawLine(a, b, Paint()..color = col..strokeWidth = 1);
-}
-
 void _counter(Canvas c, OfficeProp p, OfficePalette pal) {
   isoBox(c, p.x, p.y, 0, p.w, p.d, p.h,
       top: pal.counter, left: pal.counterL, right: pal.counterR);
@@ -47,12 +43,12 @@ void _counter(Canvas c, OfficeProp p, OfficePalette pal) {
   final yf = p.y + p.d;
   final x0 = p.x + 0.06, x1 = p.x + p.w - 0.06;
   for (final x in [x0, x1]) {
-    _line(c, iso(x, yf, 0.05), iso(x, yf, p.h - 0.12), ln);
+    isoLine(c, iso(x, yf, 0.05), iso(x, yf, p.h - 0.12), ln);
   }
-  _line(c, iso(x0, yf, p.h - 0.12), iso(x1, yf, p.h - 0.12), ln);
-  _line(c, iso(x0, yf, 0.05), iso(x1, yf, 0.05), ln);
+  isoLine(c, iso(x0, yf, p.h - 0.12), iso(x1, yf, p.h - 0.12), ln);
+  isoLine(c, iso(x0, yf, 0.05), iso(x1, yf, 0.05), ln);
   final mx = p.x + p.w / 2;
-  _line(c, iso(mx - 0.1, yf, p.h - 0.22), iso(mx + 0.1, yf, p.h - 0.22), ln);
+  isoLine(c, iso(mx - 0.1, yf, p.h - 0.22), iso(mx + 0.1, yf, p.h - 0.22), ln);
 }
 
 void _coffee(Canvas c, OfficeProp p) {
@@ -100,9 +96,9 @@ void _fridge(Canvas c, OfficeProp p) {
   isoBox(c, p.x, p.y, 0, 0.8, 0.75, 1.9, top: _white, left: _whiteL, right: _whiteR);
   final yf = p.y + 0.75;
   const ln = Color(0xFF9A9A9A);
-  _line(c, iso(p.x, yf, 1.25), iso(p.x + 0.8, yf, 1.25), ln);
-  _line(c, iso(p.x + 0.65, yf, 1.35), iso(p.x + 0.65, yf, 1.7), ln);
-  _line(c, iso(p.x + 0.65, yf, 0.7), iso(p.x + 0.65, yf, 1.15), ln);
+  isoLine(c, iso(p.x, yf, 1.25), iso(p.x + 0.8, yf, 1.25), ln);
+  isoLine(c, iso(p.x + 0.65, yf, 1.35), iso(p.x + 0.65, yf, 1.7), ln);
+  isoLine(c, iso(p.x + 0.65, yf, 0.7), iso(p.x + 0.65, yf, 1.15), ln);
   var i = 0;
   for (final col in const [Color(0xFFD9534F), Color(0xFF4A7FD1), Color(0xFF4CAF50), Color(0xFFE6B422)]) {
     final mx = p.x + 0.1 + (i % 2) * 0.12, mz = 1.5 + (i ~/ 2) * 0.14;
@@ -130,27 +126,22 @@ void _cooler(Canvas c, OfficeProp p) {
   ], const Color(0xFF2F7FD1));
 }
 
-Path _ellipse(double cx, double cy, double z, double r) {
-  final o = iso(cx, cy, z);
-  return Path()
-    ..addOval(Rect.fromCenter(center: o, width: r * 2 * 45.25, height: r * 2 * 22.6));
-}
-
 void _roundTable(Canvas c, OfficeProp p, OfficePalette pal) {
   const r = 0.45;
   isoBox(c, p.x - 0.05, p.y - 0.05, 0, 0.1, 0.1, 0.72,
       top: pal.deskL, left: pal.deskL, right: pal.deskR);
-  Paint f(Color col) => Paint()..color = col;
-  c.drawPath(_ellipse(p.x, p.y, 0.72, r), f(pal.deskR));
+  isoFloorEllipse(c, p.x, p.y, r, r, 0.72, pal.deskR);
+  final lo = iso(p.x, p.y, 0.72), hi = iso(p.x, p.y, 0.78);
+  final rx = isoFloorRx(r);
   final side = Path()
-    ..moveTo(iso(p.x, p.y, 0.72).dx - r * 45.25, iso(p.x, p.y, 0.72).dy)
-    ..lineTo(iso(p.x, p.y, 0.78).dx - r * 45.25, iso(p.x, p.y, 0.78).dy)
-    ..lineTo(iso(p.x, p.y, 0.78).dx + r * 45.25, iso(p.x, p.y, 0.78).dy)
-    ..lineTo(iso(p.x, p.y, 0.72).dx + r * 45.25, iso(p.x, p.y, 0.72).dy)
+    ..moveTo(lo.dx - rx, lo.dy)
+    ..lineTo(hi.dx - rx, hi.dy)
+    ..lineTo(hi.dx + rx, hi.dy)
+    ..lineTo(lo.dx + rx, lo.dy)
     ..close();
-  c.drawPath(side, f(pal.deskR));
-  c.drawPath(_ellipse(p.x, p.y, 0.78, r), f(pal.deskTop));
-  c.drawPath(_ellipse(p.x, p.y, 0.785, 0.14), f(const Color(0xFFF2F2F2)));
+  c.drawPath(side, Paint()..color = pal.deskR);
+  isoFloorEllipse(c, p.x, p.y, r, r, 0.78, pal.deskTop);
+  isoFloorEllipse(c, p.x, p.y, 0.14, 0.14, 0.785, const Color(0xFFF2F2F2));
 }
 
 void _barStool(Canvas c, OfficeProp p) {

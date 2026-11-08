@@ -42,10 +42,6 @@ void _box(Canvas c, double x, double y, double z, double w, double d, double h, 
   isoBox(c, x, y, z, w, d, h, top: shade(col, 20), left: col, right: shade(col, -20));
 }
 
-void _rect(Canvas c, double x0, double x1, double y, double z0, double z1, Color col) {
-  isoPoly(c, [iso(x0, y, z0), iso(x1, y, z0), iso(x1, y, z1), iso(x0, y, z1)], col);
-}
-
 void _couch(Canvas c, OfficeProp p, OfficePalette pal) {
   final w = p.w > 0 ? p.w : 2.8, d = p.d > 0 ? p.d : 0.8;
   // 등받이(뒤쪽)
@@ -70,18 +66,11 @@ void _coffeeTable(Canvas c, OfficeProp p, OfficePalette pal) {
   _box(c, p.x + w - 0.5, p.y + 0.25, 0.4, 0.15, 0.15, 0.15, const Color(0xFFF2F2F2));
 }
 
-Path _ellipse(double cx, double cy, double z, double r) {
-  final o = iso(cx, cy, z);
-  return Path()
-    ..addOval(Rect.fromCenter(center: o, width: r * 2 * 45.25, height: r * 2 * 22.6));
-}
-
 void _beanbag(Canvas c, OfficeProp p) {
   final col = p.color ?? const Color(0xFFC96442);
-  Paint f(Color k) => Paint()..color = k;
-  c.drawPath(_ellipse(p.x, p.y, 0.08, 0.5), f(shade(col, -20)));
-  c.drawPath(_ellipse(p.x, p.y, 0.3, 0.42), f(col));
-  c.drawPath(_ellipse(p.x, p.y, 0.45, 0.28), f(shade(col, 20)));
+  isoFloorEllipse(c, p.x, p.y, 0.5, 0.5, 0.08, shade(col, -20));
+  isoFloorEllipse(c, p.x, p.y, 0.42, 0.42, 0.3, col);
+  isoFloorEllipse(c, p.x, p.y, 0.28, 0.28, 0.45, shade(col, 20));
 }
 
 void _shelf(Canvas c, OfficeProp p, OfficePalette pal) {
@@ -104,10 +93,10 @@ void _shelf(Canvas c, OfficeProp p, OfficePalette pal) {
         continue;
       }
       final bh = math.min(gap, 0.3 + (i % 4) * 0.04);
-      _rect(c, x0, x1, yf, bz, bz + bh, pal.book[i % pal.book.length]);
+      isoQuadY(c, yf, x0, x1, bz, bz + bh, pal.book[i % pal.book.length]);
       i++;
     }
-    c.drawLine(iso(p.x, yf, z0), iso(p.x + p.w, yf, z0), Paint()..color = board..strokeWidth = 1.5);
+    isoLine(c, iso(p.x, yf, z0), iso(p.x + p.w, yf, z0), board, 1.5);
   }
 }
 
@@ -116,8 +105,8 @@ void _arcade(Canvas c, OfficeProp p) {
   isoBox(c, p.x, p.y, 0, 0.7, 0.7, 1.6,
       top: shade(body, 20), left: body, right: shade(body, -20));
   final yf = p.y + 0.7;
-  _rect(c, p.x, p.x + 0.7, yf, 1.4, 1.55, const Color(0xFFE6B422));
-  _rect(c, p.x + 0.08, p.x + 0.62, yf, 0.95, 1.3, const Color(0xFF4FE0D0));
+  isoQuadY(c, yf, p.x, p.x + 0.7, 1.4, 1.55, const Color(0xFFE6B422));
+  isoQuadY(c, yf, p.x + 0.08, p.x + 0.62, 0.95, 1.3, const Color(0xFF4FE0D0));
   // 조작판
   const panel = Color(0xFF3F2E66);
   isoBox(c, p.x + 0.05, yf, 0.75, 0.6, 0.15, 0.1,
@@ -128,7 +117,7 @@ void _arcade(Canvas c, OfficeProp p) {
 }
 
 void _lamp(Canvas c, OfficeProp p) {
-  c.drawPath(_ellipse(p.x, p.y, 0, 0.8), Paint()..color = const Color(0x33FFE9B0));
+  isoFloorEllipse(c, p.x, p.y, 0.8, 0.8, 0, const Color(0x33FFE9B0));
   const pole = Color(0xFF55555A);
   isoBox(c, p.x - 0.02, p.y - 0.02, 0, 0.04, 0.04, 1.4,
       top: shade(pole, 20), left: pole, right: shade(pole, -12));
