@@ -180,8 +180,12 @@ void _roundTable(Canvas c, OfficeProp p, OfficePalette pal) {
     ..close();
   c.drawPath(side, Paint()..color = pal.deskR);
   isoFloorEllipse(c, p.x, p.y, r, r, 0.78, pal.deskTop);
-  isoFloorEllipse(c, p.x, p.y, 0.14, 0.14, 0.785, const Color(0xFFF2F2F2));
+  isoFloorEllipse(c, p.x, p.y, roundTablePlateR, roundTablePlateR, 0.785, const Color(0xFFF2F2F2));
+  isoFloorEllipse(c, p.x, p.y, roundTableFoodR, roundTableFoodR, 0.79, const Color(0xFFE0A050));
 }
+
+const roundTablePlateR = 0.14;
+const roundTableFoodR = 0.063;
 
 void _barStool(Canvas c, OfficeProp p) {
   final h = p.h > 0 ? p.h : 0.45;

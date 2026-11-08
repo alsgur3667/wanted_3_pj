@@ -77,13 +77,50 @@ void main() {
     }
   });
 
-  test('서버 랙 점은 흐린 주황 4~6개뿐', () {
-    final c = _RectCanvas();
-    drawOfficeExtraProp(c, pick('rack'), pal);
-    expect(c.colors.length, inInclusiveRange(4, 6));
-    expect(c.colors.every((e) => e == officeRackLed.toARGB32()), isTrue);
-    expect(c.colors, isNot(contains(0xFF5CF08A)));
-    expect(c.colors, isNot(contains(0xFF4A90E2)));
+  test('서버 랙 점등은 바둑판 모양이고 앞면 안에 든다', () {
+    final rack = pick('rack');
+    const cols = 4, rows = 12;
+    final pts = rackLedPoints(rack.x, rack.y);
+    expect(pts.length, greaterThanOrEqualTo(30));
+    expect(pts.length, cols * rows);
+    for (var r = 0; r < rows; r++) {
+      for (var k = 1; k < cols; k++) {
+        final d = pts[r * cols + k] - pts[r * cols + k - 1];
+        final d0 = pts[1] - pts[0];
+        expect((d.dx - d0.dx).abs(), lessThan(0.5));
+        expect((d.dy - d0.dy).abs(), lessThan(0.5));
+      }
+    }
+    for (var k = 0; k < cols; k++) {
+      for (var r = 1; r < rows; r++) {
+        final d = pts[r * cols + k] - pts[(r - 1) * cols + k];
+        final d0 = pts[cols] - pts[0];
+        expect((d.dx - d0.dx).abs(), lessThan(0.5));
+        expect((d.dy - d0.dy).abs(), lessThan(0.5));
+      }
+    }
+    final face = Path()..addPolygon(rackFrontFace(rack.x, rack.y), true);
+    for (final o in pts) {
+      expect(face.contains(o), isTrue, reason: '$o');
+    }
+  });
+
+  test('서버 랙 점등은 대부분 꺼져 있고 몇 개만 켜지며 매번 같다', () {
+    List<int> draw() {
+      final c = _RectCanvas();
+      drawOfficeExtraProp(c, pick('rack'), pal);
+      return c.colors;
+    }
+
+    final a = draw();
+    expect(a.length, greaterThanOrEqualTo(30));
+    final off = a.where((e) => e == officeRackLedOff.toARGB32()).length;
+    final lit = a.where((e) =>
+        e == officeRackLedAmber.toARGB32() || e == officeRackLedGreen.toARGB32()).length;
+    expect(off, greaterThan(a.length / 2));
+    expect(lit, greaterThanOrEqualTo(1));
+    expect(lit, lessThan(a.length / 3));
+    expect(draw(), a);
   });
 
   test('고양이는 타일 폭의 0.6배 이하이고 둥글게 그린다', () {

@@ -4,7 +4,9 @@ import 'dart:ui';
 const officeCat = Color(0xFFE0A050);
 const officeCatDark = Color(0xFFB87A34);
 const officeCushion = Color(0xFFE07B4F);
-const officeRackLed = Color(0xFF8A5A30);
+const officeRackLedOff = Color(0xFF3C4842);
+const officeRackLedAmber = Color(0xFFE0903A);
+const officeRackLedGreen = Color(0xFF5CC07A);
 const officeArcadeBody = Color(0xFF2E2350);
 
 /// 원본 office.js 의 dark 색 묶음 중 방 껍데기에 쓰는 것.

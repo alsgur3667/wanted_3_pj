@@ -31,12 +31,30 @@ bool drawOfficeExtraProp(Canvas canvas, OfficeProp p, OfficePalette pal) {
 
 void _rack(Canvas c, OfficeProp p) {
   isoBox(c, p.x, p.y, 0, 0.7, 0.6, 1.9, top: _rackTop, left: _rackL, right: _rackR);
-  final yf = p.y + 0.6;
-  const dots = [(0, 1), (2, 3), (1, 4), (3, 5), (0, 6)];
-  for (final (k, r) in dots) {
-    final o = iso(p.x + 0.12 + k * 0.13, yf, 1.7 - r * 0.22);
-    c.drawRect(Rect.fromLTWH(o.dx, o.dy, 2.5, 2), Paint()..color = officeRackLed);
+  final pts = rackLedPoints(p.x, p.y);
+  for (var i = 0; i < pts.length; i++) {
+    c.drawRect(Rect.fromCenter(center: pts[i], width: 2, height: 1.5),
+        Paint()..color = rackLedColor(i));
   }
+}
+
+/// 서버 랙 앞면(isoBox 의 left 면) 평행사변형 네 꼭짓점.
+List<Offset> rackFrontFace(double x, double y) {
+  final yf = y + 0.6;
+  return [iso(x, yf, 0), iso(x + 0.7, yf, 0), iso(x + 0.7, yf, 1.9), iso(x, yf, 1.9)];
+}
+
+/// 앞면 위 점등 자리. 줄 우선(index = r*cols + k).
+List<Offset> rackLedPoints(double x, double y, {int cols = 4, int rows = 12}) => [
+      for (var r = 0; r < rows; r++)
+        for (var k = 0; k < cols; k++) iso(x + 0.12 + k * 0.14, y + 0.6, 1.75 - r * 0.13),
+    ];
+
+/// [i] 번 칸의 점등 색. 난수 없이 칸 번호로 정한다.
+Color rackLedColor(int i) {
+  if (i % 7 == 3) return officeRackLedAmber;
+  if (i % 11 == 5) return officeRackLedGreen;
+  return officeRackLedOff;
 }
 
 void _printer(Canvas c, OfficeProp p, OfficePalette pal) {
