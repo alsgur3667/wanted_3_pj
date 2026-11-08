@@ -84,6 +84,7 @@ class OfficeStatusBoard extends StatelessWidget {
             const SizedBox(height: 6),
             Container(
               key: const Key('office-progress-bar'),
+              width: double.infinity,
               height: 8,
               decoration: BoxDecoration(
                 color: c.border,
