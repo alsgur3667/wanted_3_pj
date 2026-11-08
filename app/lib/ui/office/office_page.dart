@@ -110,6 +110,7 @@ class _OfficePageState extends State<OfficePage> {
                               ],
                             )
                           : Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 Expanded(
                                   child: _Room(
