@@ -26,3 +26,7 @@ TextPainter officeTextPainter(String text, double size, FontWeight weight, Color
     textDirection: TextDirection.ltr,
   )..layout();
 }
+
+/// 장면 머리글 · 카드 머리글이 함께 쓰는 작은 굵은 자간 넓힌 글자.
+TextStyle officeKickerStyle(Color color) => TextStyle(
+    fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 2.2, color: color);

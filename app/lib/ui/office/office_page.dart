@@ -10,6 +10,7 @@ import 'name_tag_painter.dart';
 import 'office_actor_card.dart';
 import 'office_painter.dart';
 import 'office_plan.dart' show OfficeScene;
+import 'office_text.dart' show officeKickerStyle;
 
 /// 사무실 화면. 위 줄에 배치 드롭다운, 방 위에 제목 · 안내 글을 겹친다.
 class OfficePage extends StatefulWidget {
@@ -215,12 +216,7 @@ class _Room extends StatelessWidget {
                   Text(
                     '프로젝트 관측',
                     key: const Key('office-scene-kicker'),
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 2.2,
-                      color: c.muted,
-                    ),
+                    style: officeKickerStyle(c.muted),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -253,7 +249,6 @@ class _Room extends StatelessWidget {
                   child: OfficeActorCard(
                     seat: sel.seat,
                     role: sel.role,
-                    onClose: () => ctrl.select(null),
                     onOpenHistory: onOpenIssue,
                   ),
                 ),
