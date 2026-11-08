@@ -145,6 +145,13 @@ def test_덩어리를_글_한_줄로_쓰면_모양을_알려_주고_다시_받�
     assert "글 한 줄" in ask.prompts[1].text and "done_when" in ask.prompts[1].text
 
 
+def test_총괄은_겉모습_이슈_뒤에_기능_이슈를_묶지_않는다(direction):
+    """11/09 실시험 3 덩어리 5 · 6: 선 자세 이슈(#74 · #82) 뒤에 카드 · 선택 · 이름표 이슈를 줄줄이 묶어,
+    선 자세가 포기되자 덩어리 목표(카드)가 두 번 다 건너뛰어졌다."""
+    text = _next_prompt(direction)
+    assert "앞 이슈의 코드가 없으면 만들 수 없을 때만" in text and "겉모습을 다듬는 이슈 뒤에" in text
+
+
 def test_다음_덩어리_총괄은_화면_대조의_다른_점을_빠짐없이_맡긴다(direction):
     """11/09 실시험 3: 총괄이 원본에 없는 «바닥 역할 글자»를 이슈로 만들었고, 원본의 고양이는 어느 덩어리에도 없었다."""
     text = _next_prompt(direction)

@@ -1707,6 +1707,48 @@ def test_화면_검수자는_이름표가_겹쳐_읽을_수_없으면_고치게_
     assert "겹치거나 가려져 읽을 수 없으면 FIX" in w.calls[0]["prompt"]
 
 
+def test_화면_검수자는_이슈_전_그림도_받아_이미_있던_문제로_떨어뜨리지_않는다(world, monkeypatch):
+    """11/09 실시험 3 #82: 맡은 점(선 자세 · 크기 · 시점)은 매번 같음이었는데, 이미 있던 이름표 겹침(#85 몫)으로 세 번 떨어져 포기했다."""
+    seen = []
+    from agent_host.jobs import screens
+
+    def run(folder, spec, timeout, flutter=None, env=None):
+        seen.append(Path(folder))
+        out = Path(folder) / "app" / "test_shots" / "office.png"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(b"\x89PNG " + str(len(seen)).encode())
+        return screens.ShotRun(True, [out], "")
+    monkeypatch.setattr(screens, "run_shots", run)
+    w = LookWorker("OK")
+    steps = _look_steps(world, w)
+    steps.look({"issue": SCREEN_ISSUE, "attempts": 1})
+    steps.look({"issue": SCREEN_ISSUE, "attempts": 2})
+    assert len(seen) == 3     # 이슈 전 그림은 한 번만 찍는다
+    call = w.calls[0]
+    assert "before/office.png" in call["files"] and "shot/office.png" in call["files"]
+    assert "이미 있던 문제" in call["prompt"] and "before/ 에는 없던" in call["prompt"]
+    assert "둘째 줄에" in call["prompt"]     # 포기 이유가 잘려도 FIX 이유가 남게 한다(#82 전환 카드)
+
+
+def test_이슈_전_그림을_찍지_못해도_화면_대조는_한다(world, monkeypatch):
+    from agent_host.jobs import screens
+    calls = []
+
+    def run(folder, spec, timeout, flutter=None, env=None):
+        calls.append(1)
+        if len(calls) == 2:
+            return screens.ShotRun(False, [], "촬영 시험 파일이 커밋에 없다")
+        out = Path(folder) / "app" / "test_shots" / "office.png"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(b"\x89PNG")
+        return screens.ShotRun(True, [out], "")
+    monkeypatch.setattr(screens, "run_shots", run)
+    w = LookWorker("OK")
+    steps = _look_steps(world, w)
+    assert steps.look({"issue": SCREEN_ISSUE, "attempts": 1}).ok
+    assert not [f for f in w.calls[0]["files"] if f.startswith("before/")]
+
+
 class ChunkLookWorker(LookWorker):
     """코드 리뷰에는 OK, 화면 검수에는 정해 둔 답을 준다."""
 

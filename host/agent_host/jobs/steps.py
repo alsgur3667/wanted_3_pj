@@ -770,6 +770,7 @@ class JobSteps:
             code = source.read_text(encoding="utf-8", errors="replace") if source.exists() else ""
         if not run.ok:
             return Check(False, f"화면 대조: {run.output[:DETAIL_LIMIT]}")
+        before = self._before_shots(spec, code, env)
         room = (self.work_dir or self.job_dir) / "look" / f"a{self._attempt}"
         shutil.rmtree(room, ignore_errors=True)
         (room / "ref").mkdir(parents=True)
@@ -780,18 +781,28 @@ class JobSteps:
         for png in kept.iterdir():
             shutil.copy2(png, room / "shot" / png.name)
         (room / "shot" / spec.shot_name).write_text(code, encoding="utf-8")
+        if before:
+            (room / "before").mkdir()
+            for png in before:
+                shutil.copy2(png, room / "before" / png.name)
         shots = ", ".join(f"shot/{p.name}" for p in sorted(kept.iterdir()))
         prompt = self._issue_into(Prompt("look", marks=(self._mark,)).fixed(
             "너는 화면 검수자다. 기준 그림과, 이번 커밋을 깨끗한 폴더에서 찍은 그림을 Read 로 직접 열어 나란히 비교한다. 파일은 고치지 않는다.\n"), state).fixed(
             "\n\n이 폴더의 ref/ 는 기준 그림(원본 화면 · 시안)이다: ").data("refs", ", ".join(f"ref/{r}" for r in spec.refs)).fixed(
             "\nshot/ 는 실행기가 찍은 그림과 촬영 시험 코드다: ").data("shots", f"{shots}, shot/{spec.shot_name}").fixed(
+            # 11/09 실시험 3 #82: 맡은 점은 매번 같음이었는데 이미 있던 이름표 겹침(다른 이슈 몫)으로 세 번 떨어졌다
+            "\nbefore/ 는 이 이슈를 시작하기 전 코드로 같은 촬영 시험을 찍은 그림이다: ", when=bool(before)).data(
+            "before", ", ".join(f"before/{p.name}" for p in before), when=bool(before)).fixed(
             "\n\n아래 점마다 찍은 그림이 기준 그림과 같은지 본다:\n").data("points", "\n".join(f"- {p}" for p in spec.points)).fixed(
             "\n\n이 이슈가 맡지 않은 부분(다른 이슈가 만들 소품 등)이 아직 없는 것은 문제 삼지 않는다. "
-            "그러나 시점 · 배치 · 그리는 방식이 기준과 다르면 FIX 다. 촬영 시험이 앱이 실제로 쓰는 화면 위젯이 아니라 따로 만든 그림을 찍었으면 FIX 다. "
+            "그러나 시점 · 배치 · 그리는 방식이 기준과 다르면 FIX 다. 촬영 시험이 앱이 실제로 쓰는 화면 위젯이 아니라 따로 만든 그림을 찍었으면 FIX 다. ").fixed(
+            "before/ 그림에도 이미 있던 문제는 위 점에 들지 않으면 FIX 로 하지 않는다. 그런 문제는 «이미 있던 문제:» 줄에 적는다(덩어리 끝 대조와 총괄이 맡는다). "
+            "이 이슈의 변경으로 생긴(before/ 에는 없던) ", when=bool(before)).fixed(
             # 11/09 실시험 3 #72: 두 번째 판정이 이름표 두 쌍이 겹친 그림을 통과시켰다
             "글자 · 이름표가 서로 겹치거나 가려져 읽을 수 없으면 FIX 다. "
             "글꼴 · 글자 크기의 작은 차이는 판정하지 않는다. 그림을 열지 않고 판정하지 않는다.\n"
-            "한국어로 쓴다. 첫 줄에 OK 또는 FIX 만 쓰고, 다음 줄부터 점마다 같음 · 다름과 그림에서 본 근거를 쓴다.")
+            "한국어로 쓴다. 첫 줄에 OK 또는 FIX 만 쓴다. FIX 면 둘째 줄에 고칠 점을 한 줄로 먼저 쓴다. "
+            "그다음 줄부터 점마다 같음 · 다름과 그림에서 본 근거를 쓴다.")
         r = self._ask_read_only("look", prompt, self.models.judge, "reviewer", REVIEW_TURNS, cwd=room)
         text = (r.text or "").strip()
         self.records.write_text(f"look-a{self._attempt}.txt", text or r.error)
@@ -800,6 +811,30 @@ class JobSteps:
             return Check(True)
         return Check(False, f"화면 대조 지적(찍은 그림: shots/a{self._attempt}/): {text[:1500] or r.error}\n"
                             f"촬영 시험을 직접 돌려 나온 그림을 Read 로 열고 {REF_FOLDER}/ 의 기준 그림과 비교해 고쳐라.")
+
+    def _before_shots(self, spec, code: str, env: dict) -> list[Path]:
+        """이슈를 시작하기 전 커밋에서 같은 촬영 시험으로 찍은 그림. 작업마다 한 번만 찍는다. 찍지 못하면 빈 목록이다.
+        이번 커밋의 촬영 시험 코드를 넣어 같은 장면을 찍는다. 새 코드를 부르는 시험이라 옛 코드에서 돌지 않으면 건너뛴다."""
+        base = self._git("rev-parse", self._base()).out.strip()
+        if not base:
+            return []
+        kept = self.job_dir / "shots" / f"before-{base[:7]}"
+        if kept.exists():
+            return sorted(kept.glob("*.png"))
+        kept.mkdir(parents=True)     # 못 찍었어도 시도마다 다시 찍지 않는다
+        try:
+            with self._checkout(base) as folder:
+                if code:
+                    target = Path(folder) / spec.shot
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text(code, encoding="utf-8")
+                run = screens.run_shots(folder, spec, self.test_timeout, env=env)
+                if run.ok:
+                    for png in run.pngs:
+                        shutil.copy2(png, kept / png.name)
+        except RuntimeError:     # 기준 커밋을 꺼내지 못했다. 이슈 전 그림 없이 판정한다
+            pass
+        return sorted(kept.glob("*.png"))
 
     def run_acceptance(self, state) -> Check:
         code = state.get("acceptance")
