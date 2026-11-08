@@ -788,6 +788,8 @@ class JobSteps:
             "\n\n아래 점마다 찍은 그림이 기준 그림과 같은지 본다:\n").data("points", "\n".join(f"- {p}" for p in spec.points)).fixed(
             "\n\n이 이슈가 맡지 않은 부분(다른 이슈가 만들 소품 등)이 아직 없는 것은 문제 삼지 않는다. "
             "그러나 시점 · 배치 · 그리는 방식이 기준과 다르면 FIX 다. 촬영 시험이 앱이 실제로 쓰는 화면 위젯이 아니라 따로 만든 그림을 찍었으면 FIX 다. "
+            # 11/09 실시험 3 #72: 두 번째 판정이 이름표 두 쌍이 겹친 그림을 통과시켰다
+            "글자 · 이름표가 서로 겹치거나 가려져 읽을 수 없으면 FIX 다. "
             "글꼴 · 글자 크기의 작은 차이는 판정하지 않는다. 그림을 열지 않고 판정하지 않는다.\n"
             "한국어로 쓴다. 첫 줄에 OK 또는 FIX 만 쓰고, 다음 줄부터 점마다 같음 · 다름과 그림에서 본 근거를 쓴다.")
         r = self._ask_read_only("look", prompt, self.models.judge, "reviewer", REVIEW_TURNS, cwd=room)
@@ -888,10 +890,73 @@ class JobSteps:
         lines = text.splitlines()
         first = lines[0].strip().strip("*`#: ").upper() if lines else ""
         if r.ok and first == "OK":
+            code = ""
+        elif r.ok and first == "FIX":
+            code = "\n".join(lines[1:]).strip()[:DETAIL_LIMIT] or "지적했으나 이유를 적지 않았다"
+        else:
+            code = f"통합 리뷰를 읽지 못했다: {(text or r.error)[:300]}"
+        return "\n\n".join(x for x in (code, self.look_whole(folder)) if x)
+
+    def look_whole(self, folder: Path) -> str:
+        """덩어리 끝 화면 대조: 합친 결과를 깨끗한 폴더에서 모두 새로 찍어 참고 그림 전체와 비교한다. 다른 점이 없으면 빈 글이다.
+        11/09 실시험 3 덩어리 4: 이슈마다 맡은 점만 보는 판정이 고양이가 없는 것 · 원본에 없는 바닥 글자 · 이름표 겹침을 놓쳤고,
+        통합 리뷰는 커밋된 낡은 그림을 보았다."""
+        refs = sorted(p for p in Path(self.refs).rglob("*") if p.is_file() and p.suffix.lower() in screens.IMAGE_EXT) if self.refs and Path(self.refs).exists() else []
+        if not refs:
             return ""
-        if r.ok and first == "FIX":
-            return "\n".join(lines[1:]).strip()[:DETAIL_LIMIT] or "지적했으나 이유를 적지 않았다"
-        return f"통합 리뷰를 읽지 못했다: {(text or r.error)[:300]}"
+        sha = self._git("rev-parse", "HEAD", cwd=folder).out.strip()
+        font = screens.shot_font()
+        env = self._test_env() | ({"AUTO_SHOT_FONT": font} if font else {})
+        kept = self.job_dir / "whole" / sha[:7]
+        with self._checkout(sha) as clean:
+            run = screens.run_all_shots(clean, self.test_timeout, env=env)
+            if run is None:
+                return ""
+            shutil.rmtree(kept, ignore_errors=True)
+            kept.mkdir(parents=True, exist_ok=True)
+            names = {}
+            for png in run.pngs:
+                name = png.name if png.name not in names.values() else f"{png.parent.parent.name}-{png.name}"
+                names[png] = name
+                shutil.copy2(png, kept / name)
+        failed = f"촬영 시험 일부가 실패했다(찍힌 그림만 보았다): {run.output[:DETAIL_LIMIT]}" if run.output else ""
+        if not names:
+            return f"화면 대조: 합친 결과를 찍지 못했다. {failed or '그림이 생기지 않았다'}"
+        room = (self.work_dir or self.job_dir) / "look-whole" / sha[:7]
+        shutil.rmtree(room, ignore_errors=True)
+        (room / "ref").mkdir(parents=True)
+        (room / "shot").mkdir(parents=True)
+        for p in refs:
+            target = room / "ref" / p.relative_to(self.refs)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(p, target)
+        for name in names.values():
+            shutil.copy2(kept / name, room / "shot" / name)
+        prompt = Prompt("look_whole").fixed(
+            "너는 화면 검수자다. 여러 이슈를 합친 결과를 실행기가 깨끗한 폴더에서 새로 찍었다. 기준 그림과 찍은 그림을 Read 로 직접 열어 나란히 비교한다. 파일은 고치지 않는다.\n"
+            "ref/ 는 사람이 원하는 모습의 기준 그림이다: ").data("refs", ", ".join(f"ref/{p.relative_to(self.refs).as_posix()}" for p in refs)).fixed(
+            "\nshot/ 은 찍은 그림이다: ").data("shots", ", ".join(f"shot/{n}" for n in sorted(names.values()))).fixed(
+            "\n\n이슈 범위와 상관없이 다른 점을 모두 찾는다. 아직 만들지 않은 부분도 적는다.\n"
+            "- 기준 그림에 있는데 찍은 그림에 없는 것(물건 · 동물 · 장식 · 표시)\n"
+            "- 기준 그림에 없는데 찍은 그림에 생긴 것(글자 · 표시 · 물건)\n"
+            "- 글자 · 이름표가 서로 겹치거나 가려져 읽을 수 없는 곳\n"
+            "- 모양 · 방향 · 크기 · 자리가 기준과 다른 것\n"
+            "글꼴 · 글자 크기의 작은 차이와 그림 바깥 여백은 적지 않는다. 그림을 열지 않고 판정하지 않는다.\n"
+            "한국어로 쓴다. 첫 줄에 OK(다른 점 없음) 또는 FIX 만 쓰고, 다음 줄부터 다른 점마다 한 줄씩 "
+            "«무엇이 · 기준 그림에서는 어떻고 · 찍은 그림에서는 어떤지 · 어느 그림의 어디»를 쓴다.")
+        r = self._ask_read_only("look_whole", prompt, self.models.judge, "reviewer", REVIEW_TURNS, cwd=room)
+        text = (r.text or "").strip()
+        self.records.write_text(f"look-whole-{sha[:7]}.txt", text or r.error)
+        lines = text.splitlines()
+        first = lines[0].strip().strip("*`#: ").upper() if lines else ""
+        if r.ok and first == "OK":
+            seen = ""
+        elif r.ok and first == "FIX":
+            seen = "\n".join(lines[1:]).strip()[:DETAIL_LIMIT] or "다르다고 했으나 이유를 적지 않았다"
+        else:
+            seen = f"판정을 읽지 못했다: {(text or r.error)[:300]}"
+        body = "\n".join(x for x in (seen, failed) if x)
+        return f"화면 대조(합친 결과를 새로 찍어 기준 그림 전체와 비교했다. 찍은 그림: 실행 기록의 whole/{sha[:7]}/):\n{body}" if body else ""
 
     def _judge_earlier(self, state, result) -> str | None:
         """합친 뒤 앞 이슈의 인수 시험이 실패했다. 뒤 이슈가 이슈대로 구현을 바꿔 앞 시험의 가정이 깨진 것이면 이유를, 아니면 None 을 돌려준다."""

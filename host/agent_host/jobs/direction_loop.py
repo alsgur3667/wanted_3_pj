@@ -310,7 +310,8 @@ def apply_replan(d: Direction, note: str) -> None:
     else:
         d.data["added"].append({"at": _now(), "text": f"다시 계획 요청(덩어리 {chunk}): {note}"})
         prev = chunk - 1
-        d.data["chunks"] = [x for x in d.data["chunks"] if x["n"] < chunk or x.get("result")] + [x for x in d.data["chunks"] if x["n"] > chunk and not x.get("result")]
+        # 덩어리 목록은 그대로 둔다. 총괄이 남은 덩어리(이 덩어리 포함)를 늘 다시 쓴다.
+        # 11/09 실시험 3: 여기서 이 덩어리를 지워 «캐릭터 선택과 카드» 목표가 총괄에게 보이지 않게 됐다
         d.data["current"] = prev
         for x in d.data["chunks"]:
             if x["n"] == prev:

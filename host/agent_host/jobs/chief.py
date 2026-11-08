@@ -110,6 +110,9 @@ def _order_problem(issues: list[dict]) -> str | None:
     return None
 
 
+CHUNK_SHAPE = '{"title": "", "goal": "", "done_when": ""}'
+
+
 def check_plan(plan: Plan, merged_keys: set[str], need_chunks: bool = True) -> str | None:
     """문제 문장 또는 None. merged_keys 는 이 방향에서 이미 쓴 이슈 key 다."""
     if need_chunks and not plan.chunks:
@@ -203,9 +206,13 @@ class Chief:
                 problem = f"호출 실패: {r.error[:200]}"
                 continue
             try:
-                plan = _to_plan(_parse(r.text))
+                data = _parse(r.text)
+                plan = _to_plan(data)
             except (ValueError, TypeError) as e:
                 problem = f"JSON 형식을 읽지 못했다({e})"
+                continue
+            if any(not isinstance(c, dict) for c in data.get("chunks") or []):     # 11/09 실시험 3 덩어리 5
+                problem = f"chunks 의 항목은 {CHUNK_SHAPE} 객체다. 덩어리를 글 한 줄로 쓰지 않는다"
                 continue
             if allow_switch and plan.switch:
                 return plan
@@ -263,10 +270,14 @@ class Chief:
             "chunks 에는 남은 덩어리 전체(다음 덩어리 포함)를 늘 다시 쓴다. 첫 덩어리가 이번 이슈가 채울 덩어리다. "
             "앞 덩어리에서 못 끝낸 일을 이어 하면 첫 덩어리의 제목 · 목표 · 끝 기준을 그 일로 쓰고, 원래 남은 덩어리는 그 뒤로 민다. "
             "남은 덩어리를 나누거나 합쳐도 된다. 바꾼 점이 있으면 changes 에 이유를 쓴다.\n"
+            # 11/09 실시험 3: 원본에 없는 «바닥 역할 글자»를 이슈로 만들었고, 원본의 고양이는 어느 덩어리에도 없었다
+            "화면 대조가 찾은 다른 점은 하나도 빠뜨리지 않는다. 이번 덩어리 이슈로 고치거나, 남은 덩어리가 맡을 일이면 그 덩어리의 끝 기준에 넣고 changes 에 적는다. "
+            "참고 그림에 없는데 생긴 것은 방향 원문이 요구하지 않으면 지운다.\n"
             "방향 원문이 요구하는 결과를 빼야만 하거나, 시도한 결과로 보아 방향대로는 답이 없으면 이슈 대신 switch 에 이유 · 근거(어떤 시도가 어떻게 실패했나) · 대안을 쓴다.\n"
             + ISSUE_RULES + _refs_part(names) +
             "마지막에 JSON 하나만 둔다:\n"
-            '{"issues": [{"key": "", "title": "", "body": "", "after": [], "retry_of": null, "screen": "참고 그림이 있을 때만 true 또는 false"}], "chunks": [], "changes": "", '
+            '{"issues": [{"key": "", "title": "", "body": "", "after": [], "retry_of": null, "screen": "참고 그림이 있을 때만 true 또는 false"}], '
+            f'"chunks": [{CHUNK_SHAPE}], "changes": "", '
             '"switch": null 또는 {"reason": "", "evidence": "", "proposal": ""}}')
         return self._ask_plan("chief_next", prompt, {i["key"] for i in direction.data["issues"]}, True, True, _must_retry(direction), names)
 

@@ -1698,6 +1698,76 @@ def test_촬영_그림이_없으면_판정자를_부르지_않고_돌려보낸�
     assert not check.ok and "office_shot_test.dart" in check.detail and not w.calls
 
 
+def test_화면_검수자는_이름표가_겹쳐_읽을_수_없으면_고치게_한다(world, monkeypatch):
+    """11/09 실시험 3 #72: 두 번째 판정이 «총괄 방향»과 «작업자 #5» 이름표가 겹친 그림을 통과시켰다."""
+    _fake_shots(monkeypatch)
+    w = LookWorker("OK")
+    steps = _look_steps(world, w)
+    steps.look({"issue": SCREEN_ISSUE, "attempts": 1})
+    assert "겹치거나 가려져 읽을 수 없으면 FIX" in w.calls[0]["prompt"]
+
+
+class ChunkLookWorker(LookWorker):
+    """코드 리뷰에는 OK, 화면 검수에는 정해 둔 답을 준다."""
+
+    def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
+        super().run(prompt, cwd, model, role, max_turns, timeout)
+        return WorkerResult(True, self.answer if "화면 검수자" in prompt else "OK", turns=1)
+
+
+def _fake_all_shots(monkeypatch, made=True):
+    from agent_host.jobs import screens
+    seen = []
+
+    def run(folder, timeout, flutter=None, env=None):
+        seen.append(Path(folder))
+        if made is None:
+            return None
+        out = Path(folder) / "app" / "test_shots" / "office.png"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(b"\x89PNG fake")
+        return screens.ShotRun(made, [out], "" if made else "촬영 시험 실패: room")
+    monkeypatch.setattr(screens, "run_all_shots", run)
+    return seen
+
+
+def test_덩어리_리뷰는_합친_결과를_새로_찍어_기준_그림_전체와_비교한다(world, monkeypatch):
+    """11/09 실시험 3 덩어리 4: 이슈마다 맡은 점만 보는 화면 판정이 고양이가 없는 것 · 원본에 없는 바닥 글자 · 이름표 겹침을 놓쳤다."""
+    seen = _fake_all_shots(monkeypatch)
+    w = ChunkLookWorker("FIX\n- 고양이: 기준 그림은 축구 게임대 옆에 있다. 찍은 그림에는 없다\n- 바닥 역할 글자: 기준 그림에 없는데 생겼다")
+    steps = _look_steps(world, w)
+    base = git(world["repo"], "rev-parse", "HEAD")
+    notes = steps.review_integration("#1 이슈", world["repo"], base)
+    assert "고양이" in notes and "바닥 역할 글자" in notes and "화면 대조" in notes
+    look = [c for c in w.calls if "화면 검수자" in c["prompt"]][0]
+    assert "ref/orig.png" in look["files"] and "shot/office.png" in look["files"]
+    assert "이슈 범위와 상관없이" in look["prompt"] and "없는데 찍은 그림에 생긴 것" in look["prompt"] and "겹치" in look["prompt"]
+    assert seen[0].resolve() != world["repo"].resolve()     # 합친 폴더가 아니라 깨끗한 폴더에서 찍는다
+    assert (world["job"] / "whole" / base[:7] / "office.png").exists()     # 사람이 나중에 본다
+    assert git(world["repo"], "status", "--porcelain") == ""
+
+
+def test_합친_화면이_기준과_같으면_덩어리_리뷰는_빈_글이다(world, monkeypatch):
+    _fake_all_shots(monkeypatch)
+    steps = _look_steps(world, ChunkLookWorker("OK\n다른 점 없음"))
+    assert steps.review_integration("#1 이슈", world["repo"], git(world["repo"], "rev-parse", "HEAD")) == ""
+
+
+def test_촬영_시험이_없는_저장소는_덩어리_화면_대조를_하지_않는다(world, monkeypatch):
+    _fake_all_shots(monkeypatch, made=None)
+    w = ChunkLookWorker("FIX\n불리면 안 된다")
+    steps = _look_steps(world, w)
+    assert steps.review_integration("#1 이슈", world["repo"], git(world["repo"], "rev-parse", "HEAD")) == ""
+    assert not [c for c in w.calls if "화면 검수자" in c["prompt"]]
+
+
+def test_일부_촬영이_실패하면_덩어리_리뷰에_실패도_적는다(world, monkeypatch):
+    _fake_all_shots(monkeypatch, made=False)
+    steps = _look_steps(world, ChunkLookWorker("OK"))
+    notes = steps.review_integration("#1 이슈", world["repo"], git(world["repo"], "rev-parse", "HEAD"))
+    assert "촬영 시험 실패: room" in notes
+
+
 def test_화면_기준이_있으면_작업자에게_촬영_규칙을_준다(world):
     w = FakeWorker()
     steps = _look_steps(world, w)

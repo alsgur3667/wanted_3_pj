@@ -129,6 +129,28 @@ def test_다음_덩어리는_남은_덩어리를_늘_다시_쓰고_첫_덩어리
     assert "덩어리가 없다" in ask.prompts[1].text
 
 
+def test_덩어리를_글_한_줄로_쓰면_모양을_알려_주고_다시_받는다(direction):
+    """11/09 실시험 3 덩어리 5: next_chunk 의 JSON 예시가 "chunks": [] 뿐이라 총괄이 덩어리를 글 한 줄씩으로 두 번 썼다.
+    검사는 «덩어리가 없다»고만 말했고 방향이 실패로 멈췄다."""
+    direction.data["chunks"] = [{"n": 1, "title": "가구", "goal": "g", "done_when": "d", "result": {"merged": [1]}},
+                                {"n": 2, "title": "캐릭터", "goal": "g", "done_when": "d", "result": None}]
+    strings = json.dumps({"issues": [issue("z")], "chunks": ["4. 캐릭터: 카드를 띄운다 (끝 기준: 카드가 열린다)"], "changes": "", "switch": None},
+                         ensure_ascii=False)
+    objects = json.dumps({"issues": [issue("z")], "chunks": [{"title": "캐릭터", "goal": "카드를 띄운다", "done_when": "카드가 열린다"}],
+                          "changes": "", "switch": None}, ensure_ascii=False)
+    ask = FakeAsk(strings, objects)
+    plan = Chief(ask, "opus").next_chunk(direction, "")
+    assert plan.chunks == [{"title": "캐릭터", "goal": "카드를 띄운다", "done_when": "카드가 열린다"}]
+    assert '"chunks": [{"title": "", "goal": "", "done_when": ""}]' in ask.prompts[0].text
+    assert "글 한 줄" in ask.prompts[1].text and "done_when" in ask.prompts[1].text
+
+
+def test_다음_덩어리_총괄은_화면_대조의_다른_점을_빠짐없이_맡긴다(direction):
+    """11/09 실시험 3: 총괄이 원본에 없는 «바닥 역할 글자»를 이슈로 만들었고, 원본의 고양이는 어느 덩어리에도 없었다."""
+    text = _next_prompt(direction)
+    assert "화면 대조가 찾은 다른 점" in text and "방향 원문이 요구하지 않으면 지운다" in text
+
+
 def _next_prompt(direction):
     ask = FakeAsk(EMPTY_NEXT)
     direction.data["chunks"] = [{"n": 1, "title": "t", "goal": "g", "done_when": "d", "result": {"merged": [], "blocked": [3]}}]

@@ -128,6 +128,43 @@ def run_shots(folder: Path, spec: ScreenSpec, timeout: float, flutter: list[str]
     return ShotRun(True, pngs, "")
 
 
+_SKIP_PARTS = {".git", ".dart_tool", "build", ".auto-ref", "node_modules"}
+
+
+def run_all_shots(folder: Path, timeout: float, flutter: list[str] | None = None, env=None) -> ShotRun | None:
+    """덩어리 끝: 깨끗한 폴더에서 모든 촬영 시험을 패키지마다 한 번에 돌려 새 그림을 모은다. 촬영 시험이 없으면 None.
+    11/09 실시험 3: 덩어리 리뷰가 커밋된 낡은 그림을 보았다. 일부가 실패해도 찍힌 그림은 돌려주고 실패를 output 에 적는다."""
+    flutter = flutter or [flutter_tests.FLUTTER]
+    folder = Path(folder)
+    packages = sorted({t.parent.parent for t in folder.rglob(f"*_shot_test.dart")
+                       if t.parent.name == SHOT_DIR and not _SKIP_PARTS & set(t.relative_to(folder).parts)})
+    if not packages:
+        return None
+    pngs, problems = [], []
+    for package in packages:
+        where = package.relative_to(folder).as_posix()
+        shots = package / SHOT_DIR
+        for old in shots.rglob("*.png"):
+            old.unlink()
+        if not (package / ".dart_tool").exists():
+            got = run_cmd([*flutter, "pub", "get"], cwd=package, timeout=timeout, env=env)
+            if got.rc != 0:
+                problems.append(f"{where}: flutter pub get 실패: " + (got.out + got.err)[-800:])
+                continue
+        r = run_cmd([*flutter, "test", SHOT_DIR, "--update-goldens", "--reporter", "json"], cwd=package, timeout=timeout, env=env)
+        found = sorted(shots.rglob("*.png"))
+        pngs += found
+        if r.timed_out:
+            problems.append(f"{where}: 촬영 시험이 {timeout:g}초 안에 끝나지 않았다")
+            continue
+        junit = flutter_tests.read_flutter_json(r.out)
+        if not junit.readable or junit.total == 0:
+            problems.append(f"{where}: 촬영 시험을 돌리지 못했다: " + (r.out + r.err)[-800:])
+        elif junit.failed:
+            problems.append(f"{where}: 촬영 시험 실패: " + ", ".join(junit.failed))
+    return ShotRun(not problems and bool(pngs), pngs, "\n".join(problems))
+
+
 def shot_rules(spec: ScreenSpec, ref_folder: str) -> str:
     """작업자에게 주는 촬영 규칙. 이슈의 기준 점을 그대로 붙인다."""
     refs = ", ".join(f"{ref_folder}/{r}" for r in spec.refs)

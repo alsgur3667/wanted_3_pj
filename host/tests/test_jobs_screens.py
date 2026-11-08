@@ -96,6 +96,56 @@ def test_촬영_시험이_실패하면_그림이_있어도_실패다(tmp_path):
     assert not run.ok and "사무실 촬영" in run.output
 
 
+FAKE_ALL = r'''
+import json, os, sys
+args = sys.argv[1:]
+if args[:2] == ["pub", "get"]:
+    os.makedirs(".dart_tool", exist_ok=True)
+    sys.exit(0)
+assert args[0] == "test" and args[1] == "test_shots" and "--update-goldens" in args, args
+if os.path.exists(os.path.join("test_shots", "old.png")):
+    sys.exit(3)
+for i, name in enumerate(("office.png", "room.png"), 1):
+    with open(os.path.join("test_shots", name), "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\nfake")
+    print(json.dumps({"type": "testStart", "test": {"id": i, "name": name}}))
+    print(json.dumps({"type": "testDone", "testID": i, "result": "RESULT" if i == 2 else "success", "hidden": False}))
+'''
+
+
+def _all_repo(tmp_path: Path, result: str = "success") -> Path:
+    shots = tmp_path / "c" / "app" / "test_shots"
+    shots.mkdir(parents=True)
+    for name in ("office_shot_test.dart", "room_shot_test.dart"):
+        (shots / name).write_text("void main() {}", encoding="utf-8")
+    (shots / "old.png").write_bytes(b"committed")     # 커밋된 그림은 이슈 몇 개 전 모습일 수 있다(11/09 #73 리뷰)
+    fake = tmp_path / "fake_all.py"
+    fake.write_text(FAKE_ALL.replace("RESULT", result), encoding="utf-8")
+    return fake
+
+
+def test_합친_결과의_촬영_시험을_한_번에_모두_돌려_새_그림을_모은다(tmp_path):
+    """11/09 실시험 3: 덩어리 끝 리뷰가 커밋된 낡은 그림을 보았다. 덩어리 끝에는 실행기가 모든 촬영을 새로 찍는다."""
+    from agent_host.jobs.screens import run_all_shots
+    fake = _all_repo(tmp_path)
+    run = run_all_shots(tmp_path / "c", timeout=60, flutter=[sys.executable, str(fake)])
+    assert run.ok, run.output
+    assert [p.name for p in run.pngs] == ["office.png", "room.png"]
+
+
+def test_일부_촬영이_실패해도_찍힌_그림은_남기고_실패를_알린다(tmp_path):
+    from agent_host.jobs.screens import run_all_shots
+    fake = _all_repo(tmp_path, result="failure")
+    run = run_all_shots(tmp_path / "c", timeout=60, flutter=[sys.executable, str(fake)])
+    assert not run.ok and [p.name for p in run.pngs] == ["office.png", "room.png"] and "room.png" in run.output
+
+
+def test_촬영_시험이_없는_저장소는_None(tmp_path):
+    from agent_host.jobs.screens import run_all_shots
+    (tmp_path / "c" / "app" / "test").mkdir(parents=True)
+    assert run_all_shots(tmp_path / "c", timeout=60, flutter=[sys.executable, "-c", "raise SystemExit(9)"]) is None
+
+
 def test_촬영_시험_파일이_없으면_실패다(tmp_path):
     fake = _repo(tmp_path)
     (tmp_path / "c" / "app" / "test_shots" / "office_shot_test.dart").unlink()

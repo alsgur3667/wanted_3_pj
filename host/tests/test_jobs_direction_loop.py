@@ -276,6 +276,27 @@ def test_replan_redoes_first_plan(tmp_path):
     assert chief.calls.count("plan") == 2 and d.data["wait"]["kind"] == "approval"
 
 
+def test_다음_계획이_실패한_뒤_다시_계획해도_남은_덩어리를_잃지_않는다(tmp_path):
+    """11/09 실시험 3: 5덩어리 계획이 형식 검사에서 떨어져 «실패» 대기가 됐다. 다시 계획하면 대기 중인 덩어리가 목록에서 지워졌다."""
+    seen = []
+
+    class FailsOnce(FakeChief):
+        failed = False
+
+        def next_chunk(self, direction, review_notes):
+            seen.append([c["title"] for c in direction.data["chunks"] if not c.get("result")])
+            if not self.failed:
+                self.failed = True
+                raise PlanFailed("덩어리가 없다")
+            return super().next_chunk(direction, review_notes)
+    d, w = make(tmp_path), World()
+    deps = w.deps(d, FailsOnce())
+    assert drive(d, deps)[0] == "wait" and d.data["wait"] == {"kind": "failed", "chunk": 2, "reason": "다음 덩어리 계획이 검사를 통과하지 못했다: 덩어리가 없다"}
+    apply_replan(d, "같은 방향으로 다시 계획")
+    assert drive(d, deps)[0] == "done"
+    assert seen[1] == ["덩어리 2", "덩어리 3"]
+
+
 def test_stop_file_returns_stopped(tmp_path):
     d, chief, w = make(tmp_path), FakeChief(), World()
     (d.dir / "stop").write_text("after_step", encoding="utf-8")
