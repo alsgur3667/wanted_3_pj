@@ -1,0 +1,83 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:agent_desktop/state/office_model.dart';
+
+Map<String, dynamic> issue(int n, String state,
+        {String? step, String now = '', bool elsewhere = false}) =>
+    {
+      'number': n,
+      'job': state == 'done' ? null : 'j$n',
+      'title': '이슈 $n',
+      'state': state,
+      'now': now,
+      'current': step == null ? null : {'step': step},
+      'done_steps': [],
+      'elsewhere': elsewhere,
+    };
+
+void main() {
+  final run = {
+    'alive': true,
+    'issues': [
+      issue(1, 'running', step: 'review'),
+      issue(2, 'blocked'),
+      issue(3, 'done'),
+      issue(4, 'done'),
+      issue(5, 'waiting', elsewhere: true),
+      issue(6, 'waiting', elsewhere: true),
+      issue(7, 'waiting', elsewhere: true),
+    ],
+  };
+
+  test('지금 실행 줄만 센다', () {
+    final c = OfficeSnapshot.from(run, []).counts;
+    expect(c.running, 1);
+    expect(c.blocked, 1);
+    expect(c.waiting, 0);
+    expect(c.done, 2);
+    expect(c.total, 4);
+  });
+
+  test('리뷰와 통합 중 자리', () {
+    final s = OfficeSnapshot.from({
+      'alive': true,
+      'issues': [
+        issue(1, 'running', step: 'review'),
+        issue(2, 'running', step: 'integrate'),
+      ],
+    }, []);
+    expect(s.seats[OfficeRole.reviewer]!.single.status, SeatStatus.working);
+    expect(s.seats[OfficeRole.worker]!.single.status, SeatStatus.integrating);
+    expect(SeatStatus.integrating.label, '통합 중');
+  });
+
+  test('한도 대기', () {
+    final s = OfficeSnapshot.from({
+      'alive': true,
+      'issues': [issue(1, 'running', now: limitWaitText)],
+    }, []);
+    expect(s.seats[OfficeRole.worker]!.single.status, SeatStatus.limitWait);
+  });
+
+  test('alive false 면 자리가 비는다', () {
+    final s = OfficeSnapshot.from({...run, 'alive': false}, [
+      {'alive': 'running', 'waiting': null, 'text': 'x'}
+    ]);
+    for (final r in OfficeRole.values) {
+      expect(s.seats[r], isEmpty);
+    }
+  });
+
+  test('run 이 null 이면 모두 0', () {
+    final c = OfficeSnapshot.from(null, []).counts;
+    expect([c.running, c.blocked, c.waiting, c.done, c.total], [0, 0, 0, 0, 0]);
+  });
+
+  test('총괄 자리', () {
+    final s = OfficeSnapshot.from(run, [
+      {'alive': 'running', 'waiting': null, 'text': '가'},
+      {'alive': 'running', 'waiting': 'approval', 'text': '나'},
+    ]);
+    expect(s.seats[OfficeRole.chief]!.map((e) => e.title), ['가']);
+  });
+}
