@@ -71,34 +71,37 @@ void _plant(Canvas c, OfficeProp p, OfficePalette pal) {
   _leaf(c, Offset(b.dx, b.dy - 20 * k), 0, 10 * k, 20 * k, shade(pal.plant, 22));
 }
 
-/// 바닥에 앉은 주황 고양이: 몸 · 머리 · 귀 · 꼬리.
+/// 바닥에 앉은 작은 주황 고양이: 그림자 · 말린 꼬리 · 둥근 몸 · 머리 · 세모 귀.
 void _cat(Canvas c, OfficeProp p) {
-  const k = 1.7;
-  final x = p.x, y = p.y;
-  // 앉은 몸: 뒤쪽이 높은 둥근 덩어리처럼 두 상자를 쌓는다.
-  isoBox(c, x, y, 0, 0.26 * k, 0.22 * k, 0.12 * k,
-      top: shade(officeCat, 15), left: officeCat, right: shade(officeCat, -20));
-  isoBox(c, x + 0.03 * k, y + 0.03 * k, 0.12 * k, 0.2 * k, 0.16 * k, 0.12 * k,
-      top: shade(officeCat, 15), left: officeCat, right: shade(officeCat, -20));
-  // 머리: 앞(화면 아래쪽)으로 내민다.
-  isoBox(c, x + 0.02 * k, y + 0.2 * k, 0.2 * k, 0.2 * k, 0.16 * k, 0.14 * k,
-      top: shade(officeCat, 20), left: officeCat, right: shade(officeCat, -20));
-  for (final ex in [x + 0.03 * k, x + 0.13 * k]) {
-    isoPoly(c, [
-      iso(ex, y + 0.2 * k, 0.34 * k),
-      iso(ex + 0.06 * k, y + 0.2 * k, 0.34 * k),
-      iso(ex + 0.03 * k, y + 0.2 * k, 0.46 * k),
-    ], officeCatDark);
+  final b = iso(p.x, p.y, 0);
+  c.drawOval(Rect.fromCenter(center: b.translate(0, 1), width: 16, height: 5),
+      Paint()..color = const Color(0x55000000));
+  final tail = Path()
+    ..moveTo(b.dx + 4, b.dy - 1)
+    ..cubicTo(b.dx + 13, b.dy - 1, b.dx + 13, b.dy - 10, b.dx + 8, b.dy - 9);
+  c.drawPath(
+      tail,
+      Paint()
+        ..color = officeCatDark
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..strokeCap = StrokeCap.round);
+  c.drawOval(Rect.fromCenter(center: b.translate(0, -6), width: 13, height: 12),
+      Paint()..color = officeCat);
+  c.drawOval(Rect.fromCenter(center: b.translate(0, -4), width: 6, height: 6),
+      Paint()..color = shade(officeCat, 25));
+  final head = b.translate(-1, -14);
+  c.drawCircle(head, 4.5, Paint()..color = officeCat);
+  for (final s in [-1.0, 1.0]) {
+    final ex = head.dx + s * 2.6;
+    c.drawPath(
+        Path()
+          ..moveTo(ex - 2, head.dy - 2)
+          ..lineTo(ex + s * 0.5, head.dy - 7.5)
+          ..lineTo(ex + 2, head.dy - 2)
+          ..close(),
+        Paint()..color = officeCatDark);
   }
-  // 위로 말린 꼬리.
-  isoPoly(c, [
-    iso(x + 0.26 * k, y + 0.04 * k, 0.0),
-    iso(x + 0.42 * k, y + 0.04 * k, 0.0),
-    iso(x + 0.42 * k, y + 0.04 * k, 0.3 * k),
-    iso(x + 0.36 * k, y + 0.04 * k, 0.3 * k),
-    iso(x + 0.36 * k, y + 0.04 * k, 0.08 * k),
-    iso(x + 0.26 * k, y + 0.04 * k, 0.08 * k),
-  ], officeCatDark);
 }
 
 void _leaf(Canvas c, Offset center, double angle, double w, double h, Color color) {

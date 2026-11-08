@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:agent_desktop/ui/office/iso.dart';
 import 'package:agent_desktop/ui/office/office_palette.dart';
 import 'package:agent_desktop/ui/office/office_plan.dart';
 import 'package:agent_desktop/ui/office/props/office_extra_props.dart';
@@ -17,6 +18,33 @@ class _CountCanvas implements Canvas {
   int paths = 0;
   @override
   void drawPath(Path path, Paint paint) => paths++;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _BoundsCanvas implements Canvas {
+  Rect? bounds;
+  int rounds = 0;
+  void _add(Rect r) => bounds = bounds == null ? r : bounds!.expandToInclude(r);
+  @override
+  void drawPath(Path path, Paint paint) {
+    var r = path.getBounds();
+    if (paint.style == PaintingStyle.stroke) r = r.inflate(paint.strokeWidth / 2);
+    _add(r);
+  }
+
+  @override
+  void drawOval(Rect rect, Paint paint) {
+    rounds++;
+    _add(rect);
+  }
+
+  @override
+  void drawCircle(Offset c, double radius, Paint paint) {
+    rounds++;
+    _add(Rect.fromCircle(center: c, radius: radius));
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }
@@ -56,5 +84,12 @@ void main() {
     expect(c.colors.every((e) => e == officeRackLed.toARGB32()), isTrue);
     expect(c.colors, isNot(contains(0xFF5CF08A)));
     expect(c.colors, isNot(contains(0xFF4A90E2)));
+  });
+
+  test('고양이는 타일 폭의 0.6배 이하이고 둥글게 그린다', () {
+    final c = _BoundsCanvas();
+    drawOfficeExtraProp(c, pick('cat'), pal);
+    expect(c.bounds!.width, lessThanOrEqualTo(tileW * 0.6));
+    expect(c.rounds, greaterThanOrEqualTo(2));
   });
 }
