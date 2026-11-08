@@ -1,4 +1,4 @@
-"""자동화 작업 읽기 API. 기록을 읽어 내주기만 한다. 실행 상태를 고치지 않는다.
+"""자동화 작업 API. 기록을 읽어 내주고, 사람의 동작(승인 병합 · 다시 시도 · 오판 표시)을 받는다. 실행 상태를 고치지 않는다.
 
 서버 호스트에는 붙이지 않는다. 기록은 이 PC 의 것이고 프롬프트 본문이 들어 있다.
 """
@@ -10,18 +10,37 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from agent_host import automation_actions as actions
 from agent_host import automation_directions as directions
+from agent_host import automation_view as view
 from agent_host.jobs import reading
 
 VIEW_KEY = "automation_view"
 DEFAULT_VIEW = "a"
+METHOD_KEY = "automation_merge_method:"     # 저장소마다 마지막 병합 방식
+DEFAULT_METHOD = "merge"
 
 
 class ViewBody(BaseModel):
     view: Literal["a", "b", "ab"]
+
+
+class MergeBody(BaseModel):
+    method: Literal["merge", "squash"]
+    commit: str = Field(min_length=1, max_length=64)
+    owner_ok: bool = False
+
+
+class RetryBody(BaseModel):
+    note: str = Field(min_length=1, max_length=4000)
+    attempts: Literal[1, 3, 5] = 3
+
+
+class MisjudgedBody(BaseModel):
+    note: str = Field("", max_length=2000)
 
 
 def _found(value):
@@ -30,25 +49,56 @@ def _found(value):
     return value
 
 
-def create_automation_router(home: Callable[[], Path], store, launch=None, alive=None, me=None) -> APIRouter:
+async def _act(fn, *args):
+    try:
+        return await run_in_threadpool(fn, *args)
+    except actions.ActionRefused as e:
+        raise HTTPException(e.status, e.detail) from None
+
+
+def create_automation_router(home: Callable[[], Path], store, launch=None, alive=None, me=None, gh=None) -> APIRouter:
     router = APIRouter(prefix="/automation")
-    directions.attach(router, home, store, launch, alive, me)
+    change = directions.attach(router, home, store, launch, alive, me)
+    gh = gh or actions.GhPr()
+
+    def method_of(repo: str) -> str:
+        return store.get_config(METHOD_KEY + repo) or DEFAULT_METHOD
+
+    def remember(repo: str, method: str) -> None:
+        store.set_config(METHOD_KEY + repo, method)
 
     @router.get("/summary")
     async def summary():
-        return await run_in_threadpool(reading.summary, home())
+        return await run_in_threadpool(view.summary, home())
 
     @router.get("/runs")
     async def runs(limit: int = 20):
         return await run_in_threadpool(reading.list_runs, home(), limit)
 
+    @router.get("/history")
+    async def history(repo: str | None = None, days: int | None = None):
+        return await run_in_threadpool(lambda: view.history(home(), repo or None, days))
+
     @router.get("/runs/{run_id}")
     async def run(run_id: str):
-        return _found(await run_in_threadpool(reading.run_detail, home(), run_id))
+        return _found(await run_in_threadpool(view.run_view, home(), run_id))
 
     @router.get("/runs/{run_id}/report")
     async def report(run_id: str):
         return {"text": _found(await run_in_threadpool(reading.report_text, home(), run_id))}
+
+    @router.get("/runs/{run_id}/review")
+    async def review(run_id: str):
+        found = _found(await run_in_threadpool(view.review, home(), run_id))
+        return {**found, "method": method_of(found.get("repo") or "")}
+
+    @router.get("/runs/{run_id}/pr")
+    async def pr(run_id: str):
+        return await _act(actions.pr_state, home(), run_id, gh)
+
+    @router.post("/runs/{run_id}/merge")
+    async def merge(run_id: str, body: MergeBody):
+        return await _act(actions.merge, home(), run_id, body.method, body.commit, body.owner_ok, gh, remember)
 
     @router.get("/jobs/{job_id}")
     async def job(job_id: str):
@@ -60,7 +110,18 @@ def create_automation_router(home: Callable[[], Path], store, launch=None, alive
 
     @router.get("/jobs/{job_id}/problems")
     async def problems(job_id: str):
-        return _found(await run_in_threadpool(reading.problems, home(), job_id))
+        return _found(await run_in_threadpool(view.problem_rows, home(), job_id))
+
+    @router.post("/jobs/{job_id}/problems/{n}/misjudged")
+    async def misjudged(job_id: str, n: int, body: MisjudgedBody):
+        return await _act(actions.mark_misjudged, home(), job_id, n, body.note.strip())
+
+    @router.post("/jobs/{job_id}/retry")
+    async def retry(job_id: str, body: RetryBody):
+        note = body.note.strip()
+        if not note:
+            raise HTTPException(422, "요청을 적는다")
+        return await _act(actions.retry, home(), job_id, note, body.attempts, change)
 
     @router.get("/jobs/{job_id}/calls/{call}/{kind}")
     async def call(job_id: str, call: int, kind: Literal["prompt", "transcript"]):

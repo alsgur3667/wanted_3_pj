@@ -183,7 +183,8 @@ _AUTO = object()   # credential_ring 기본값: 로컬 호스트면 윈도우 �
 def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracker_env=None,
                tracker_http=urllib_http, model_probe=None, gpu_probe=None, ocr=None, picker=pick,
                flow: bool = False, require_token: bool | None = None, stt=None, credential_ring=_AUTO,
-               call_log=None, turn_sink=None, automation_launch=None, automation_alive=None, automation_me=None) -> FastAPI:
+               call_log=None, turn_sink=None, automation_launch=None, automation_alive=None, automation_me=None,
+               automation_gh=None) -> FastAPI:
     host_dir = Path(host_dir)
     if str(host_dir) not in sys.path:
         sys.path.insert(0, str(host_dir))  # 에이전트가 fileflow·agent_host를 import한다
@@ -300,7 +301,8 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     )
 
     if not require_token:   # 자동화 기록은 이 PC 의 것이다. 서버 호스트에는 경로를 만들지 않는다
-        app.include_router(create_automation_router(jobs_home, store, launch=automation_launch, alive=automation_alive, me=automation_me))
+        app.include_router(create_automation_router(jobs_home, store, launch=automation_launch, alive=automation_alive, me=automation_me,
+                                                gh=automation_gh))
 
     def agent_view(agent: Agent, preset_id: str) -> dict:
         preset = presets.get(preset_id) or presets[DEFAULT_PRESET]
