@@ -4,15 +4,21 @@ import 'package:flutter/material.dart';
 
 import '../../state/office_controller.dart';
 import '../../state/office_model.dart';
+import '../../state/seat_assignment.dart';
 import '../theme.dart';
 import 'name_tag_painter.dart';
+import 'office_actor_card.dart';
 import 'office_painter.dart';
+import 'office_plan.dart' show OfficeScene;
 
 /// 사무실 화면. 위 줄에 배치 드롭다운, 방 위에 제목 · 안내 글을 겹친다.
 class OfficePage extends StatefulWidget {
-  const OfficePage({super.key, required this.ctrl});
+  const OfficePage({super.key, required this.ctrl, this.onOpenIssue});
 
   final OfficeController ctrl;
+
+  /// «작업 이력 · 상세» 를 눌렀을 때 그 이슈의 기록 화면을 여는 콜백.
+  final void Function(int number, String job, String title)? onOpenIssue;
 
   @override
   State<OfficePage> createState() => _OfficePageState();
@@ -94,7 +100,12 @@ class _OfficePageState extends State<OfficePage> {
                             ],
                           ),
                           const SizedBox(height: 12),
-                          Expanded(child: _Room(ctrl: ctrl)),
+                          Expanded(
+                            child: _Room(
+                              ctrl: ctrl,
+                              onOpenIssue: widget.onOpenIssue,
+                            ),
+                          ),
                           const SizedBox(height: 12),
                           Container(
                             key: const Key('office-detail-panel'),
@@ -108,7 +119,12 @@ class _OfficePageState extends State<OfficePage> {
                       )
                     : Row(
                         children: [
-                          Expanded(child: _Room(ctrl: ctrl)),
+                          Expanded(
+                            child: _Room(
+                              ctrl: ctrl,
+                              onOpenIssue: widget.onOpenIssue,
+                            ),
+                          ),
                           const SizedBox(width: 12),
                           Container(
                             key: const Key('office-status-panel'),
@@ -147,9 +163,10 @@ class _OfficePageState extends State<OfficePage> {
 }
 
 class _Room extends StatelessWidget {
-  const _Room({required this.ctrl});
+  const _Room({required this.ctrl, this.onOpenIssue});
 
   final OfficeController ctrl;
+  final void Function(int number, String job, String title)? onOpenIssue;
 
   static const _bg = Color(0xFF121318);
   static const _titleInset = 72.0;
@@ -167,50 +184,25 @@ class _Room extends StatelessWidget {
         child: Stack(
           children: [
             Positioned.fill(
-              child: CustomPaint(
-                key: const Key('office-room-paint'),
-                painter: OfficeRoomPainter(
-                  topInset: _titleInset,
-                  scene: scene,
-                  occupants: {
-                    for (final e in byDesk.entries)
-                      e.key: appearanceOf(e.value.sessionKey),
-                  },
-                  tags: {
-                    for (final e in byDesk.entries)
-                      e.key: OfficeNameTag(
-                        nameTagText(
-                          e.value.status,
-                          scene.desks[e.key].role,
-                          e.value.number,
-                        ),
-                        e.value.status,
-                      ),
-                  },
-                  sessionKeys: {
-                    for (final e in byDesk.entries) e.key: e.value.sessionKey,
-                  },
-                  standOccupants: {
-                    for (final e in standing.entries)
-                      e.key: appearanceOf(e.value.seat.sessionKey),
-                  },
-                  standTags: {
-                    for (final e in standing.entries)
-                      e.key: OfficeNameTag(
-                        nameTagText(
-                          e.value.seat.status,
-                          e.value.role,
-                          e.value.seat.number,
-                        ),
-                        e.value.seat.status,
-                      ),
-                  },
-                  standKeys: {
-                    for (final e in standing.entries)
-                      e.key: e.value.seat.sessionKey,
-                  },
-                ),
-                size: Size.infinite,
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final painter = _painter(byDesk, standing, scene);
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapUp: (d) => _tap(
+                      painter,
+                      d.localPosition,
+                      box.biggest,
+                      byDesk,
+                      standing,
+                    ),
+                    child: CustomPaint(
+                      key: const Key('office-room-paint'),
+                      painter: painter,
+                      size: Size.infinite,
+                    ),
+                  );
+                },
               ),
             ),
             Positioned(
@@ -247,9 +239,85 @@ class _Room extends StatelessWidget {
                 style: TextStyle(fontSize: 12, color: c.muted),
               ),
             ),
+            if (ctrl.selectedSeat case final sel?)
+              Positioned(
+                right: 24,
+                top: 0,
+                bottom: 0,
+                child: Center(
+                  child: OfficeActorCard(
+                    seat: sel.seat,
+                    role: sel.role,
+                    onClose: () => ctrl.select(null),
+                    onOpenHistory: onOpenIssue,
+                  ),
+                ),
+              ),
           ],
         ),
       ),
     );
+  }
+
+  OfficeRoomPainter _painter(
+    Map<int, Seat> byDesk,
+    Map<int, StandingSeat> standing,
+    OfficeScene scene,
+  ) {
+    return OfficeRoomPainter(
+      topInset: _titleInset,
+      scene: scene,
+      occupants: {
+        for (final e in byDesk.entries) e.key: appearanceOf(e.value.sessionKey),
+      },
+      tags: {
+        for (final e in byDesk.entries)
+          e.key: OfficeNameTag(
+            nameTagText(
+              e.value.status,
+              scene.desks[e.key].role,
+              e.value.number,
+            ),
+            e.value.status,
+          ),
+      },
+      sessionKeys: {for (final e in byDesk.entries) e.key: e.value.sessionKey},
+      standOccupants: {
+        for (final e in standing.entries)
+          e.key: appearanceOf(e.value.seat.sessionKey),
+      },
+      standTags: {
+        for (final e in standing.entries)
+          e.key: OfficeNameTag(
+            nameTagText(e.value.seat.status, e.value.role, e.value.seat.number),
+            e.value.seat.status,
+          ),
+      },
+      standKeys: {
+        for (final e in standing.entries) e.key: e.value.seat.sessionKey,
+      },
+    );
+  }
+
+  void _tap(
+    OfficeRoomPainter painter,
+    Offset pos,
+    Size size,
+    Map<int, Seat> byDesk,
+    Map<int, StandingSeat> standing,
+  ) {
+    final hit = painter.hitActor(pos, size);
+    final Seat? seat = hit == null
+        ? null
+        : hit.standing
+        ? standing[hit.index]?.seat
+        : byDesk[hit.index];
+    if (seat == null) {
+      ctrl.select(null);
+    } else if (seat.job != null) {
+      ctrl.select(seat.job);
+    } else {
+      ctrl.selectKey(seat.sessionKey);
+    }
   }
 }

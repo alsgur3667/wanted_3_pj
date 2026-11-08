@@ -94,7 +94,14 @@ class _HomePageState extends State<HomePage> {
                         Screen.home => HomeView(ctrl: ctrl, onSettings: _settings),
                         Screen.files => FilesView(ctrl: ctrl),
                         Screen.automation => AutomationPage(ctrl: ctrl.automation),
-                        Screen.office => OfficePage(ctrl: ctrl.office),
+                        Screen.office => OfficePage(
+                          ctrl: ctrl.office,
+                          onOpenIssue: (n, job, t) {
+                            ctrl.automation
+                                .requestOpen(number: n, job: job, title: t);
+                            ctrl.show(Screen.automation);
+                          },
+                        ),
                         Screen.agents => PanelPage(
                           title: '에이전트',
                           child: AgentListCard(

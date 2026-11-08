@@ -15,6 +15,9 @@ class OfficeController extends ChangeNotifier {
 
   String layout = 'a';
   String? selectedJob;
+
+  /// 선택한 세션의 키(작업이 없는 자리도 고를 수 있다).
+  String? selectedKey;
   List<Map<String, dynamic>> directions = [];
 
   bool _busy = false;
@@ -28,6 +31,29 @@ class OfficeController extends ChangeNotifier {
 
   void _reassign() {
     _seats = assignSeats(snapshot, scene, previous: _seats.keyToDesk);
+    if (selectedKey != null && selectedSeat == null) {
+      selectedKey = null;
+      selectedJob = null;
+    }
+  }
+
+  Iterable<({Seat seat, OfficeRole role})> get _placed sync* {
+    for (final e in _seats.byDesk.entries) {
+      yield (seat: e.value, role: scene.desks[e.key].role);
+    }
+    for (final e in _seats.standing.values) {
+      yield (seat: e.seat, role: e.role);
+    }
+  }
+
+  /// 선택한 자리와 그 역할. 자리에 앉지도 서지도 않았으면 null.
+  ({Seat seat, OfficeRole role})? get selectedSeat {
+    final k = selectedKey;
+    if (k == null) return null;
+    for (final p in _placed) {
+      if (p.seat.sessionKey == k) return p;
+    }
+    return null;
   }
 
   OfficeSnapshot get snapshot => OfficeSnapshot.from(auto.run, directions);
@@ -55,6 +81,7 @@ class OfficeController extends ChangeNotifier {
       auto.close();
     }
     selectedJob = null;
+    selectedKey = null;
     _seats = SeatAssignment.empty;
   }
 
@@ -96,6 +123,23 @@ class OfficeController extends ChangeNotifier {
 
   void select(String? jobId) {
     selectedJob = jobId;
+    selectedKey = null;
+    if (jobId != null) {
+      for (final p in _placed) {
+        if (p.seat.job == jobId) {
+          selectedKey = p.seat.sessionKey;
+          break;
+        }
+      }
+    }
+    _notify();
+  }
+
+  /// 작업이 없는 자리(총괄)도 세션 키로 고른다.
+  void selectKey(String? key) {
+    selectedKey = key;
+    selectedJob = null;
+    if (key != null) selectedJob = selectedSeat?.seat.job;
     _notify();
   }
 

@@ -25,6 +25,13 @@ class AutomationController extends ChangeNotifier {
   List<Map<String, dynamic>> problems = [];
   String view = 'a';
 
+  /// 사무실 카드에서 눌러 둔 «열어 달라는» 기록. 작업 화면이 열릴 때 가져간다.
+  ({int number, String job, String title})? pendingOpen;
+
+  void requestOpen({required int number, required String job, required String title}) {
+    pendingOpen = (number: number, job: job, title: title);
+  }
+
   /// 호스트에 자동화 API 가 있는가(서버 호스트에는 없다). 처음 읽기 전에는 숨긴다
   bool available = false;
   bool disconnected = false;

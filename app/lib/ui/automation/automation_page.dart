@@ -30,6 +30,11 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
   void initState() {
     super.initState();
     unawaited(widget.ctrl.open());
+    final p = widget.ctrl.pendingOpen;
+    if (p != null) {
+      widget.ctrl.pendingOpen = null;
+      _openJob({'number': p.number, 'job': p.job, 'title': p.title});
+    }
   }
 
   @override

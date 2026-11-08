@@ -46,6 +46,8 @@ class Seat {
     required this.status,
     this.now = '',
     this.sessionKey = '',
+    this.sessionId,
+    this.observedAt,
   });
   final String? job;
   final int? number;
@@ -53,6 +55,12 @@ class Seat {
   final SeatStatus status;
   final String now;
   final String sessionKey;
+
+  /// 자동화 API 의 session_id/session 원값. 없으면 null.
+  final String? sessionId;
+
+  /// current.at → started_at 순으로 찾은 시각 글자. 없으면 null.
+  final String? observedAt;
 }
 
 String _sessionKeyOf(Map<String, dynamic> e, String? step) {
@@ -61,6 +69,23 @@ String _sessionKeyOf(Map<String, dynamic> e, String? step) {
     if (v != null && v.toString().isNotEmpty) return v.toString();
   }
   return '${e['job']}:${step ?? ''}';
+}
+
+String? _rawSessionId(Map<String, dynamic> e) {
+  for (final k in const ['session_id', 'session']) {
+    final v = e[k];
+    if (v != null && v.toString().isNotEmpty) return v.toString();
+  }
+  return null;
+}
+
+String? _observedAtOf(Map<String, dynamic> e) {
+  final cur = e['current'];
+  final cand = [if (cur is Map) cur['at'], e['started_at']];
+  for (final v in cand) {
+    if (v != null && v.toString().isNotEmpty) return v.toString();
+  }
+  return null;
 }
 
 const int kBodyVariants = 4;
@@ -146,6 +171,8 @@ class OfficeSnapshot {
         status: status,
         now: now,
         sessionKey: _sessionKeyOf(e, step),
+        sessionId: _rawSessionId(e),
+        observedAt: _observedAtOf(e),
       ));
     }
     for (final d in directions) {
