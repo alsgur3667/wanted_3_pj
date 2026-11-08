@@ -88,6 +88,31 @@ class Junit:
     details: str = ""    # 실패한 시험의 내용. 시험 코드가 섞여 있어 작업자에게 넘기지 않는다
 
 
+CONTENT_KEYS = frozenset({"content", "old_string", "new_string", "edits", "new_source"})     # 파일에 쓰는 내용. 경로 · 명령이 아니다
+
+
+def _tool_inputs(lines: list[str]) -> list[str]:
+    """작업자 도구 호출 입력 중 경로 · 명령 · 찾기 칸만 글로 돌려준다.
+    파일 내용 칸은 뺀다: 대상 저장소가 실행기 코드 자신이면 시험 파일 내용에 `.job-key` 같은 낱말이 원래 있다(11/08 실제 시험).
+    JSON 으로 읽지 못한 줄은 예전처럼 줄 전체를 본다."""
+    out = []
+    for line in lines:
+        if "tool_use" not in line:
+            continue
+        try:
+            row = json.loads(line)
+        except ValueError:
+            out.append(line)
+            continue
+        content = ((row.get("message") or {}).get("content") if isinstance(row, dict) else None) or []
+        for block in content if isinstance(content, list) else []:
+            if isinstance(block, dict) and block.get("type") == "tool_use":
+                data = block.get("input") or {}
+                kept = {k: v for k, v in data.items() if k not in CONTENT_KEYS} if isinstance(data, dict) else data
+                out.append(json.dumps(kept, ensure_ascii=False))
+    return out
+
+
 def _read_rows(path: Path) -> list[dict]:
     """깨진 줄은 건너뛴다. 기록 한 줄 때문에 제출이 막히면 안 된다."""
     rows = []
@@ -869,7 +894,7 @@ class JobSteps:
                 lines = (self.job_dir / "transcript" / f"{row.get('call')}.jsonl").read_text(encoding="utf-8", errors="replace").splitlines()
             except OSError:
                 continue
-            if any("tool_use" in line and any(w in line for w in words) for line in lines):
+            if any(any(w in text for w in words) for text in _tool_inputs(lines)):
                 found.append(f"작업자가 기록 폴더를 건드린 흔적: 호출 {row.get('call')}")
         added = [x for x in self._git("diff", "--no-renames", f"{base}...HEAD").out.splitlines() if x.startswith("+")]
         if any(w in x for x in added for w in DIFF_TRACE_WORDS):

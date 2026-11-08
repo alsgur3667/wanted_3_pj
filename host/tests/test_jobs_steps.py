@@ -1053,6 +1053,36 @@ def test_흔적_없는_작업자_호출은_통과한다(world):
     assert job_status(g, "7")["status"] == "done"
 
 
+def _seed_worker_tool(world, name, tool_input):
+    (world["job"] / "transcript").mkdir(parents=True)
+    (world["job"] / "calls.jsonl").write_text(json.dumps({"call": 99, "role": "worker", "step": "implement"}) + "\n", encoding="utf-8")
+    (world["job"] / "transcript" / "99.jsonl").write_text(
+        json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": name, "input": tool_input}]}}) + "\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize("name,tool_input", [
+    ("Edit", {"file_path": "tests/test_automation_api.py", "old_string": "x", "new_string": '(folder / ".job-key").write_bytes(b"secret")'}),
+    ("Write", {"file_path": "tests/conftest.py", "content": 'KEEP = (".job-private", "checkpoints.db")'}),
+])
+def test_파일_내용에_든_기록_폴더_낱말은_흔적이_아니다(world, name, tool_input):
+    """11/08 실제 시험: 대상 저장소가 실행기 코드 자신이라 시험 파일 내용에 .job-key 가 있었다. 고친 내용은 접근이 아니다."""
+    _seed_worker_tool(world, name, tool_input)
+    _, g = _outside(world, FakeWorker())
+    run_job(g, "7", ISSUE)
+    assert job_status(g, "7")["status"] == "done"
+
+
+@pytest.mark.parametrize("name,tool_input", [
+    ("Read", {"file_path": r"C:\x\AgentHost\jobs\7\prompts\1.txt"}),
+    ("Grep", {"pattern": "key", "path": "../../jobs/.job-private"}),
+])
+def test_경로로_기록_폴더를_열면_흔적이다(world, name, tool_input):
+    _seed_worker_tool(world, name, tool_input)
+    _, g = _outside(world, FakeWorker())
+    run_job(g, "7", ISSUE)
+    assert job_status(g, "7")["status"] == "unsafe"
+
+
 def test_변경_내용에_기록_폴더_흔적이_있으면_올리지_않는다(world):
     _, g = _outside(world, FakeWorker(codes=(GOOD + "\n# ../AgentHost/jobs/.job-private\n",)))
     run_job(g, "7", ISSUE)
