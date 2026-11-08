@@ -1,0 +1,257 @@
+import 'dart:math' as math;
+import 'package:flutter/widgets.dart';
+
+import 'iso.dart';
+import 'office_palette.dart';
+
+class OfficePoster {
+  final double y;
+  final String text;
+  final Color color;
+  const OfficePoster(this.y, this.text, this.color);
+}
+
+/// 방 크기와 벽 장식 자리. 일하는 사람이 0–2명일 때의 원본 기본값.
+class OfficeRoomPlan {
+  final double ow, rw, mr, py, d;
+  final List<double> windows;
+  final List<OfficePoster> posters;
+  final double doorY;
+
+  const OfficeRoomPlan._(this.ow, this.rw, this.mr, this.py, this.d,
+      this.windows, this.posters, this.doorY);
+
+  double get w => ow + rw;
+
+  factory OfficeRoomPlan.standard() {
+    const podCols = 2, podRows = 1;
+    const ow = 1.3 + (podCols - 1) * 4.2 + 3.9;
+    const od = podRows * 4.7 + 0.8;
+    final d = math.max(od + 3.6, 14.5);
+    final windows = <double>[];
+    for (double x = 1.0; x < ow - 2.6; x += 2.4) {
+      windows.add(x);
+    }
+    return OfficeRoomPlan._(
+      ow, 7.2, 5.2, 9.9, d, windows,
+      const [
+        OfficePoster(2.2, 'SHIP IT', Color(0xFFC96442)),
+        OfficePoster(4.6, 'TESTS ✓', Color(0xFF10A37F)),
+      ],
+      d - 1.2,
+    );
+  }
+}
+
+class OfficeRoomPainter extends CustomPainter {
+  final OfficeRoomPlan plan;
+  final OfficePalette palette;
+  final DateTime? now;
+
+  OfficeRoomPainter({OfficeRoomPlan? plan, this.palette = OfficePalette.dark, this.now})
+      : plan = plan ?? OfficeRoomPlan.standard();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final left = iso(0, plan.d).dx;
+    final right = iso(plan.w, 0).dx;
+    final top = iso(0, 0, wallH).dy - 20;
+    final bottom = iso(plan.w, plan.d).dy + 10;
+    final bw = right - left, bh = bottom - top;
+    final s = math.min(2.0, math.min(size.width / bw, size.height / bh));
+    canvas.save();
+    canvas.translate(
+        (size.width - bw * s) / 2 - left * s, (size.height - bh * s) / 2 - top * s);
+    canvas.scale(s);
+    _floor(canvas);
+    _walls(canvas);
+    _rightWall(canvas);
+    _leftWall(canvas);
+    canvas.restore();
+  }
+
+  void _floor(Canvas c) {
+    final p = palette;
+    final ow = plan.ow, w = plan.w, d = plan.d, mr = plan.mr, py = plan.py;
+    Offset P(double x, double y) => iso(x, y);
+    void quad(double x0, double y0, double x1, double y1, Color col) =>
+        isoPoly(c, [P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)], col);
+
+    for (var x = 0; x < ow.ceil(); x++) {
+      for (var y = 0; y < d.ceil(); y++) {
+        quad(x.toDouble(), y.toDouble(), math.min(ow, x + 1.0), math.min(d, y + 1.0),
+            (x + y) % 2 == 1 ? p.wood1 : p.wood2);
+      }
+    }
+    for (double y = 0.5; y < d; y += 0.5) {
+      quad(0, y, ow, y + 0.012, p.woodLine);
+    }
+    quad(ow, 0, w, mr, p.carpet);
+    for (double x = ow + 0.5; x < w; x += 0.5) {
+      quad(x, 0, x + 0.015, mr, p.carpetLine);
+    }
+    for (var i = 0; i < ((w - ow) * 2).ceil(); i++) {
+      for (var j = 0; j < ((py - mr) * 2).ceil(); j++) {
+        final x = ow + i / 2, y = mr + j / 2;
+        quad(x, y, math.min(w, x + 0.5), math.min(py, y + 0.5),
+            (i + j) % 2 == 1 ? p.tileA : p.tileB);
+      }
+    }
+    for (var x = ow.floor(); x < w; x++) {
+      for (double y = py; y < d; y++) {
+        quad(math.max(ow, x.toDouble()), y, math.min(w, x + 1.0), math.min(d, y + 1),
+            (x + y.floor()) % 2 == 1 ? p.wood1 : p.wood2);
+      }
+    }
+    quad(ow + 0.3, py + 0.6, ow + 4.3, d - 0.4, p.rug);
+    isoPoly(c, [P(ow + 0.5, py + 0.8), P(ow + 4.1, py + 0.8), P(ow + 4.1, d - 0.6), P(ow + 0.5, d - 0.6)],
+        null, stroke: p.rugEdge);
+  }
+
+  void _walls(Canvas c) {
+    final p = palette;
+    final w = plan.w, d = plan.d;
+    Offset P(double x, double y, double z) => iso(x, y, z);
+    isoPoly(c, [P(0, 0, 0), P(w, 0, 0), P(w, 0, wallH), P(0, 0, wallH)], p.wallL);
+    isoPoly(c, [P(0, 0, 0), P(0, d, 0), P(0, d, wallH), P(0, 0, wallH)], p.wallR);
+    isoPoly(c, [
+      P(0, 0, wallH), P(w, 0, wallH), P(w, -0.15, wallH),
+      P(-0.15, -0.15, wallH), P(-0.15, d, wallH), P(0, d, wallH)
+    ], p.wallTop);
+    isoPoly(c, [P(0, 0, 0), P(w, 0, 0), P(w, 0, 0.12), P(0, 0, 0.12)], p.trim);
+    isoPoly(c, [P(0, 0, 0), P(0, d, 0), P(0, d, 0.12), P(0, 0, 0.12)], p.trim);
+  }
+
+  void _text(Canvas c, String text, double size, FontWeight weight, Color color,
+      {bool center = false}) {
+    final tp = TextPainter(
+      text: TextSpan(
+          text: text,
+          style: TextStyle(fontFamily: 'Malgun Gothic', fontSize: size, fontWeight: weight, color: color)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    // 글줄 기준선이 (0,0) 에 오도록 올린다.
+    final base = tp.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+    tp.paint(c, Offset(center ? -tp.width / 2 : 0, -base));
+  }
+
+  void _rightWall(Canvas c) {
+    final p = palette;
+    Offset P(double x, double y, double z) => iso(x, y, z);
+    for (final x in plan.windows) {
+      isoPoly(c, [P(x, 0, 0.85), P(x + 1.5, 0, 0.85), P(x + 1.5, 0, 2.0), P(x, 0, 2.0)],
+          const Color(0xFF1B2440));
+      onWall(c, WallSide.y0, x + 0.3, 1.75, (cv) {
+        cv.drawCircle(Offset.zero, 3, Paint()..color = const Color(0xFFF4F1D0));
+      });
+      onWall(c, WallSide.y0, x + 1.1, 1.55, (cv) {
+        cv.drawRect(const Rect.fromLTWH(0, 0, 1.5, 1.5),
+            Paint()..color = const Color(0xB3FFFFFF));
+      });
+      isoPoly(c, [P(x + 0.74, 0, 0.85), P(x + 0.76, 0, 0.85), P(x + 0.76, 0, 2.0), P(x + 0.74, 0, 2.0)], p.trim);
+      isoPoly(c, [P(x, 0, 0.85), P(x + 1.5, 0, 0.85), P(x + 1.5, 0, 0.9), P(x, 0, 0.9)], p.trim);
+      isoPoly(c, [P(x, 0.05, 0), P(x + 1.5, 0.05, 0), P(x + 1.95, 1.2, 0), P(x + 0.45, 1.2, 0)],
+          const Color(0x0F788CC8));
+    }
+    final wx = plan.ow + 2.4;
+    isoPoly(c, [P(wx, 0, 0.8), P(wx + 2.6, 0, 0.8), P(wx + 2.6, 0, 1.95), P(wx, 0, 1.95)],
+        const Color(0xFFFDFDFB), stroke: p.trim);
+    onWall(c, WallSide.y0, wx + 0.25, 1.75, (cv) {
+      Paint pen(Color col) => Paint()
+        ..color = col
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4;
+      cv.drawPath(
+          Path()
+            ..moveTo(0, 0)
+            ..lineTo(22, 0)
+            ..moveTo(0, 7)
+            ..lineTo(36, 7),
+          pen(const Color(0xFF3B8EE0)));
+      final red = pen(const Color(0xFFC96442));
+      cv.drawRect(const Rect.fromLTWH(44, -1, 12, 8), red);
+      cv.drawRect(const Rect.fromLTWH(62, 11, 12, 8), red);
+      cv.drawLine(const Offset(56, 3), const Offset(62, 15), red);
+      final g = Path()..moveTo(0, 26);
+      for (var i = 0; i < 8; i++) {
+        g.lineTo(i * 8.0, 26 - ((i * 37) % 13) * 0.6);
+      }
+      cv.drawPath(g, pen(const Color(0xFF5F9A4C)));
+    });
+    onWall(c, WallSide.y0, plan.ow + 0.5, 2.2, (cv) {
+      _text(cv, 'MEETING', 9, FontWeight.w700, shade(p.trim, -60));
+    });
+  }
+
+  void _leftWall(Canvas c) {
+    final p = palette;
+    Offset P(double x, double y, double z) => iso(x, y, z);
+    for (final ps in plan.posters) {
+      isoPoly(c, [P(0, ps.y, 0.95), P(0, ps.y + 0.9, 0.95), P(0, ps.y + 0.9, 1.95), P(0, ps.y, 1.95)],
+          ps.color);
+      onWall(c, WallSide.x0, ps.y + 0.45, 1.4, (cv) {
+        if (ps.text.endsWith('✓')) {
+          _text(cv, ps.text.substring(0, ps.text.length - 1).trim(), 8, FontWeight.w800,
+              const Color(0xFFFFFFFF),
+              center: true);
+          cv.drawPath(
+              Path()
+                ..moveTo(-4, 6)
+                ..lineTo(-1.5, 9)
+                ..lineTo(4, 3),
+              Paint()
+                ..color = const Color(0xFFFFFFFF)
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 1.6);
+        } else {
+          _text(cv, ps.text, 8, FontWeight.w800, const Color(0xFFFFFFFF), center: true);
+        }
+      });
+    }
+    _clock(c);
+    _door(c);
+  }
+
+  /// 왼쪽 벽 모서리 근처의 둥근 시계.
+  void _clock(Canvas c) {
+    final p = palette;
+    final t = now ?? DateTime(2026, 1, 1, 10, 10);
+    onWall(c, WallSide.x0, 1.0, 1.85, (cv) {
+      cv.drawCircle(Offset.zero, 11, Paint()..color = p.bubble);
+      cv.drawCircle(
+          Offset.zero,
+          11,
+          Paint()
+            ..color = p.trim
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2);
+      void hand(double ang, double len, double w) {
+        cv.drawLine(Offset.zero, Offset(math.sin(ang) * len, -math.cos(ang) * len),
+            Paint()
+              ..color = p.bubbleInk
+              ..strokeWidth = w);
+      }
+
+      hand(((t.hour % 12) + t.minute / 60) / 12 * math.pi * 2, 5.5, 2);
+      hand(t.minute / 60 * math.pi * 2, 8, 1.4);
+    });
+  }
+
+  void _door(Canvas c) {
+    final p = palette;
+    Offset P(double x, double y, double z) => iso(x, y, z);
+    final dy = plan.doorY;
+    isoPoly(c, [P(0, dy - 0.6, 0), P(0, dy + 0.6, 0), P(0, dy + 0.6, 1.8), P(0, dy - 0.6, 1.8)], p.trim);
+    isoPoly(c, [P(0, dy - 0.52, 0), P(0, dy + 0.52, 0), P(0, dy + 0.52, 1.72), P(0, dy - 0.52, 1.72)],
+        shade(p.deskL, -10));
+    onWall(c, WallSide.x0, dy - 0.25, 0.85, (cv) {
+      cv.drawCircle(Offset.zero, 1.8, Paint()..color = const Color(0xFFD8C48A));
+    });
+    isoPoly(c, [iso(0.05, dy - 0.6), iso(0.9, dy - 0.6), iso(0.9, dy + 0.6), iso(0.05, dy + 0.6)],
+        const Color(0xFF5A3B2E));
+  }
+
+  @override
+  bool shouldRepaint(OfficeRoomPainter old) =>
+      old.plan != plan || old.palette != palette || old.now != now;
+}

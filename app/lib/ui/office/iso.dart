@@ -1,0 +1,83 @@
+import 'dart:typed_data';
+import 'dart:ui';
+
+/// 아이소메트릭 좌표 도구. 타일 64×32, 높이 1칸 = 32px.
+const double tileW = 64;
+const double tileH = 32;
+const double wallH = 2.4;
+
+/// 바닥 칸 (x, y, z) 를 화면 좌표로 바꾼다.
+Offset iso(double x, double y, [double z = 0]) =>
+    Offset((x - y) * tileW / 2, (x + y) * tileH / 2 - z * tileH);
+
+void isoPoly(Canvas canvas, List<Offset> pts, Color? fill, {Color? stroke}) {
+  final path = Path()..addPolygon(pts, true);
+  if (fill != null) {
+    canvas.drawPath(path, Paint()..color = fill..style = PaintingStyle.fill);
+  }
+  if (stroke != null) {
+    canvas.drawPath(
+        path,
+        Paint()
+          ..color = stroke
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1);
+  }
+}
+
+/// 윗면 · 왼쪽면(앞, y+d) · 오른쪽면(x+w) 이 있는 입체 상자.
+void isoBox(Canvas canvas, double x, double y, double z, double w, double d,
+    double h,
+    {required Color top, required Color left, required Color right}) {
+  isoPoly(canvas,
+      [iso(x, y + d, z), iso(x + w, y + d, z), iso(x + w, y + d, z + h), iso(x, y + d, z + h)], left);
+  isoPoly(canvas,
+      [iso(x + w, y, z), iso(x + w, y + d, z), iso(x + w, y + d, z + h), iso(x + w, y, z + h)], right);
+  isoPoly(canvas,
+      [iso(x, y, z + h), iso(x + w, y, z + h), iso(x + w, y + d, z + h), iso(x, y + d, z + h)], top);
+}
+
+/// RGB 에 [amt] 를 더하고 0–255 로 자른다.
+Color shade(Color c, int amt) {
+  int f(double v) => ((v * 255).round() + amt).clamp(0, 255);
+  return Color.fromARGB((c.a * 255).round(), f(c.r), f(c.g), f(c.b));
+}
+
+enum WallSide { y0, x0 }
+
+/// 벽 위의 평평한 그림을 그린다. y0 벽은 +0.5, x0 벽은 -0.5 기울임.
+void onWall(Canvas canvas, WallSide side, double a, double z,
+    void Function(Canvas) fn) {
+  final o = side == WallSide.y0 ? iso(a, 0, z) : iso(0, a, z);
+  canvas.save();
+  canvas.translate(o.dx, o.dy);
+  canvas.transform(Float64List.fromList([
+    1, side == WallSide.y0 ? 0.5 : -0.5, 0, 0, //
+    0, 1, 0, 0,
+    0, 0, 1, 0,
+    0, 0, 0, 1,
+  ]));
+  fn(canvas);
+  canvas.restore();
+}
+
+/// 깊이 정렬용 그릴 거리. depth(x+y) 가 작은 것부터 그린다.
+class IsoDrawable {
+  final double depth;
+  final void Function(Canvas) draw;
+  const IsoDrawable(this.depth, this.draw);
+
+  factory IsoDrawable.box(double x, double y, double w, double d,
+          void Function(Canvas) draw) =>
+      IsoDrawable((x + w / 2) + (y + d / 2), draw);
+}
+
+/// depth 오름차순, 같으면 넣은 순서 유지.
+List<IsoDrawable> depthSorted(List<IsoDrawable> items) {
+  final idx = List<int>.generate(items.length, (i) => i);
+  idx.sort((a, b) {
+    final c = items[a].depth.compareTo(items[b].depth);
+    return c != 0 ? c : a.compareTo(b);
+  });
+  return [for (final i in idx) items[i]];
+}
