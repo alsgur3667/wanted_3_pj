@@ -30,6 +30,14 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
   void initState() {
     super.initState();
     unawaited(widget.ctrl.open());
+    final p = widget.ctrl.pendingOpen;
+    if (p != null) {
+      widget.ctrl.pendingOpen = null;
+      // 만드는 도중에 알림을 보내지 않도록 첫 그림 뒤에 연다
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openJob({'number': p.number, 'job': p.job, 'title': p.title});
+      });
+    }
   }
 
   @override

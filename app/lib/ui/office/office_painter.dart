@@ -96,8 +96,8 @@ class OfficeRoomPainter extends CustomPainter {
         StandingCharacter(scene.standSpots[e.key], e.value),
   ]);
 
-  @override
-  void paint(Canvas canvas, Size size) {
+  /// 장면 좌표 p 는 화면의 `translate + p * scale` 에 그려진다.
+  ({double scale, Offset translate}) fit(Size size) {
     final left = iso(0, plan.d).dx;
     final right = iso(plan.w, 0).dx;
     final top = iso(0, 0, wallH).dy - 20;
@@ -105,10 +105,64 @@ class OfficeRoomPainter extends CustomPainter {
     final bw = right - left, bh = bottom - top;
     final avail = size.height - topInset;
     final s = math.min(2.0, math.min(size.width / bw, avail / bh));
+    return (
+      scale: s,
+      translate: Offset((size.width - bw * s) / 2 - left * s,
+          topInset + (avail - bh * s) / 2 - top * s),
+    );
+  }
+
+  Rect _bodyRect(Offset seat) {
+    final b = iso(seat.dx, seat.dy, 0.34);
+    return Rect.fromLTRB(b.dx - 9, b.dy - 38, b.dx + 9, b.dy);
+  }
+
+  Rect _tagRect(Offset seat, OfficeNameTag t) {
+    final a = nameTagAnchor(seat);
+    final tp = officeTextPainter(
+        withStatusLabel(t.status, t.text), 8.5, FontWeight.w700, const Color(0xFFFFFFFF));
+    final w = tp.width + 12;
+    // 오른쪽 위 상태 점까지 포함한다
+    return Rect.fromLTRB(a.dx - w / 2, a.dy - 14 - 6, a.dx + w / 2 + 7, a.dy);
+  }
+
+  /// 누른 자리([local], 그림 영역 [size] 기준)의 캐릭터. 몸이나 이름표 어디든 맞는다.
+  /// 없으면 null.
+  ({bool standing, int index})? hitActor(Offset local, Size size) {
+    final f = fit(size);
+    final p = (local - f.translate) / f.scale;
+    for (final e in tags.entries) {
+      if (e.key < 0 || e.key >= scene.desks.length) continue;
+      if (_tagRect(scene.desks[e.key].seat, e.value).contains(p)) {
+        return (standing: false, index: e.key);
+      }
+    }
+    for (final e in standTags.entries) {
+      if (e.key < 0 || e.key >= scene.standSpots.length) continue;
+      if (_tagRect(scene.standSpots[e.key], e.value).contains(p)) {
+        return (standing: true, index: e.key);
+      }
+    }
+    for (final c in paintOrder.reversed) {
+      if (c is SeatedCharacter) {
+        if (_bodyRect(c.desk.seat).contains(p)) {
+          return (standing: false, index: scene.desks.indexOf(c.desk));
+        }
+      } else if (c is StandingCharacter) {
+        if (_bodyRect(c.spot).contains(p)) {
+          return (standing: true, index: scene.standSpots.indexOf(c.spot));
+        }
+      }
+    }
+    return null;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final f = fit(size);
     canvas.save();
-    canvas.translate(
-        (size.width - bw * s) / 2 - left * s, topInset + (avail - bh * s) / 2 - top * s);
-    canvas.scale(s);
+    canvas.translate(f.translate.dx, f.translate.dy);
+    canvas.scale(f.scale);
     _floor(canvas);
     _walls(canvas);
     _rightWall(canvas);
