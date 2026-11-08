@@ -325,6 +325,41 @@ def _direction_result(status: str | None, merge: dict | None, pr: str | None, me
     return ("합침 · PR 없음" if merged else "끝남"), False
 
 
+SHOT_NAME = re.compile(r"^[\w.-]+\.(?:png|jpg|jpeg|webp|gif)$")
+SHOT_TYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp", "gif": "image/gif"}
+
+
+def _shot_dir(home: Path, job_id: str, attempt: int) -> Path | None:
+    folder = job_folder(home, job_id)
+    if folder is None or not isinstance(attempt, int) or attempt < 0:
+        return None
+    return folder / "shots" / f"a{attempt}"
+
+
+def shots(home: Path, job_id: str, attempt: int) -> dict | None:
+    """화면 대조 단계가 그 시도에 찍은 그림 이름과 판정 글(실행기 `look` 단계)."""
+    folder = _shot_dir(home, job_id, attempt)
+    if folder is None:
+        return None
+    files = sorted(p.name for p in folder.iterdir() if p.is_file() and SHOT_NAME.match(p.name)) if folder.is_dir() else []
+    try:
+        verdict = (folder.parent.parent / f"look-a{attempt}.txt").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        verdict = None
+    return {"attempt": attempt, "files": files, "verdict": verdict}
+
+
+def shot_file(home: Path, job_id: str, attempt: int, name: str) -> tuple[Path, str] | None:
+    """그림 파일 하나. 이름 규칙에 맞고 그 시도 폴더 바로 안에 있는 그림만 내준다."""
+    folder = _shot_dir(home, job_id, attempt)
+    if folder is None or not isinstance(name, str) or not SHOT_NAME.match(name):
+        return None
+    path = (folder / name).resolve()
+    if path.parent != folder.resolve() or not path.is_file():
+        return None
+    return path, SHOT_TYPES[name.rsplit(".", 1)[1].lower()]
+
+
 def problem_rows(home: Path, job_id: str) -> list[dict] | None:
     """문제 기록에 사람이 남긴 오판 표시를 붙인다. 문제 기록 자체는 고치지 않는다."""
     rows = reading.problems(home, job_id)

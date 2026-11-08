@@ -293,3 +293,33 @@ def test_저장소와_기간으로_거른다(home):
     assert [r["id"] for r in view.history(home, repo="me/repo", days=1, now=now)["rows"]] == ["r2"]
     assert view.history(home, repo="남/repo", now=now)["rows"] == []
     assert len(view.history(home, now=now)["rows"]) == 2
+
+
+# ---------- 화면 대조 그림(11/08 실행기 «look» 단계) ----------
+
+PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000" "1f15c4890000000d49444154789c6360000002000100" "05fe02fea7d6a4e00000000049454e44ae426082")
+
+
+def test_화면_대조_그림_목록과_판정_글(tmp_path, home):
+    shots = home / "job-8" / "shots" / "a2"
+    shots.mkdir(parents=True)
+    (shots / "office.png").write_bytes(PNG)
+    (shots / "office_shot_test.dart").write_text("x", encoding="utf-8")
+    (home / "job-8" / "look-a2.txt").write_text("FIX 바닥이 평면이다", encoding="utf-8")
+    c = _client(tmp_path)
+    got = c.get("/automation/jobs/job-8/shots/2", headers=H).json()
+    assert got == {"attempt": 2, "files": ["office.png"], "verdict": "FIX 바닥이 평면이다"}
+    img = c.get("/automation/jobs/job-8/shots/2/office.png", headers=H)
+    assert img.status_code == 200 and img.content == PNG and img.headers["content-type"] == "image/png"
+
+
+def test_그림이_없으면_빈_목록이다(tmp_path, home):
+    assert _client(tmp_path).get("/automation/jobs/job-8/shots/1", headers=H).json() == {"attempt": 1, "files": [], "verdict": None}
+
+
+@pytest.mark.parametrize("path", ["/automation/jobs/job-8/shots/2/..%2F..%2Fproblems.jsonl", "/automation/jobs/job-8/shots/2/a.txt",
+                                  "/automation/jobs/job-8/shots/2/없음.png", "/automation/jobs/..%2Fjob-7/shots/2", "/automation/jobs/job-8/shots/x"])
+def test_그림_경로는_작업_기록_폴더_밖으로_나가지_못한다(tmp_path, home, path):
+    (home / "job-8" / "shots" / "a2").mkdir(parents=True)
+    got = _client(tmp_path).get(path, headers=H)
+    assert got.status_code in (400, 404, 422) and "시험이 틀렸다" not in got.text

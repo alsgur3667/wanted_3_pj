@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
@@ -122,6 +123,15 @@ def create_automation_router(home: Callable[[], Path], store, launch=None, alive
         if not note:
             raise HTTPException(422, "요청을 적는다")
         return await _act(actions.retry, home(), job_id, note, body.attempts, change)
+
+    @router.get("/jobs/{job_id}/shots/{attempt}")
+    async def shots(job_id: str, attempt: int):
+        return _found(await run_in_threadpool(view.shots, home(), job_id, attempt))
+
+    @router.get("/jobs/{job_id}/shots/{attempt}/{name}")
+    async def shot(job_id: str, attempt: int, name: str):
+        path, media = _found(await run_in_threadpool(view.shot_file, home(), job_id, attempt, name))
+        return FileResponse(path, media_type=media)
 
     @router.get("/jobs/{job_id}/calls/{call}/{kind}")
     async def call(job_id: str, call: int, kind: Literal["prompt", "transcript"]):
