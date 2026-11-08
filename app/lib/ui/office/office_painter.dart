@@ -119,7 +119,7 @@ class OfficeRoomPainter extends CustomPainter {
       } else if (p is SeatedCharacter) {
         drawSeatedCharacter(canvas, p.desk.seat, p.appearance, palette, side: p.desk.side);
       } else if (p is StandingCharacter) {
-        drawSeatedCharacter(canvas, p.spot, p.appearance, palette, side: 'n');
+        paintStandingCharacter(canvas, p.spot, p.appearance, palette);
       }
     }
     onLayer?.call('furniture');

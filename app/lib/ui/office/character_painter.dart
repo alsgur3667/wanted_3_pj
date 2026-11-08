@@ -16,15 +16,17 @@ const _shirts = [
 const _pants = Color(0xFF3A4150);
 const _eye = Color(0xFF1A1A1A);
 
+(Color, int, Color, Color) _look(int appearance) {
+  final a = appearance < 0 ? -appearance : appearance;
+  final hairStyle = (a ~/ 4) % kHairVariants;
+  return (_skins[a % kBodyVariants], hairStyle, _hairs[hairStyle], _shirts[(a ~/ 16) % kOutfitVariants]);
+}
+
 /// 의자에 앉은 작은 픽셀 사람. [seat] 는 앉는 자리 바닥 칸 가운데.
 /// side 'n' 은 책상 앞(남쪽)을 보고, 's' 는 책상(북쪽)을 보므로 뒤통수가 보인다.
 void drawSeatedCharacter(Canvas canvas, Offset seat, int appearance, OfficePalette pal,
     {String side = 's'}) {
-  final a = appearance < 0 ? -appearance : appearance;
-  final skin = _skins[a % kBodyVariants];
-  final hairStyle = (a ~/ 4) % kHairVariants;
-  final hair = _hairs[hairStyle];
-  final shirt = _shirts[(a ~/ 16) % kOutfitVariants];
+  final (skin, hairStyle, hair, shirt) = _look(appearance);
   final b = iso(seat.dx, seat.dy, 0.34);
   final floor = iso(seat.dx, seat.dy);
   final cx = b.dx.roundToDouble();
@@ -64,6 +66,49 @@ void drawSeatedCharacter(Canvas canvas, Offset seat, int appearance, OfficePalet
   }
 }
 
+/// 통로에 선 사람. [spot] 은 서 있는 바닥 칸 가운데이고 발끝이 그 점에 닿는다.
+/// 머리 크기는 앉은 사람과 같고(12px), 다리 길이만큼 키가 크다. 의자는 그리지 않는다.
+void paintStandingCharacter(Canvas canvas, Offset spot, int appearance, OfficePalette pal,
+    {String side = 'n'}) {
+  final (skin, hairStyle, hair, shirt) = _look(appearance);
+  final f = iso(spot.dx, spot.dy);
+  final cx = f.dx.roundToDouble();
+  final fy = f.dy.roundToDouble();
+
+  void r(double x, double y, double w, double h, Color c) =>
+      canvas.drawRect(Rect.fromLTWH(cx + x, fy + y, w, h), Paint()..color = c);
+
+  canvas.drawOval(
+      Rect.fromCenter(center: Offset(cx, fy), width: 16, height: 6), Paint()..color = pal.shadow);
+  // 머리 -> 윗옷 -> 두 다리 -> 발
+  r(-6, -46, 12, 12, skin);
+  if (side == 'n') {
+    r(-6, -46, 12, 4, hair);
+    if (hairStyle == 1 || hairStyle == 2) {
+      r(-7, -46, 2, 8, hair);
+      r(5, -46, 2, 8, hair);
+    }
+    if (hairStyle == 2) r(-4, -48, 8, 2, hair);
+    r(-4, -40, 2, 2, _eye);
+    r(2, -40, 2, 2, _eye);
+  } else {
+    r(-6, -46, 12, 12, hair);
+    if (hairStyle == 2) r(-4, -48, 8, 2, hair);
+  }
+  r(-2, -34, 4, 2, skin);
+  r(-7, -32, 14, 14, shirt);
+  final arm = shade(shirt, -18);
+  r(-9, -31, 3, 10, arm);
+  r(6, -31, 3, 10, arm);
+  r(-9, -21, 3, 2, skin);
+  r(6, -21, 3, 2, skin);
+  r(-6, -18, 5, 14, _pants);
+  r(1, -18, 5, 14, _pants);
+  final shoe = shade(_pants, -20);
+  r(-7, -4, 6, 4, shoe);
+  r(1, -4, 6, 4, shoe);
+}
+
 /// 깊이 정렬에 들어가는 앉은 사람. 자기 의자보다 늦게 그려진다.
 class SeatedCharacter implements Depthed {
   final OfficeDesk desk;
@@ -74,7 +119,7 @@ class SeatedCharacter implements Depthed {
   double get depth => desk.seat.dx + desk.seat.dy + 0.01;
 }
 
-/// 통로에 서 있는 사람. 앉은 사람과 같은 모양으로 그린다.
+/// 통로에 서 있는 사람. 선 자세로 따로 그린다(깊이는 발 위치 기준).
 class StandingCharacter implements Depthed {
   final Offset spot;
   final int appearance;
