@@ -133,6 +133,24 @@ def test_정보_부족이면_질문을_이슈에_그대로_남긴다(tmp_path):
     assert "어느 화면인가요" in gh.comments[0][1] and APPROVED in gh.comments[0][1]
 
 
+def test_진행_기록_파일이_잠깐_잡혀_있어도_밤샘_실행이_멈추지_않는다(tmp_path, monkeypatch):
+    """11/09 시험 중: 윈도우에서 running-*.json 을 바꿔치기하는 순간 다른 프로그램이 잡아 PermissionError 로 run_night 가 터졌다."""
+    import os
+    from agent_host.jobs import records
+    real, hits = os.replace, []
+
+    def held_once(src, dst):
+        if Path(dst).name.startswith("running-") and not hits:
+            hits.append(dst)
+            raise PermissionError(5, "액세스가 거부되었습니다")
+        real(src, dst)
+    monkeypatch.setattr(os, "replace", held_once)
+    monkeypatch.setattr(records, "REPLACE_WAITS", (0, 0, 0))
+    gh = FakeGitHub([issue(1)])
+    report = run_night(gh, "o/r", ME, runner({1: {"status": "needs_info", "detail": "어느 화면인가요"}}), tmp_path)
+    assert hits and report["blocked"][0]["number"] == 1
+
+
 def test_완료는_PR_주소를_이슈와_보고에_남긴다(tmp_path):
     gh = FakeGitHub([issue(1)])
     report = run_night(gh, "o/r", ME, runner({1: {"status": "done", "url": "https://x/pr/9", "detail": "시도 2회"}}), tmp_path)

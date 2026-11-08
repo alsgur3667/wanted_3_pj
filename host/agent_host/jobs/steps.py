@@ -31,7 +31,7 @@ from agent_host.jobs.graph import Acceptance, Arbitration, Check, Design, Submis
 from agent_host.jobs.integration import RetryLater
 from agent_host.jobs.proc import CmdResult, git_env, run_cmd, safe_env
 from agent_host.jobs.prompts import Prompt
-from agent_host.jobs.records import CallObserver, JobRecords, default_masker, path_spellings, private_dir_for
+from agent_host.jobs.records import CallObserver, JobRecords, default_masker, path_spellings, private_dir_for, replace_file
 from agent_host.jobs import flutter_tests, screens
 from agent_host.jobs.safety import REF_FOLDER, check_after, forbidden_changes, remote_heads
 
@@ -596,7 +596,7 @@ class JobSteps:
     def _write_meta(self, meta: dict) -> None:
         temp = self.job_dir / f"meta.json.{secrets.token_hex(4)}.tmp"
         temp.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
-        os.replace(temp, self.job_dir / "meta.json")
+        replace_file(temp, self.job_dir / "meta.json")
 
     def design(self, state) -> Design:
         if not self._supported_repo():
@@ -914,8 +914,12 @@ class JobSteps:
                 return ""
             shutil.rmtree(kept, ignore_errors=True)
             kept.mkdir(parents=True, exist_ok=True)
-            names = {}
+            names, contents = {}, set()
             for png in run.pngs:
+                body = png.read_bytes()
+                if body in contents:     # 11/09: test_shots/ 와 test_shots/out/ 에 같은 그림이 남아 판정자가 두 벌을 받았다
+                    continue
+                contents.add(body)
                 name = png.name if png.name not in names.values() else f"{png.parent.parent.name}-{png.name}"
                 names[png] = name
                 shutil.copy2(png, kept / name)

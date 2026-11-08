@@ -295,6 +295,27 @@ def test_화면이_다르면_지적을_들고_구현으로_돌아간다(make):
     assert s.reported == ["done"]
 
 
+def test_마지막_시도에서_인수_시험이_처음_걸리면_한_번_더_고친다(make):
+    """11/09 실시험 3 #74: 시도 1 · 2 를 화면 대조 지적에 쓰고, 시도 3 에서 처음 돈 QA 가 실패하자 고칠 기회 없이 포기했다.
+    뒤 이슈 5개가 모두 건너뛰어졌다."""
+    s = LookingSteps(looks=(False, False, True), qas=(False, True))
+    run_job(make(s), "1", "이슈")
+    assert s.calls.count("implement") == 4 and s.reported == ["done"]
+    assert s.feedback[3] == "QA 실패: test_limit"
+
+
+def test_늦은_재시도는_관문마다_한_번뿐이다(make):
+    s = LookingSteps(looks=(False, False, True), qas=(False,))
+    run_job(make(s), "1", "이슈")
+    assert s.calls.count("implement") == 4 and s.calls.count("qa") == 2 and s.reported == ["gave_up"]
+
+
+def test_앞에서_걸린_적_있는_관문은_마지막_시도에_다시_걸리면_포기한다(make):
+    s = LookingSteps(looks=(False, True, False), qas=(False, True))
+    run_job(make(s), "1", "이슈")
+    assert s.calls.count("implement") == 3 and s.reported == ["gave_up"]
+
+
 def test_화면이_끝까지_다르면_포기한다(make):
     s = LookingSteps(looks=(False,))
     run_job(make(s), "1", "이슈")

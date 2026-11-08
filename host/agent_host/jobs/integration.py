@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from agent_host.jobs.proc import CmdResult, git_env, run_cmd
-from agent_host.jobs.records import _pid_alive, _process_started
+from agent_host.jobs.records import _pid_alive, _process_started, replace_file
 from agent_host.jobs.safety import remote_heads
 
 GIT_TIMEOUT = 300
@@ -457,7 +457,7 @@ def save_state(home: Path, slug: str, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_name(f"{path.name}.{secrets.token_hex(4)}.tmp")
     temp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    os.replace(temp, path)
+    replace_file(temp, path)
 
 
 def _resume(repo: Path, home: Path, slug: str, run_id: str, data: dict) -> Integration:

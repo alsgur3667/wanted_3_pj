@@ -20,6 +20,7 @@ from agent_host.jobs.cli_worker import LimitReached
 from agent_host.jobs.direction import body_hash
 from agent_host.jobs.integration import IntegrationDiverged, RetryLater
 from agent_host.jobs.proc import run_cmd
+from agent_host.jobs.records import replace_file
 
 PROPOSED, APPROVED, RUNNING, WAITING, BLOCKED = "ai:제안", "ai:승인", "ai:진행중", "ai:확인대기", "ai:막힘"
 DIRECTION = "ai:방향"     # 방향에서 나온 이슈. 실행기는 이 라벨이 아니라 방향 기록으로 이슈를 고른다(11/08 설계 «권한 경계»)
@@ -177,7 +178,7 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
     def save_running() -> None:
         temp = running_path.with_name(f"{running_path.name}.tmp")
         temp.write_text(json.dumps(running, ensure_ascii=False), encoding="utf-8")
-        os.replace(temp, running_path)
+        replace_file(temp, running_path)
 
     # 죽기 전에 이 PC 가 맡았던 이슈. 다른 PC 의 진행중 이슈는 기록이 없으므로 건드리지 않는다
     recovered = []

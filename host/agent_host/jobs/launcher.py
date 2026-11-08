@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Literal
 
 from agent_host.jobs.direction import Direction
-from agent_host.jobs.records import _pid_alive, _process_started
+from agent_host.jobs.records import _pid_alive, _process_started, replace_file
 
 LAUNCH_FILE = "launch.json"     # 호스트만 쓴다. direction.json 은 실행기만 쓴다(11/08 검토)
 LAUNCH_GRACE_SEC = 60
@@ -136,7 +136,7 @@ def _write_launch(direction: Direction, info: dict) -> None:
     path = direction.dir / LAUNCH_FILE
     temp = path.with_name(f"{path.name}.{secrets.token_hex(4)}.tmp")
     temp.write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
-    os.replace(temp, path)
+    replace_file(temp, path)
 
 
 def read_launch(direction: Direction) -> dict:

@@ -1747,6 +1747,25 @@ def test_덩어리_리뷰는_합친_결과를_새로_찍어_기준_그림_전체
     assert git(world["repo"], "status", "--porcelain") == ""
 
 
+def test_덩어리_화면_대조는_같은_그림을_한_장만_넘긴다(world, monkeypatch):
+    """11/09 실시험 3 덩어리 5: 촬영 시험이 test_shots/ 와 test_shots/out/ 에 같은 그림을 남겨 판정자가 18장을 받았다."""
+    from agent_host.jobs import screens
+
+    def run(folder, timeout, flutter=None, env=None):
+        shots = Path(folder) / "app" / "test_shots"
+        (shots / "out").mkdir(parents=True, exist_ok=True)
+        for p in (shots / "office.png", shots / "out" / "office.png"):
+            p.write_bytes(b"\x89PNG same")
+        (shots / "room.png").write_bytes(b"\x89PNG other")
+        return screens.ShotRun(True, [shots / "office.png", shots / "out" / "office.png", shots / "room.png"], "")
+    monkeypatch.setattr(screens, "run_all_shots", run)
+    w = ChunkLookWorker("OK")
+    steps = _look_steps(world, w)
+    steps.review_integration("#1 이슈", world["repo"], git(world["repo"], "rev-parse", "HEAD"))
+    look = [c for c in w.calls if "화면 검수자" in c["prompt"]][0]
+    assert sorted(f for f in look["files"] if f.startswith("shot/")) == ["shot/office.png", "shot/room.png"]
+
+
 def test_합친_화면이_기준과_같으면_덩어리_리뷰는_빈_글이다(world, monkeypatch):
     _fake_all_shots(monkeypatch)
     steps = _look_steps(world, ChunkLookWorker("OK\n다른 점 없음"))

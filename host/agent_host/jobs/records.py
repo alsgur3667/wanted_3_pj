@@ -139,6 +139,18 @@ def _pid_alive(pid) -> bool:
 REPLACE_WAITS = (0.05, 0.1, 0.2, 0.5, 1)
 
 
+def replace_file(temp: Path, target: Path) -> None:
+    """임시 파일로 바꿔 쓴다. Windows 는 다른 프로그램(읽는 쪽 · 백신 검사)이 잡은 동안 바꾸지 못하므로 잠깐씩 다시 한다.
+    11/09: queue 의 running-*.json 바꿔치기가 PermissionError 로 밤샘 실행을 터뜨렸다(시험 중 한 번)."""
+    for wait in REPLACE_WAITS:
+        try:
+            os.replace(temp, target)
+            return
+        except PermissionError:
+            time.sleep(wait)
+    os.replace(temp, target)
+
+
 def jobs_home(env: Mapping[str, str] = os.environ) -> Path:
     return Path(env.get("AGENT_JOBS_DIR") or Path(env.get("LOCALAPPDATA") or Path.home()) / "AgentHost" / "jobs")
 

@@ -18,6 +18,7 @@ from agent_host.jobs.progress import ProgressLog
 
 MAX_ATTEMPTS = 3
 MERGE_RETRIES = 1
+LATE_ROUNDS = 2     # 시도를 다 쓴 뒤 처음 걸린 관문에 더 주는 횟수의 합
 
 
 @dataclass(frozen=True)
@@ -73,6 +74,9 @@ class JobState(TypedDict, total=False):
     repairs: int     # 인수 시험을 다시 쓴 횟수
     repaired: bool   # 방금 인수 시험을 다시 썼다
     merges: int      # 합치기에 실패한 횟수
+    failed_gates: list[str]    # 한 번이라도 실패한 관문(test · review · look · qa)
+    late_retry: bool # 방금 실패한 관문이 시도를 다 쓴 뒤 처음 실패했다. 한 번 더 고친다
+    late_rounds: int # 시도 상한 뒤에 더 준 횟수
     url: str
 
 
@@ -126,7 +130,16 @@ def build_graph(steps: Steps, checkpointer, max_attempts: int = MAX_ATTEMPTS, lo
         def node(state: JobState) -> dict:
             result = run(state)
             record(name, state, ok=result.ok, note=result.detail)
-            return {"last_ok": result.ok, "feedback": result.detail, "qa_detail": result.private, "qa_failed": list(result.failed), **({"qa_sha": result.sha} if result.sha else {})}
+            out = {"last_ok": result.ok, "feedback": result.detail, "qa_detail": result.private, "qa_failed": list(result.failed),
+                   **({"qa_sha": result.sha} if result.sha else {}), "late_retry": False}
+            if not result.ok:
+                # 11/09 실시험 3 #74: 앞 관문에 시도를 다 쓰고 마지막에 처음 돈 QA 가 실패하자 고칠 기회 없이 포기했다.
+                # 처음 걸린 관문은 시도를 다 썼어도 한 번은 고치게 한다(합치기 재시도와 같은 생각)
+                seen = list(state.get("failed_gates") or [])
+                late = (state.get("attempts", 0) >= max_attempts and name not in seen and state.get("late_rounds", 0) < LATE_ROUNDS)
+                out.update(failed_gates=[*seen, name] if name not in seen else seen, late_retry=late,
+                           late_rounds=state.get("late_rounds", 0) + (1 if late else 0))
+            return out
         return node
 
     def arbitrate(state: JobState) -> dict:
@@ -176,16 +189,19 @@ def build_graph(steps: Steps, checkpointer, max_attempts: int = MAX_ATTEMPTS, lo
             return "test"
         return "implement" if state.get("attempts", 0) < max_attempts else "give_up"
 
+    def retry(state: JobState) -> str:
+        return "implement" if state.get("attempts", 0) < max_attempts or state.get("late_retry") else "give_up"
+
     def after_arbitrate(state: JobState) -> str:
         if state.get("repaired"):
             return "qa"
-        return "implement" if state.get("attempts", 0) < max_attempts else "give_up"
+        return retry(state)
 
     def after_check(next_step: str):
         def route(state: JobState) -> str:
             if state.get("last_ok"):
                 return next_step
-            return "implement" if state.get("attempts", 0) < max_attempts else "give_up"
+            return retry(state)
         return route
 
     def after_qa(state: JobState) -> str:
