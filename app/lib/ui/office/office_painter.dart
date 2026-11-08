@@ -5,12 +5,27 @@ import 'package:flutter/widgets.dart';
 
 import 'character_painter.dart';
 import 'iso.dart';
+import 'name_tag_painter.dart';
 import 'office_palette.dart';
+import 'office_text.dart';
+import 'package:agent_desktop/state/office_model.dart' show SeatStatus;
 import 'office_plan.dart';
 import 'props/desk_props.dart' show drawDeskRoleLabels;
 import 'props/props.dart';
 
 export 'office_plan.dart' show OfficePoster, OfficeRoomPlan;
+
+/// 캐릭터 머리 위 이름표 자료.
+class OfficeNameTag {
+  final String text;
+  final SeatStatus status;
+  const OfficeNameTag(this.text, this.status);
+
+  @override
+  bool operator ==(Object o) => o is OfficeNameTag && o.text == text && o.status == status;
+  @override
+  int get hashCode => Object.hash(text, status);
+}
 
 class OfficeRoomPainter extends CustomPainter {
   final OfficePalette palette;
@@ -20,8 +35,17 @@ class OfficeRoomPainter extends CustomPainter {
   /// 앉은 사람: 키는 `scene.desks` 번호, 값은 겉모습 번호.
   final Map<int, int> occupants;
 
+  /// 이름표: 키는 `scene.desks` 번호.
+  final Map<int, OfficeNameTag> tags;
+
+  /// 시험용: 층을 그릴 때마다 이름을 알린다('furniture', 'nameTags').
+  @visibleForTesting
+  final void Function(String layer)? onLayer;
+
   OfficeRoomPainter(
-      {OfficeScene? scene, OfficePalette? palette, this.now, this.occupants = const <int, int>{}})
+      {OfficeScene? scene, OfficePalette? palette, this.now, this.occupants = const <int, int>{},
+      this.tags = const <int, OfficeNameTag>{},
+      this.onLayer})
       : scene = scene ?? OfficeScene.standard(),
         palette = palette ?? OfficePalette.dark;
 
@@ -61,6 +85,13 @@ class OfficeRoomPainter extends CustomPainter {
       } else if (p is SeatedCharacter) {
         drawSeatedCharacter(canvas, p.desk.seat, p.appearance, palette, side: p.desk.side);
       }
+    }
+    onLayer?.call('furniture');
+    onLayer?.call('nameTags');
+    for (final e in tags.entries) {
+      if (e.key < 0 || e.key >= scene.desks.length) continue;
+      drawNameTag(canvas, nameTagAnchor(scene.desks[e.key].seat), e.value.text, e.value.status,
+          palette);
     }
     canvas.restore();
   }
@@ -119,12 +150,7 @@ class OfficeRoomPainter extends CustomPainter {
 
   void _text(Canvas c, String text, double size, FontWeight weight, Color color,
       {bool center = false}) {
-    final tp = TextPainter(
-      text: TextSpan(
-          text: text,
-          style: TextStyle(fontFamily: 'Malgun Gothic', fontSize: size, fontWeight: weight, color: color)),
-      textDirection: TextDirection.ltr,
-    )..layout();
+    final tp = officeTextPainter(text, size, weight, color);
     // 글줄 기준선이 (0,0) 에 오도록 올린다.
     final base = tp.computeDistanceToActualBaseline(TextBaseline.alphabetic);
     tp.paint(c, Offset(center ? -tp.width / 2 : 0, -base));
@@ -250,5 +276,6 @@ class OfficeRoomPainter extends CustomPainter {
       old.scene != scene ||
       old.palette != palette ||
       old.now != now ||
-      !mapEquals(old.occupants, occupants);
+      !mapEquals(old.occupants, occupants) ||
+      !mapEquals(old.tags, tags);
 }

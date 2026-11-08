@@ -3,22 +3,15 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:agent_desktop/state/office_model.dart';
+import 'package:agent_desktop/ui/office/name_tag_painter.dart';
 import 'package:agent_desktop/ui/office/office_painter.dart';
+import 'shot_fonts.dart';
 import 'package:agent_desktop/ui/office/office_plan.dart';
 
 void main() {
-  setUpAll(() async {
-    final path = Platform.environment['AUTO_SHOT_FONT'];
-    if (path == null || path.isEmpty) return;
-    for (final f in ['Malgun Gothic', 'Roboto']) {
-      await (FontLoader(f)
-            ..addFont(Future.value(ByteData.sublistView(File(path).readAsBytesSync()))))
-          .load();
-    }
-  });
+  setUpAll(loadShotFonts);
 
   // 촬영 전용 고정 배정: 역할마다 첫 자리에 서로 다른 겉모습.
   final scene = OfficeScene.standard();
@@ -26,6 +19,14 @@ void main() {
   for (final role in OfficeRole.values) {
     final i = scene.desks.indexWhere((d) => d.role == role);
     if (i >= 0) occupants[i] = 5 + occupants.length * 21;
+  }
+  final tags = <int, OfficeNameTag>{};
+  const statuses = SeatStatus.values;
+  for (final e in occupants.keys.toList().asMap().entries) {
+    final desk = scene.desks[e.value];
+    final isW = desk.role == OfficeRole.worker;
+    final st = isW ? SeatStatus.blocked : statuses[e.key % statuses.length];
+    tags[e.value] = OfficeNameTag(nameTagText(st, desk.role, isW ? 57 : 50 + e.key), st);
   }
 
   testWidgets('앉은 캐릭터 촬영', (tester) async {
@@ -42,7 +43,7 @@ void main() {
           child: SizedBox.expand(
             child: CustomPaint(
               key: const Key('room'),
-              painter: OfficeRoomPainter(now: DateTime(2026, 1, 1, 10, 10), occupants: occupants),
+              painter: OfficeRoomPainter(now: DateTime(2026, 1, 1, 10, 10), occupants: occupants, tags: tags),
             ),
           ),
         ),

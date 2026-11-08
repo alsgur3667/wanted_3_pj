@@ -3,11 +3,12 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:agent_desktop/state/office_model.dart';
-import 'package:flutter/painting.dart' show TextPainter, TextSpan, TextStyle, TextDirection, TextAlign;
+import 'package:flutter/painting.dart' show FontWeight, TextAlign;
 
 import '../iso.dart';
 import '../office_palette.dart';
 import '../office_plan.dart';
+import '../office_text.dart';
 
 /// 책상 · 의자 · 칸막이를 그린다. 그릴 종류가 아니면 false.
 bool drawDeskProp(Canvas canvas, OfficeProp p, OfficePalette pal) {
@@ -85,17 +86,9 @@ List<String> drawDeskRoleLabels(Canvas canvas, OfficeScene scene, OfficePalette 
   for (final d in scene.desks) {
     final text = d.role.label;
     final o = d.side == 's' ? iso(d.seat.dx, d.seat.dy + 0.55) : iso(d.seat.dx, d.seat.dy - 0.5);
-    final tp = TextPainter(
-      text: TextSpan(
-          text: text,
-          style: TextStyle(
-              fontFamily: 'Malgun Gothic',
-              fontSize: 7.5,
-              fontWeight: FontWeight.w600,
-              color: pal.text.withValues(alpha: 0.4))),
-      textAlign: TextAlign.center,
-      textDirection: TextDirection.ltr,
-    )..layout();
+    final tp = officeTextPainter(
+        text, 7.5, FontWeight.w600, pal.text.withValues(alpha: 0.4),
+        align: TextAlign.center);
     canvas.save();
     canvas.translate(o.dx, o.dy);
     canvas.transform(Float64List.fromList([
