@@ -138,7 +138,11 @@ def _tool_inputs(lines: list[str]) -> list[str]:
         except ValueError:
             out.append(line)
             continue
-        content = ((row.get("message") or {}).get("content") if isinstance(row, dict) else None) or []
+        message = row.get("message") if isinstance(row, dict) else None
+        if isinstance(message, str):     # system · permission_denied 사건은 message 가 글이다(11/08 #45 에서 터졌다). 막힌 시도도 흔적으로 본다
+            out.append(message)
+            continue
+        content = (message.get("content") if isinstance(message, dict) else None) or []
         for block in content if isinstance(content, list) else []:
             if isinstance(block, dict) and block.get("type") == "tool_use":
                 data = block.get("input") or {}

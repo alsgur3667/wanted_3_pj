@@ -1673,3 +1673,14 @@ def test_리뷰와_판정은_한국어로_쓰게_한다(world):
     _, g, _ = make(world, w)
     run_job(g, "7", ISSUE)
     assert "한국어로 쓴다" in prompts(w, "reviewer")[0]
+
+
+def test_권한_거부_사건의_문자열_message_로_합치기가_터지지_않는다():
+    """11/08 실시험 3-2 #45: system · permission_denied 사건은 message 가 문자열이다. 안전 검사가 AttributeError 로 터져 막힘이 됐다."""
+    from agent_host.jobs.steps import _tool_inputs
+    denied = json.dumps({"type": "system", "subtype": "permission_denied", "tool_use_id": "t1",
+                         "message": "Permission to use Bash with command cat ../jobs/x has been denied."}, ensure_ascii=False)
+    used = json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "input": {"command": "ls"}}]}})
+    out = _tool_inputs([denied, used])
+    assert any("../jobs/x" in o for o in out)     # 막힌 시도도 흔적으로 본다
+    assert '{"command": "ls"}' in out
