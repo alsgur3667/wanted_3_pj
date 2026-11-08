@@ -6,6 +6,9 @@ import '../ui/office/office_plan.dart';
 import 'office_model.dart';
 import 'seat_assignment.dart';
 
+/// 배치 B 탭: all 전체 칩, seated 자리에 앉은 세션 칩만, linked 이슈가 붙은 세션 칩만.
+enum OfficeChipFilter { all, seated, linked }
+
 /// 사무실 화면의 상태. run 은 AutomationController 가 읽고, 여기서는 방향 목록과 배치 선택을 더한다.
 class OfficeController extends ChangeNotifier {
   OfficeController(this.auto);
@@ -62,6 +65,25 @@ class OfficeController extends ChangeNotifier {
   List<BlockedIssue> get blockedIssues => snapshot.blockedIssues;
   ({int done, int total}) get progress => snapshot.progress;
   Map<OfficeRole, String> get roleActivity => snapshot.roleActivity;
+
+  /// 배치 B 탭에서 고른 칩 필터. 칩 줄이 생기면 이 값으로 거른다.
+  OfficeChipFilter chipFilter = OfficeChipFilter.all;
+
+  void setChipFilter(OfficeChipFilter f) {
+    chipFilter = f;
+    _notify();
+  }
+
+  /// 지금 방향의 제목. 살아 있고 대기 중이 아닌 첫 방향의 글. 없으면 null.
+  String? get directionTitle {
+    for (final d in directions) {
+      if (d['alive'] != 'dead' && d['waiting'] == null) {
+        final t = d['text'];
+        if (t is String && t.trim().isNotEmpty) return t;
+      }
+    }
+    return null;
+  }
 
   Future<void> open() async {
     if (!_open) {

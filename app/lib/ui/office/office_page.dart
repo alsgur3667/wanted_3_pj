@@ -8,6 +8,7 @@ import '../../state/seat_assignment.dart';
 import '../theme.dart';
 import 'name_tag_painter.dart';
 import 'office_actor_card.dart';
+import 'office_b_top.dart';
 import 'office_header_bar.dart';
 import 'office_painter.dart';
 import 'office_plan.dart' show OfficeScene;
@@ -74,40 +75,24 @@ class _OfficePageState extends State<OfficePage> {
                   children: [
                     Expanded(
                       child: b
-                          ? Column(
-                              children: [
-                                Row(
-                                  key: const Key('office-stat-cards'),
-                                  children: [
-                                    for (var i = 0; i < 4; i++)
-                                      Expanded(
-                                        child: Container(
-                                          height: 64,
-                                          margin: EdgeInsets.only(
-                                            right: i < 3 ? 12 : 0,
-                                          ),
-                                          decoration: _panel(c),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                                const SizedBox(height: 12),
-                                Expanded(
-                                  child: _Room(
-                                    ctrl: ctrl,
-                                    onOpenIssue: widget.onOpenIssue,
+                          ? SingleChildScrollView(
+                              key: const Key('office-b-body'),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  OfficeBTitle(ctrl: ctrl),
+                                  const SizedBox(height: 16),
+                                  OfficeStatCards(ctrl: ctrl),
+                                  const SizedBox(height: 16),
+                                  SizedBox(
+                                    height: 620,
+                                    child: _Room(
+                                      ctrl: ctrl,
+                                      onOpenIssue: widget.onOpenIssue,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(height: 12),
-                                Container(
-                                  key: const Key('office-detail-panel'),
-                                  height: 140,
-                                  width: double.infinity,
-                                  padding: const EdgeInsets.all(14),
-                                  decoration: _panel(c),
-                                  child: _heading(c, '상세'),
-                                ),
-                              ],
+                                ],
+                              ),
                             )
                           : Row(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -143,18 +128,6 @@ class _OfficePageState extends State<OfficePage> {
     color: c.sidebar,
     borderRadius: BorderRadius.circular(10),
     border: Border.all(color: c.border),
-  );
-
-  Widget _heading(AppColors c, String t) => Align(
-    alignment: Alignment.topLeft,
-    child: Text(
-      t,
-      style: TextStyle(
-        fontSize: 14,
-        fontWeight: FontWeight.w700,
-        color: c.muted,
-      ),
-    ),
   );
 }
 

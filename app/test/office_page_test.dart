@@ -53,7 +53,7 @@ void main() {
     await tester.tap(find.text('사무실'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('office-stat-cards')), findsOneWidget);
-    expect(find.byKey(const Key('office-detail-panel')), findsOneWidget);
+    expect(find.byKey(const Key('office-b-title')), findsOneWidget);
     expect(find.byKey(const Key('office-status-panel')), findsNothing);
   });
 
