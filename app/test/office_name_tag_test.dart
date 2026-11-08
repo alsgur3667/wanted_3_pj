@@ -47,4 +47,9 @@ void main() {
     p.paint(Canvas(PictureRecorder()), const Size(800, 600));
     expect(layers, ['furniture', 'nameTags']);
   });
+
+  test('withStatusLabel 은 상태 글자를 한 번만 붙인다', () {
+    expect(withStatusLabel(SeatStatus.blocked, '작업자 #57'), '막힘 · 작업자 #57');
+    expect(withStatusLabel(SeatStatus.blocked, '막힘 · 작업자 #57'), '막힘 · 작업자 #57');
+  });
 }

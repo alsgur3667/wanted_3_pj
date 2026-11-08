@@ -10,6 +10,10 @@ import 'office_text.dart';
 String nameTagText(SeatStatus s, OfficeRole r, int? number) =>
     '${s.label} · ${r.label}${number != null ? ' #$number' : ''}';
 
+/// [name] 앞에 «상태 · » 가 없으면 붙인다(이미 있으면 그대로).
+String withStatusLabel(SeatStatus s, String name) =>
+    name.startsWith('${s.label} · ') ? name : '${s.label} · $name';
+
 /// 상태 표시: 글자(점이면 빈 글자)와 색.
 ({String glyph, Color color}) statusBadge(SeatStatus s) => switch (s) {
       SeatStatus.blocked => (glyph: '!', color: const Color(0xFFF0A020)),
@@ -22,7 +26,7 @@ String nameTagText(SeatStatus s, OfficeRole r, int? number) =>
 /// [anchor] 는 머리 꼭대기 바로 위 가운데.
 void drawNameTag(
     Canvas canvas, Offset anchor, String text, SeatStatus status, OfficePalette pal) {
-  final tp = officeTextPainter(text, 8.5, FontWeight.w700, const Color(0xFFFFFFFF));
+  final tp = officeTextPainter(withStatusLabel(status, text), 8.5, FontWeight.w700, const Color(0xFFFFFFFF));
   const h = 14.0;
   final w = tp.width + 12;
   final rect = Rect.fromLTWH(anchor.dx - w / 2, anchor.dy - h, w, h);
