@@ -31,7 +31,8 @@ TARGET_KEYS = ("file_path", "path", "pattern", "command", "url", "query")
 PRIVATE_KEY = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.DOTALL)
 TOKEN_SHAPES = re.compile(r"\bgh[opsu]_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}|\bBearer\s+[A-Za-z0-9._~+/=-]{16,}|\bhf_[A-Za-z0-9]{20,}|"
                           r"\bAIza[A-Za-z0-9_-]{20,}|\bsk-[A-Za-z0-9_-]{20,}|\bxox[abprs]-[A-Za-z0-9-]{10,}|\bAKIA[0-9A-Z]{16}|"
-                          r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9.-]*[A-Za-z]{2,}\b")
+                          # 메일: JSON 이스케이프(\n 등)의 글자를 삼키지 않는다. 삼키면 기록 줄이 JSON 으로 안 읽힌다(11/08 #29)
+                          r"(?:(?<!\\)\b|(?<=\\[nrtbf]))[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9.-]*[A-Za-z]{2,}\b")
 
 
 def path_spellings(path) -> list[str]:

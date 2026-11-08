@@ -232,6 +232,17 @@ def test_토큰_모양과_메일을_가린다(token):
     assert token not in out and "앞" in out and "뒤" in out
 
 
+def test_줄바꿈_뒤_장식자를_메일로_보고_JSON을_깨지_않는다():
+    """실시험 3 #29: «\\n@pytest.mark.parametrize» 의 n 까지 지워 JSON 줄이 깨졌다."""
+    line = json.dumps({"x": "a\n@pytest.mark.parametrize('b', [1])"})
+    assert json.loads(Masker([]).clean(line)) == {"x": "a\n@pytest.mark.parametrize('b', [1])"}
+
+
+def test_줄바꿈_바로_뒤_메일도_가린다():
+    out = Masker([]).clean(json.dumps({"x": "a\nme@example.com"}))
+    assert "me@example.com" not in out and json.loads(out)["x"].startswith("a\n")
+
+
 @pytest.mark.parametrize("written", ["C:\\JunhoPark\\repo\\a", "C:/JunhoPark/repo/a", "/c/JunhoPark/repo/a", "c:\\\\JunhoPark\\\\repo", "C:\\\\\\\\JunhoPark\\\\\\\\repo"])
 def test_경로의_여러_표기를_가린다(written):
     m = default_masker(home=Path("C:/Users/x"), env={}, extra=[Path("C:/JunhoPark/repo")])
