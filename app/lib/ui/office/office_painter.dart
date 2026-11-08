@@ -169,12 +169,12 @@ class OfficeRoomPainter extends CustomPainter {
             ..lineTo(36, 7),
           pen(const Color(0xFF3B8EE0)));
       final red = pen(const Color(0xFFC96442));
-      cv.drawRect(const Rect.fromLTWH(46, -2, 20, 12), red);
-      cv.drawRect(const Rect.fromLTWH(80, 6, 20, 12), red);
-      cv.drawLine(const Offset(66, 4), const Offset(80, 12), red);
-      final g = Path()..moveTo(0, 22);
+      cv.drawRect(const Rect.fromLTWH(44, -1, 12, 8), red);
+      cv.drawRect(const Rect.fromLTWH(62, 11, 12, 8), red);
+      cv.drawLine(const Offset(56, 3), const Offset(62, 15), red);
+      final g = Path()..moveTo(0, 26);
       for (var i = 0; i < 8; i++) {
-        g.lineTo(i * 8.0, 22 - ((i * 37) % 13));
+        g.lineTo(i * 8.0, 26 - ((i * 37) % 13) * 0.6);
       }
       cv.drawPath(g, pen(const Color(0xFF5F9A4C)));
     });
@@ -190,7 +190,22 @@ class OfficeRoomPainter extends CustomPainter {
       isoPoly(c, [P(0, ps.y, 0.95), P(0, ps.y + 0.9, 0.95), P(0, ps.y + 0.9, 1.95), P(0, ps.y, 1.95)],
           ps.color);
       onWall(c, WallSide.x0, ps.y + 0.45, 1.4, (cv) {
-        _text(cv, ps.text, 8, FontWeight.w800, const Color(0xFFFFFFFF), center: true);
+        if (ps.text.endsWith('✓')) {
+          _text(cv, ps.text.substring(0, ps.text.length - 1).trim(), 8, FontWeight.w800,
+              const Color(0xFFFFFFFF),
+              center: true);
+          cv.drawPath(
+              Path()
+                ..moveTo(-4, 6)
+                ..lineTo(-1.5, 9)
+                ..lineTo(4, 3),
+              Paint()
+                ..color = const Color(0xFFFFFFFF)
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 1.6);
+        } else {
+          _text(cv, ps.text, 8, FontWeight.w800, const Color(0xFFFFFFFF), center: true);
+        }
       });
     }
     final t = now ?? DateTime(2026, 1, 1, 10, 10);
