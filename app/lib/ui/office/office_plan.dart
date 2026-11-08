@@ -99,7 +99,9 @@ class OfficeDesk {
   final double x, y;
   final String side;
   final Offset seat;
-  const OfficeDesk(this.role, this.x, this.y, this.side, this.seat);
+  /// 책상 묶음 번호.
+  final int pod;
+  const OfficeDesk(this.role, this.x, this.y, this.side, this.seat, {this.pod = 0});
 }
 
 class OfficeScene {
@@ -167,7 +169,7 @@ class OfficeScene {
       }
     }
 
-    final rawDesks = <(double, double, String, Offset)>[];
+    final rawDesks = <(double, double, String, Offset, int)>[];
     for (var p = 0; p < pods; p++) {
       final c = p % 2, r = p ~/ 2;
       final px = 1.3 + c * 4.2, pyy = 2.0 + r * 4.7;
@@ -179,7 +181,7 @@ class OfficeScene {
           final seat = side == 'n'
               ? Offset(x + 0.7, pyy - 0.45)
               : Offset(x + 0.7, pyy + 0.92 + 1.25);
-          rawDesks.add((x, y, side, seat));
+          rawDesks.add((x, y, side, seat, p));
           // 앞(s) 책상은 칸막이 마지막 조각보다 늦게 그려지도록 +0.1.
           add('deskPod', x, y, x + 0.7 + y + 0.4 + (side == 's' ? 0.1 : 0),
               w: 1.4, d: 0.8, extra: {'pod': p, 'side': side, 'k': k});
@@ -324,17 +326,16 @@ class OfficeScene {
     };
     final desks = <OfficeDesk>[
       for (var i = 0; i < rawDesks.length; i++)
-        OfficeDesk(roleAt[i]!, rawDesks[i].$1, rawDesks[i].$2, rawDesks[i].$3, rawDesks[i].$4),
+        OfficeDesk(roleAt[i]!, rawDesks[i].$1, rawDesks[i].$2, rawDesks[i].$3, rawDesks[i].$4,
+            pod: rawDesks[i].$5),
     ];
 
     return OfficeScene(room, grid, props, desks, Offset(0.4, dd - 1.2),
         standSpots: const [
-          Offset(4.85, 2.6),
-          Offset(4.85, 3.6),
-          Offset(2.0, 5.0),
-          Offset(3.5, 5.0),
-          Offset(6.5, 5.0),
-          Offset(8.0, 5.0),
+          Offset(0.9, 4.4),
+          Offset(5.5, 5.7),
+          Offset(8.6, 6.8),
+          Offset(6.6, 8.0),
         ]);
   }
 }

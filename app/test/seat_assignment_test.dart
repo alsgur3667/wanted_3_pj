@@ -76,12 +76,64 @@ void main() {
     expect(b.keyToDesk['j9:work'], a.keyToDesk['j2:work']);
   });
 
-  test('자리보다 세션이 많으면 overflow', () {
+  test('자리와 서는 자리보다 세션이 많으면 overflow', () {
     final r = assignSeats(
-        snap([for (var i = 1; i <= 4; i++) issue(i, 'running', step: 'work')]),
+        snap([for (var i = 1; i <= 9; i++) issue(i, 'running', step: 'work')]),
         scene);
-    expect(r.byDesk.length, 3);
-    expect(r.overflow.length, 1);
+    expect(r.byDesk.length, scene.desks.length);
+    expect(r.standing, isEmpty);
+    expect(r.overflow.length, 9 - scene.desks.length);
+  });
+
+  test('작업자 다섯 · 리뷰 하나는 모두 앉고 서는 사람이 없다', () {
+    final std = OfficeScene.standard();
+    final r = assignSeats(
+        snap([
+          for (var i = 1; i <= 5; i++) issue(i, 'running', step: 'work'),
+          issue(6, 'running', step: 'review'),
+        ]),
+        std);
+    expect(r.byDesk.length, 6);
+    expect(r.standing, isEmpty);
+    expect(r.overflow, isEmpty);
+    final own = r.byDesk.keys.where((d) => std.desks[d].role == r.roleByDesk[d]);
+    expect(own.length, 3);
+    final borrowed = r.byDesk.keys.where((d) => std.desks[d].role != r.roleByDesk[d]);
+    expect(borrowed.length, 3);
+    for (final d in borrowed) {
+      expect(r.roleByDesk[d], OfficeRole.worker);
+    }
+    final workersOwn =
+        own.where((d) => std.desks[d].role == OfficeRole.worker).length;
+    expect(workersOwn, 2);
+  });
+
+  test('세션 열이면 여덟은 책상, 둘은 선다', () {
+    final std = OfficeScene.standard();
+    final r = assignSeats(
+        snap([for (var i = 1; i <= 10; i++) issue(i, 'running', step: 'work')]), std);
+    expect(r.byDesk.length, 8);
+    expect(r.standing.length, 2);
+    expect(r.overflow, isEmpty);
+  });
+
+  test('이전 배정이 있으면 빌린 책상도 지킨다', () {
+    final std = OfficeScene.standard();
+    final s = snap([
+      for (var i = 1; i <= 5; i++) issue(i, 'running', step: 'work'),
+      issue(6, 'running', step: 'review'),
+    ]);
+    final a = assignSeats(s, std);
+    final b = assignSeats(s, std, previous: a.keyToDesk);
+    expect(b.keyToDesk, a.keyToDesk);
+    final c = assignSeats(
+        snap([
+          for (var i = 5; i >= 1; i--) issue(i, 'running', step: 'work'),
+          issue(6, 'running', step: 'review'),
+        ]),
+        std,
+        previous: a.keyToDesk);
+    expect(c.keyToDesk, a.keyToDesk);
   });
 
   test('자료가 없거나 run 이 살아 있지 않으면 비어 있다', () {
