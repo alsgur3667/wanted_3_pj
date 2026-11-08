@@ -1,14 +1,10 @@
 // 원본 office.js(MIT, Copyright (c) 2026 cheoyu)를 참조해 새로 짰다. 라이선스 전문: assets/licenses/office_js_LICENSE.txt
-import 'dart:typed_data';
 import 'dart:ui';
 
-import 'package:agent_desktop/state/office_model.dart';
-import 'package:flutter/painting.dart' show FontWeight, TextAlign;
 
 import '../iso.dart';
 import '../office_palette.dart';
 import '../office_plan.dart';
-import '../office_text.dart';
 
 /// 책상 · 의자 · 칸막이를 그린다. 그릴 종류가 아니면 false.
 bool drawDeskProp(Canvas canvas, OfficeProp p, OfficePalette pal) {
@@ -78,28 +74,4 @@ void _chair(Canvas c, double sx, double sy, String side, OfficePalette pal) {
   final by = side == 'n' ? y - 0.05 : y + 0.45;
   isoBox(c, x + 0.03, by, 0.39, 0.44, 0.06, 0.5,
       top: shade(pal.chair, 15), left: pal.chair, right: shade(pal.chair, -10));
-}
-
-/// 각 자리의 역할 이름을 바닥에 옅게 쓰고, 쓴 글 목록을 돌려준다.
-List<String> drawDeskRoleLabels(Canvas canvas, OfficeScene scene, OfficePalette pal) {
-  final out = <String>[];
-  for (final d in scene.desks) {
-    final text = d.role.label;
-    final o = d.side == 's' ? iso(d.seat.dx, d.seat.dy + 0.55) : iso(d.seat.dx, d.seat.dy - 0.5);
-    final tp = officeTextPainter(
-        text, 7.5, FontWeight.w600, pal.text.withValues(alpha: 0.4),
-        align: TextAlign.center);
-    canvas.save();
-    canvas.translate(o.dx, o.dy);
-    canvas.transform(Float64List.fromList([
-      1, 0.5, 0, 0, //
-      -1, 0.5, 0, 0,
-      0, 0, 1, 0,
-      0, 0, 0, 1,
-    ]));
-    tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
-    canvas.restore();
-    out.add(text);
-  }
-  return out;
 }

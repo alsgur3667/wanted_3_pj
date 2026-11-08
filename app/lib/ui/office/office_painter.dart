@@ -10,7 +10,6 @@ import 'office_palette.dart';
 import 'office_text.dart';
 import 'package:agent_desktop/state/office_model.dart' show SeatStatus;
 import 'office_plan.dart';
-import 'props/desk_props.dart' show drawDeskRoleLabels;
 import 'props/props.dart';
 
 export 'office_plan.dart' show OfficePoster, OfficeRoomPlan;
@@ -108,7 +107,6 @@ class OfficeRoomPainter extends CustomPainter {
     _walls(canvas);
     _rightWall(canvas);
     _leftWall(canvas);
-    drawDeskRoleLabels(canvas, scene, palette);
     for (final p in paintOrder) {
       if (p is OfficeProp) {
         drawProp(canvas, p, palette);
