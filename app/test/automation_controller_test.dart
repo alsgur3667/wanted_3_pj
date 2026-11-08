@@ -36,7 +36,22 @@ class FakeAutomation {
   int? toolPage;
   Duration readTimeout = const Duration(seconds: 15);
 
+  // 끝난 뒤 · 기록 탭 · 오판(11/08)
+  Map<String, dynamic> history = {'repos': [], 'rows': [], 'problems': [], 'roles': [], 'totals': {}};
+  final Map<String, Map<String, dynamic>> runs = {};
+  final Map<String, Map<String, dynamic>> reviews = {};
+  final Map<String, Map<String, dynamic>> prs = {};
+  final Map<String, String> reports = {};
+  final Map<String, Map<String, dynamic>> shots = {};
+  final Map<String, List<int>> shotBytes = {};
+  final List<Map<String, dynamic>> posted = [];
+  int postStatus = 200;
+  String postDetail = '';
+  Map<String, dynamic> postReply = {};
+
   late final client = HostClient(client: MockClient(_handle), readTimeout: readTimeout);
+
+  http.Response _reply(Object? body, [int code = 200]) => http.Response.bytes(utf8.encode(jsonEncode(body)), code);
 
   Future<http.Response> _handle(http.Request r) async {
     asked.add(r.url.path + (r.url.hasQuery ? '?${r.url.query}' : ''));
@@ -45,9 +60,41 @@ class FakeAutomation {
     if (hold != null) await hold.future;
     if (status != 200) return http.Response('{}', status);
     final path = r.url.path;
+    if (r.method == 'POST' && (path.endsWith('/merge') || path.endsWith('/retry') || path.endsWith('/misjudged'))) {
+      posted.add({'path': path, 'body': jsonDecode(r.body)});
+      if (postStatus != 200) return _reply({'detail': postDetail}, postStatus);
+      if (path.endsWith('/misjudged')) {
+        final n = int.parse(path.split('/')[5]);
+        problemRows[n] = {...problemRows[n], 'misjudged': true, 'misjudged_note': (jsonDecode(r.body) as Map)['note']};
+        return _reply(problemRows[n]);
+      }
+      return _reply(postReply);
+    }
+    if (path == '/automation/history') return _reply(history);
+    if (path.contains('/shots/')) {
+      final parts = path.split('/');     // /automation/jobs/<job>/shots/<시도>[/<이름>]
+      if (parts.length == 7) {
+        final bytes = shotBytes['${parts[3]}/${parts[5]}/${parts[6]}'];
+        return bytes == null ? http.Response('{}', 404) : http.Response.bytes(bytes, 200, headers: {'content-type': 'image/png'});
+      }
+      return _reply(shots['${parts[3]}/${parts[5]}'] ?? {'attempt': int.parse(parts[5]), 'files': [], 'verdict': null});
+    }
+    if (path.startsWith('/automation/runs/') && path.endsWith('/report')) {
+      final text = reports[path.split('/')[3]];
+      return text == null ? _reply({'detail': '기록이 없다'}, 404) : _reply({'text': text});
+    }
+    if (path.endsWith('/review') || path.endsWith('/pr')) {
+      final id = path.split('/')[3];
+      final found = path.endsWith('/review') ? reviews[id] : prs[id];
+      return found == null ? _reply({'detail': 'PR 상태를 읽지 못했다'}, path.endsWith('/pr') ? 502 : 404) : _reply(found);
+    }
     Object? body;
     if (path == '/automation/summary') {
       body = summary;
+    } else if (path.startsWith('/automation/runs/') && path.split('/').length == 4 && path != '/automation/runs/r1') {
+      final found = runs[path.split('/').last];
+      if (found == null) return http.Response('{}', 404);
+      body = found;
     } else if (path == '/automation/runs/r1') {
       body = run;
     } else if (path == '/automation/view') {

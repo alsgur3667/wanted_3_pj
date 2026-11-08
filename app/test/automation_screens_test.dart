@@ -1,0 +1,508 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:agent_desktop/state/automation_controller.dart';
+import 'package:agent_desktop/ui/automation/automation_page.dart';
+import 'package:agent_desktop/ui/automation/job_detail.dart';
+import 'package:agent_desktop/ui/automation/job_logs.dart';
+import 'package:agent_desktop/ui/automation/stage_bar.dart';
+import 'package:agent_desktop/ui/theme.dart';
+
+import 'automation_controller_test.dart' show FakeAutomation;
+
+/// 시안 «끝난 뒤» · «기록 탭» · «이슈 로그» 와 11/08 숫자 버그.
+
+const pr = 'https://github.com/me/repo/pull/5';
+
+Map<String, dynamic> row(int n, String state, {String? status, String? job, String title = '일감', int attempts = 1}) => {
+  'number': n,
+  'job': job ?? 'job-$n',
+  'title': '$title $n',
+  'state': state,
+  'status': status,
+  'attempts': attempts,
+  'current': null,
+  'now': '',
+  'done_steps': const <String>[],
+  'started_at': '2026-11-06T10:00:00',
+  'ended_at': null,
+};
+
+FakeAutomation finished({String me = 'me', Map<String, dynamic>? merge}) {
+  final f = FakeAutomation()
+    ..summary = {'running': 0, 'waiting': 2, 'latest': 'r1', 'counts': {'merged': 1, 'gave_up': 1, 'blocked': 0, 'skipped': 1}, 'review': true}
+    ..run = {
+      'id': 'r1',
+      'repo': 'me/repo',
+      'status': 'done',
+      'alive': false,
+      'has_report': true,
+      'issues': [row(20, 'done', status: 'done'), row(24, 'waiting', status: 'gave_up', attempts: 3), {...row(21, 'skipped', status: 'skipped', attempts: 0), 'job': null}],
+    };
+  f.reviews['r1'] = review(merge: merge);
+  f.prs['r1'] = {'url': pr, 'state': 'OPEN', 'draft': true, 'head': 'abc1234', 'me': me, 'owner': 'me', 'is_owner': me == 'me'};
+  f.reports['r1'] = '# 자동화 실행 보고서\n\n## 결론\n\n합침 1 · 포기 1\n\n| 이슈 | 결과 |\n|---|---|\n| #20 | 완료 |\n';
+  f.jobs['job-24'] = {
+    'job': 'job-24', 'state': 'waiting', 'status': 'gave_up', 'attempts': 3, 'calls': [], 'calls_count': 0, 'turns': 0, 'model_sec': 0, 'tokens': null,
+    'progress': [
+      {'at': '2026-11-06T10:00:40', 'step': 'qa', 'attempt': 1, 'ok': false, 'note': 'QA 실패: 5개'},
+    ],
+  };
+  f.jobs['job-20'] = {...f.jobs['job-24']!, 'job': 'job-20', 'status': 'done', 'progress': []};
+  return f;
+}
+
+Map<String, dynamic> review({Map<String, dynamic>? merge, String owner = 'me'}) => {
+  'run': 'r1',
+  'repo': 'me/repo',
+  'status': 'done',
+  'alive': false,
+  'branch': 'auto/r1',
+  'pr': pr,
+  'tip': 'abc1234',
+  'issues': [
+    {...row(20, 'done', status: 'done', title: '비행 물리', attempts: 3), 'problems': 2, 'merged': true},
+    {...row(24, 'waiting', status: 'gave_up', title: '실사 그래픽', attempts: 3), 'problems': 3, 'reason': '인수 시험 실패 1개'},
+    {...row(21, 'skipped', status: 'skipped', title: '먼 별계', attempts: 0), 'job': null, 'reason': '앞 이슈 #24 가 합쳐지지 않았다'},
+  ],
+  'counts': {'merged': 1, 'gave_up': 1, 'blocked': 0, 'skipped': 1},
+  'merge': merge,
+  'owner': owner,
+  'method': 'merge',
+  'final_failed': [],
+  'main_conflict': false,
+  'review_note': '',
+  'report': '# 보고서',
+  'direction': null,
+};
+
+Future<AutomationController> open(WidgetTester tester, FakeAutomation f, {Size size = const Size(1400, 900)}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final c = AutomationController(f.client);
+  addTearDown(c.dispose);
+  await tester.pumpWidget(MaterialApp(
+    theme: buildTheme(Brightness.light),
+    home: MediaQuery(data: MediaQueryData(size: size, disableAnimations: true), child: Scaffold(body: AutomationPage(ctrl: c))),
+  ));
+  await settle(tester);
+  return c;
+}
+
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 3; i++) {
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    });
+    await tester.pump();
+  }
+}
+
+Future<void> pick(WidgetTester tester, Key dropdown, String item) async {
+  await tester.tap(find.byKey(dropdown));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
+  await tester.tap(find.text(item).last);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
+}
+
+void main() {
+  group('11/08 숫자 버그', () {
+    testWidgets('합친 이슈는 옛 호스트 값이어도 칸반 끝남 열에 들어간다', (tester) async {
+      final f = FakeAutomation()
+        ..view = 'b'
+        ..run = {
+          'id': 'r1',
+          'repo': 'me/repo',
+          'status': 'running',
+          'alive': true,
+          'issues': [row(7, 'waiting', status: 'done'), row(8, 'waiting', status: 'gave_up'), row(9, 'done', status: 'done')],
+        };
+      await open(tester, f);
+      final done = find.byKey(const Key('board-column-3'));
+      final mine = find.byKey(const Key('board-column-2'));
+      expect(find.descendant(of: done, matching: find.text('일감 7')), findsOneWidget);
+      expect(find.descendant(of: done, matching: find.text('일감 9')), findsOneWidget);
+      expect(find.descendant(of: mine, matching: find.text('일감 8')), findsOneWidget);
+      expect(find.descendant(of: mine, matching: find.text('일감 7')), findsNothing);
+    });
+
+    testWidgets('목록의 내가 볼 것은 포기 막힘 건너뜀만 센다', (tester) async {
+      final f = FakeAutomation()
+        ..run = {
+          'id': 'r1',
+          'status': 'running',
+          'alive': true,
+          'issues': [row(7, 'waiting', status: 'done'), row(8, 'waiting', status: 'gave_up'), row(10, 'running')],
+        };
+      await open(tester, f);
+      expect(find.text('내가 볼 것  1'), findsOneWidget);
+      expect(find.text('끝남  1'), findsOneWidget);
+    });
+  });
+
+  group('끝난 뒤', () {
+    testWidgets('끝난 실행이면 지금 탭이 끝난 뒤 화면이다', (tester) async {
+      await open(tester, finished());
+      expect(find.byKey(const Key('review-view')), findsOneWidget);
+      expect(find.textContaining('를 main 으로 보내기'), findsOneWidget);
+      expect(find.textContaining('auto/r1 를 main 으로 보내기'), findsOneWidget);
+      for (final chip in ['#20 합침', '#24 포기', '#21 건너뜀']) {
+        expect(find.text(chip), findsOneWidget);
+      }
+      expect(find.text('내가 볼 것  2'), findsOneWidget);
+      expect(find.text('합친 이슈  1'), findsOneWidget);
+      expect(find.textContaining('맡긴 이슈 3개를 모두 시도하고 끝났습니다'), findsOneWidget);
+    });
+
+    testWidgets('진행 화면 단추로 칸반을 볼 수 있다', (tester) async {
+      await open(tester, finished());
+      await tester.tap(find.text('진행 화면 보기'));
+      await settle(tester);
+      expect(find.byKey(const Key('review-view')), findsNothing);
+      expect(find.byKey(const Key('automation-list')), findsOneWidget);
+    });
+
+    testWidgets('승인하고 병합은 고른 방식과 본 커밋을 보낸다', (tester) async {
+      final f = finished()..postReply = {'method': 'squash', 'commit': 'abc1234', 'at': '2026-11-08T20:00:00'};
+      await open(tester, f);
+      await pick(tester, const Key('merge-method'), 'squash');
+      await tester.tap(find.byKey(const Key('merge-button')));
+      await tester.pump();
+      expect(find.textContaining('abc1234'), findsWidgets);     // 확인 창에 승인할 커밋이 보인다
+      f.reviews['r1'] = review(merge: {'method': 'squash', 'commit': 'abc1234', 'at': '2026-11-08T20:00:00', 'pr': pr});
+      await tester.tap(find.text('병합'));
+      await settle(tester);
+      expect(f.posted.single['path'], '/automation/runs/r1/merge');
+      expect(f.posted.single['body'], {'method': 'squash', 'commit': 'abc1234', 'owner_ok': false});
+      expect(find.textContaining('병합함'), findsOneWidget);
+      expect(find.byKey(const Key('merge-button')), findsNothing);
+    });
+
+    testWidgets('주인이 아니면 소유자 확인을 표시해야 병합 단추가 켜진다', (tester) async {
+      await open(tester, finished(me: 'other'));
+      expect(find.textContaining('주인(me)'), findsOneWidget);
+      FilledButton button() => tester.widget<FilledButton>(find.byKey(const Key('merge-button')));
+      expect(button().onPressed, isNull);
+      await tester.tap(find.byKey(const Key('owner-ok')));
+      await tester.pump();
+      expect(button().onPressed, isNotNull);
+    });
+
+    testWidgets('병합이 거절되면 이유를 보인다', (tester) async {
+      final f = finished()
+        ..postStatus = 409
+        ..postDetail = '승인한 커밋과 PR 의 마지막 커밋이 다르다';
+      await open(tester, f);
+      await tester.tap(find.byKey(const Key('merge-button')));
+      await tester.pump();
+      await tester.tap(find.text('병합'));
+      await settle(tester);
+      expect(find.textContaining('승인한 커밋과 PR 의 마지막 커밋이 다르다'), findsOneWidget);
+    });
+
+    testWidgets('PR 상태를 못 읽으면 병합 단추가 꺼지고 이유가 보인다', (tester) async {
+      final f = finished();
+      f.prs.remove('r1');
+      await open(tester, f);
+      expect(tester.widget<FilledButton>(find.byKey(const Key('merge-button'))).onPressed, isNull);
+      expect(find.textContaining('PR 상태를 읽지 못했'), findsOneWidget);
+    });
+
+    testWidgets('PR 의 마지막 커밋이 기록과 다르면 막는다', (tester) async {
+      final f = finished();
+      f.prs['r1'] = {...f.prs['r1']!, 'head': 'fff9999'};
+      await open(tester, f);
+      expect(tester.widget<FilledButton>(find.byKey(const Key('merge-button'))).onPressed, isNull);
+      expect(find.textContaining('실행이 남긴 커밋'), findsOneWidget);
+    });
+
+    testWidgets('요청을 적어 다시 시도는 요청과 횟수를 보낸다', (tester) async {
+      final f = finished()..postReply = {'how': 'recorded'};
+      await open(tester, f);
+      await tester.tap(find.byKey(const Key('retry-24')));
+      await tester.pump();
+      await tester.enterText(find.byKey(const Key('retry-note')), '시험을 먼저 고쳐 줘');
+      await pick(tester, const Key('retry-attempts'), '5회 더');
+      await tester.tap(find.byKey(const Key('retry-send')));
+      await settle(tester);
+      expect(f.posted.single['path'], '/automation/jobs/job-24/retry');
+      expect(f.posted.single['body'], {'note': '시험을 먼저 고쳐 줘', 'attempts': 5});
+      expect(find.textContaining('요청을 남겼어요'), findsOneWidget);
+    });
+
+    testWidgets('이슈 줄의 로그 단추는 그 이슈의 로그를 연다', (tester) async {
+      final f = finished()
+        ..problemRows = [
+          {'n': 0, 'at': '2026-11-06T10:00:40', 'kind': 'qa_unknown', 'step': 'qa', 'attempt': 1, 'summary': 'QA 실패: 5개', 'call': null, 'handled': ''},
+        ];
+      await open(tester, f);
+      await tester.tap(find.byKey(const Key('log-24')));
+      await settle(tester);
+      expect(find.byType(JobDetail), findsOneWidget);
+      expect(find.text('#24 실사 그래픽 24'), findsOneWidget);
+      expect(f.asked, contains('/automation/jobs/job-24'));
+      await tester.tap(find.text('끝난 뒤 화면으로 돌아가기'));
+      await settle(tester);
+      expect(find.byKey(const Key('review-view')), findsOneWidget);
+    });
+
+    testWidgets('실행 보고서는 마크다운을 그려서 보인다', (tester) async {
+      await open(tester, finished());
+      await tester.tap(find.text('실행 보고서'));
+      await settle(tester);
+      expect(find.byType(MarkdownBody), findsOneWidget);
+      expect(find.textContaining('## 결론'), findsNothing);
+      expect(find.text('결론'), findsOneWidget);
+    });
+
+    testWidgets('좁은 창에서도 끝난 뒤 화면이 넘치지 않는다', (tester) async {
+      await open(tester, finished(me: 'other'), size: const Size(760, 800));
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('기록 탭', () {
+    FakeAutomation withHistory() => finished()
+      ..history = {
+        'repos': ['me/repo', 'me/other'],
+        'totals': {'merged': 8, 'tried': 8, 'first_try': 6, 'false_done': 0, 'avg_issue_sec': 840, 'avg_issue_tokens': null},
+        'problems': [
+          {'kind': 'qa_test', 'count': 9},
+          {'kind': 'denied', 'count': 6},
+        ],
+        'roles': [
+          {'step': 'implement', 'model': 'sonnet', 'calls': 12, 'avg_sec': 174, 'flags': null, 'misjudged': null},
+          {'step': 'review', 'model': 'haiku', 'calls': 12, 'avg_sec': 54, 'flags': 4, 'misjudged': 0},
+        ],
+        'rows': [
+          {'kind': 'direction', 'id': 'd1', 'open': 'r2', 'started_at': '2026-11-08T18:25:28', 'text': '배치 저장 API', 'chunks': 1, 'issues': 1, 'merged': 1, 'gave_up': 0,
+           'skipped': 0, 'sec': 556, 'tokens': 17653, 'pr': pr, 'result': 'PR 병합 대기', 'bad': false},
+          {'kind': 'run', 'id': 'r1', 'open': 'r1', 'started_at': '2026-11-06T08:55:00', 'merged': 0, 'gave_up': 3, 'skipped': 0, 'sec': 1080, 'tokens': null,
+           'result': '합친 이슈 없음', 'bad': true},
+        ],
+      };
+
+    Future<FakeAutomation> openHistory(WidgetTester tester) async {
+      final f = withHistory();
+      f.reviews['r2'] = {...review(), 'run': 'r2', 'branch': 'auto/dir-d1'};
+      await open(tester, f);
+      await tester.tap(find.byKey(const Key('tab-history')));
+      await settle(tester);
+      return f;
+    }
+
+    testWidgets('요약 숫자 · 원인 순위 · 역할표 · 지난 실행이 보인다', (tester) async {
+      await openHistory(tester);
+      expect(find.byKey(const Key('history-view')), findsOneWidget);
+      expect(find.text('8 / 8'), findsOneWidget);
+      expect(find.text('6개'), findsOneWidget);
+      expect(find.text('14분'), findsOneWidget);
+      expect(find.text('QA 실패 · 시험 쪽'), findsOneWidget);
+      expect(find.text('구현 · sonnet'), findsOneWidget);
+      expect(find.text('2.9분'), findsOneWidget);
+      expect(find.text('11-08 18:25'), findsOneWidget);
+      expect(find.textContaining('배치 저장 API'), findsOneWidget);
+      expect(find.text('합친 이슈 없음'), findsOneWidget);
+    });
+
+    testWidgets('처음에는 최근 30일을 읽고 거르기를 바꾸면 다시 읽는다', (tester) async {
+      final f = await openHistory(tester);
+      expect(f.asked, contains('/automation/history?days=30'));
+      await pick(tester, const Key('history-repo'), 'me/other');
+      await settle(tester);
+      expect(f.asked.last, '/automation/history?repo=me%2Fother&days=30');
+      await pick(tester, const Key('history-days'), '전체');
+      await settle(tester);
+      expect(f.asked.last, '/automation/history?repo=me%2Fother');
+    });
+
+    testWidgets('지난 실행을 누르면 그 실행의 끝난 뒤 화면으로 간다', (tester) async {
+      final f = await openHistory(tester);
+      await tester.tap(find.text('11-08 18:25'));
+      await settle(tester);
+      expect(find.byKey(const Key('review-view')), findsOneWidget);
+      expect(find.textContaining('auto/dir-d1 를 main 으로 보내기'), findsOneWidget);
+      expect(f.asked, contains('/automation/runs/r2/review'));
+      await tester.tap(find.text('기록으로 돌아가기'));
+      await settle(tester);
+      expect(find.byKey(const Key('history-view')), findsOneWidget);
+    });
+  });
+
+  group('이슈 로그', () {
+    FakeAutomation withLogs() {
+      final f = finished();
+      f.problemRows = [
+        {'n': 0, 'at': '2026-11-06T10:00:40', 'kind': 'qa_unknown', 'step': 'qa', 'attempt': 1, 'summary': 'QA 실패: 5개', 'call': null, 'handled': ''},
+        {'n': 1, 'at': '2026-11-06T10:05:00', 'kind': 'review_fix', 'step': 'review', 'attempt': 2, 'summary': '큰 dt 를 잘라 버린다', 'call': 4, 'handled': ''},
+      ];
+      f.tools = [
+        {'id': 't1', 'event': 'start', 'at': '2026-11-06T10:00:01', 'call': 3, 'step': 'implement', 'tool': 'Write', 'target': 'web/a.js', 'transcript_line': 1},
+        {'id': 't1', 'event': 'end', 'ok': true, 'sec': 0.1},
+        {'id': 't2', 'event': 'start', 'at': '2026-11-06T10:00:24', 'call': 3, 'step': 'implement', 'tool': 'Bash', 'target': 'git commit'},
+        {'id': 't2', 'event': 'end', 'ok': false},
+        {'id': 't3', 'event': 'start', 'at': '2026-11-06T10:04:50', 'call': 4, 'step': 'review', 'tool': 'Read', 'target': 'web/b.js', 'transcript_line': 0},
+        {'id': 't3', 'event': 'end', 'ok': true, 'sec': 0.2},
+      ];
+      f.calls['job-24/3/transcript'] = {'hidden': false, 'text': '{"type":"system"}\n{"type":"assistant","text":"web/a.js 를 고친다"}\n', 'truncated': false};
+      f.calls['job-24/4/transcript'] = {'hidden': false, 'text': '{"type":"assistant","text":"리뷰 원문"}\n', 'truncated': false};
+      return f;
+    }
+
+    Future<FakeAutomation> openLogs(WidgetTester tester) async {
+      final f = withLogs();
+      await open(tester, f);
+      await tester.tap(find.byKey(const Key('log-24')));
+      await settle(tester);
+      return f;
+    }
+
+    testWidgets('탭이 진행 기록 도구 문제 원문 성능이고 문제가 있으면 문제 탭으로 연다', (tester) async {
+      await openLogs(tester);
+      for (final tab in ['진행 기록', '도구 3', '문제 2', '원문', '성능']) {
+        expect(find.text(tab), findsOneWidget);
+      }
+      expect(find.byKey(const Key('problem-0')), findsOneWidget);
+    });
+
+    testWidgets('문제를 고르면 그 시점의 도구 기록과 원문이 보인다', (tester) async {
+      await openLogs(tester);
+      final near = find.byKey(const Key('near-tools'));
+      expect(find.descendant(of: near, matching: find.text('git commit')), findsOneWidget);
+      expect(find.descendant(of: near, matching: find.text('실행기')), findsOneWidget);     // 진행 기록의 QA 실패가 끼어 든다
+      expect(find.descendant(of: find.byKey(const Key('raw-panel')), matching: find.textContaining('web/a.js 를 고친다')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('problem-1')));
+      await settle(tester);
+      expect(find.descendant(of: find.byKey(const Key('near-tools')), matching: find.text('web/b.js')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('raw-panel')), matching: find.textContaining('리뷰 원문')), findsOneWidget);
+    });
+
+    testWidgets('도구 줄을 누르면 그 호출의 원문으로 바뀐다', (tester) async {
+      await openLogs(tester);
+      await tester.tap(find.byKey(const Key('problem-1')));
+      await settle(tester);
+      await tester.tap(find.descendant(of: find.byKey(const Key('near-tools')), matching: find.text('web/a.js')));
+      await settle(tester);
+      expect(find.descendant(of: find.byKey(const Key('raw-panel')), matching: find.textContaining('web/a.js 를 고친다')), findsOneWidget);
+    });
+
+    testWidgets('호출 전체 보기는 원문 탭에서 그 호출을 연다', (tester) async {
+      await openLogs(tester);
+      await tester.tap(find.text('호출 전체 보기'));
+      await settle(tester);
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await settle(tester);     // 탭이 넘어간 뒤 원문 탭이 원문을 읽는다
+      expect(find.text('보낸 프롬프트'), findsOneWidget);
+      final raw = tester.widget<SegmentedButton<String>>(find.byType(SegmentedButton<String>).last);
+      expect(raw.selected, {'transcript'});
+      expect(find.textContaining('web/a.js 를 고친다'), findsWidgets);
+    });
+
+    testWidgets('리뷰 지적 · 판정 줄에 오판을 표시하면 호스트에 남긴다', (tester) async {
+      final f = await openLogs(tester);
+      expect(find.byKey(const Key('misjudge-0')), findsOneWidget);     // QA 판정 줄
+      await tester.tap(find.byKey(const Key('misjudge-1')));
+      await tester.pump();
+      await tester.enterText(find.byKey(const Key('misjudge-note')), '지적이 틀렸다');
+      await tester.tap(find.text('오판으로 표시'));
+      await settle(tester);
+      expect(f.posted.single['path'], '/automation/jobs/job-24/problems/1/misjudged');
+      expect(f.posted.single['body'], {'note': '지적이 틀렸다'});
+      expect(find.text('오판 표시함'), findsOneWidget);
+    });
+
+    testWidgets('리뷰 지적 · 판정이 아닌 줄에는 오판 단추가 없다', (tester) async {
+      final f = withLogs();
+      f.problemRows = [
+        {'n': 0, 'at': '2026-11-06T10:00:24', 'kind': 'denied', 'step': 'implement', 'attempt': 1, 'summary': '막힌 명령', 'call': 3, 'handled': ''},
+      ];
+      await open(tester, f);
+      await tester.tap(find.byKey(const Key('log-24')));
+      await settle(tester);
+      expect(find.byKey(const Key('misjudge-0')), findsNothing);
+    });
+  });
+
+  group('화면 대조(look)', () {
+    // 1×1 투명 PNG
+    const png = [
+      137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156,
+      99, 96, 0, 0, 0, 2, 0, 1, 229, 39, 222, 252, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+    ];
+
+    FakeAutomation withLook() {
+      final f = finished();
+      f.jobs['job-24'] = {
+        ...f.jobs['job-24']!,
+        'progress': [
+          {'at': '2026-11-06T10:03:00', 'step': 'look', 'attempt': 2, 'ok': false, 'note': '화면 대조 지적(찍은 그림: shots/a2/): FIX'},
+        ],
+      };
+      f.problemRows = [
+        {'n': 0, 'at': '2026-11-06T10:03:00', 'kind': 'look_fix', 'step': 'look', 'attempt': 2, 'summary': '화면 대조 지적: 바닥이 평면이다', 'call': null, 'handled': ''},
+      ];
+      f.shots['job-24/2'] = {'attempt': 2, 'files': ['office.png'], 'verdict': 'FIX\n바닥이 평면이다'};
+      f.shotBytes['job-24/2/office.png'] = png;
+      return f;
+    }
+
+    testWidgets('단계 막대는 리뷰와 QA 사이에 화면 대조 칸이 있다', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: Scaffold(body: SizedBox(width: 900, child: StageBar(done: const [], current: 'look', moving: false, animation: const AlwaysStoppedAnimation(0)))),
+      ));
+      final labels = tester.widgetList<Text>(find.descendant(of: find.byType(StageBar), matching: find.byType(Text))).map((t) => t.data).toList();
+      expect(labels, ['설계', '인수 시험', '구현', '시험', '리뷰', '화면 대조', 'QA', '보고']);
+      expect(stageLabel('look'), '화면 대조');
+    });
+
+    testWidgets('화면 대조 지적을 고르면 그 시도의 찍은 그림과 판정 글이 보인다', (tester) async {
+      final f = withLook();
+      await open(tester, f);
+      await tester.tap(find.byKey(const Key('log-24')));
+      await settle(tester);
+      final panel = find.byKey(const Key('shots-panel'));
+      expect(panel, findsOneWidget);
+      expect(find.descendant(of: panel, matching: find.textContaining('시도 2')), findsOneWidget);
+      expect(find.descendant(of: panel, matching: find.byType(Image)), findsOneWidget);
+      expect(find.descendant(of: panel, matching: find.textContaining('바닥이 평면이다')), findsOneWidget);
+      expect(f.asked, contains('/automation/jobs/job-24/shots/2'));
+      expect(f.asked, contains('/automation/jobs/job-24/shots/2/office.png'));
+    });
+
+    testWidgets('진행 기록의 화면 대조 줄에서 찍은 그림을 연다', (tester) async {
+      final f = withLook()..problemRows = [];
+      await open(tester, f);
+      await tester.tap(find.byKey(const Key('log-24')));
+      await settle(tester);
+      await tester.tap(find.text('찍은 그림 보기'));
+      await settle(tester);
+      expect(find.byKey(const Key('shots-panel')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('shots-panel')), matching: find.byType(Image)), findsOneWidget);
+    });
+  });
+
+  test('문제 근처의 도구 기록은 그 시각 앞뒤와 실행기 기록을 섞는다', () {
+    final tools = mergeTools([
+      {'id': 'a', 'event': 'start', 'at': '2026-11-06T09:00:00', 'call': 1, 'step': 'design', 'tool': 'Read', 'target': 'old.py'},
+      for (var i = 0; i < 20; i++) {'id': 'b$i', 'event': 'start', 'at': '2026-11-06T10:00:${(i + 10).toString()}', 'call': 3, 'step': 'implement', 'tool': 'Read', 'target': 'f$i.py'},
+      {'id': 'c', 'event': 'start', 'at': '2026-11-06T10:01:00', 'call': 4, 'step': 'arbitrate', 'tool': 'Read', 'target': 'after.py'},
+    ]);
+    final progress = [
+      {'at': '2026-11-06T10:00:40', 'step': 'qa', 'ok': false, 'note': 'QA 실패: 5개\n자세히'},
+      {'at': '2026-11-06T08:00:00', 'step': 'design', 'ok': true, 'note': ''},
+    ];
+    final rows = nearProblem({'at': '2026-11-06T10:00:40', 'call': null}, tools, progress);
+    expect(rows.where((r) => r['target'] == 'old.py'), isEmpty);
+    expect(rows.where((r) => r['runner'] == true).single['target'], 'QA 실패: 5개');
+    expect(rows.firstWhere((r) => r['focus'] == true)['runner'], isTrue);
+    expect(rows.last['target'], 'after.py');
+    expect(rows.where((r) => r['runner'] != true).length, 13);     // 앞 12줄 + 뒤 1줄
+  });
+}

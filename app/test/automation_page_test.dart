@@ -171,7 +171,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     });
     await tester.pump();
-    await tester.tap(find.textContaining('호출 1'));
+    await tester.tap(find.text('원문'));     // 11/08 시안대로 «호출» 탭을 «원문»으로 바꿨다
     await tester.pumpAndSettleBounded();
     expect(find.textContaining('도는 중'), findsOneWidget);
   });
@@ -193,7 +193,7 @@ void main() {
 
   test('준비 단계도 한국어로 보이고 막대 칸은 늘지 않는다', () {
     expect(stageLabel('prepare'), '준비');
-    expect(stageLabels.length, 7);
+    expect(stageLabels.length, 8);     // 11/08 화면 대조(look) 칸이 리뷰와 QA 사이에 생겼다
   });
 
   testWidgets('시작 중단 병합 단추가 없다', (tester) async {
@@ -255,7 +255,7 @@ void main() {
       expect(find.text('기록 없음'), findsOneWidget);
     });
 
-    testWidgets('탭이 진행 도구 문제 호출 성능이다', (tester) async {
+    testWidgets('탭이 진행 도구 문제 원문 성능이다', (tester) async {
       final f = world()
         ..jobs['job-7'] = job()
         ..tools = [
@@ -263,7 +263,7 @@ void main() {
           {'tool': 'Read', 'event': 'end', 'ok': true, 'sec': 0.5, 'id': 't1'},
         ];
       await openDetail(tester, f);
-      for (final tab in ['진행 기록', '도구 1', '문제 0', '호출 2', '성능']) {
+      for (final tab in ['진행 기록', '도구 1', '문제 0', '원문', '성능']) {
         expect(find.text(tab), findsOneWidget);
       }
       await tester.tap(find.text('도구 1'));
@@ -280,7 +280,7 @@ void main() {
       f.calls['job-7/1/prompt'] = {'hidden': false, 'text': '설계해라', 'truncated': false};
       f.calls['job-7/1/transcript'] = {'hidden': false, 'text': '{"type":"system"}', 'truncated': false};
       await openDetail(tester, f);
-      await tester.tap(find.text('호출 2'));
+      await tester.tap(find.text('원문'));
       await tester.pumpAndSettleBounded();
       await tester.tap(find.textContaining('#1 · 설계'));
       await tester.runAsync(() async {
@@ -300,7 +300,7 @@ void main() {
       final f = world()..jobs['job-7'] = job();
       f.calls['job-7/2/prompt'] = {'hidden': true, 'text': '', 'truncated': false};
       await openDetail(tester, f);
-      await tester.tap(find.text('호출 2'));
+      await tester.tap(find.text('원문'));
       await tester.pumpAndSettleBounded();
       await tester.tap(find.textContaining('#2 · 인수 시험'));
       await tester.runAsync(() async {
@@ -314,7 +314,7 @@ void main() {
       final f = world()..jobs['job-7'] = job();
       f.calls['job-7/1/prompt'] = {'hidden': false, 'text': '앞', 'truncated': true};
       await openDetail(tester, f);
-      await tester.tap(find.text('호출 2'));
+      await tester.tap(find.text('원문'));
       await tester.pumpAndSettleBounded();
       await tester.tap(find.textContaining('#1 · 설계'));
       await tester.runAsync(() async {

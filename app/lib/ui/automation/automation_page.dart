@@ -6,12 +6,17 @@ import '../../state/automation_controller.dart';
 import '../theme.dart';
 import 'direction_bar.dart';
 import 'direction_start.dart';
+import 'header.dart';
+import 'history_view.dart';
 import 'job_detail.dart';
+import 'marks.dart';
+import 'review_view.dart';
 import 'stage_bar.dart';
 
 const startCommand = 'python -m agent_host.jobs auto --repo <저장소 폴더> --github <소유자/이름> --publish';
 
-/// 자동화 작업 «지금» 탭. 기록을 읽어 그리기만 한다. 시작 · 중단 단추는 다음 단계에서 붙인다.
+/// 자동화 작업 화면. «지금» 탭은 도는 실행(진행 화면)이나 끝난 실행(끝난 뒤 화면)을, «기록» 탭은 지난 실행과 추세를 보인다.
+/// 기록을 읽어 그리기만 하고, 사람의 동작(병합 · 다시 시도 · 오판 표시)은 호스트에 맡긴다.
 class AutomationPage extends StatefulWidget {
   const AutomationPage({super.key, required this.ctrl});
 
@@ -21,10 +26,21 @@ class AutomationPage extends StatefulWidget {
   State<AutomationPage> createState() => _AutomationPageState();
 }
 
+/// 열린 이슈 로그와, 닫으면 돌아갈 곳
+class _OpenJob {
+  const _OpenJob(this.number, this.title, this.backLabel);
+
+  final int number;
+  final String title, backLabel;
+}
+
 class _AutomationPageState extends State<AutomationPage> with SingleTickerProviderStateMixin {
   late final AnimationController _flow = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800));
-  int? _openNumber;
-  String _openTitle = '';
+  _OpenJob? _job;
+  String _tab = 'now';
+  String? _historyRun;     // 기록 탭에서 고른 실행의 끝난 뒤 화면
+  String? _report;         // 보고서를 연 실행
+  bool _board = false;     // 끝난 실행에서도 진행 화면을 고르면
 
   @override
   void initState() {
@@ -50,19 +66,23 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
     super.dispose();
   }
 
-  void _openJob(Map<String, dynamic> issue) {
+  void _openJob(Map<String, dynamic> issue, {String backLabel = '자동화 작업으로 돌아가기'}) {
     if (issue['job'] == null) return;     // 시작 전 이슈에는 볼 기록이 없다
-    setState(() {
-      _openNumber = (issue['number'] as num).toInt();
-      _openTitle = issue['title'] as String? ?? '';
-    });
+    setState(() => _job = _OpenJob((issue['number'] as num).toInt(), issue['title'] as String? ?? '', backLabel));
     unawaited(widget.ctrl.openJob(issue['job'] as String));
   }
 
   void _closeJob() {
-    setState(() => _openNumber = null);
+    setState(() => _job = null);
     widget.ctrl.closeJob();
   }
+
+  void _pickTab(String tab) => setState(() {
+        _tab = tab;
+        _historyRun = null;
+      });
+
+  Widget _header(String? subtitle, List<Widget> trailing) => AutomationHeader(tab: _tab, onTab: _pickTab, subtitle: subtitle, trailing: trailing);
 
   @override
   Widget build(BuildContext context) {
@@ -70,21 +90,68 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
       listenable: widget.ctrl,
       builder: (context, _) {
         final ctrl = widget.ctrl;
-        if (_openNumber != null) {
-          return JobDetail(ctrl: ctrl, number: _openNumber!, title: _openTitle, onBack: _closeJob);
+        final job = _job;
+        if (job != null) {
+          return JobDetail(ctrl: ctrl, number: job.number, title: job.title, onBack: _closeJob, backLabel: job.backLabel);
         }
-        return _Now(ctrl: ctrl, flow: _flow, onOpen: _openJob);
+        final report = _report;
+        if (report != null) {
+          return ReportView(
+            ctrl: ctrl,
+            runId: report,
+            onBack: () => setState(() => _report = null),
+            backLabel: _tab == 'history' || ctrl.latestFinished ? '끝난 뒤 화면으로 돌아가기' : '자동화 작업으로 돌아가기',
+          );
+        }
+        if (_tab == 'history') {
+          final run = _historyRun;
+          if (run != null) {
+            return ReviewView(
+              ctrl: ctrl,
+              runId: run,
+              header: _header,
+              onOpenJob: (issue) => _openJob(issue, backLabel: '끝난 뒤 화면으로 돌아가기'),
+              onReport: (id) => setState(() => _report = id),
+              trailing: [TextButton(onPressed: () => setState(() => _historyRun = null), child: const Text('기록으로 돌아가기'))],
+            );
+          }
+          return HistoryView(ctrl: ctrl, header: _header, onOpenRun: (id) => setState(() => _historyRun = id));
+        }
+        final latest = ctrl.run?['id'] as String?;
+        if (ctrl.latestFinished && !_board && latest != null) {
+          return ReviewView(
+            ctrl: ctrl,
+            runId: latest,
+            header: _header,
+            onOpenJob: (issue) => _openJob(issue, backLabel: '끝난 뒤 화면으로 돌아가기'),
+            onReport: (id) => setState(() => _report = id),
+            trailing: [
+              OutlinedButton(style: lineButton(context, height: 36), onPressed: () => setState(() => _board = true), child: const Text('진행 화면 보기')),
+            ],
+          );
+        }
+        return _Now(
+          ctrl: ctrl,
+          flow: _flow,
+          onOpen: _openJob,
+          header: _header,
+          onReport: (id) => setState(() => _report = id),
+          onReview: ctrl.latestFinished ? () => setState(() => _board = false) : null,
+        );
       },
     );
   }
 }
 
 class _Now extends StatelessWidget {
-  const _Now({required this.ctrl, required this.flow, required this.onOpen});
+  const _Now({required this.ctrl, required this.flow, required this.onOpen, required this.header, required this.onReport, this.onReview});
 
   final AutomationController ctrl;
   final Animation<double> flow;
   final void Function(Map<String, dynamic>) onOpen;
+  final HeaderBuilder header;
+  final ValueChanged<String> onReport;
+  final VoidCallback? onReview;
 
   @override
   Widget build(BuildContext context) {
@@ -99,65 +166,27 @@ class _Now extends StatelessWidget {
         final wide = size.maxWidth >= 1100;
         final list = _ListView(key: const Key('automation-list'), issues: issues, alive: alive, flow: flow, onOpen: onOpen);
         final board = _BoardView(key: const Key('automation-board'), issues: issues, alive: alive, flow: flow, onOpen: onOpen);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(28, 24, 28, 12),
-              child: Wrap(
-                spacing: 16,
-                runSpacing: 10,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                alignment: WrapAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('자동화 작업', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: c.text)),
-                      if (hasRun)
-                        Text(
-                          '${run['repo'] ?? ''} · ${_runWord(run['status'] as String?, alive)}',
-                          style: TextStyle(fontSize: 13.5, color: c.muted),
-                        ),
-                    ],
-                  ),
-                  Wrap(     // 좁은 화면에서 단추가 넘치지 않고 다음 줄로 내려간다
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(right: 12),
-                        child: FilledButton.icon(
-                          key: const Key('new-direction'),
-                          onPressed: () => unawaited(DirectionStart.open(context, ctrl)),
-                          icon: const Icon(Icons.add, size: 18),
-                          label: const Text('새 방향'),
-                        ),
-                      ),
-                      if (run?['has_report'] == true)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 12),
-                          child: TextButton(
-                            onPressed: () => _showReport(context, ctrl, run!['id'] as String),
-                            child: const Text('실행 보고서'),
-                          ),
-                        ),
-                      SegmentedButton<String>(
-                        showSelectedIcon: false,
-                        segments: const [
-                          ButtonSegment(value: 'a', label: Text('A 목록')),
-                          ButtonSegment(value: 'b', label: Text('B 칸반')),
-                          ButtonSegment(value: 'ab', label: Text('A+B')),
-                        ],
-                        selected: {ctrl.view},
-                        onSelectionChanged: (s) => unawaited(ctrl.setView(s.first)),
-                      ),
-                    ],
-                  ),
-                ],
+        final top = <Widget>[
+            header(hasRun ? '${run['repo'] ?? ''} · ${_runWord(run['status'] as String?, alive)}' : null, [
+              FilledButton.icon(
+                key: const Key('new-direction'),
+                onPressed: () => unawaited(DirectionStart.open(context, ctrl)),
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('새 방향'),
               ),
-            ),
+              if (onReview != null) TextButton(onPressed: onReview, child: const Text('끝난 뒤 화면')),
+              if (run?['has_report'] == true) TextButton(onPressed: () => onReport(run!['id'] as String), child: const Text('실행 보고서')),
+              SegmentedButton<String>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: 'a', label: Text('A 목록')),
+                  ButtonSegment(value: 'b', label: Text('B 칸반')),
+                  ButtonSegment(value: 'ab', label: Text('A+B')),
+                ],
+                selected: {ctrl.view},
+                onSelectionChanged: (s) => unawaited(ctrl.setView(s.first)),
+              ),
+            ]),
             if (ctrl.direction != null) DirectionBar(ctrl: ctrl),
             if (run?['integration'] is Map)
               _IntegrationLine(data: (run!['integration'] as Map).cast<String, dynamic>()),
@@ -165,10 +194,10 @@ class _Now extends StatelessWidget {
               _Banner(color: c.danger, text: '호스트에 연결되지 않았어요. 작업은 따로 돌기 때문에 계속되고 있을 수 있어요. 다시 연결되면 이어서 보여 드려요.'),
             if (dead)
               _Banner(color: c.danger, text: '실행이 멈췄어요. 프로세스가 사라졌어요. 다음 실행을 시작하면 하던 작업을 이어 갑니다.'),
-            Expanded(
-              child: !hasRun
-                  ? _Empty(ctrl: ctrl)
-                  : switch (ctrl.view) {
+        ];
+        final Widget content = !hasRun
+            ? _Empty(ctrl: ctrl)
+            : switch (ctrl.view) {
                       'b' => board,
                       'ab' when wide => Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -180,10 +209,12 @@ class _Now extends StatelessWidget {
                       ),
                       'ab' => ListView(children: [SizedBox(height: 420, child: list), Divider(height: 1, color: c.border), SizedBox(height: 460, child: board)]),
                       _ => list,
-                    },
-            ),
-          ],
-        );
+                    };
+        // 좁은 창에서는 머리 · 방향 띠가 길어져 아래 칸이 모자란다. 그때는 화면 전체를 굴린다
+        if (size.maxWidth < 600) {
+          return ListView(children: [...top, SizedBox(height: size.maxHeight < 520 ? 420 : size.maxHeight - 80, child: content)]);
+        }
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [...top, Expanded(child: content)]);
       },
     );
   }
@@ -195,24 +226,6 @@ class _Now extends StatelessWidget {
     'crashed' => '비정상 종료',
     _ => status ?? '',
   };
-}
-
-Future<void> _showReport(BuildContext context, AutomationController ctrl, String id) async {
-  String text;
-  try {
-    text = await ctrl.reportText(id);
-  } on Object {
-    text = '보고서를 읽지 못했어요.';
-  }
-  if (!context.mounted) return;
-  await showDialog<void>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('실행 보고서'),
-      content: SizedBox(width: 760, child: SingleChildScrollView(child: SelectableText(text))),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('닫기'))],
-    ),
-  );
 }
 
 class _Banner extends StatelessWidget {
@@ -291,7 +304,13 @@ class _IntegrationLine extends StatelessWidget {
   }
 }
 
-List<Map<String, dynamic>> _inState(List<Map<String, dynamic>> issues, List<String> states) => issues.where((e) => states.contains(e['state'])).toList();
+/// 이슈가 들어갈 열. 끝난(합친) 이슈는 옛 호스트가 확인 대기(waiting)로 보내도 끝남이다(11/08 칸반 «끝남 0», «내가 볼 것 43»)
+String columnOf(Map<String, dynamic> issue) {
+  if (issue['status'] == 'done' || issue['state'] == 'done') return 'done';
+  return issue['state'] as String? ?? 'queued';
+}
+
+List<Map<String, dynamic>> _inState(List<Map<String, dynamic>> issues, List<String> states) => issues.where((e) => states.contains(columnOf(e))).toList();
 
 class _ListView extends StatelessWidget {
   const _ListView({super.key, required this.issues, required this.alive, required this.flow, required this.onOpen});
