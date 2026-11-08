@@ -28,9 +28,10 @@ void main() {
     }
   });
 
-  test('총괄 이름표는 번호 대신 방향', () {
-    expect(nameTagText(SeatStatus.working, OfficeRole.chief, null), '일하는 중 · 총괄 방향');
-    expect(nameTagText(SeatStatus.working, OfficeRole.chief, 3), '일하는 중 · 총괄 방향');
+  test('총괄 이름표는 번호 없이 총괄', () {
+    expect(nameTagText(SeatStatus.working, OfficeRole.chief, null), '일하는 중 · 총괄');
+    expect(nameTagText(SeatStatus.working, OfficeRole.chief, 3), '일하는 중 · 총괄');
+    expect(nameTagText(SeatStatus.working, OfficeRole.chief, null).contains('방향'), isFalse);
   });
 
   test('drawNameTag 는 예외 없이 그린다', () {
@@ -96,7 +97,7 @@ void main() {
         },
         standOccupants: {0: 4, 1: 5},
         standTags: {
-          0: const OfficeNameTag('총괄 방향', SeatStatus.working),
+          0: const OfficeNameTag('총괄', SeatStatus.working),
           1: const OfficeNameTag('리뷰 #6', SeatStatus.blocked),
         },
       );

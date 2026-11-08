@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../state/office_model.dart';
+import 'name_tag_painter.dart' show actorName;
 import 'office_text.dart' show officeKickerStyle;
 
 const String _unknown = '미확인';
@@ -27,9 +28,7 @@ class OfficeActorCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final number = seat.number;
     final job = seat.job;
-    final name = role == OfficeRole.chief
-        ? role.label
-        : '${role.label} #${number ?? _unknown}';
+    final name = actorName(role, number, unknown: _unknown);
     final now = seat.now.isEmpty ? _unknown : seat.now;
     final title = seat.title.isEmpty ? _unknown : seat.title;
     final canOpen = number != null && job != null && onOpenHistory != null;

@@ -11,6 +11,7 @@ import 'package:agent_desktop/state/office_controller.dart';
 import 'package:agent_desktop/state/office_model.dart';
 import 'package:agent_desktop/ui/office/iso.dart';
 import 'package:agent_desktop/ui/office/office_actor_card.dart';
+import 'package:agent_desktop/ui/office/name_tag_painter.dart';
 import 'package:agent_desktop/ui/office/office_page.dart';
 import 'package:agent_desktop/ui/office/office_painter.dart';
 import 'package:agent_desktop/ui/theme.dart';
@@ -185,6 +186,30 @@ void main() {
       (tester.getCenter(find.text('이슈')).dy - tester.getCenter(find.text('제목 5')).dy).abs(),
       lessThan(8),
     );
+  });
+
+  testWidgets('카드 제목과 이름표 이름 부분이 같다', (tester) async {
+    for (final c in [
+      (OfficeRole.chief, null),
+      (OfficeRole.worker, 5),
+      (OfficeRole.reviewer, 7),
+    ]) {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: OfficeActorCard(
+            seat: Seat(title: '가', number: c.$2, status: SeatStatus.working),
+            role: c.$1,
+          ),
+        ),
+      ));
+      final tag = nameTagText(SeatStatus.working, c.$1, c.$2);
+      final name = tag.substring('${SeatStatus.working.label} · '.length);
+      expect(name, actorName(c.$1, c.$2));
+      expect(
+        find.byWidgetPredicate((w) => w is Text && w.data == name && w.style?.fontSize == 20),
+        findsOneWidget,
+      );
+    }
   });
 
   testWidgets('총괄 카드 이름', (tester) async {
