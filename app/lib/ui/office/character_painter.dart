@@ -134,3 +134,17 @@ Offset nameTagAnchor(Offset seat) {
   final b = iso(seat.dx, seat.dy, 0.34);
   return Offset(b.dx.roundToDouble(), b.dy.roundToDouble() - 42);
 }
+
+/// 앉은 사람의 머리 · 몸을 합친 사각형.
+Rect seatedCharacterRect(Offset seat) {
+  final b = iso(seat.dx, seat.dy, 0.34);
+  final cx = b.dx.roundToDouble(), by = b.dy.roundToDouble();
+  return Rect.fromLTRB(cx - 9, by - 38, cx + 9, by);
+}
+
+/// 선 사람의 머리 · 몸을 합친 사각형(발이 아래 끝).
+Rect standingCharacterRect(Offset spot) {
+  final f = iso(spot.dx, spot.dy);
+  final cx = f.dx.roundToDouble(), fy = f.dy.roundToDouble();
+  return Rect.fromLTRB(cx - 9, fy - 48, cx + 9, fy);
+}

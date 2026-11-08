@@ -96,6 +96,51 @@ class OfficeRoomPainter extends CustomPainter {
         StandingCharacter(scene.standSpots[e.key], e.value),
   ]);
 
+  late final List<OfficeNameTag> _tagEntries = [
+    for (final e in tags.entries)
+      if (e.key >= 0 && e.key < scene.desks.length) e.value,
+    for (final e in standTags.entries)
+      if (e.key >= 0 && e.key < scene.standSpots.length) e.value,
+  ];
+  late final List<double> _tagDepths = [
+    for (final e in tags.entries)
+      if (e.key >= 0 && e.key < scene.desks.length) SeatedCharacter(scene.desks[e.key], 0).depth,
+    for (final e in standTags.entries)
+      if (e.key >= 0 && e.key < scene.standSpots.length)
+        StandingCharacter(scene.standSpots[e.key], 0).depth,
+  ];
+
+  /// 시험용: 자리 잡은 이름표(tags 다음 standTags 순서).
+  @visibleForTesting
+  late final List<NameTagPlacement> nameTagLayout = () {
+    final inputs = <NameTagInput>[];
+    final others = <Rect>[];
+    var t = 0;
+    for (final e in tags.entries) {
+      if (e.key < 0 || e.key >= scene.desks.length) continue;
+      inputs.add(NameTagInput(_tagEntries[t].text, _tagEntries[t].status, _tagDepths[t],
+          seatedCharacterRect(scene.desks[e.key].seat)));
+      t++;
+    }
+    for (final e in standTags.entries) {
+      if (e.key < 0 || e.key >= scene.standSpots.length) continue;
+      inputs.add(NameTagInput(_tagEntries[t].text, _tagEntries[t].status, _tagDepths[t],
+          standingCharacterRect(scene.standSpots[e.key])));
+      t++;
+    }
+    for (final k in occupants.keys) {
+      if (k >= 0 && k < scene.desks.length && !tags.containsKey(k)) {
+        others.add(seatedCharacterRect(scene.desks[k].seat));
+      }
+    }
+    for (final k in standOccupants.keys) {
+      if (k >= 0 && k < scene.standSpots.length && !standTags.containsKey(k)) {
+        others.add(standingCharacterRect(scene.standSpots[k]));
+      }
+    }
+    return layoutNameTags(inputs, otherBodies: others);
+  }();
+
   @override
   void paint(Canvas canvas, Size size) {
     final left = iso(0, plan.d).dx;
@@ -124,15 +169,14 @@ class OfficeRoomPainter extends CustomPainter {
     }
     onLayer?.call('furniture');
     onLayer?.call('nameTags');
-    for (final e in tags.entries) {
-      if (e.key < 0 || e.key >= scene.desks.length) continue;
-      drawNameTag(canvas, nameTagAnchor(scene.desks[e.key].seat), e.value.text, e.value.status,
-          palette);
+    final lay = nameTagLayout;
+    final idx = List<int>.generate(lay.length, (i) => i)
+      ..sort((a, b) => _tagDepths[a].compareTo(_tagDepths[b]));
+    for (final i in idx) {
+      paintStatusCircle(canvas, lay[i].circle, _tagEntries[i].status);
     }
-    for (final e in standTags.entries) {
-      if (e.key < 0 || e.key >= scene.standSpots.length) continue;
-      drawNameTag(canvas, nameTagAnchor(scene.standSpots[e.key]), e.value.text,
-          e.value.status, palette);
+    for (final i in idx) {
+      paintNameTag(canvas, lay[i], _tagEntries[i].text, _tagEntries[i].status);
     }
     canvas.restore();
   }
