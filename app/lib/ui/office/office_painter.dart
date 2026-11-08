@@ -333,7 +333,29 @@ class OfficeRoomPainter extends CustomPainter {
       isoPoly(c, [P(0, ps.y, 0.95), P(0, ps.y + 0.9, 0.95), P(0, ps.y + 0.9, 1.95), P(0, ps.y, 1.95)],
           ps.color);
       onWall(c, WallSide.x0, ps.y + 0.45, 1.4, (cv) {
-        _text(cv, ps.text, 8, FontWeight.w800, const Color(0xFFFFFFFF), center: true);
+        const white = Color(0xFFFFFFFF);
+        if (!ps.check) {
+          _text(cv, ps.text, 8, FontWeight.w800, white, center: true);
+          return;
+        }
+        // 체크 표시는 글꼴 없이 꺾인 선으로 그린다.
+        final tp = officeTextPainter(ps.text, 8, FontWeight.w800, white);
+        const cw = 7.0, gap = 2.5;
+        final total = tp.width + gap + cw;
+        final base = tp.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+        tp.paint(cv, Offset(-total / 2, -base));
+        final x0 = -total / 2 + tp.width + gap;
+        cv.drawPath(
+            Path()
+              ..moveTo(x0, -3.2)
+              ..lineTo(x0 + 2.4, -0.6)
+              ..lineTo(x0 + cw, -6.2),
+            Paint()
+              ..color = white
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.6
+              ..strokeCap = StrokeCap.round
+              ..strokeJoin = StrokeJoin.round);
       });
     }
     _clock(c);

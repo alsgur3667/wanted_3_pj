@@ -101,7 +101,9 @@ void main() {
     await openHome(tester, host);
     await tester.tap(find.text('사무실'));
     await tester.pumpAndSettle();
-    expect(find.text('자동화 사무실'), findsOneWidget);
+    expect(find.text('프로젝트 관측'), findsOneWidget);
+    final kicker = tester.widget<Text>(find.byKey(const Key('office-scene-kicker')));
+    expect(kicker.style!.letterSpacing, greaterThan(0));
     expect(find.text('팀이 움직이는 공간'), findsOneWidget);
     expect(find.text('관측 전용 · 이동은 연출'), findsOneWidget);
     expect(

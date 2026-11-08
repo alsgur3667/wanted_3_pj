@@ -12,7 +12,8 @@ class OfficePoster {
   final double y;
   final String text;
   final Color color;
-  const OfficePoster(this.y, this.text, this.color);
+  final bool check;
+  const OfficePoster(this.y, this.text, this.color, {this.check = false});
 }
 
 /// 방 크기와 벽 장식 자리. 일하는 사람이 0–2명일 때의 원본 기본값.
@@ -40,7 +41,7 @@ class OfficeRoomPlan {
       ow, 7.2, 5.2, 9.9, d, windows,
       const [
         OfficePoster(2.2, 'SHIP IT', Color(0xFFC96442)),
-        OfficePoster(4.6, 'TESTS ✓', Color(0xFF10A37F)),
+        OfficePoster(4.6, 'TESTS', Color(0xFF10A37F), check: true),
       ],
       d - 1.2,
     );
