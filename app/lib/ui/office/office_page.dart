@@ -8,6 +8,7 @@ import '../../state/seat_assignment.dart';
 import '../theme.dart';
 import 'name_tag_painter.dart';
 import 'office_actor_card.dart';
+import 'office_b_bottom.dart';
 import 'office_b_top.dart';
 import 'office_header_bar.dart';
 import 'office_painter.dart';
@@ -90,6 +91,14 @@ class _OfficePageState extends State<OfficePage> {
                                       ctrl: ctrl,
                                       onOpenIssue: widget.onOpenIssue,
                                     ),
+                                  ),
+                                  // 칩 줄과 안내 문구는 다른 작업이 넣는다. 그 아래에 오도록 자리만 맞춘다
+                                  const SizedBox(height: 16),
+                                  OfficeOpsPanel(ctrl: ctrl),
+                                  const SizedBox(height: 16),
+                                  OfficeHistoryPanel(
+                                    ctrl: ctrl,
+                                    onOpenIssue: widget.onOpenIssue,
                                   ),
                                 ],
                               ),
