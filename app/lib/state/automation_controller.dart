@@ -267,6 +267,12 @@ class AutomationController extends ChangeNotifier {
 
   Future<List<int>> shot(String jobId, int attempt, String name) => client.automationShot(jobId, attempt, name);
 
+  Future<Map<String, dynamic>> judge(String jobId) => client.automationJudge(jobId);
+
+  Future<Map<String, dynamic>> judgeDecide(String jobId, String decision) => client.automationJudgeDecide(jobId, decision);
+
+  Future<List<int>> jobImage(String jobId, String kind, String name) => client.automationJobImage(jobId, kind, name);
+
   void _notify() {
     if (!_disposed) notifyListeners();
   }

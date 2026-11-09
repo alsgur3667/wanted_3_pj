@@ -9,6 +9,7 @@ import 'direction_start.dart';
 import 'header.dart';
 import 'history_view.dart';
 import 'job_detail.dart';
+import 'judge_view.dart';
 import 'marks.dart';
 import 'review_view.dart';
 import 'stage_bar.dart';
@@ -43,6 +44,7 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
   String? _historyRun;     // 기록 탭에서 고른 실행의 끝난 뒤 화면
   String? _report;         // 보고서를 연 실행
   bool _board = false;     // 끝난 실행에서도 진행 화면을 고르면
+  String? _judge;          // 판단 화면을 연 작업(11/09)
 
   @override
   void initState() {
@@ -59,6 +61,7 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
     _report = null;
     _historyRun = null;
     _board = false;
+    _judge = null;
     if (hadJob) scheduleMicrotask(widget.ctrl.closeJob);
   }
 
@@ -86,6 +89,22 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
     unawaited(widget.ctrl.openJob(issue['job'] as String));
   }
 
+  void _openJudge(Map<String, dynamic> issue) {
+    final job = issue['job'] as String?;
+    if (job != null) setState(() => _judge = job);
+  }
+
+  /// 전환 카드의 이슈 칩(번호)에서 그 이슈의 작업을 찾아 판단 화면을 연다
+  void _judgeNumber(int number) {
+    final issues = ((widget.ctrl.run?['issues'] as List?) ?? const []).cast<Map<String, dynamic>>();
+    final found = issues.where((i) => i['number'] == number && i['job'] != null).firstOrNull;
+    if (found != null) {
+      _openJudge(found);
+    } else {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text('#$number 의 작업 기록을 찾지 못했어요')));
+    }
+  }
+
   void _closeJob() {
     setState(() => _job = null);
     widget.ctrl.closeJob();
@@ -108,6 +127,10 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
         if (job != null) {
           return JobDetail(ctrl: ctrl, number: job.number, title: job.title, onBack: _closeJob, backLabel: job.backLabel);
         }
+        final judge = _judge;
+        if (judge != null) {
+          return JudgeView(ctrl: ctrl, jobId: judge, onBack: () => setState(() => _judge = null), backLabel: '돌아가기');
+        }
         final report = _report;
         if (report != null) {
           return ReportView(
@@ -127,6 +150,7 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
               onOpenJob: (issue) => _openJob(issue, backLabel: '끝난 뒤 화면으로 돌아가기'),
               onReport: (id) => setState(() => _report = id),
               onOpenRun: (id) => setState(() => _historyRun = id),
+              onJudge: _openJudge,
               trailing: [TextButton(onPressed: () => setState(() => _historyRun = null), child: const Text('기록으로 돌아가기'))],
             );
           }
@@ -144,6 +168,7 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
               _tab = 'history';
               _historyRun = id;
             }),
+            onJudge: _openJudge,
             trailing: [
               OutlinedButton(style: lineButton(context, height: 36), onPressed: () => setState(() => _board = true), child: const Text('진행 화면 보기')),
             ],
@@ -156,6 +181,7 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
           header: _header,
           onReport: (id) => setState(() => _report = id),
           onReview: ctrl.latestFinished ? () => setState(() => _board = false) : null,
+          onJudge: _judgeNumber,
         );
       },
     );
@@ -163,7 +189,7 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
 }
 
 class _Now extends StatelessWidget {
-  const _Now({required this.ctrl, required this.flow, required this.onOpen, required this.header, required this.onReport, this.onReview});
+  const _Now({required this.ctrl, required this.flow, required this.onOpen, required this.header, required this.onReport, this.onReview, this.onJudge});
 
   final AutomationController ctrl;
   final Animation<double> flow;
@@ -171,6 +197,7 @@ class _Now extends StatelessWidget {
   final HeaderBuilder header;
   final ValueChanged<String> onReport;
   final VoidCallback? onReview;
+  final ValueChanged<int>? onJudge;
 
   @override
   Widget build(BuildContext context) {
@@ -206,7 +233,7 @@ class _Now extends StatelessWidget {
                 onSelectionChanged: (s) => unawaited(ctrl.setView(s.first)),
               ),
             ]),
-            if (ctrl.direction != null) DirectionBar(ctrl: ctrl),
+            if (ctrl.direction != null) DirectionBar(ctrl: ctrl, onJudge: onJudge),
             if (run?['integration'] is Map)
               _IntegrationLine(data: (run!['integration'] as Map).cast<String, dynamic>()),
             if (ctrl.disconnected)

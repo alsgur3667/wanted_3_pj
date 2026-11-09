@@ -122,6 +122,20 @@ class HostClient {
     return r.bodyBytes;
   }
 
+  /// 포기 작업 판단 자료(11/09 설계 «사람 판단 화면»)
+  Future<Map<String, dynamic>> automationJudge(String id) async =>
+      await _json(_http.get(_u('/automation/jobs/$id/judge'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+
+  /// merge(그 묶음 브랜치로 PR 열기) · discard(작업 브랜치 지우기)
+  Future<Map<String, dynamic>> automationJudgeDecide(String id, String decision) => _post('/automation/jobs/$id/judge', {'decision': decision});
+
+  /// 판단 화면 그림. kind 는 ref(원본) · shot(마지막 촬영) · before(이슈 전)
+  Future<List<int>> automationJobImage(String id, String kind, String name) async {
+    final r = await _http.get(_u('/automation/jobs/$id/images/$kind/${Uri.encodeComponent(name)}'), headers: _headers).timeout(readTimeout);
+    if (r.statusCode >= 400) throw HostException('그림을 읽지 못했다', r.statusCode);
+    return r.bodyBytes;
+  }
+
   Future<String> automationView() async =>
       (await _json(_http.get(_u('/automation/view'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>)['view'] as String;
 

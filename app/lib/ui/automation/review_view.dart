@@ -21,6 +21,7 @@ class ReviewView extends StatefulWidget {
     required this.onReport,
     required this.trailing,
     this.onOpenRun,
+    this.onJudge,
   });
 
   final AutomationController ctrl;
@@ -31,6 +32,8 @@ class ReviewView extends StatefulWidget {
   final List<Widget> trailing;
   /// 방향의 다른 덩어리 실행을 연다(«덩어리별 결과»의 «이 덩어리 보기»)
   final ValueChanged<String>? onOpenRun;
+  /// 포기 · 막힘 이슈를 사람이 판단하는 화면을 연다(11/09)
+  final void Function(Map<String, dynamic> issue)? onJudge;
 
   @override
   State<ReviewView> createState() => _ReviewViewState();
@@ -311,6 +314,8 @@ class _ReviewViewState extends State<ReviewView> {
       title: '#${i['number']} ${i['title'] ?? ''}',
       meta: meta,
       actions: [
+        if (job != null && widget.onJudge != null && i['state'] != 'skipped')
+          LinkText('판단하기', key: Key('judge-${i['number']}'), onTap: () => widget.onJudge!(i)),
         if (job != null) LinkText('로그', key: Key('log-${i['number']}'), onTap: () => widget.onOpenJob(i)),
         if (job != null)
           OutlinedButton(

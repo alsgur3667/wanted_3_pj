@@ -103,6 +103,7 @@ class _Body extends StatelessWidget {
       ('이슈당 평균 시간', t['avg_issue_sec'] == null ? '기록 없음' : minutes(t['avg_issue_sec'] as num)),
       ('이슈당 평균 토큰', tokens == null ? '기록 없음' : grouped(tokens)),
       ('거짓 완료', '${t['false_done'] ?? 0}'),
+      ('사람이 합친 포기', '${t['human_merged'] ?? 0}건'),     // 11/09: 판정이 너무 엄했던 건수
     ];
     return LayoutBuilder(
       builder: (context, size) {

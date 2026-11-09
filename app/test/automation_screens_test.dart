@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -286,11 +288,109 @@ void main() {
     });
   });
 
+  group('사람 판단', () {
+    // 11/09 실시험 3: 사람 눈엔 허용 범위일 수 있는 작업이 포기됐는데 앱에서 원본과 나란히 보고 정할 곳이 없었다(사용자)
+    final png = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==');
+
+    Map<String, dynamic> judgeData({bool can = true}) => {
+          'job': 'job-24', 'number': 24, 'title': '실사 그래픽', 'status': 'gave_up', 'run': 'r1', 'branch': 'job/job-24', 'target': 'auto/r1',
+          'compare_url': 'https://github.com/me/repo/compare/auto/r1...job/job-24',
+          'refs': ['orig.png'], 'attempt': 3, 'shots': ['office.png'], 'before': <String>[],
+          'reasons': [{'step': 'look', 'label': '화면 대조', 'attempt': 3, 'note': '화면 대조 지적: FIX\n고양이 자세가 원본과 다르다'}],
+          'files': ['app/lib/cat.dart'], 'decision': null, 'can_decide': can, 'why_not': can ? '' : '방향이 끝난 뒤에 합칠 수 있어요', 'skipped_after': [21],
+        };
+
+    FakeAutomation withJudge({bool can = true}) {
+      final f = finished();
+      f.judges['job-24'] = judgeData(can: can);
+      f.imageBytes['job-24/ref/orig.png'] = png;
+      f.imageBytes['job-24/shot/office.png'] = png;
+      return f;
+    }
+
+    testWidgets('포기 줄에서 판단하기를 누르면 원본과 촬영을 나란히 보인다', (tester) async {
+      await open(tester, withJudge());
+      await tester.tap(find.byKey(const Key('judge-24')));
+      await settle(tester);
+      expect(find.byKey(const Key('judge-view')), findsOneWidget);
+      expect(find.byKey(const Key('judge-ref-orig.png')), findsOneWidget);
+      expect(find.byKey(const Key('judge-shot-office.png')), findsOneWidget);
+      expect(find.textContaining('화면 대조 · 시도 3'), findsOneWidget);
+      expect(find.text('app/lib/cat.dart'), findsOneWidget);
+      expect(find.text('GitHub 에서 비교 보기'), findsOneWidget);
+      expect(find.textContaining('이 이슈를 기다리다 건너뛴 이슈: #21'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('이대로 합치기는 확인을 받고 보낸다', (tester) async {
+      final f = withJudge()..postReply = {'decision': 'merge', 'pr': 'https://github.com/me/repo/pull/99'};
+      await open(tester, f);
+      await tester.tap(find.byKey(const Key('judge-24')));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('judge-merge')));
+      await tester.pump();
+      expect(find.textContaining('PR 을 열까요?'), findsOneWidget);
+      await tester.tap(find.text('PR 열기'));
+      await settle(tester);
+      expect(f.posted.last, {'path': '/automation/jobs/job-24/judge', 'body': {'decision': 'merge'}});
+      await settle(tester);
+      await tester.dragUntilVisible(find.textContaining('pull/99'), find.byType(ListView).last, const Offset(0, -300));
+      expect(find.textContaining('pull/99'), findsOneWidget);
+    });
+
+    testWidgets('버리기도 확인을 받고 보낸다', (tester) async {
+      final f = withJudge()..postReply = {'decision': 'discard', 'pr': null};
+      await open(tester, f);
+      await tester.tap(find.byKey(const Key('judge-24')));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('judge-discard')));
+      await tester.pump();
+      expect(find.textContaining('브랜치를 지울까요?'), findsOneWidget);
+      await tester.tap(find.text('지우기'));
+      await settle(tester);
+      expect(f.posted.last['body'], {'decision': 'discard'});
+    });
+
+    testWidgets('결정할 수 없으면 단추 대신 이유를 보인다', (tester) async {
+      await open(tester, withJudge(can: false));
+      await tester.tap(find.byKey(const Key('judge-24')));
+      await settle(tester);
+      expect(find.text('방향이 끝난 뒤에 합칠 수 있어요'), findsOneWidget);
+      expect(find.byKey(const Key('judge-merge')), findsNothing);
+      expect(find.byKey(const Key('judge-discard')), findsNothing);
+    });
+
+    testWidgets('카드의 이슈 칩에서 판단 화면으로 간다', (tester) async {
+      final f = withJudge()
+        ..summary = {'running': 0, 'waiting': 1, 'latest': 'r1'}
+        ..run = {
+          'id': 'r1', 'repo': 'me/repo', 'status': 'running', 'alive': false,
+          'issues': [{...row(24, 'waiting', status: 'gave_up', title: '실사 그래픽'), 'job': 'job-24'}],
+        }
+        ..direction = {
+          'id': 'd1', 'text': '사무실', 'status': 'waiting', 'alive': 'dead', 'current': 1, 'chunks': [], 'issues': [], 'notices': [],
+          'wait': {'kind': 'switch', 'chunk': 1, 'ask': '정해 주세요', 'issues': [{'number': 24, 'name': '실사 그래픽'}]},
+        };
+      await open(tester, f);
+      await tester.tap(find.byKey(const Key('judge-24')).first);
+      await settle(tester);
+      expect(find.byKey(const Key('judge-view')), findsOneWidget);
+    });
+
+    testWidgets('좁은 창에서도 판단 화면이 넘치지 않는다', (tester) async {
+      await open(tester, withJudge(), size: const Size(390, 900));
+      await tester.tap(find.byKey(const Key('judge-24')));
+      await settle(tester);
+      expect(find.byKey(const Key('judge-view')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('기록 탭', () {
     FakeAutomation withHistory() => finished()
       ..history = {
         'repos': ['me/repo', 'me/other'],
-        'totals': {'merged': 8, 'tried': 8, 'first_try': 6, 'false_done': 0, 'avg_issue_sec': 840, 'avg_issue_tokens': null},
+        'totals': {'merged': 8, 'tried': 8, 'first_try': 6, 'false_done': 0, 'avg_issue_sec': 840, 'avg_issue_tokens': null, 'human_merged': 2},
         'problems': [
           {'kind': 'qa_test', 'count': 9},
           {'kind': 'denied', 'count': 6},
@@ -328,6 +428,8 @@ void main() {
       expect(find.text('11-08 18:25'), findsOneWidget);
       expect(find.textContaining('배치 저장 API'), findsOneWidget);
       expect(find.text('합친 이슈 없음'), findsOneWidget);
+      expect(find.text('사람이 합친 포기'), findsOneWidget);     // 11/09: 판정이 너무 엄했던 건수
+      expect(find.text('2건'), findsOneWidget);
     });
 
     testWidgets('처음에는 최근 30일을 읽고 거르기를 바꾸면 다시 읽는다', (tester) async {

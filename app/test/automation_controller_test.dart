@@ -44,6 +44,10 @@ class FakeAutomation {
   final Map<String, String> reports = {};
   final Map<String, Map<String, dynamic>> shots = {};
   final Map<String, List<int>> shotBytes = {};
+  // 사람 판단(11/09)
+  final Map<String, Map<String, dynamic>> judges = {};
+  final Map<String, List<int>> imageBytes = {};
+  Map<String, dynamic>? direction;
   final List<Map<String, dynamic>> posted = [];
   int postStatus = 200;
   String postDetail = '';
@@ -60,7 +64,18 @@ class FakeAutomation {
     if (hold != null) await hold.future;
     if (status != 200) return http.Response('{}', status);
     final path = r.url.path;
-    if (r.method == 'POST' && (path.endsWith('/merge') || path.endsWith('/retry') || path.endsWith('/misjudged'))) {
+    if (path.contains('/images/')) {
+      final parts = path.split('/');     // /automation/jobs/<job>/images/<kind>/<이름>
+      final bytes = imageBytes['${parts[3]}/${parts[5]}/${Uri.decodeComponent(parts[6])}'];
+      return bytes == null ? http.Response('{}', 404) : http.Response.bytes(bytes, 200, headers: {'content-type': 'image/png'});
+    }
+    if (path == '/automation/directions') return _reply(direction == null ? [] : [{'id': direction!['id']}]);
+    if (path.startsWith('/automation/directions/') && direction != null) return _reply(direction);
+    if (r.method == 'GET' && path.endsWith('/judge')) {
+      final found = judges[path.split('/')[3]];
+      return found == null ? _reply({'detail': '기록이 없다'}, 404) : _reply(found);
+    }
+    if (r.method == 'POST' && (path.endsWith('/merge') || path.endsWith('/retry') || path.endsWith('/misjudged') || path.endsWith('/judge'))) {
       posted.add({'path': path, 'body': jsonDecode(r.body)});
       if (postStatus != 200) return _reply({'detail': postDetail}, postStatus);
       if (path.endsWith('/misjudged')) {
