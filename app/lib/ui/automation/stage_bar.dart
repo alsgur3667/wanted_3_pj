@@ -16,7 +16,7 @@ const stageLabels = {
 
 const _stageOf = {'arbitrate': 'qa', 'prepare': 'design'};
 
-const _extraLabels = {'arbitrate': '판정', 'prepare': '준비', 'integrate': '합치기'};   // 막대 칸이 아닌 단계. 합치기는 통합 브랜치를 쓰는 실행에서만 칸이 된다
+const _extraLabels = {'arbitrate': '판정', 'prepare': '준비', 'integrate': '합치기', 'give_up': '포기', 'decision': '사람 결정'};   // 막대 칸이 아닌 단계. 합치기는 통합 브랜치를 쓰는 실행에서만 칸이 된다
 
 String stageLabel(String? step) => _extraLabels[step] ?? stageLabels[step] ?? step ?? '';
 

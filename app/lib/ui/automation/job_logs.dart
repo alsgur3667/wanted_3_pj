@@ -578,6 +578,22 @@ String readableLine(String line) {
     return s.length > 300 ? '${s.substring(0, 300)}…' : s;
   }
 
+  // 11/09 실시험 3 #108: 도구 결과의 그림이 base64 글자로 찍혀 원문 칸을 덮었다
+  String result(Object? v) {
+    if (v is! List) return cut(v);
+    return cut([
+      for (final part in v)
+        if (part is Map && part['type'] == 'image') '[그림]' else if (part is Map && part['type'] == 'text') '${part['text']}' else jsonEncode(part),
+    ].join(' '));
+  }
+
+  if (type == 'rate_limit_event') {
+    final info = row['rate_limit_info'];
+    final window = {'five_hour': '5시간 창', 'seven_day': '7일 창'}[info is Map ? info['rateLimitType'] : null] ?? '사용 창';
+    final used = info is Map && info['utilization'] is num ? ' ${((info['utilization'] as num) * 100).round()}% 사용' : '';
+    final status = info is Map && info['status'] != 'allowed' ? ' · ${info['status']}' : '';
+    return '사용 한도: $window$used$status';
+  }
   if (content is List) {
     final parts = <String>[];
     for (final c in content) {
@@ -588,7 +604,7 @@ String readableLine(String line) {
         case 'tool_use':
           parts.add('도구 ${c['name']}: ${cut(c['input'])}');
         case 'tool_result':
-          parts.add('결과: ${cut(c['content'])}');
+          parts.add('결과: ${result(c['content'])}');
         case 'thinking':
           parts.add('생각 중');
       }
@@ -597,5 +613,5 @@ String readableLine(String line) {
   }
   if (type == 'system') return '시스템: ${row['subtype'] ?? ''}';
   if (type == 'result') return '끝: ${row['subtype'] ?? ''}';
-  return line;
+  return cut(line);
 }

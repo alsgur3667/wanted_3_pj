@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:agent_desktop/api/host_client.dart';
 import 'package:agent_desktop/state/chat_controller.dart';
+import 'package:agent_desktop/ui/automation/automation_page.dart';
 import 'package:agent_desktop/ui/home_page.dart';
 import 'package:agent_desktop/ui/settings_page.dart';
 import 'package:agent_desktop/ui/theme.dart';
@@ -294,6 +295,18 @@ void main() {
       await login(tester, {'running': 0, 'waiting': 0, 'latest': null});
       expect(find.text('자동화 작업'), findsOneWidget);
       expect(find.byKey(const Key('automation-home-card')), findsNothing);
+    });
+
+    testWidgets('자동화 작업 화면에서 메뉴를 다시 누르면 맨 위 화면으로 돌아간다', (tester) async {
+      // 11/09: 이슈 상세에서 왼쪽 «자동화 작업»을 눌러도 상세가 그대로 남았다
+      final ctrl = await login(tester, {'running': 0, 'waiting': 0, 'latest': null});
+      await tester.tap(find.text('자동화 작업'));
+      await tester.pump();
+      final first = tester.widget<AutomationPage>(find.byType(AutomationPage)).reopened;
+      await tester.tap(find.text('자동화 작업').first);
+      await tester.pump();
+      expect(ctrl.view, Screen.automation);
+      expect(tester.widget<AutomationPage>(find.byType(AutomationPage)).reopened, first + 1);
     });
 
     testWidgets('메뉴가 홈 바로 다음에 있다', (tester) async {

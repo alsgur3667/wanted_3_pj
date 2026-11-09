@@ -287,7 +287,11 @@ class ChatController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 이미 연 화면의 메뉴를 다시 누른 횟수. 화면이 이 값을 키로 써서 상세 · 보고서에서 맨 위 화면으로 돌아간다(11/09)
+  int reopened = 0;
+
   void show(Screen next) {
+    if (next == view) reopened++;
     view = next;
     notifyListeners();
   }

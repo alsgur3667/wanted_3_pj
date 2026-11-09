@@ -18,9 +18,11 @@ const startCommand = 'python -m agent_host.jobs auto --repo <저장소 폴더> -
 /// 자동화 작업 화면. «지금» 탭은 도는 실행(진행 화면)이나 끝난 실행(끝난 뒤 화면)을, «기록» 탭은 지난 실행과 추세를 보인다.
 /// 기록을 읽어 그리기만 하고, 사람의 동작(병합 · 다시 시도 · 오판 표시)은 호스트에 맡긴다.
 class AutomationPage extends StatefulWidget {
-  const AutomationPage({super.key, required this.ctrl});
+  const AutomationPage({super.key, required this.ctrl, this.reopened = 0});
 
   final AutomationController ctrl;
+  /// 왼쪽 메뉴를 다시 누른 횟수. 바뀌면 이슈 상세 · 보고서 · 고른 실행을 닫고 탭의 맨 위 화면으로 돌아간다(11/09)
+  final int reopened;
 
   @override
   State<AutomationPage> createState() => _AutomationPageState();
@@ -46,6 +48,18 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
   void initState() {
     super.initState();
     unawaited(widget.ctrl.open());
+  }
+
+  @override
+  void didUpdateWidget(AutomationPage old) {
+    super.didUpdateWidget(old);
+    if (old.reopened == widget.reopened) return;
+    final hadJob = _job != null;
+    _job = null;     // 바로 뒤에 build 가 돈다. 빌드 중에 알림을 보내지 않도록 컨트롤러 정리는 다음 틱에 한다
+    _report = null;
+    _historyRun = null;
+    _board = false;
+    if (hadJob) scheduleMicrotask(widget.ctrl.closeJob);
   }
 
   @override
@@ -112,6 +126,7 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
               header: _header,
               onOpenJob: (issue) => _openJob(issue, backLabel: '끝난 뒤 화면으로 돌아가기'),
               onReport: (id) => setState(() => _report = id),
+              onOpenRun: (id) => setState(() => _historyRun = id),
               trailing: [TextButton(onPressed: () => setState(() => _historyRun = null), child: const Text('기록으로 돌아가기'))],
             );
           }
@@ -125,6 +140,10 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
             header: _header,
             onOpenJob: (issue) => _openJob(issue, backLabel: '끝난 뒤 화면으로 돌아가기'),
             onReport: (id) => setState(() => _report = id),
+            onOpenRun: (id) => setState(() {
+              _tab = 'history';
+              _historyRun = id;
+            }),
             trailing: [
               OutlinedButton(style: lineButton(context, height: 36), onPressed: () => setState(() => _board = true), child: const Text('진행 화면 보기')),
             ],

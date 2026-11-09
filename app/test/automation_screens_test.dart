@@ -251,6 +251,26 @@ void main() {
       expect(find.byKey(const Key('review-view')), findsOneWidget);
     });
 
+    testWidgets('메뉴를 다시 누르면 이슈 상세를 닫고 맨 위 화면으로 돌아간다', (tester) async {
+      // 11/09: 이슈 상세에서 왼쪽 «자동화 작업»을 눌러도 상세가 그대로 남았다
+      final f = finished();
+      final c = await open(tester, f);
+      await tester.tap(find.byKey(const Key('log-24')));
+      await settle(tester);
+      expect(find.byType(JobDetail), findsOneWidget);
+      await tester.pumpWidget(MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: MediaQuery(
+          data: const MediaQueryData(size: Size(1400, 900), disableAnimations: true),
+          child: Scaffold(body: AutomationPage(ctrl: c, reopened: 1)),
+        ),
+      ));
+      await settle(tester);
+      expect(find.byType(JobDetail), findsNothing);
+      expect(find.byKey(const Key('review-view')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('실행 보고서는 마크다운을 그려서 보인다', (tester) async {
       await open(tester, finished());
       await tester.tap(find.text('실행 보고서'));
@@ -321,6 +341,38 @@ void main() {
       expect(f.asked.last, '/automation/history?repo=me%2Fother');
     });
 
+    testWidgets('방향을 열면 덩어리마다 결과가 보이고 다른 덩어리로 옮겨 갈 수 있다', (tester) async {
+      // 11/09 실시험 3: 덩어리 6개 · 18개를 합친 방향을 기록에서 열었더니 마지막 덩어리의 2개만 보였다
+      final f = withHistory();
+      final chunks = [
+        {'n': 1, 'title': '뼈대', 'run': 'r1', 'current': false, 'state': 'ran', 'pr': 'https://github.com/me/repo/pull/4',
+         'merged': [5, 6], 'gave_up': [], 'blocked': [], 'skipped': [9], 'merged_to_main': true},
+        {'n': 2, 'title': '가구', 'run': 'r2', 'current': true, 'state': 'ran', 'pr': pr, 'merged': [7], 'gave_up': [8], 'blocked': [], 'skipped': [],
+         'merged_to_main': false},
+        {'n': 3, 'title': '마무리', 'run': null, 'current': false, 'state': 'left', 'pr': null, 'merged': [], 'gave_up': [], 'blocked': [],
+         'skipped': [], 'merged_to_main': false},
+      ];
+      const direction = {'id': 'd1', 'text': '배치 저장 API', 'status': 'done', 'report': null, 'merged': 3};
+      f.reviews['r2'] = {...review(), 'run': 'r2', 'branch': 'auto/dir-d1', 'chunks': chunks, 'direction': direction};
+      f.reviews['r1'] = {...review(), 'chunks': [for (final c in chunks) {...c, 'current': c['n'] == 1}], 'direction': direction};
+      await open(tester, f);
+      await tester.tap(find.byKey(const Key('tab-history')));
+      await settle(tester);
+      await tester.tap(find.text('11-08 18:25'));
+      await settle(tester);
+      expect(find.byKey(const Key('review-chunks')), findsOneWidget);
+      expect(find.textContaining('덩어리 3개 중 2개를 했고 합친 이슈는 모두 3개입니다'), findsOneWidget);
+      expect(find.text('덩어리 1 · 뼈대'), findsOneWidget);
+      expect(find.textContaining('합침 2 · 건너뜀 1 · main 에 병합함'), findsOneWidget);
+      expect(find.textContaining('합침 1 · 포기 1 · PR 병합 대기'), findsOneWidget);
+      expect(find.textContaining('아직 하지 않음'), findsOneWidget);
+      expect(find.textContaining('덩어리 2 · auto/dir-d1 를 main 으로 보내기'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('chunk-open-1')));
+      await settle(tester);
+      expect(f.asked, contains('/automation/runs/r1/review'));
+      expect(find.textContaining('덩어리 1 · auto/r1 를 main 으로 보내기'), findsOneWidget);
+    });
+
     testWidgets('지난 실행을 누르면 그 실행의 끝난 뒤 화면으로 간다', (tester) async {
       final f = await openHistory(tester);
       await tester.tap(find.text('11-08 18:25'));
@@ -361,6 +413,35 @@ void main() {
       await settle(tester);
       return f;
     }
+
+    testWidgets('진행 기록은 긴 지적을 접고 같은 지적을 되풀이하지 않고 포기를 한국어로 쓴다', (tester) async {
+      // 11/09 실시험 3 #108: 지적 전문이 줄마다 펼쳐지고 다음 구현 줄에 같은 글이 또 나와 한 화면에 두세 줄만 보였다. 포기 줄은 «give_up» 이었다
+      final f = withLogs();
+      final long = ['QA 실패: test_fit', for (var k = 1; k <= 12; k++) '판정 이유 $k번째 줄'].join('\n');
+      f.problemRows = [];
+      f.jobs['job-24'] = {
+        ...f.jobs['job-24']!,
+        'progress': [
+          {'at': '2026-11-06T10:00:40', 'step': 'qa', 'attempt': 1, 'ok': false, 'note': long},
+          {'at': '2026-11-06T10:01:00', 'step': 'implement', 'attempt': 2, 'ok': true, 'note': long},
+          {'at': '2026-11-06T10:09:00', 'step': 'give_up', 'attempt': 3, 'ok': false, 'note': long},
+        ],
+      };
+      await open(tester, f);
+      await tester.tap(find.byKey(const Key('log-24')));
+      await settle(tester);
+      await tester.tap(find.text('진행 기록'));
+      await settle(tester);
+      expect(find.text('give_up'), findsNothing);
+      expect(find.text('포기'), findsOneWidget);
+      expect(find.textContaining('판정 이유 12번째 줄'), findsNothing);     // 접혀 있다
+      expect(find.textContaining('판정 이유 3번째 줄'), findsOneWidget);     // 첫 줄들은 첫 지적에서만 보인다
+      expect(find.text('시도 1 · QA 지적을 받아 다시 고쳤다'), findsOneWidget);
+      expect(find.text('시도 1 · QA 지적과 같다'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('note-more-0')));
+      await settle(tester);
+      expect(find.textContaining('판정 이유 12번째 줄'), findsOneWidget);
+    });
 
     testWidgets('탭이 진행 기록 도구 문제 원문 성능이고 문제가 있으면 문제 탭으로 연다', (tester) async {
       await openLogs(tester);
@@ -497,6 +578,16 @@ void main() {
     expect(readableLine('{"type":"assistant","text":"그대로"}'), '{"type":"assistant","text":"그대로"}');
     expect(readableLine('깨진 줄'), '깨진 줄');
     expect(readableLine('{"type":"user","message":{"content":[{"type":"tool_result","content":"${'가' * 500}"}]}}').length, lessThan(320));
+  });
+
+  test('원문 줄의 그림은 글자 대신 [그림] 으로, 사용 한도 기록은 한 줄 요약으로 쓴다', () {
+    // 11/09 실시험 3 #108: 원문 칸에 그림 base64 글자와 rate_limit_event JSON 이 그대로 찍혀 읽을 수 없었다
+    final image = '{"type":"user","message":{"content":[{"type":"tool_result","content":[{"type":"image","source":{"type":"base64","media_type":"image/png",'
+        '"data":"${'iVBORw0KGgo' * 40}"}},{"type":"text","text":"찍은 그림"}]}]}}';
+    expect(readableLine(image), '결과: [그림] 찍은 그림');
+    expect(readableLine('{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","rateLimitType":"five_hour","utilization":0.8,"resetsAt":1794183000}}'),
+        '사용 한도: 5시간 창 80% 사용');
+    expect(readableLine('{"type":"other_event","blob":"${'x' * 900}"}').length, lessThan(320));     // 모르는 모양도 길면 자른다
   });
 
   test('보고서는 머리와 «## » 절로 나뉘고 코드 블록 안은 나누지 않는다', () {

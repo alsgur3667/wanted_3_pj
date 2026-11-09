@@ -288,6 +288,40 @@ def test_방향은_한_줄로_묶는다(tmp_path, home):
     assert (row["id"], row["text"], row["chunks"], row["issues"], row["merged"], row["pr"], row["open"]) == (d.id, "별을 그린다", 1, 2, 1, PR, "r2")
 
 
+def _two_chunk_direction(tmp_path, home):
+    d = Direction.create(home, tmp_path, "me/repo", "사무실을 옮긴다", {"mode": "direct"}, [], "me")
+    d.data.update(status="done", pr_unit_now="chunk", chunks=[
+        {"n": 1, "title": "뼈대", "run_id": "r1", "pr_url": "https://github.com/me/repo/pull/4", "branch": "auto/r1",
+         "result": {"merged": [5], "gave_up": [], "blocked": [], "skipped": []}},
+        {"n": 2, "title": "가구", "run_id": "r2", "pr_url": PR, "branch": "auto/r2",
+         "result": {"merged": [7], "gave_up": [8], "blocked": [], "skipped": [{"number": 9}]}},
+        {"n": 3, "title": "마무리", "result": None}])
+    d.save()
+    for rid, n in (("r1", 1), ("r2", 2)):
+        path = home / "runs" / rid / "run.json"
+        run = json.loads(path.read_text(encoding="utf-8"))
+        run["direction"] = {"id": d.id, "chunk": n}
+        path.write_text(json.dumps(run), encoding="utf-8")
+    (home / "runs" / "r1" / "merge.json").write_text(json.dumps({"method": "merge", "at": "2026-11-06T11:00:00"}), encoding="utf-8")
+    return d
+
+
+def test_방향의_끝난_뒤_화면은_덩어리마다_결과를_보인다(tmp_path, home):
+    """11/09 실시험 3: 덩어리 6개 · 18개를 합친 방향을 기록에서 열었더니 마지막 덩어리의 2개(#35 · #36)만 보였다."""
+    _two_chunk_direction(tmp_path, home)
+    got = _client(tmp_path).get("/automation/runs/r2/review", headers=H).json()
+    chunks = got["chunks"]
+    assert [(c["n"], c["title"], c["run"], c["current"]) for c in chunks] == [(1, "뼈대", "r1", False), (2, "가구", "r2", True), (3, "마무리", None, False)]
+    assert (chunks[0]["merged"], chunks[0]["pr"], chunks[0]["merged_to_main"]) == ([5], "https://github.com/me/repo/pull/4", True)
+    assert (chunks[1]["merged"], chunks[1]["gave_up"], chunks[1]["skipped"], chunks[1]["merged_to_main"]) == ([7], [8], [9], False)
+    assert chunks[2]["state"] == "left" and chunks[1]["state"] == "ran"
+    assert got["direction"]["merged"] == 2
+
+
+def test_방향이_아닌_실행의_끝난_뒤_화면에는_덩어리가_없다(tmp_path, home):
+    assert _client(tmp_path).get("/automation/runs/r2/review", headers=H).json()["chunks"] == []
+
+
 def test_저장소와_기간으로_거른다(home):
     now = datetime(2026, 11, 6, 12, 0, 0)
     assert [r["id"] for r in view.history(home, repo="me/repo", days=1, now=now)["rows"]] == ["r2"]

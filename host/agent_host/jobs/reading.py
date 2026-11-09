@@ -15,12 +15,18 @@ from agent_host.jobs.records import _pid_alive, _process_started
 SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 TREE_PART = re.compile(r"job-work[\\/]+[^\\/]+[\\/]+tree(?:[\\/]+|$)")
 PR_LINE = re.compile(r"초안 PR: (https?://\S+)")
-STEPS = ("design", "acceptance", "implement", "test", "review", "qa", "integrate", "submit")
+STEPS = ("design", "acceptance", "implement", "test", "review", "look", "qa", "integrate", "submit")
 PRIVATE_STEPS = ("acceptance", "arbitrate")
 PREPARING = "작업 폴더를 준비하는 중"
 MERGING = "통합 브랜치에 합쳐 시험하는 중"
 HIDDEN_NOW = "시험 작성 중(세부는 끝난 뒤 공개)"
 LIMIT_WAIT = "사용 한도가 풀리기를 기다리는 중"
+# 모델 호출이 없는 단계(시험 · 촬영)도 지금 단계로 보이게, 마지막 진행 기록 다음 단계를 짐작한다(11/09 실시험 3 #111)
+_NEXT_OK = {"prepare": "design", "design": "acceptance", "acceptance": "implement", "implement": "test", "test": "review",
+            "review": "look", "look": "qa", "qa": "integrate", "arbitrate": "qa", "integrate": "submit"}
+_NEXT_FAIL = {"qa": "arbitrate"}
+_STEP_NOW = {"test": "프로젝트 시험 돌리는 중", "look": "화면 찍고 기준 그림과 대조하는 중", "qa": "인수 시험 돌리는 중",
+             "implement": "지적을 받아 고치러 가는 중", "integrate": MERGING}
 CUT_CALL = "실행이 끊겨 끝나지 않은 호출"
 TEXT_LIMIT = 2_000_000
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
@@ -127,14 +133,30 @@ def _state(status: str | None, decided: bool, current: dict | None, seen: bool) 
     return "running" if current or seen else "queued"
 
 
+def _guess_current(progress: list[dict]) -> dict | None:
+    """열린 모델 호출이 없을 때 마지막 진행 기록 다음 단계. 보고까지 끝났으면 없다."""
+    last = progress[-1] if progress else None
+    if last is None or any(r.get("step") == "submit" for r in progress):
+        return None
+    step = last.get("step")
+    nxt = _NEXT_OK.get(step) if last.get("ok") is not False else _NEXT_FAIL.get(step, "implement")
+    return {"step": nxt, "started_at": last.get("at"), "guessed": True} if nxt else None
+
+
 def _job_summary(folder: Path) -> dict:
     progress = _rows(folder / "progress.jsonl")
     current = _current(_rows(folder / "spans.jsonl"))
+    guessed = None if current else _guess_current(progress)
     submits = [r.get("note") for r in progress if r.get("step") == "submit"]
     decided = any(r.get("step") == "decision" for r in progress)
     status = submits[-1] if submits else None
-    done_steps = list(dict.fromkeys(r.get("step") for r in progress if r.get("step") in STEPS and (r.get("ok") or r.get("step") == "submit")))
-    return {"status": status, "state": _state(status, decided, current, bool(progress)), "current": current, "now": _now(folder, current), "done_steps": done_steps,
+    # 11/09 실시험 3 #111: 시도 4 인데 시도 2 에서 지난 QA 가 칠해져 있었다. 설계 · 인수 시험(시도 0)과 지금 시도의 단계만 칠한다
+    last_try = max((r.get("attempt") or 0 for r in progress), default=0)
+    done_steps = list(dict.fromkeys(r.get("step") for r in progress if r.get("step") in STEPS and (r.get("ok") or r.get("step") == "submit")
+                                    and ((r.get("attempt") or 0) in (0, last_try) or r.get("step") == "submit")))
+    now = _now(folder, current) if current else (_STEP_NOW.get(guessed["step"], "") if guessed else "")
+    current = current or guessed
+    return {"status": status, "state": _state(status, decided, current, bool(progress)), "current": current, "now": now, "done_steps": done_steps,
             "attempts": max((r.get("attempt") or 0 for r in progress), default=0), "started_at": progress[0].get("at") if progress else None,
             "ended_at": progress[-1].get("at") if submits else None}
 

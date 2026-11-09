@@ -182,12 +182,30 @@ def review(home: Path, run_id: str) -> dict | None:
     run = read_run(home, run_id) or {}
     integration = run.get("integration") if isinstance(run.get("integration"), dict) else {}
     d = target["direction"]
+    chunks = _chunk_rows(home, d, run_id) if d is not None else []
     return {"run": run_id, "repo": shown.get("repo"), "status": shown.get("status"), "alive": shown.get("alive"), "started_at": shown.get("started_at"),
             "ended_at": shown.get("ended_at"), "branch": target["branch"], "pr": target["pr"], "tip": target["tip"], "issues": issues,
             "counts": counts_of(issues), "merge": target["merge"], "owner": (shown.get("repo") or "").split("/")[0],
             "final_failed": integration.get("final_failed") or [], "main_conflict": bool(integration.get("main_conflict")),
-            "review_note": integration.get("review") or "", "report": reading.report_text(home, run_id),
-            "direction": None if d is None else {"id": d.id, "text": d.data.get("text", ""), "status": d.data.get("status"), "report": d.data.get("report")}}
+            "review_note": integration.get("review") or "", "report": reading.report_text(home, run_id), "chunks": chunks,
+            "direction": None if d is None else {"id": d.id, "text": d.data.get("text", ""), "status": d.data.get("status"), "report": d.data.get("report"),
+                                                 "merged": sum(len(c["merged"]) for c in chunks)}}
+
+
+def _chunk_rows(home: Path, d: Direction, run_id: str) -> list[dict]:
+    """방향의 덩어리마다 결과 한 줄. 11/09 실시험 3: 기록에서 방향을 열면 마지막 덩어리의 이슈만 보여 앞 덩어리의 PR · 포기를 찾을 수 없었다."""
+    rows = []
+    for c in d.data.get("chunks") or []:
+        result = c.get("result") if isinstance(c.get("result"), dict) else None
+        rid = c.get("run_id")
+        merge = read_json(Path(home) / "runs" / rid / MERGE_FILE) if rid else None
+        rows.append({"n": c.get("n"), "title": c.get("title", ""), "run": rid, "current": bool(rid) and rid == run_id,
+                     "state": "ran" if result else ("running" if rid else "left"), "pr": c.get("pr_url") or (result or {}).get("pr_url"),
+                     "merged": list((result or {}).get("merged") or []), "gave_up": list((result or {}).get("gave_up") or []),
+                     "blocked": list((result or {}).get("blocked") or []),
+                     "skipped": [s.get("number") if isinstance(s, dict) else s for s in (result or {}).get("skipped") or []],
+                     "merged_to_main": bool(merge)})
+    return rows
 
 
 # ---------- 기록 탭 ----------

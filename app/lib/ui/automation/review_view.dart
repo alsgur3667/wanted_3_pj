@@ -20,6 +20,7 @@ class ReviewView extends StatefulWidget {
     required this.onOpenJob,
     required this.onReport,
     required this.trailing,
+    this.onOpenRun,
   });
 
   final AutomationController ctrl;
@@ -28,6 +29,8 @@ class ReviewView extends StatefulWidget {
   final void Function(Map<String, dynamic> issue) onOpenJob;
   final ValueChanged<String> onReport;
   final List<Widget> trailing;
+  /// 방향의 다른 덩어리 실행을 연다(«덩어리별 결과»의 «이 덩어리 보기»)
+  final ValueChanged<String>? onOpenRun;
 
   @override
   State<ReviewView> createState() => _ReviewViewState();
@@ -119,12 +122,16 @@ class _ReviewViewState extends State<ReviewView> {
     final c = context.colors;
     final data = _data;
     final issues = ((data?['issues'] as List?) ?? const []).cast<Map<String, dynamic>>();
+    final chunks = ((data?['chunks'] as List?) ?? const []).cast<Map<String, dynamic>>();
     final status = data?['status'] as String?;
+    final ran = chunks.where((ch) => ch['state'] == 'ran').length;
     final subtitle = data == null
         ? null
-        : status == 'stopped'
-            ? '맡긴 이슈 ${issues.length}개 중 일부를 남기고 멈췄습니다'
-            : '맡긴 이슈 ${issues.length}개를 모두 시도하고 끝났습니다';
+        : chunks.isNotEmpty
+            ? '덩어리 ${chunks.length}개 중 $ran개를 했고 합친 이슈는 모두 ${(data['direction'] as Map?)?['merged'] ?? 0}개입니다'
+            : status == 'stopped'
+                ? '맡긴 이슈 ${issues.length}개 중 일부를 남기고 멈췄습니다'
+                : '맡긴 이슈 ${issues.length}개를 모두 시도하고 끝났습니다';
     final hasReport = data != null && (data['report'] != null || (data['direction'] as Map?)?['report'] != null);
     final trailing = [
       if (hasReport) TextButton(onPressed: () => widget.onReport(widget.runId), child: const Text('실행 보고서')),
@@ -145,14 +152,20 @@ class _ReviewViewState extends State<ReviewView> {
                   padding: const EdgeInsets.fromLTRB(28, 4, 28, 24),
                   children: [
                     _mergeCard(context, data, issues),
+                    if (chunks.isNotEmpty) ...[
+                      // 11/09 실시험 3: 방향을 열면 마지막 덩어리의 이슈만 보여 앞 덩어리의 PR · 포기를 찾을 수 없었다
+                      const SizedBox(height: 16),
+                      _Title(title: '덩어리별 결과', count: chunks.length),
+                      _Rows(key: const Key('review-chunks'), children: [for (final ch in chunks) _chunkRow(context, ch)]),
+                    ],
                     const SizedBox(height: 16),
-                    _Title(title: '내가 볼 것', count: mine.length),
+                    _Title(title: chunks.isEmpty ? '내가 볼 것' : '이 덩어리에서 내가 볼 것', count: mine.length),
                     if (mine.isEmpty)
                       Text('포기하거나 막힌 이슈가 없어요.', style: TextStyle(fontSize: 13, color: softText(context)))
                     else
                       _Rows(key: const Key('review-mine'), children: [for (final i in mine) _mineRow(context, i)]),
                     const SizedBox(height: 16),
-                    _Title(title: '합친 이슈', count: merged.length),
+                    _Title(title: chunks.isEmpty ? '합친 이슈' : '이 덩어리에서 합친 이슈', count: merged.length),
                     if (merged.isNotEmpty) _Rows(key: const Key('review-merged'), children: [for (final i in merged) _mergedRow(context, i)]),
                     const SizedBox(height: 16),
                     Text('포기하거나 건너뛴 이슈는 병합에 들어가지 않습니다. 병합한 뒤 바로 다음 자동화를 시작할 수 있습니다.',
@@ -182,8 +195,10 @@ class _ReviewViewState extends State<ReviewView> {
       failed ? '합친 뒤 프로젝트 시험 실패' : (url == null ? '합친 뒤 시험 기록 없음' : '합친 뒤 프로젝트 시험 통과'),
       data['main_conflict'] == true ? 'main 과 충돌 있음' : 'main 과 충돌 없음',
     ];
+    final chunk = ((data['chunks'] as List?) ?? const []).cast<Map<String, dynamic>>().where((ch) => ch['current'] == true).firstOrNull;
     final title = Text.rich(
       TextSpan(children: [
+        if (chunk != null) TextSpan(text: '덩어리 ${chunk['n']} · '),
         TextSpan(text: branch, style: const TextStyle(fontFamily: mono, fontFamilyFallback: monoFallback, fontWeight: FontWeight.w600)),
         const TextSpan(text: ' 를 main 으로 보내기'),
       ]),
@@ -306,6 +321,35 @@ class _ReviewViewState extends State<ReviewView> {
           ),
       ],
       metaColor: c.text,
+    );
+  }
+
+  Widget _chunkRow(BuildContext context, Map<String, dynamic> ch) {
+    int count(String key) => ((ch[key] as List?) ?? const []).length;
+    final n = ch['n'];
+    final run = ch['run'] as String?;
+    final url = ch['pr'] as String?;
+    final current = ch['current'] == true;
+    final meta = switch (ch['state']) {
+      'left' => '아직 하지 않음',
+      'running' => '진행 중',
+      _ => [
+          '합침 ${count('merged')}',
+          if (count('gave_up') > 0) '포기 ${count('gave_up')}',
+          if (count('blocked') > 0) '막힘 ${count('blocked')}',
+          if (count('skipped') > 0) '건너뜀 ${count('skipped')}',
+          ch['merged_to_main'] == true ? 'main 에 병합함' : (url != null ? 'PR 병합 대기' : 'PR 없음'),
+        ].join(' · '),
+    };
+    return _IssueLine(
+      leading: current ? Pill(text: '지금 보는 덩어리', tone: Tone.ok(context), round: false) : null,
+      title: '덩어리 $n · ${ch['title'] ?? ''}',
+      meta: meta,
+      actions: [
+        if (url != null) LinkText('PR', key: Key('chunk-pr-$n'), onTap: () => unawaited(openGithub(url))),
+        if (run != null && !current && widget.onOpenRun != null)
+          LinkText('이 덩어리 보기', key: Key('chunk-open-$n'), onTap: () => widget.onOpenRun!(run)),
+      ],
     );
   }
 

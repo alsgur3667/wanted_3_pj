@@ -189,21 +189,54 @@ class _Stat extends StatelessWidget {
   }
 }
 
-class _ProgressTab extends StatelessWidget {
+/// 진행 기록. 11/09 실시험 3 #108: 지적 전문이 줄마다 펼쳐지고 다음 구현 줄에 같은 글이 또 나와 한 화면에 두세 줄만 보였다.
+/// 긴 지적은 [_foldLines] 줄까지 접고, 앞 줄과 첫 줄이 같은 지적은 «시도 N · 단계 지적을 받아 다시 고쳤다» 한 줄로 쓴다(펼치면 전문)
+class _ProgressTab extends StatefulWidget {
   const _ProgressTab({required this.rows, required this.onShots});
 
   final List<Map<String, dynamic>> rows;
   final void Function(int attempt) onShots;
 
   @override
+  State<_ProgressTab> createState() => _ProgressTabState();
+}
+
+const _foldLines = 4;
+
+class _ProgressTabState extends State<_ProgressTab> {
+  final _open = <int>{};
+
+  /// 앞 줄 가운데 첫 줄이 같은 지적이 있으면 «시도 N · 단계 …» 짧은 글
+  String? _sameAs(int i) {
+    final note = (widget.rows[i]['note'] as String? ?? '').trim();
+    if (note.isEmpty) return null;
+    final head = note.split('\n').first;
+    for (var k = i - 1; k >= 0; k--) {
+      if (widget.rows[k]['ok'] != false) continue;     // 지적이 처음 난 곳은 걸린 줄이다. 그 지적을 받아 고친 구현 줄은 출처가 아니다
+      final before = (widget.rows[k]['note'] as String? ?? '').trim();
+      if (before.isNotEmpty && before.split('\n').first == head) {
+        final where = '시도 ${widget.rows[k]['attempt'] ?? 0} · ${stageLabel(widget.rows[k]['step'] as String?)}';
+        return widget.rows[i]['step'] == 'implement' ? '$where 지적을 받아 다시 고쳤다' : '$where 지적과 같다';
+      }
+    }
+    return null;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final rows = widget.rows;
     return ListView.builder(
       padding: const EdgeInsets.all(20),
       itemCount: rows.length,
       itemBuilder: (context, i) {
         final r = rows[i];
-        final note = r['note'] as String? ?? '';
+        final note = (r['note'] as String? ?? '').trim();
+        final same = _sameAs(i);
+        final lines = note.split('\n');
+        final open = _open.contains(i);
+        final folds = same != null || lines.length > _foldLines;
+        final shown = open ? note : (same ?? lines.take(_foldLines).join('\n'));
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: Row(
@@ -212,9 +245,20 @@ class _ProgressTab extends StatelessWidget {
               SizedBox(width: 70, child: Text(_clock(r['at']), style: TextStyle(fontSize: 12.5, color: c.muted, fontFamily: _mono, fontFamilyFallback: monoFallback))),
               SizedBox(width: 90, child: Text(stageLabel(r['step'] as String?), style: TextStyle(fontWeight: FontWeight.w700, color: r['ok'] == false ? c.danger : c.text))),
               SizedBox(width: 60, child: Text('시도 ${r['attempt'] ?? 0}', style: TextStyle(fontSize: 12.5, color: c.muted))),
-              Expanded(child: SelectableText(note, style: TextStyle(color: c.text))),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  SelectableText(shown, style: TextStyle(color: same != null && !open ? c.muted : c.text)),
+                  if (folds)
+                    TextButton(
+                      key: Key('note-more-$i'),
+                      style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 28), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                      onPressed: () => setState(() => open ? _open.remove(i) : _open.add(i)),
+                      child: Text(open ? '접기' : '펼치기'),
+                    ),
+                ]),
+              ),
               if (r['step'] == 'look' && r['ok'] == false)
-                TextButton(onPressed: () => onShots(((r['attempt'] as num?) ?? 0).toInt()), child: const Text('찍은 그림 보기')),
+                TextButton(onPressed: () => widget.onShots(((r['attempt'] as num?) ?? 0).toInt()), child: const Text('찍은 그림 보기')),
             ],
           ),
         );

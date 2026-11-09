@@ -405,3 +405,38 @@ def test_이어_간_실행의_전체_수에_앞서_합친_이슈를_더한다(tm
     _planned(tmp_path, plan=[{"number": 2, "title": "둘", "after": [1]}], integration={"branch": "auto/r1", "merged": [1], "merging": None, "pr": None})
     assert reading.run_detail(tmp_path, "r1")["integration"]["total"] == 2
 
+
+
+def _rows(*steps):
+    """(단계, 시도, ok) 를 진행 기록 줄로"""
+    return [{"at": f"2026-11-09T08:{i:02d}:00", "step": s, "attempt": a, "ok": ok, "note": ""} for i, (s, a, ok) in enumerate(steps)]
+
+
+def test_막대는_지금_시도의_단계만_칠한다(tmp_path):
+    """11/09 실시험 3 #111: 시도 4 인데 시도 2 에서 지난 QA 가 칠해져 있고 지금 하는 화면 대조는 비어 있었다."""
+    _lines(tmp_path / "j" / "progress.jsonl", _rows(("design", 0, True), ("acceptance", 0, True), ("implement", 1, True), ("test", 1, True),
+                                                    ("review", 1, True), ("look", 1, True), ("qa", 1, True), ("integrate", 1, False),
+                                                    ("implement", 2, True), ("test", 2, True), ("review", 2, True)))
+    assert reading.job_detail(tmp_path, "j")["done_steps"] == ["design", "acceptance", "implement", "test", "review"]
+    _lines(tmp_path / "k" / "progress.jsonl", _rows(("design", 0, True), ("acceptance", 0, True), ("implement", 1, True), ("test", 1, True),
+                                                    ("review", 1, True), ("look", 1, True)))
+    assert reading.job_detail(tmp_path, "k")["done_steps"][-1] == "look"     # 화면 대조도 칸이 칠해진다
+
+
+@pytest.mark.parametrize("last,step,word", [
+    (("review", 2, True), "look", "화면"),
+    (("implement", 2, True), "test", "프로젝트 시험"),
+    (("look", 2, True), "qa", "인수 시험"),
+    (("look", 2, False), "implement", "고치러"),
+])
+def test_모델_호출이_없는_단계도_지금_단계로_보인다(tmp_path, last, step, word):
+    """11/09 실시험 3 #111: 화면을 찍는 30초 동안(모델 호출 없음) 지금 단계 글이 비어 있었다."""
+    _lines(tmp_path / "j" / "progress.jsonl", _rows(("design", 0, True), ("acceptance", 0, True), last))
+    _lines(tmp_path / "j" / "spans.jsonl", [_span("review", "start"), _span("review", "end")])
+    got = reading.job_detail(tmp_path, "j")
+    assert got["current"]["step"] == step and word in got["now"]
+
+
+def test_보고까지_끝난_작업은_지금_단계가_없다(tmp_path):
+    _submit(tmp_path, "j")
+    assert reading.job_detail(tmp_path, "j")["current"] is None

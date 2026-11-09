@@ -92,7 +92,7 @@ class _HomePageState extends State<HomePage> {
                       child: switch (ctrl.view) {
                         Screen.home => HomeView(ctrl: ctrl, onSettings: _settings),
                         Screen.files => FilesView(ctrl: ctrl),
-                        Screen.automation => AutomationPage(ctrl: ctrl.automation),
+                        Screen.automation => AutomationPage(ctrl: ctrl.automation, reopened: ctrl.reopened),
                         Screen.agents => PanelPage(
                           title: '에이전트',
                           child: AgentListCard(
