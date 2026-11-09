@@ -121,7 +121,7 @@ Map<String, dynamic>? currentDirection(List<Map<String, dynamic>> directions) {
   for (final d in directions) {
     if (d['alive'] != 'dead' &&
         d['waiting'] == null &&
-        (d['text'] ?? '').toString().trim().isNotEmpty) {
+        directionHeadline((d['text'] ?? '').toString()) != null) {
       return d;
     }
   }
@@ -129,8 +129,21 @@ Map<String, dynamic>? currentDirection(List<Map<String, dynamic>> directions) {
 }
 
 /// 지금 방향의 글. 없으면 null.
-String? currentDirectionTitle(List<Map<String, dynamic>> directions) =>
-    currentDirection(directions)?['text'].toString();
+String? currentDirectionTitle(List<Map<String, dynamic>> directions) {
+  final d = currentDirection(directions);
+  return d == null ? null : directionHeadline(d['text'].toString());
+}
+
+final RegExp _headMark = RegExp(r'^\s*([#>*\-]+|\d+[.)]|[가-힣][.)])\s*');
+
+/// 여러 줄 방향 글에서 제목 한 줄: 머리표를 떼고 비지 않은 첫 줄. 없으면 null.
+String? directionHeadline(String text) {
+  for (final line in text.split('\n')) {
+    final t = line.replaceFirst(_headMark, '').replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (t.isNotEmpty) return t;
+  }
+  return null;
+}
 
 class BlockedIssue {
   const BlockedIssue({this.number, required this.title, required this.sessionKey, this.job});

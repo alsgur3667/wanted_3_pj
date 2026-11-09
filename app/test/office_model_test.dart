@@ -102,4 +102,12 @@ void main() {
     ]);
     expect(s.seats[OfficeRole.chief]!.map((e) => e.title), ['가']);
   });
+
+  test('directionHeadline: 머리표를 떼고 비지 않은 첫 줄', () {
+    expect(directionHeadline('가. 사무실 화면 옮기기\n- 세부'), '사무실 화면 옮기기', reason: '가. 머리표');
+    expect(directionHeadline('\n  \n# 제목  하나\n둘'), '제목 하나', reason: '빈 줄 건너뜀');
+    expect(directionHeadline('가'), '가', reason: '머리표 뒤 글이 없는 한 글자는 그대로');
+    expect(directionHeadline('- \n> \n1.'), isNull, reason: '머리표만 있으면 null');
+    expect(directionHeadline(''), isNull, reason: '빈 글');
+  });
 }
