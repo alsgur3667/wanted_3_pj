@@ -67,7 +67,7 @@ void main() {
     for (final r in OfficeRole.values) {
       expect(RegExp('[A-Za-z]').hasMatch(r.label), isFalse, reason: r.name);
     }
-    expect(OfficeRole.qa.label, '품질 확인');
+    expect(OfficeRole.qa.label, '품질 확인', reason: '품질 확인 역할 이름');
   });
 
   test('코드에 _roleName 이 없다', () {
@@ -76,7 +76,7 @@ void main() {
         if (f is File && f.path.endsWith('.dart') && f.readAsStringSync().contains('_roleName'))
           f.path
     ];
-    expect(hits, isEmpty);
+    expect(hits, isEmpty, reason: '영문 역할 이름이 없다');
   });
 
   testWidgets('QA 세션 하나를 카드 · 이름표 · 상황판이 같은 이름으로 부른다', (tester) async {
@@ -85,10 +85,11 @@ void main() {
     const name = '품질 확인 #42';
     final p = tester.widget<CustomPaint>(paintKey).painter as OfficeRoomPainter;
     final d = p.occupants.keys.firstWhere((d) => p.tags[d]!.text.contains('#42'));
-    expect(p.tags[d]!.text, contains(name));
+    expect(p.tags[d]!.text, contains(name), reason: '이름표에 같은 이름');
 
     final row = find.byKey(const Key('office-role-qa'));
-    expect(find.descendant(of: row, matching: find.text(name)), findsOneWidget);
+    expect(find.descendant(of: row, matching: find.text(name)), findsOneWidget,
+        reason: '상황판에 같은 이름');
 
     final c = p.scene.desks[d].seat;
     final f = p.fit(tester.getSize(paintKey));
@@ -98,7 +99,8 @@ void main() {
     await tester.tapAt(pos);
     await tester.pump();
     final card = find.byKey(const Key('office-actor-card'));
-    expect(find.descendant(of: card, matching: find.text(name)), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text(name)), findsOneWidget,
+        reason: '카드에 같은 이름');
     ctrl.close();
   });
 
@@ -171,7 +173,7 @@ void main() {
           w.data ?? w.textSpan?.toPlainText() ?? '',
         for (final w in tester.widgetList<RichText>(find.byType(RichText))) w.text.toPlainText(),
       ];
-      expect(texts, isNotEmpty);
+      expect(texts, isNotEmpty, reason: '글자가 있다');
       for (final t in texts) {
         // 배치 기호 «A:» «B:» 는 낱말이 아니라 배치 이름표다
         final s = t.replaceFirst(RegExp(r'^[AB]: '), '');
