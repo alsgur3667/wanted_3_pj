@@ -170,16 +170,18 @@ class OfficeController extends ChangeNotifier {
 
   DateTime? get hostLastSeen => auto.lastSeen;
 
-  /// 칩 줄에 보일 세션: 현재 탭 기준.
-  List<Seat> get chipSeats {
-    final seated = _seats.byDesk.values;
-    if (chipFilter == OfficeChipFilter.seated) return seated.toList();
-    final all = <Seat>[...seated, ..._seats.standing.values.map((s) => s.seat)];
+  /// 칩 줄에 보일 세션과 역할: 현재 탭 기준.
+  List<({Seat seat, OfficeRole role})> get chipEntries {
+    final all = _placed.toList();
+    final seatedCount = _seats.byDesk.length;
+    if (chipFilter == OfficeChipFilter.seated) return all.take(seatedCount).toList();
     if (chipFilter == OfficeChipFilter.linked) {
-      return all.where((s) => s.job != null).toList();
+      return all.where((e) => e.seat.job != null).toList();
     }
     return all;
   }
+
+  List<Seat> get chipSeats => chipEntries.map((e) => e.seat).toList();
 
   void _reassign() {
     _seats = assignSeats(snapshot, scene, previous: _seats.keyToDesk);

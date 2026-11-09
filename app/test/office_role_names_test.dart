@@ -17,6 +17,7 @@ import 'package:agent_desktop/ui/theme.dart';
 
 void main() {
   var layout = 'a';
+  var directions = <Map<String, dynamic>>[];
   Future<http.Response> handle(http.Request r) async {
     final p = r.url.path;
     Object body;
@@ -39,7 +40,7 @@ void main() {
         ],
       };
     } else if (p == '/automation/directions') {
-      body = [];
+      body = directions;
     } else {
       body = {'layout': layout};
     }
@@ -98,6 +99,66 @@ void main() {
     await tester.pump();
     final card = find.byKey(const Key('office-actor-card'));
     expect(find.descendant(of: card, matching: find.text(name)), findsOneWidget);
+    ctrl.close();
+  });
+
+  Finder chiefValue() => find.descendant(
+      of: find.byKey(const Key('office-role-chief')),
+      matching: find.byKey(const Key('office-board-value-chief')));
+
+  testWidgets('배치 B 칩 · 이름표 · 카드가 같은 «품질 확인 #42» 로 부른다', (tester) async {
+    layout = 'b';
+    directions = [];
+    final ctrl = await boot(tester);
+    const name = '품질 확인 #42';
+    final chip = find.descendant(
+        of: find.byKey(const Key('office-chip-row')), matching: find.textContaining(name));
+    expect(chip, findsOneWidget, reason: '칩 줄에 역할 이름과 번호');
+    expect(tester.widget<Text>(chip).data, contains('일하는 중'), reason: '칩에 상태도 보인다');
+    final p = tester.widget<CustomPaint>(paintKey).painter as OfficeRoomPainter;
+    expect(p.tags.values.any((t) => t.text.contains(name)), isTrue, reason: '이름표에도 같은 이름');
+    await tester.ensureVisible(chip);
+    await tester.pump();
+    await tester.tap(chip);
+    await tester.pump();
+    final card = find.byKey(const Key('office-actor-card'));
+    expect(find.descendant(of: card, matching: find.text(name)), findsOneWidget,
+        reason: '카드에도 같은 이름');
+    ctrl.close();
+  });
+
+  testWidgets('상황판 총괄 줄에 방향 제목이 보이고 «가» 한 글자가 없다', (tester) async {
+    layout = 'a';
+    directions = [
+      {'id': 'd1', 'alive': 'alive', 'text': '사무실 화면 옮기기'}
+    ];
+    final ctrl = await boot(tester);
+    final v = tester.widget<Text>(chiefValue());
+    expect(v.data, contains('사무실 화면 옮기기'), reason: '총괄 줄 값이 방향 제목');
+    expect(v.maxLines, 1, reason: '한 줄');
+    expect(tester.widgetList<Text>(find.byType(Text)).any((w) => w.data == '가'), isFalse,
+        reason: '한 글자 «가» Text 없음');
+    ctrl.close();
+    directions = [];
+  });
+
+  testWidgets('여러 줄 방향은 머리표를 떼고 제목 한 줄만 보인다', (tester) async {
+    layout = 'a';
+    directions = [
+      {'id': 'd1', 'alive': 'alive', 'text': '가. 사무실 화면 옮기기\n- 세부'}
+    ];
+    final ctrl = await boot(tester);
+    final v = tester.widget<Text>(chiefValue());
+    expect(v.data, '사무실 화면 옮기기', reason: '머리표 «가.» 와 둘째 줄 없음');
+    ctrl.close();
+    directions = [];
+  });
+
+  testWidgets('방향이 없으면 총괄 줄은 쉬는 중', (tester) async {
+    layout = 'a';
+    directions = [];
+    final ctrl = await boot(tester);
+    expect(tester.widget<Text>(chiefValue()).data, idleText, reason: '방향 없음');
     ctrl.close();
   });
 

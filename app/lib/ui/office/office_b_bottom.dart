@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../state/office_controller.dart';
 import '../../state/office_model.dart';
 import '../theme.dart';
+import 'name_tag_painter.dart' show actorName, withStatusLabel;
 import 'office_chevron.dart';
 
 String _two(int n) => n.toString().padLeft(2, '0');
@@ -40,7 +41,7 @@ class OfficeChipRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final seats = ctrl.chipSeats;
+    final seats = ctrl.chipEntries;
     final lost = ctrl.hostConnected == OfficeHostState.disconnected;
     return Column(
       key: const Key('office-chip-row'),
@@ -55,11 +56,11 @@ class OfficeChipRow extends StatelessWidget {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    for (final s in seats)
+                    for (final e in seats)
                       GestureDetector(
-                        key: Key('office-chip-${s.sessionKey}'),
+                        key: Key('office-chip-${e.seat.sessionKey}'),
                         behavior: HitTestBehavior.opaque,
-                        onTap: () => ctrl.selectKey(s.sessionKey),
+                        onTap: () => ctrl.selectKey(e.seat.sessionKey),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           decoration: BoxDecoration(
@@ -67,7 +68,7 @@ class OfficeChipRow extends StatelessWidget {
                             border: Border.all(color: const Color(0xFF3B8EE0)),
                           ),
                           child: Text(
-                            '${s.number != null ? '#${s.number} ' : ''}${s.status.label}',
+                            withStatusLabel(e.seat.status, actorName(e.role, e.seat.number)),
                             style: TextStyle(fontSize: 12, color: c.text),
                           ),
                         ),

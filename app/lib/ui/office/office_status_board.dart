@@ -120,6 +120,8 @@ class OfficeStatusBoard extends StatelessWidget {
                     ),
                     Expanded(
                       child: Text(ctrl.roleActivity[r] ?? idleText,
+                          key: Key('office-board-value-${r.name}'),
+                          softWrap: false,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 12)),
