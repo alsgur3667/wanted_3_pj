@@ -6,7 +6,7 @@ import 'office_text.dart' show officeKickerStyle;
 
 const String _unknown = '미확인';
 
-/// 사무실 장면 안 오른쪽에 겹치는 «선택한 작업자» 카드. 모든 글자는 한국어다.
+/// 사무실 장면 오른쪽 아래에 겹치는 «선택한 작업자» 카드. 모든 글자는 한국어다.
 class OfficeActorCard extends StatelessWidget {
   const OfficeActorCard({
     super.key,

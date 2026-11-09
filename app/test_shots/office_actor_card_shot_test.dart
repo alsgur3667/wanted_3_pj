@@ -25,7 +25,7 @@ void main() {
   });
 
   testWidgets('선택한 작업자 카드 촬영', (tester) async {
-    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.physicalSize = const Size(1900, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final client = HostClient(client: MockClient((req) async {
