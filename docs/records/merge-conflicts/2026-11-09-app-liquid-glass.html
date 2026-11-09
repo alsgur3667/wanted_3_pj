@@ -1,0 +1,417 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>병합 충돌 처리 기록 — 리퀴드 글라스(#221) → 자동화 통합 브랜치</title><style>/* docs/flow 세 페이지가 함께 쓰는 글꼴 · 색 · 기본 글자 규칙(docs/flow/DESIGN.md 2절).
+   각 페이지의 생성 도구가 이 파일을 읽어 페이지 <style> 맨 앞에 넣는다. 페이지는 지금처럼 파일 하나로 열린다.
+   값을 바꿀 때는 이 파일만 고치고 세 페이지를 다시 만든다. */
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+:root{
+  --ink:#1a1f2e;--sub:#5f677a;--line:#e3e6ee;--bg:#f6f7fa;--paper:#fff;--soft:#f1f3f7;
+  --acc:#2563eb;--acc-soft:#e8f0ff;
+  --human:#fff3e0;--human-line:#f08c00;--code:#e8f0ff;--code-line:#2563eb;--ai:#f3ecff;--ai-line:#6d28d9;
+  --ev-exp:#e8f0ff;--ev-exp-ink:#1d4ed8;--ev-now:#f3ecff;--ev-now-ink:#6d28d9;--ev-rev:#f1f3f7;--ev-rev-ink:#5f677a;
+  --note:#fff6e5;--note-line:#f0b429;--r:14px;--head:56px;
+  --font:"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --mono:Consolas,"D2Coding",monospace;
+  color-scheme:light;
+}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15.5px;line-height:1.65}
+button,input,select,textarea{font-family:inherit}
+a{color:var(--acc)}
+a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+code,pre,kbd{font-family:var(--mono)}
+/* 오른쪽 위 «디자인» 드롭다운(세 페이지 공통) */
+.pick{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);flex-shrink:0}
+.pick select{font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 30px 6px 12px;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%235f677a' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 10px center;appearance:none;cursor:pointer}
+@media (max-width:900px){.pick>span{display:none}}
+/* 디자인 고르기(오른쪽 위 «디자인» 드롭다운) — body[data-design] 값마다 강조색을 바꾼다. 위쪽 탭(정보 화면 메뉴)과는 별개다 */
+body[data-design=matrix]{--acc:#2563eb;--acc-soft:#e8f0ff}
+body[data-design=docs]{--acc:#635bff;--acc-soft:#efeeff}
+body[data-design=flow]{--acc:#5b4bdb;--acc-soft:#ecebff}
+body[data-design=editorial]{--acc:#0a7d5a;--acc-soft:#e6f4ee;--bg:#fff}
+
+pre{background:var(--soft);padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:13.5px;line-height:1.5}
+
+*{box-sizing:border-box}
+.top{position:sticky;top:0;z-index:2;background:var(--paper);border-bottom:1px solid var(--line);padding:14px 24px}
+.top h1{margin:0;font-size:22px;line-height:1.3}
+.wrap{display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;max-width:1240px;margin:0 auto;padding:24px}
+nav{position:sticky;top:76px;align-self:start;max-height:calc(100vh - 96px);overflow:auto;font-size:14px}
+nav a{display:block;padding:5px 10px;color:var(--sub);text-decoration:none;border-left:3px solid transparent}
+nav a.l3{padding-left:22px;font-size:13px}
+nav a.on{color:var(--acc);border-left-color:var(--acc);background:var(--acc-soft);font-weight:600}
+main{min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:8px 30px 30px}
+h2{font-size:21px;margin:30px 0 10px;padding-top:6px;scroll-margin-top:80px}
+h3{font-size:16px;margin:22px 0 8px;scroll-margin-top:80px}
+p,li{max-width:76ch}
+.tw{overflow-x:auto;margin:10px 0;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{padding:8px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+th{background:var(--soft);font-weight:600;white-space:nowrap}
+code{background:var(--soft);padding:1px 5px;border-radius:5px;font-size:13.5px;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:12px 14px;border-radius:10px;overflow-x:auto;line-height:1.5}
+pre code{background:none;padding:0;overflow-wrap:normal}
+@media (max-width:860px){.wrap{display:block;padding:12px 16px}nav{display:none}main{padding:4px 16px 20px}.top{padding:12px 16px}}
+</style></head><body>
+<header class="top"><h1>병합 충돌 처리 기록 — 리퀴드 글라스(#221) → 자동화 통합 브랜치</h1></header>
+<div class="wrap"><nav aria-label="목차"><a href="#s-한눈에-보기" class="l2">한눈에 보기</a><a href="#s-합친-두-쪽이-한-일" class="l2">합친 두 쪽이 한 일</a><a href="#s-처리-순서" class="l2">처리 순서</a><a href="#s-충돌-목록" class="l2">충돌 목록</a><a href="#s-C1-home_page-dart-사이드바-항목-_NavTile" class="l3">C1. home_page.dart — 사이드바 항목 _NavTile</a><a href="#s-C2-home_view-dart-자동-합침" class="l3">C2. home_view.dart — 자동 합침</a><a href="#s-C3-규칙-시험-둥근-상자-22곳" class="l3">C3. 규칙 시험 — 둥근 상자 22곳</a><a href="#s-C4-규칙-시험-단색-Material-2곳" class="l3">C4. 규칙 시험 — 단색 Material 2곳</a><a href="#s-처리-중-생긴-실수" class="l2">처리 중 생긴 실수</a><a href="#s-P1-충돌을-풀다-괄호-하나를-남김" class="l3">P1. 충돌을 풀다 괄호 하나를 남김</a><a href="#s-P2-형식-도구가-팀원-파일까지-다시-씀" class="l3">P2. 형식 도구가 팀원 파일까지 다시 씀</a><a href="#s-위험-검토-에이전트가-볼-신호" class="l2">위험 검토 에이전트가 볼 신호</a><a href="#s-확인한-것" class="l2">확인한 것</a><a href="#s-기록-형식-conflicts-jsonl" class="l2">기록 형식 — conflicts.jsonl</a></nav><main><p>2026-11-09. 팀원 PR #221(<code>feat/app-liquid-glass</code>)을 자동화 통합 브랜치(<code>feat/automation-integration</code>)에 합치며 생긴 충돌과 처리 과정을 남긴다.
+나중에 «배포 전 위험 검토 에이전트»를 만들 때 예시 자료로 쓴다. 충돌마다 한 줄씩 같은 내용을 <a href="conflicts.jsonl">conflicts.jsonl</a>에도 적었다.</p>
+<h2 id="s-한눈에-보기">한눈에 보기</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>항목</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>합친 쪽</td>
+<td>PR #221 <code>feat/app-liquid-glass</code> (커밋 1개 <code>215d795</code>, 파일 18개, 작성 <code>alsgur3667</code>)</td>
+</tr>
+<tr>
+<td>받은 쪽</td>
+<td><code>feat/automation-integration</code> (공통 조상 뒤 커밋 110개, 파일 129개)</td>
+</tr>
+<tr>
+<td>공통 조상</td>
+<td><code>6bba0e0</code> (main 의 PR #219 병합)</td>
+</tr>
+<tr>
+<td>양쪽이 같이 고친 파일</td>
+<td><code>app/lib/ui/home_page.dart</code>, <code>app/lib/ui/home_view.dart</code></td>
+</tr>
+<tr>
+<td>git 이 보인 충돌</td>
+<td>1개 파일, 1곳 (<code>home_page.dart</code>)</td>
+</tr>
+<tr>
+<td>시험으로 드러난 충돌</td>
+<td>규칙 시험 2개 실패 → 고칠 곳 24곳 (둥근 상자 22 · 단색 Material 2)</td>
+</tr>
+<tr>
+<td>처리 중 실수</td>
+<td>2건 (괄호 하나 남김 · 형식 도구가 팀원 파일까지 다시 씀) — 둘 다 커밋 전에 바로잡음</td>
+</tr>
+<tr>
+<td>결과</td>
+<td>병합 커밋 <code>5ffb2eb</code>. app 시험 288개 통과, 화면 6장(밝은 · 어두운 테마 × 3화면) 확인</td>
+</tr>
+<tr>
+<td>팀원 확인이 필요한 것</td>
+<td>규칙의 예외로 둔 3곳 (<a href="#s-C3-규칙-시험-둥근-상자-22곳">C3 의 예외</a>)</td>
+</tr>
+</tbody>
+</table></div>
+<p>git 미리보기는 «파일 1개 충돌»이라고 했지만 실제로 손댄 곳은 25곳이었다. 차이는 팀원 PR 이 함께 넣은 <strong>규칙 시험</strong>에서 나왔다. 이 시험은 <code>lib/ui</code> 폴더 전체 소스를 읽어 검사하므로, 팀원이 본 적 없는 우리 화면 파일까지 규칙을 적용한다.</p>
+<h2 id="s-합친-두-쪽이-한-일">합친 두 쪽이 한 일</h2>
+<p><strong>팀원 쪽(#221).</strong> 앱의 둥근 상자를 모두 «유리» 느낌으로 바꿨다. <code>app/lib/ui/glass.dart</code> 에 <code>glass(context, radius:, tint:, rim:, shadow:)</code> 꾸밈을 새로 만들고 화면마다 <code>BoxDecoration(borderRadius …)</code> 를 이것으로 바꿨다. 색을 칠한 <code>Material</code> 상자는 투명하게 두고 <code>glass</code> 를 두른 <code>DecoratedBox</code> 로 감쌌다. 다시 옛 상자로 돌아가지 않도록 <code>app/test/glass_test.dart</code> 에 소스 검사 시험 두 개를 넣었다.</p>
+<ul>
+<li>둥근 상자 시험: <code>lib/ui</code> 의 <code>.dart</code> 파일에서 <code>BoxDecoration(</code> 안에 <code>borderRadius</code> 가 있으면 센다. 예외는 <code>layout_view.dart</code> 1곳뿐이다.</li>
+<li>단색 Material 시험: <code>Material(</code> 다음 줄이 <code>color: c.</code> 나 <code>color: selected</code> 로 시작하면 걸린다.</li>
+</ul>
+<p><strong>우리 쪽(자동화 통합).</strong> 자동화 화면(<code>app/lib/ui/automation/</code> 아래 파일들)과 홈의 자동화 카드, 사이드바의 «자동화 작업» 항목을 만들었다. 이 화면들은 #221 전에 만들어져 옛 상자(<code>BoxDecoration</code> · 단색 <code>Material</code>)를 쓴다.</p>
+<h2 id="s-처리-순서">처리 순서</h2>
+<ol>
+<li><code>git merge-tree</code> 로 미리 합쳐 봤다. 텍스트 충돌은 <code>home_page.dart</code> 1개였다.</li>
+<li><code>git merge --no-ff --no-commit origin/feat/app-liquid-glass</code> 로 실제로 합쳤다. 커밋은 시험 뒤로 미뤘다.</li>
+<li><code>home_page.dart</code> 충돌을 풀었다(<a href="#s-C1-home_page-dart-사이드바-항목-_NavTile">C1</a>). <code>dart analyze</code> 가 괄호 하나가 남은 것을 잡아 고쳤다(<a href="#s-P1-충돌을-풀다-괄호-하나를-남김">P1</a>).</li>
+<li>자동으로 합쳐진 <code>home_view.dart</code> 를 눈으로 읽었다(<a href="#s-C2-home_view-dart-자동-합침">C2</a>).</li>
+<li><code>flutter test</code> 를 돌렸다. 규칙 시험 2개가 실패해 고칠 곳 24곳이 드러났다(<a href="#s-C3-규칙-시험-둥근-상자-22곳">C3</a> · <a href="#s-C4-규칙-시험-단색-Material-2곳">C4</a>).</li>
+<li>24곳을 바꾸던 중 형식 도구가 팀원 파일까지 다시 썼다. 합친 상태로 되돌린 뒤 다시 바꿨다(<a href="#s-P2-형식-도구가-팀원-파일까지-다시-씀">P2</a>).</li>
+<li><code>flutter test</code> 288개 통과를 확인하고, 자동화 화면 세 개를 밝은 · 어두운 테마로 그려 눈으로 확인했다.</li>
+<li>병합 커밋 <code>5ffb2eb</code> 를 만들었다.</li>
+</ol>
+<h2 id="s-충돌-목록">충돌 목록</h2>
+<p>분류는 여섯 가지를 쓴다: 단순 겹침 · 같은 기능 다른 구현 · 이름 · 구조 · 규칙 시험(의미 충돌) · 설정 · 의존성. 처리 중 실수는 «작업 실수»로 따로 적는다.</p>
+<h3 id="s-C1-home_page-dart-사이드바-항목-_NavTile">C1. <code>home_page.dart</code> — 사이드바 항목 <code>_NavTile</code></h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>칸</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>드러난 곳</td>
+<td><code>git merge</code> 텍스트 충돌</td>
+</tr>
+<tr>
+<td>분류</td>
+<td>단순 겹침</td>
+</tr>
+<tr>
+<td>우리 쪽</td>
+<td><code>_NavTile</code> 줄 끝에 <code>trailing</code>(자동화 작업이 도는 수 표시)을 넣었다. <code>Row</code> 의 <code>children</code> 끝에 <code>if (trailing != null) ...[const Spacer(), trailing!]</code> 한 줄</td>
+</tr>
+<tr>
+<td>팀원 쪽</td>
+<td>선택된 항목 상자를 <code>glass</code> 로 바꾸며 <code>_NavTile</code> 전체를 <code>DecoratedBox → Material(투명) → InkWell</code> 구조로 다시 짰다. 들여쓰기와 닫는 괄호 위치가 바뀌었다</td>
+</tr>
+<tr>
+<td>해결</td>
+<td>팀원 구조를 그대로 두고, 우리 한 줄만 <code>Row</code> 의 <code>children</code> 끝으로 옮겼다. <code>trailing</code> 필드 · <code>AutomationPage</code> 연결 · 사이드바 «도는 수» 표시는 자동으로 합쳐졌다</td>
+</tr>
+<tr>
+<td>위험</td>
+<td>겹친 줄이 대부분 닫는 괄호라 손으로 풀다 괄호를 하나 더 남기기 쉽다(<a href="#s-P1-충돌을-풀다-괄호-하나를-남김">P1</a>)</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="s-C2-home_view-dart-자동-합침">C2. <code>home_view.dart</code> — 자동 합침</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>칸</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>드러난 곳</td>
+<td>충돌 없음. 양쪽이 같은 파일을 고쳐 직접 읽어 봤다</td>
+</tr>
+<tr>
+<td>분류</td>
+<td>단순 겹침(서로 다른 곳)</td>
+</tr>
+<tr>
+<td>우리 쪽</td>
+<td>홈 화면에 자동화 카드 <code>_AutomationCard</code> 를 더했다</td>
+</tr>
+<tr>
+<td>팀원 쪽</td>
+<td>홈의 다른 상자들(<code>_StartCard</code> · <code>_Box</code> · <code>ModelStatusCard</code> · <code>_Tag</code> · <code>_AgentRow</code>)을 <code>glass</code> 로 바꿨다</td>
+</tr>
+<tr>
+<td>해결</td>
+<td>자동 합침 결과를 그대로 썼다. 다만 우리 <code>_AutomationCard</code> 는 옛 단색 <code>Material</code> 이라 규칙 시험에 걸렸다(<a href="#s-C4-규칙-시험-단색-Material-2곳">C4</a>)</td>
+</tr>
+<tr>
+<td>위험</td>
+<td>git 은 «충돌 없음»으로 보지만, 한 파일 안에서 한쪽만 새 규칙을 따르는 상태가 된다</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="s-C3-규칙-시험-둥근-상자-22곳">C3. 규칙 시험 — 둥근 상자 22곳</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>칸</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>드러난 곳</td>
+<td><code>flutter test</code> 의 <code>ui 폴더의 둥근 상자는 모두 유리를 쓴다</code> 실패. git 충돌로는 보이지 않았다</td>
+</tr>
+<tr>
+<td>분류</td>
+<td>규칙 시험(의미 충돌)</td>
+</tr>
+<tr>
+<td>우리 쪽</td>
+<td>자동화 화면 10개 파일에 옛 둥근 상자 22곳: <code>automation_page</code> 2 · <code>direction_bar</code> 5 · <code>header</code> 1 · <code>history_view</code> 2 · <code>job_detail</code> 1 · <code>job_logs</code> 4 · <code>judge_view</code> 1 · <code>marks</code> 3 · <code>review_view</code> 2 · <code>stage_bar</code> 1</td>
+</tr>
+<tr>
+<td>팀원 쪽</td>
+<td>앱의 둥근 상자는 모두 <code>glass</code> 를 쓴다는 규칙과 그 시험</td>
+</tr>
+<tr>
+<td>해결</td>
+<td>팀원 규칙과 시험은 고치지 않았다. 19곳은 팀원이 쓴 방식대로 <code>glass(context, …)</code> 로 바꿨다 (아래 대응표)</td>
+</tr>
+<tr>
+<td>위험</td>
+<td>상자 색이 뜻을 가진 곳(경고 · 실패 · 결과 표시)은 <code>tint</code> · <code>rim</code> 으로 그 색을 남겨야 한다. 그냥 <code>glass()</code> 로 바꾸면 경고 카드가 일반 카드처럼 보인다</td>
+</tr>
+</tbody>
+</table></div>
+<p>옛 상자를 <code>glass</code> 로 옮긴 방식:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>옛 상자</th>
+<th>바꾼 것</th>
+<th>쓴 곳</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>흰 카드 + 회색 테두리</td>
+<td><code>glass(context, radius: r)</code></td>
+<td>표 · 패널 · 그림 틀 · 방향 줄</td>
+</tr>
+<tr>
+<td>연한 색 바탕(경고 · 결과 글자)</td>
+<td><code>glass(context, radius: r, tint: 색, shadow: false)</code></td>
+<td><code>Pill</code> · 안내 상자 · 칩</td>
+</tr>
+<tr>
+<td>색 테두리(승인 대기)</td>
+<td><code>glass(context, radius: 10, rim: c.accent)</code></td>
+<td>승인 패널</td>
+</tr>
+<tr>
+<td>색 테두리 + 연한 바탕(전환 카드)</td>
+<td><code>glass(context, radius: 10, tint: c.danger, rim: c.danger)</code></td>
+<td>전환 카드</td>
+</tr>
+<tr>
+<td>사이드바 색 바탕(탭 · 칸반 열)</td>
+<td><code>glass(context, radius: r, shadow: false)</code></td>
+<td>지금 · 기록 탭, 칸반 열</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>예외 3곳 — 팀원 확인이 필요하다.</strong> 아래 셋은 상자가 아니라 색 자체가 값을 보여 준다. <code>glass</code> 로 바꾸면 채운 색이 반투명 면이 되어 값이 보이지 않는다. 그래서 <code>ShapeDecoration</code> 으로 둥근 모양만 유지하고, 줄 위에 이유를 주석으로 적었다.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>파일 · 위젯</th>
+<th>무엇인가</th>
+<th>남긴 이유</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>stage_bar.dart</code> <code>_Cell</code></td>
+<td>단계 진행 막대 한 칸</td>
+<td>채운 칸과 빈 칸의 색 차이가 진행 정도다</td>
+</tr>
+<tr>
+<td><code>history_view.dart</code> <code>_Causes</code></td>
+<td>포기 이유별 막대그래프</td>
+<td>막대 길이와 색이 값이다</td>
+</tr>
+<tr>
+<td><code>job_logs.dart</code> <code>_RawPanelState</code></td>
+<td>원문 기록 판(어두운 바탕 · 밝은 글자)</td>
+<td>밝은 테마에서 유리로 바꾸면 밝은 글자가 밝은 면 위에 놓여 읽기 어렵다</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>ShapeDecoration</code> 은 시험이 세는 <code>BoxDecoration</code> 이 아니므로 시험을 통과한다. 규칙을 피해 간 것으로 볼 수도 있어, 팀원이 이 셋을 시험의 <code>allowed</code> 예외로 옮길지 정하는 편이 맞다.</p>
+<h3 id="s-C4-규칙-시험-단색-Material-2곳">C4. 규칙 시험 — 단색 Material 2곳</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>칸</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>드러난 곳</td>
+<td><code>flutter test</code> 의 <code>ui 폴더에 단색으로 칠한 Material 상자가 남지 않는다</code> 실패</td>
+</tr>
+<tr>
+<td>분류</td>
+<td>규칙 시험(의미 충돌)</td>
+</tr>
+<tr>
+<td>우리 쪽</td>
+<td><code>automation_page.dart</code> <code>_CardShell</code>(칸반 · 목록의 이슈 카드), <code>home_view.dart</code> <code>_AutomationCard</code>(홈 자동화 카드)</td>
+</tr>
+<tr>
+<td>팀원 쪽</td>
+<td><code>Material</code> 은 누름 물결만 맡고 색은 투명, 상자는 <code>glass</code> 가 그린다</td>
+</tr>
+<tr>
+<td>해결</td>
+<td><code>_CardShell</code>: <code>DecoratedBox(glass)</code> 로 감싸고 <code>Material(color: Colors.transparent, borderRadius: 10)</code> 로 바꿨다. <code>_AutomationCard</code>: 눌러서 반응하는 부분이 없어 <code>Material</code> 을 없애고 <code>DecoratedBox(glass(rim: 강조색 50%))</code> 로 바꿨다</td>
+</tr>
+<tr>
+<td>위험</td>
+<td><code>Material</code> 을 없애면 그 안의 <code>InkWell</code> 물결이 사라진다. <code>_AutomationCard</code> 안의 단추는 <code>FilledButton</code> 이라 자기 <code>Material</code> 을 가지므로 영향이 없다</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="s-처리-중-생긴-실수">처리 중 생긴 실수</h2>
+<p>충돌 자체가 아니라 충돌을 푸는 사람이 만든 위험이다. 위험 검토 에이전트가 «병합 커밋 안의 변경이 모두 의도한 것인가»를 볼 때 쓰는 예시다.</p>
+<h3 id="s-P1-충돌을-풀다-괄호-하나를-남김">P1. 충돌을 풀다 괄호 하나를 남김</h3>
+<p><code>home_page.dart</code> 충돌 구역은 거의 닫는 괄호(<code>),</code> <code>],</code>)였다. 양쪽 줄을 합치며 <code>),</code> 하나를 더 남겼다. <code>dart analyze</code> 가 문법 오류로 잡아 바로 지웠다. 화면 코드처럼 괄호가 깊은 파일은 충돌을 푼 직후 분석기를 돌려야 한다.</p>
+<h3 id="s-P2-형식-도구가-팀원-파일까지-다시-씀">P2. 형식 도구가 팀원 파일까지 다시 씀</h3>
+<p>C3 를 고친 뒤 줄 길이를 맞추려고 <code>dart format -l 200 --set-exit-if-changed lib/ui</code> 를 돌렸다. 이 명령은 검사만 하지 않고 <strong>파일을 다시 쓴다</strong>. 팀원 파일을 포함해 <code>lib/ui</code> 아래 여러 파일의 줄바꿈이 바뀌었고(그때 작업 트리에서 바뀐 것으로 보인 파일은 31개), 아직 풀린 것으로 표시하지 않은 <code>home_page.dart</code> 도 다시 쓰였다.</p>
+<p><code>git status</code> 에서 손대지 않은 파일이 바뀐 것을 보고 알아챘다. 복구는 이렇게 했다.</p>
+<ol>
+<li><code>home_page.dart</code> 를 뺀 파일을 인덱스(합친 결과가 들어 있는 곳)에서 되돌렸다: <code>git checkout -- &lt;파일들&gt;</code></li>
+<li><code>home_page.dart</code> 는 충돌 표시가 있는 처음 상태로 다시 만들었다: <code>git checkout -m -- app/lib/ui/home_page.dart</code></li>
+<li>C1 을 다시 풀고, C3 · C4 변환을 같은 스크립트로 다시 적용했다.</li>
+<li><code>git diff --stat</code> 으로 바뀐 파일이 의도한 12개뿐인지 확인했다.</li>
+</ol>
+<p>형식 도구로 줄 길이만 확인하려면 <code>--output=none</code> 을 붙이고, 범위는 고친 파일로 좁힌다. 병합 중에는 팀원 파일의 모양을 바꾸지 않는다.</p>
+<h2 id="s-위험-검토-에이전트가-볼-신호">위험 검토 에이전트가 볼 신호</h2>
+<p>이번 병합에서 나온, 병합 전에 미리 확인할 수 있는 신호다.</p>
+<ol>
+<li><strong>상대 PR 이 소스 검사 시험을 새로 넣는가.</strong> 넣는다면 git 충돌 수와 상관없이 우리 브랜치 전체에 그 규칙을 돌려 본다. 이번에는 미리보기 1곳, 실제 25곳이었다.</li>
+<li><strong>양쪽이 같이 고친 파일.</strong> 자동으로 합쳐졌어도 한 파일 안에 옛 방식과 새 방식이 섞이는지 읽는다(C2).</li>
+<li><strong>색이 뜻인 요소.</strong> 꾸밈을 한꺼번에 바꾸는 PR 은 경고 · 실패 · 진행 막대처럼 색이 값인 곳을 따로 확인한다(C3 의 예외).</li>
+<li><strong>손으로 푼 충돌 직후 분석기.</strong> 충돌 구역이 괄호뿐이면 특히 실수가 잦다(P1).</li>
+<li><strong>병합 중 파일을 다시 쓰는 도구.</strong> 형식 도구 · 코드 생성기는 범위를 좁히고, 돌린 뒤 <code>git status</code> 로 의도하지 않은 파일이 바뀌지 않았는지 본다(P2).</li>
+</ol>
+<h2 id="s-확인한-것">확인한 것</h2>
+<ul>
+<li><code>flutter test</code>(app): 288개 통과. 팀원 규칙 시험 5개 포함.</li>
+<li><code>dart analyze lib</code>: 오류 · 경고 0. 안내(info) 수준 14개가 남아 있다.</li>
+<li>화면: 자동화 «끝난 뒤» · 칸반 · 전환 카드를 실제 위젯과 실제 글꼴로 그려 밝은 · 어두운 테마에서 봤다. 상자 테두리 · 경고색 · 진행 막대가 읽힌다.</li>
+<li>host 쪽은 이번 PR 이 건드리지 않아 다시 돌리지 않았다.</li>
+</ul>
+<h2 id="s-기록-형식-conflicts-jsonl">기록 형식 — conflicts.jsonl</h2>
+<p>한 줄에 충돌이나 실수 하나를 JSON 으로 적는다. 다음 병합 기록도 같은 파일 끝에 덧붙인다.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>키</th>
+<th>뜻</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>이 기록 안의 번호(<code>C1</code> · <code>P1</code>)</td>
+</tr>
+<tr>
+<td><code>date</code></td>
+<td>처리한 날</td>
+</tr>
+<tr>
+<td><code>merge</code></td>
+<td><code>{ours, theirs, pr, base, commit}</code> — 받은 브랜치, 합친 브랜치, PR 번호, 공통 조상, 병합 커밋</td>
+</tr>
+<tr>
+<td><code>file</code> · <code>where</code></td>
+<td>파일과 위젯 · 함수</td>
+</tr>
+<tr>
+<td><code>found_by</code></td>
+<td>드러난 곳(<code>merge-tree</code> · <code>git merge</code> · <code>dart analyze</code> · <code>flutter test</code> · <code>git status</code> · 읽기)</td>
+</tr>
+<tr>
+<td><code>category</code></td>
+<td>여섯 분류 중 하나, 또는 <code>작업 실수</code></td>
+</tr>
+<tr>
+<td><code>ours</code> · <code>theirs</code></td>
+<td>양쪽 의도 한 줄씩</td>
+</tr>
+<tr>
+<td><code>resolution</code> · <code>risk</code></td>
+<td>해결과 남은 위험</td>
+</tr>
+<tr>
+<td><code>needs_review</code></td>
+<td>상대가 확인해야 하면 <code>true</code></td>
+</tr>
+<tr>
+<td><code>count</code></td>
+<td>같은 종류가 몇 곳인지</td>
+</tr>
+</tbody>
+</table></div></main></div><script>
+const links=[...document.querySelectorAll('nav a')];const heads=links.map(a=>document.getElementById(a.getAttribute('href').slice(1)));
+function mark(){let k=0;heads.forEach((h,i)=>{if(h.getBoundingClientRect().top<120)k=i});links.forEach((a,i)=>a.classList.toggle('on',i===k))}
+addEventListener('scroll',mark,{passive:true});mark();
+</script></body></html>
