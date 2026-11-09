@@ -35,7 +35,10 @@ void main() {
           'id': 'r1',
           'alive': true,
           'status': 'running',
-          'issues': [it(1, 'running', 'work'), it(2, 'running', 'work'), it(3, 'blocked', 'work'), it(4, 'running', 'work'), it(5, 'running', 'work'), it(6, 'blocked', 'review')],
+          'issues': [
+            for (var n = 1; n <= 10; n++) it(n, n % 3 == 0 ? 'blocked' : 'running', 'work'),
+            it(11, 'running', 'review'),
+          ],
         };
       } else if (p == '/automation/directions') {
         body = [{'id': 'd1', 'alive': 'alive', 'text': '가'}];
@@ -52,6 +55,7 @@ void main() {
     ));
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump(const Duration(milliseconds: 200));
+    expect(ctrl.seats.standing.length, greaterThanOrEqualTo(1));
     final out = File('test_shots/out/office_stand_pose.png');
     await tester.runAsync(() async {
       final b = boundaryKey.currentContext!.findRenderObject() as RenderRepaintBoundary;

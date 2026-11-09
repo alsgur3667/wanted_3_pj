@@ -7,9 +7,15 @@ import 'office_palette.dart';
 import 'office_text.dart';
 
 /// 이름표에 쓰는 «상태 · 역할 #번호».
-String nameTagText(SeatStatus s, OfficeRole r, int? number) => r == OfficeRole.chief
-    ? '${s.label} · ${r.label} 방향'
-    : '${s.label} · ${r.label}${number != null ? ' #$number' : ''}';
+String nameTagText(SeatStatus s, OfficeRole r, int? number) =>
+    '${s.label} · ${actorName(r, number)}';
+
+/// 이름 부분(카드 제목 · 이름표 공통). 총괄은 번호 없이 «총괄».
+String actorName(OfficeRole r, int? number, {String? unknown}) {
+  if (r == OfficeRole.chief) return r.label;
+  if (number != null) return '${r.label} #$number';
+  return unknown != null ? '${r.label} #$unknown' : r.label;
+}
 
 /// [name] 앞에 «상태 · » 가 없으면 붙인다(이미 있으면 그대로).
 String withStatusLabel(SeatStatus s, String name) =>

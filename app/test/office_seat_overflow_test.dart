@@ -41,7 +41,7 @@ void main() {
     }
   });
 
-  test('방향 세션은 총괄 책상에 «일하는 중 · 총괄 방향»', () {
+  test('방향 세션은 총괄 책상에 «일하는 중 · 총괄»', () {
     final scene = OfficeScene.standard();
     final snap = OfficeSnapshot.from({
       'alive': true,
@@ -54,6 +54,6 @@ void main() {
         r.byDesk.keys.where((d) => scene.desks[d].role == OfficeRole.chief).toList();
     expect(chiefDesks.length, 1);
     final s = r.byDesk[chiefDesks.single]!;
-    expect(nameTagText(s.status, OfficeRole.chief, s.number), '일하는 중 · 총괄 방향');
+    expect(nameTagText(s.status, OfficeRole.chief, s.number), '일하는 중 · 총괄');
   });
 }
