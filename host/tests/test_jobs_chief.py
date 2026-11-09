@@ -260,3 +260,18 @@ def test_총괄은_앞_덩어리_포기_이유를_자르지_않고_관문끼리_
     assert "카드가 화이트보드를 덮게 넓혀라" in text     # 바로 앞 덩어리의 포기 이유는 길게 준다
     assert "나" * 400 not in text     # 오래된 덩어리는 짧게 둔다
     assert "관문끼리 반대로 요구" in text and "이슈 글이 기준 그림과 다르다" in text
+
+
+def test_이미_쓴_key_는_실행기가_바꿔_계획을_받는다(direction):
+    """11/09 실시험 3 덩어리 12: 총괄이 앞 덩어리의 key(tags · play …)를 다시 써서 두 번 모두 «이미 쓴 key» 로 거부됐고 방향이 실패로 멈췄다.
+    key 는 이 계획 안의 after 연결용 이름일 뿐이라 실행기가 겹친 것만 새 이름으로 바꾼다."""
+    direction.data["chunks"] = [{"n": 1, "title": "t", "goal": "g", "done_when": "d", "result": {"merged": [1]}},
+                                {"n": 2, "title": "남은", "goal": "g", "done_when": "d", "result": None}]
+    direction.data["issues"] = [{"key": "tags", "number": 1, "title": "옛", "state": "merged", "chunk": 1}]
+    text = json.dumps({"issues": [{**issue("tags"), "retry_of": None}, issue("play", ["tags"])], "chunks": LEFT, "changes": "", "switch": None},
+                      ensure_ascii=False)
+    ask = FakeAsk(text)
+    plan = Chief(ask, "opus").next_chunk(direction, "")
+    keys = [i["key"] for i in plan.issues]
+    assert len(ask.prompts) == 1 and "tags" not in keys and len(set(keys)) == 2
+    assert plan.issues[1]["after"] == [keys[0]]     # 바꾼 이름으로 after 도 잇는다

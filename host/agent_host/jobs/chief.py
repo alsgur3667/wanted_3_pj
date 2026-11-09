@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import re
 import secrets
@@ -169,6 +170,25 @@ def _to_plan(data: dict) -> Plan:
                 str(data.get("changes") or ""), retry)
 
 
+def _rename_used_keys(plan: Plan, used: set[str]) -> Plan:
+    """앞 덩어리에서 쓴 key 를 다시 쓰면 겹친 것만 새 이름으로 바꾸고 after · retry_of 연결도 따라 바꾼다.
+    11/09 실시험 3 덩어리 12: 총괄이 두 번 모두 앞 key 를 다시 써 계획이 거부되고 방향이 멈췄다. key 는 이 계획 안 연결용 이름일 뿐이다."""
+    taken = set(used) | {i["key"] for i in plan.issues}
+    renamed = {}
+    for i in plan.issues:
+        if i["key"] in used:
+            n = 2
+            while f"{i['key']}-{n}" in taken:
+                n += 1
+            renamed[i["key"]] = f"{i['key']}-{n}"
+            taken.add(renamed[i["key"]])
+    if not renamed:
+        return plan
+    issues = [{**i, "key": renamed.get(i["key"], i["key"]), "after": [renamed.get(a, a) for a in i.get("after") or []]} for i in plan.issues]
+    retry = {renamed.get(k, k): v for k, v in plan.retry_of.items()}
+    return dataclasses.replace(plan, issues=issues, retry_of=retry)
+
+
 def _rewrite_rule(direction) -> str:
     """사람이 전환 카드에서 «같은 방향으로 다시»를 골랐으면 이미 다시 쓴 이슈도 한 번 더 쓴다(11/08 실제 시험)."""
     if direction.data.get("choice_pending") and direction.data.get("choice_kind") == "retry":
@@ -212,7 +232,7 @@ class Chief:
                 continue
             try:
                 data = _parse(r.text)
-                plan = _to_plan(data)
+                plan = _rename_used_keys(_to_plan(data), merged_keys)
             except (ValueError, TypeError) as e:
                 problem = f"JSON 형식을 읽지 못했다({e})"
                 continue
