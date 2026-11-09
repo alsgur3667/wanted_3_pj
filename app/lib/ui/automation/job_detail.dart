@@ -231,7 +231,9 @@ class _ProgressTabState extends State<_ProgressTab> {
       itemCount: rows.length,
       itemBuilder: (context, i) {
         final r = rows[i];
-        final note = (r['note'] as String? ?? '').trim();
+        final raw = (r['note'] as String? ?? '').trim();
+        // 보고 줄의 글은 끝 상태 값(done · gave_up …)이다. 사람이 읽는 말로 바꾼다
+        final note = r['step'] == 'submit' && raw.isNotEmpty ? '결과: ${issueMark(context, {'status': raw}).$1}' : raw;
         final same = _sameAs(i);
         final lines = note.split('\n');
         final open = _open.contains(i);

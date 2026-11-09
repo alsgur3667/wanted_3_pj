@@ -1648,7 +1648,7 @@ class LookWorker:
 
     def run(self, prompt, cwd, model, role, max_turns, timeout=1800):
         files = sorted(p.relative_to(cwd).as_posix() for p in Path(cwd).rglob("*") if p.is_file())
-        self.calls.append({"prompt": prompt, "role": role, "files": files})
+        self.calls.append({"prompt": prompt, "role": role, "files": files, "max_turns": max_turns})
         return WorkerResult(True, self.answer, turns=1)
 
 
@@ -1922,3 +1922,16 @@ def test_덩어리_화면_검수자도_키운_조각을_받는다(world, monkeyp
     steps.review_integration("#1 이슈", world["repo"], git(world["repo"], "rev-parse", "HEAD"))
     look = [c for c in w.calls if "화면 검수자" in c["prompt"]][0]
     assert "zoom/ref-orig-22.png" in look["files"] and "zoom/shot-office-11.png" in look["files"] and "zoom/" in look["prompt"]
+
+
+def test_화면_판정은_그림이_많아_턴을_넉넉히_준다(world, monkeypatch):
+    """11/09 실시험 3 덩어리 9: 찍은 그림 13장과 키운 조각을 받은 덩어리 끝 화면 판정이 리뷰와 같은 12턴에서 끊겨 «턴 상한에 닿았어요»만 남았다."""
+    from agent_host.jobs.steps import LOOK_TURNS, REVIEW_TURNS
+    _fake_shots(monkeypatch)
+    w = LookWorker("OK")
+    _look_steps(world, w).look({"issue": SCREEN_ISSUE, "attempts": 1})
+    assert w.calls[0]["max_turns"] == LOOK_TURNS and LOOK_TURNS >= 40 > REVIEW_TURNS
+    _fake_all_shots(monkeypatch)
+    w2 = ChunkLookWorker("OK")
+    _look_steps(world, w2).review_integration("#1 이슈", world["repo"], git(world["repo"], "rev-parse", "HEAD"))
+    assert [c["max_turns"] for c in w2.calls if "화면 검수자" in c["prompt"]] == [LOOK_TURNS]

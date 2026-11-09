@@ -567,7 +567,12 @@ String readableLine(String line) {
   try {
     row = jsonDecode(line);
   } on FormatException {
-    return line;
+    // 11/09 #23: 비밀값 가림이 «\t» 의 t 를 먹어 «\[가림]» 같은 깨진 이스케이프가 남는다. 홀로 남은 역슬래시를 글자로 보고 다시 읽는다
+    try {
+      row = jsonDecode(line.replaceAllMapped(RegExp(r'\\(.)'), (m) => '\\\\"/bfnrtu'.contains(m[1]!) ? m[0]! : '\\\\${m[1]}'));
+    } on FormatException {
+      return line.length > 300 ? '${line.substring(0, 300)}…' : line;
+    }
   }
   if (row is! Map) return line;
   final type = row['type'];

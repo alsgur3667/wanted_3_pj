@@ -425,6 +425,7 @@ void main() {
           {'at': '2026-11-06T10:00:40', 'step': 'qa', 'attempt': 1, 'ok': false, 'note': long},
           {'at': '2026-11-06T10:01:00', 'step': 'implement', 'attempt': 2, 'ok': true, 'note': long},
           {'at': '2026-11-06T10:09:00', 'step': 'give_up', 'attempt': 3, 'ok': false, 'note': long},
+          {'at': '2026-11-06T10:09:03', 'step': 'submit', 'attempt': 3, 'ok': null, 'note': 'gave_up'},
         ],
       };
       await open(tester, f);
@@ -433,6 +434,8 @@ void main() {
       await tester.tap(find.text('진행 기록'));
       await settle(tester);
       expect(find.text('give_up'), findsNothing);
+      expect(find.text('gave_up'), findsNothing);     // 보고 줄의 결과도 한국어로
+      expect(find.text('결과: 포기'), findsOneWidget);
       expect(find.text('포기'), findsOneWidget);
       expect(find.textContaining('판정 이유 12번째 줄'), findsNothing);     // 접혀 있다
       expect(find.textContaining('판정 이유 3번째 줄'), findsOneWidget);     // 첫 줄들은 첫 지적에서만 보인다
@@ -588,6 +591,15 @@ void main() {
     expect(readableLine('{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","rateLimitType":"five_hour","utilization":0.8,"resetsAt":1794183000}}'),
         '사용 한도: 5시간 창 80% 사용');
     expect(readableLine('{"type":"other_event","blob":"${'x' * 900}"}').length, lessThan(320));     // 모르는 모양도 길면 자른다
+  });
+
+  test('비밀값 가림이 이스케이프를 깨뜨린 줄도 고쳐 읽는다', () {
+    // 11/09 #23 호출 4: 가림이 «\t» 의 t 를 먹어 «\[가림]» 이 남았고, JSON 으로 읽지 못해 원문 칸에 날 JSON 이 그대로 찍혔다
+    final out = readableLine(r'{"type":"user","message":{"content":[{"type":"tool_result","content":"24\[가림]\n25\tdef home"}]}}');
+    expect(out, startsWith('결과: 24'));
+    expect(out, contains('[가림]'));
+    expect(out, isNot(contains('"type"')));
+    expect(readableLine('{"type":"user",${'"a":"\\q",' * 200}"b":1').length, lessThan(320));     // 고쳐도 못 읽으면 자른다
   });
 
   test('보고서는 머리와 «## » 절로 나뉘고 코드 블록 안은 나누지 않는다', () {

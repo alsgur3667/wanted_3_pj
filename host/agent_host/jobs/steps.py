@@ -44,6 +44,8 @@ _NOT_BLOCKED = re.compile(r"\s*(없음|아님|없다|아니다|none|no|n/a)\b", 
 GIT_TIMEOUT = 300
 DIFF_LIMIT = 60000
 REVIEW_TURNS = 12
+# 11/09 실시험 3 덩어리 9: 찍은 그림 13장 · 키운 조각을 받은 화면 판정이 12턴에서 끊겼다(앞 덩어리들은 9~10턴). 그림마다 Read 가 한 턴이다
+LOOK_TURNS = 40
 PLAN_IN_PR = 4000
 NOTE_IN_PR = 600
 STEP_WORDS = {"test": "프로젝트 시험", "review": "리뷰", "look": "화면 대조", "qa": "인수 시험", "arbitrate": "인수 시험 판정", "integrate": "합치기"}
@@ -822,7 +824,7 @@ class JobSteps:
             "글꼴 · 글자 크기의 작은 차이는 판정하지 않는다. 그림을 열지 않고 판정하지 않는다.\n"
             "한국어로 쓴다. 첫 줄에 OK 또는 FIX 만 쓴다. FIX 면 둘째 줄에 고칠 점을 한 줄로 먼저 쓴다. "
             "그다음 줄부터 점마다 같음 · 다름과 그림에서 본 근거를 쓴다.")
-        r = self._ask_read_only("look", prompt, self.models.judge, "reviewer", REVIEW_TURNS, cwd=room)
+        r = self._ask_read_only("look", prompt, self.models.judge, "reviewer", LOOK_TURNS, cwd=room)
         text = (r.text or "").strip()
         self.records.write_text(f"look-a{self._attempt}.txt", text or r.error)
         found = _verdict(text, ("OK", "FIX"))
@@ -1003,7 +1005,7 @@ class JobSteps:
             "글꼴 · 글자 크기의 작은 차이와 그림 바깥 여백은 적지 않는다. 그림을 열지 않고 판정하지 않는다.\n"
             "한국어로 쓴다. 첫 줄에 OK(다른 점 없음) 또는 FIX 만 쓰고, 다음 줄부터 다른 점마다 한 줄씩 "
             "«무엇이 · 기준 그림에서는 어떻고 · 찍은 그림에서는 어떤지 · 어느 그림의 어디»를 쓴다.")
-        r = self._ask_read_only("look_whole", prompt, self.models.judge, "reviewer", REVIEW_TURNS, cwd=room)
+        r = self._ask_read_only("look_whole", prompt, self.models.judge, "reviewer", LOOK_TURNS, cwd=room)
         text = (r.text or "").strip()
         self.records.write_text(f"look-whole-{sha[:7]}.txt", text or r.error)
         found = _verdict(text, ("OK", "FIX")) if r.ok else None
