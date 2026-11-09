@@ -6,7 +6,6 @@ import 'package:flutter/widgets.dart';
 
 import 'character_painter.dart';
 import 'iso.dart';
-import 'name_tag_obstacles.dart';
 import 'name_tag_painter.dart';
 import 'wall_decor_shapes.dart' as wd;
 import 'office_palette.dart';
@@ -52,6 +51,10 @@ class OfficeRoomPainter extends CustomPainter {
   @visibleForTesting
   final void Function(String layer)? onLayer;
 
+  /// 시험용: 이름표 글자를 그릴 때마다 글과 화면 글자 크기(px)를 알린다.
+  @visibleForTesting
+  final void Function(String text, double fontPx)? onTagText;
+
   /// 방 그림 위쪽에 비워 두는 높이(장면 제목 자리).
   final double topInset;
 
@@ -63,6 +66,7 @@ class OfficeRoomPainter extends CustomPainter {
       this.standTags = const <int, OfficeNameTag>{},
       this.standKeys = const <int, String>{},
       this.onLayer,
+      this.onTagText,
       this.topInset = 0})
       : scene = scene ?? OfficeScene.standard(),
         palette = palette ?? OfficePalette.dark;
@@ -112,37 +116,31 @@ class OfficeRoomPainter extends CustomPainter {
         StandingCharacter(scene.standSpots[e.key], 0).depth,
   ];
 
-  /// 시험용: 자리 잡은 이름표(tags 다음 standTags 순서).
+  final Map<double, List<NameTagPlacement>> _layouts = {};
+  double _lastScale = 1;
+
+  /// 시험용: 마지막으로 그린 배율(없으면 1)로 자리 잡은 이름표(tags 다음 standTags 순서). 장면 좌표.
   @visibleForTesting
-  late final List<NameTagPlacement> nameTagLayout = () {
-    final inputs = <NameTagInput>[];
-    final others = <Rect>[];
-    var t = 0;
-    for (final e in tags.entries) {
-      if (e.key < 0 || e.key >= scene.desks.length) continue;
-      inputs.add(NameTagInput(_tagEntries[t].text, _tagEntries[t].status, _tagDepths[t],
-          seatedCharacterRect(scene.desks[e.key].seat)));
-      t++;
-    }
-    for (final e in standTags.entries) {
-      if (e.key < 0 || e.key >= scene.standSpots.length) continue;
-      inputs.add(NameTagInput(_tagEntries[t].text, _tagEntries[t].status, _tagDepths[t],
-          standingCharacterRect(scene.standSpots[e.key])));
-      t++;
-    }
-    for (final k in occupants.keys) {
-      if (k >= 0 && k < scene.desks.length && !tags.containsKey(k)) {
-        others.add(seatedCharacterRect(scene.desks[k].seat));
-      }
-    }
-    for (final k in standOccupants.keys) {
-      if (k >= 0 && k < scene.standSpots.length && !standTags.containsKey(k)) {
-        others.add(standingCharacterRect(scene.standSpots[k]));
-      }
-    }
-    return layoutNameTags(inputs,
-        otherBodies: others, obstacles: [for (final o in nameTagObstacles(scene)) o.rect]);
-  }();
+  List<NameTagPlacement> get nameTagLayout => nameTagLayoutAt(_lastScale);
+
+  /// 이름표 글자 크기는 화면 px 고정이라 자리는 배율마다 다르다.
+  List<NameTagPlacement> nameTagLayoutAt(double scale) => _layouts.putIfAbsent(scale, () {
+        final inputs = <NameTagInput>[];
+        var t = 0;
+        for (final e in tags.entries) {
+          if (e.key < 0 || e.key >= scene.desks.length) continue;
+          inputs.add(NameTagInput(_tagEntries[t].text, _tagEntries[t].status, _tagDepths[t],
+              seatedCharacterRect(scene.desks[e.key].seat)));
+          t++;
+        }
+        for (final e in standTags.entries) {
+          if (e.key < 0 || e.key >= scene.standSpots.length) continue;
+          inputs.add(NameTagInput(_tagEntries[t].text, _tagEntries[t].status, _tagDepths[t],
+              standingCharacterRect(scene.standSpots[e.key])));
+          t++;
+        }
+        return layoutNameTags(inputs, scale: scale);
+      });
 
   /// 장면 좌표 p 는 화면의 `translate + p * scale` 에 그려진다.
   ({double scale, Offset translate}) fit(Size size) {
@@ -165,7 +163,7 @@ class OfficeRoomPainter extends CustomPainter {
   ({bool standing, int index})? hitActor(Offset local, Size size) {
     final f = fit(size);
     final p = (local - f.translate) / f.scale;
-    final lay = nameTagLayout;
+    final lay = nameTagLayoutAt(f.scale);
     var t = 0;
     for (final e in tags.entries) {
       if (e.key < 0 || e.key >= scene.desks.length) continue;
@@ -222,17 +220,18 @@ class OfficeRoomPainter extends CustomPainter {
       }
     }
     onLayer?.call('furniture');
+    canvas.restore();
     onLayer?.call('nameTags');
-    final lay = nameTagLayout;
+    final lay = nameTagLayoutAt(f.scale);
+    _lastScale = f.scale;
     final idx = List<int>.generate(lay.length, (i) => i)
       ..sort((a, b) => _tagDepths[a].compareTo(_tagDepths[b]));
     for (final i in idx) {
-      paintStatusCircle(canvas, lay[i].circle, _tagEntries[i].status);
+      final p = lay[i].toScreen(f.translate, f.scale);
+      paintStatusCircle(canvas, p.circle, _tagEntries[i].status);
+      paintNameTag(canvas, p, _tagEntries[i].text, _tagEntries[i].status);
+      onTagText?.call(withStatusLabel(_tagEntries[i].status, _tagEntries[i].text), nameTagFontPx);
     }
-    for (final i in idx) {
-      paintNameTag(canvas, lay[i], _tagEntries[i].text, _tagEntries[i].status);
-    }
-    canvas.restore();
   }
 
   void _floor(Canvas c) {

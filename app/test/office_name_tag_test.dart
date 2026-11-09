@@ -60,19 +60,16 @@ void main() {
   });
 
   group('이름표 자리 잡기', () {
-    void expectClean(List<NameTagPlacement> lay, List<Rect> bodies) {
+    void expectClean(List<NameTagPlacement> lay) {
       for (var i = 0; i < lay.length; i++) {
         for (var j = i + 1; j < lay.length; j++) {
-          expect(lay[i].tag.overlaps(lay[j].tag), isFalse, reason: '$i/$j 이름표 겹침');
-        }
-        for (var j = 0; j < bodies.length; j++) {
-          if (j == i) continue;
-          expect(lay[i].tag.overlaps(bodies[j]), isFalse, reason: '$i 이름표가 $j 캐릭터를 가림');
+          expect(lay[i].group.inflate(3.9).overlaps(lay[j].group), isFalse,
+              reason: '$i/$j 이름표 묶음이 4px 안으로 붙음');
         }
       }
     }
 
-    test('합성 입력 5개가 서로 겹치지 않고 다른 캐릭터를 가리지 않는다', () {
+    test('합성 입력 5개가 서로 4px 이상 떨어진다', () {
       final bodies = [
         for (var i = 0; i < 5; i++) Rect.fromLTWH(200 + i * 6.0, 300 + i * 3.0, 18, 38)
       ];
@@ -81,7 +78,7 @@ void main() {
           NameTagInput(nameTagText(SeatStatus.working, OfficeRole.worker, i + 1),
               i == 2 ? SeatStatus.blocked : SeatStatus.working, i.toDouble(), bodies[i])
       ];
-      expectClean(layoutNameTags(ins), bodies);
+      expectClean(layoutNameTags(ins));
     });
 
     test('표준 장면의 캐릭터 5명', () {
@@ -102,11 +99,7 @@ void main() {
       );
       final lay = p.nameTagLayout;
       expect(lay.length, 5);
-      final bodies = [
-        for (final k in [0, 1, 2]) seatedCharacterRect(scene.desks[k].seat),
-        for (final k in [0, 1]) standingCharacterRect(scene.standSpots[k]),
-      ];
-      expectClean(lay, bodies);
+      expectClean(lay);
     });
 
     test('막힘만 상태 원이 있고 이름표 아래 머리 위에 있다', () {
@@ -118,6 +111,7 @@ void main() {
       expect(lay[0].circle, isNotNull);
       expect(lay[0].circle!.dy, greaterThan(lay[0].tag.bottom));
       expect(lay[0].circle!.dy, lessThan(body.top));
+      expect(lay[0].circle!.dx, lay[0].tag.center.dx);
       expect(lay[1].circle, isNull);
     });
   });
