@@ -92,10 +92,10 @@ class OfficeRoomPainter extends CustomPainter {
   late final List<Depthed> paintOrder = depthSorted<Depthed>([
     ...scene.props,
     for (final e in occupants.entries)
-      if (e.key >= 0 && e.key < scene.desks.length) SeatedCharacter(scene.desks[e.key], e.value),
+      if (e.key >= 0 && e.key < scene.desks.length) SeatedCharacter(scene.desks[e.key], e.value, status: tags[e.key]?.status),
     for (final e in standOccupants.entries)
       if (e.key >= 0 && e.key < scene.standSpots.length)
-        StandingCharacter(scene.standSpots[e.key], e.value),
+        StandingCharacter(scene.standSpots[e.key], e.value, status: standTags[e.key]?.status),
   ]);
 
   late final List<OfficeNameTag> _tagEntries = [
@@ -215,9 +215,10 @@ class OfficeRoomPainter extends CustomPainter {
       if (p is OfficeProp) {
         drawProp(canvas, p, palette);
       } else if (p is SeatedCharacter) {
-        drawSeatedCharacter(canvas, p.desk.seat, p.appearance, palette, side: p.desk.side);
+        drawSeatedCharacter(canvas, p.desk.seat, p.appearance, palette,
+            side: p.desk.side, status: p.status);
       } else if (p is StandingCharacter) {
-        paintStandingCharacter(canvas, p.spot, p.appearance, palette);
+        paintStandingCharacter(canvas, p.spot, p.appearance, palette, status: p.status);
       }
     }
     onLayer?.call('furniture');

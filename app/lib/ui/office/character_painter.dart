@@ -25,7 +25,7 @@ const _eye = Color(0xFF1A1A1A);
 /// 의자에 앉은 작은 픽셀 사람. [seat] 는 앉는 자리 바닥 칸 가운데.
 /// side 'n' 은 책상 앞(남쪽)을 보고, 's' 는 책상(북쪽)을 보므로 뒤통수가 보인다.
 void drawSeatedCharacter(Canvas canvas, Offset seat, int appearance, OfficePalette pal,
-    {String side = 's'}) {
+    {String side = 's', SeatStatus? status}) {
   final (skin, hairStyle, hair, shirt) = _look(appearance);
   final b = iso(seat.dx, seat.dy, 0.34);
   final floor = iso(seat.dx, seat.dy);
@@ -46,9 +46,14 @@ void drawSeatedCharacter(Canvas canvas, Offset seat, int appearance, OfficePalet
   // 팔 (타자) + 손
   final arm = shade(shirt, -18);
   r(-9, -20, 3, 8, arm);
-  r(6, -20, 3, 8, arm);
   r(-9, -12, 3, 2, skin);
-  r(6, -12, 3, 2, skin);
+  if (status == SeatStatus.blocked) {
+    r(6, -40, 3, 18, arm);
+    r(6, -42, 3, 2, skin);
+  } else {
+    r(6, -20, 3, 8, arm);
+    r(6, -12, 3, 2, skin);
+  }
   // 머리
   r(-6, -36, 12, 12, skin);
   if (side == 'n') {
@@ -69,7 +74,7 @@ void drawSeatedCharacter(Canvas canvas, Offset seat, int appearance, OfficePalet
 /// 통로에 선 사람. [spot] 은 서 있는 바닥 칸 가운데이고 발끝이 그 점에 닿는다.
 /// 머리 크기는 앉은 사람과 같고(12px), 다리 길이만큼 키가 크다. 의자는 그리지 않는다.
 void paintStandingCharacter(Canvas canvas, Offset spot, int appearance, OfficePalette pal,
-    {String side = 'n'}) {
+    {String side = 'n', SeatStatus? status}) {
   final (skin, hairStyle, hair, shirt) = _look(appearance);
   final f = iso(spot.dx, spot.dy);
   final cx = f.dx.roundToDouble();
@@ -99,9 +104,14 @@ void paintStandingCharacter(Canvas canvas, Offset spot, int appearance, OfficePa
   r(-7, -32, 14, 14, shirt);
   final arm = shade(shirt, -18);
   r(-9, -31, 3, 10, arm);
-  r(6, -31, 3, 10, arm);
   r(-9, -21, 3, 2, skin);
-  r(6, -21, 3, 2, skin);
+  if (status == SeatStatus.blocked) {
+    r(6, -50, 3, 19, arm);
+    r(6, -52, 3, 2, skin);
+  } else {
+    r(6, -31, 3, 10, arm);
+    r(6, -21, 3, 2, skin);
+  }
   r(-6, -18, 5, 14, _pants);
   r(1, -18, 5, 14, _pants);
   final shoe = shade(_pants, -20);
@@ -113,7 +123,8 @@ void paintStandingCharacter(Canvas canvas, Offset spot, int appearance, OfficePa
 class SeatedCharacter implements Depthed {
   final OfficeDesk desk;
   final int appearance;
-  const SeatedCharacter(this.desk, this.appearance);
+  final SeatStatus? status;
+  const SeatedCharacter(this.desk, this.appearance, {this.status});
 
   @override
   double get depth => desk.seat.dx + desk.seat.dy + 0.01;
@@ -123,7 +134,8 @@ class SeatedCharacter implements Depthed {
 class StandingCharacter implements Depthed {
   final Offset spot;
   final int appearance;
-  const StandingCharacter(this.spot, this.appearance);
+  final SeatStatus? status;
+  const StandingCharacter(this.spot, this.appearance, {this.status});
 
   @override
   double get depth => spot.dx + spot.dy + 0.01;
@@ -144,7 +156,5 @@ Rect seatedCharacterRect(Offset seat) {
 
 /// 선 사람의 머리 · 몸을 합친 사각형(발이 아래 끝).
 Rect standingCharacterRect(Offset spot) {
-  final f = iso(spot.dx, spot.dy);
-  final cx = f.dx.roundToDouble(), fy = f.dy.roundToDouble();
-  return Rect.fromLTRB(cx - 9, fy - 48, cx + 9, fy);
+  return standBodyRect(spot);
 }

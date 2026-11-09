@@ -340,11 +340,93 @@ class OfficeScene {
     ];
 
     return OfficeScene(room, grid, props, desks, Offset(0.4, dd - 1.2),
-        standSpots: const [
-          Offset(0.9, 4.4),
-          Offset(5.5, 5.7),
-          Offset(8.6, 6.8),
-          Offset(6.6, 8.0),
-        ]);
+        standSpots: _pickStandSpots(props, grid, room));
   }
+}
+
+/// 선 사람의 머리 · 몸 사각형(발이 아래 끝).
+Rect standBodyRect(Offset spot) {
+  final f = iso(spot.dx, spot.dy);
+  final cx = f.dx.roundToDouble(), fy = f.dy.roundToDouble();
+  return Rect.fromLTRB(cx - 9, fy - 48, cx + 9, fy);
+}
+
+/// 높은 가구(유리벽 · 자판기 · 서가 · 오락기 · 서버 랙 · 냉장고 · 복사기)의 화면 사각형. 나머지는 null.
+Rect? tallPropScreenRect(OfficeProp p) {
+  final (double w, double d, double h) = switch (p.kind) {
+    'glassX' => (0.0, p.d, 2.1),
+    'glassY' => (p.w, 0.0, 2.1),
+    'vending' => (0.7, 0.75, 1.9),
+    'shelf' => (p.w, p.d, p.h),
+    'arcade' => (0.7, 0.7, 1.6),
+    'rack' => (0.7, 0.6, 1.9),
+    'fridge' => (0.8, 0.75, 1.9),
+    'printer' => (0.75, 0.55, 0.85),
+    'booth' when p.extra['part'] == 'front' => (1.3, 1.3, 2.18), // 유리 진열장
+    _ => (-1.0, -1.0, -1.0),
+  };
+  if (w < 0) return null;
+  Rect? r;
+  for (final x in [p.x, p.x + w]) {
+    for (final y in [p.y, p.y + d]) {
+      for (final z in [0.0, h]) {
+        final o = iso(x, y, z);
+        final q = Rect.fromPoints(o, o);
+        r = r == null ? q : r.expandToInclude(q);
+      }
+    }
+  }
+  return r;
+}
+
+Rect _projectedBox(OfficeProp p) {
+  final h = p.kind == 'deskPod' ? 1.25 : p.h;
+  Rect? r;
+  for (final x in [p.x, p.x + p.w]) {
+    for (final y in [p.y, p.y + p.d]) {
+      for (final z in [0.0, h]) {
+        final o = iso(x, y, z);
+        final q = Rect.fromPoints(o, o);
+        r = r == null ? q : r.expandToInclude(q);
+      }
+    }
+  }
+  return r!;
+}
+
+List<Offset> _pickStandSpots(List<OfficeProp> props, OfficeGrid grid, OfficeRoomPlan room) {
+  final tall = [for (final p in props) if (tallPropScreenRect(p) != null) p];
+  final low = [
+    for (final p in props)
+      if (p.kind == 'deskPod' || p.kind == 'panel') _projectedBox(p),
+  ];
+  final picked = <Offset>[];
+  bool ok(Offset c) {
+    if (grid.blocked(c.dx, c.dy)) return false;
+    final body = standBodyRect(c);
+    for (final p in tall) {
+      if (p.depth > c.dx + c.dy + 0.01 && body.overlaps(tallPropScreenRect(p)!)) return false;
+    }
+    for (final r in low) {
+      if (body.overlaps(r)) return false;
+    }
+    final f = iso(c.dx, c.dy);
+    for (final q in picked) {
+      if ((f - iso(q.dx, q.dy)).distance < 60) return false;
+    }
+    return true;
+  }
+
+  for (final c in const [Offset(0.9, 4.4), Offset(5.5, 5.7), Offset(8.6, 6.8), Offset(6.6, 8.0)]) {
+    if (ok(c)) picked.add(c);
+  }
+  if (picked.length < 4) {
+    for (var y = room.py + 0.3; y <= room.d - 0.3 && picked.length < 4; y += 0.5) {
+      for (var x = room.ow + 0.3; x <= room.w - 0.3 && picked.length < 4; x += 0.5) {
+        final c = Offset(x, y);
+        if (ok(c)) picked.add(c);
+      }
+    }
+  }
+  return picked;
 }
