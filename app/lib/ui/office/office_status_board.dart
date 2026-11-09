@@ -3,10 +3,9 @@ import 'package:flutter/material.dart';
 import '../../state/office_controller.dart';
 import '../../state/office_model.dart';
 import '../theme.dart';
+import 'name_tag_painter.dart' show actorName;
 
 const _orange = Color(0xFFF59E0B);
-
-String _roleName(OfficeRole r) => r == OfficeRole.qa ? '품질 확인' : r.label;
 
 /// 배치 A 오른쪽 «상황판»: 막힌 이슈 · 진행 막대 · 역할별 지금 하는 일.
 class OfficeStatusBoard extends StatelessWidget {
@@ -110,8 +109,8 @@ class OfficeStatusBoard extends StatelessWidget {
                   key: Key('office-role-${r.name}'),
                   children: [
                     SizedBox(
-                      width: 76,
-                      child: Text(_roleName(r),
+                      width: 104,
+                      child: Text(actorName(r, ctrl.roleLead[r]),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
