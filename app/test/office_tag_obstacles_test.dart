@@ -25,12 +25,26 @@ bool _containsPt(Rect outer, Offset p) =>
 
 /// 잎 하나의 바운딩 상자를 Path 변환으로 따로 센다(공식을 베끼지 않는다).
 Rect _leafBox(PlantLeaf l) {
-  final m = Matrix4.identity()
-    ..translate(l.center.dx, l.center.dy)
-    ..rotateZ(l.angle);
-  return (Path()..addOval(Rect.fromCenter(center: Offset.zero, width: l.w, height: l.h)))
-      .transform(m.storage)
-      .getBounds();
+  final c = math.cos(l.angle), sn = math.sin(l.angle);
+  final m = Float64List.fromList([
+    c, sn, 0, 0, //
+    -sn, c, 0, 0,
+    0, 0, 1, 0,
+    l.center.dx, l.center.dy, 0, 1,
+  ]);
+  // getBounds 는 조절점까지 감싸 헐거우므로, 변환한 둘레를 따라 점을 찍어 센다.
+  final path = (Path()..addOval(Rect.fromCenter(center: Offset.zero, width: l.w, height: l.h)))
+      .transform(m);
+  Rect? box;
+  for (final metric in path.computeMetrics()) {
+    const n = 200;
+    for (var i = 0; i <= n; i++) {
+      final q = metric.getTangentForOffset(metric.length * i / n)!.position;
+      final r = Rect.fromPoints(q, q);
+      box = box == null ? r : box.expandToInclude(r);
+    }
+  }
+  return box!;
 }
 
 void main() {
