@@ -99,6 +99,33 @@ def test_flutter_accept_helper_removes_file(tmp_path):
     assert list((pkg / "test").iterdir()) == []
 
 
+def test_flutter_accept_shows_dart_failure_message(tmp_path):
+    """11/09 실시험 3 #117: 위젯 시험의 실패 메시지(expect 의 기대 · 실제 · reason)를 버리고 시험 이름만 남겨,
+    판정자는 «어느 확인이 떨어졌는지 나와 있지 않다»고 추측했고 작업자는 네 번 모두 같은 시험에서 떨어졌다."""
+    pkg = tmp_path / "app"
+    (pkg / "test").mkdir(parents=True)
+    fake = tmp_path / "fake_flutter.py"
+    fake.write_text(textwrap.dedent("""
+        import json, sys
+        print(json.dumps({"type": "testStart", "test": {"id": 1, "name": "w"}}))
+        print(json.dumps({"type": "print", "testID": 1, "message": "tag #1 at 430,268"}))
+        print(json.dumps({"type": "error", "testID": 1, "isFailure": True,
+                          "error": "Expected: <2>\\n  Actual: <1>\\n작업자 #1 이름표를 눌렀는데 다른 카드",
+                          "stackTrace": "package:matcher/expect.dart 1:1  fail\\ntest/_acc_ab12_test.dart 42:7  main.<fn>\\n"}))
+        print(json.dumps({"type": "testDone", "testID": 1, "result": "failure", "hidden": False, "skipped": False}))
+        sys.exit(1)
+    """), encoding="utf-8")
+    ns: dict = {}
+    exec(ft.HELPER_SOURCE, ns)
+    r = ns["flutter_accept"]("void main() {}", str(pkg), flutter=[sys.executable, str(fake)])
+    assert r.failed == ["w"] and "w" in r.failed     # 이름 목록은 그대로다
+    with pytest.raises(AssertionError) as caught:
+        assert r.passed, r.failed     # 시험 작성 규칙의 모양 그대로
+    shown = str(caught.value)
+    assert "다른 카드" in shown and "Actual: <1>" in shown and "_acc_ab12_test.dart 42:7" in shown and "tag #1 at 430,268" in shown
+    assert "다른 카드" in repr(r)
+
+
 def test_design_allows_flutter_only_repo(tmp_path):
     repo = tmp_path / "repo"
     (repo / "app").mkdir(parents=True)
@@ -112,6 +139,7 @@ def test_design_allows_flutter_only_repo(tmp_path):
 def test_acceptance_prompt_mentions_flutter_helper(tmp_path):
     steps = make_steps(tmp_path, test_cmds=[ft.TestCmd("flutter", "app")])
     assert "flutter_accept" in steps._acceptance_rules()
+    assert "reason" in steps._acceptance_rules()     # 11/09 #117: 실패 메시지가 보이니 확인마다 이유를 달게 한다
     assert "flutter_accept" not in make_steps(tmp_path)._acceptance_rules()
 
 

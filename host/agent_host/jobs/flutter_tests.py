@@ -101,10 +101,27 @@ ACCEPTANCE_RULES = (
     "\n이 저장소에는 Flutter 앱이 있다. 화면 · 위젯 동작은 pytest 시험 안에서 `from flutter_accept import flutter_accept` 로 확인한다. "
     "`r = flutter_accept(dart_code, os.path.join(_ROOT, '앱 폴더'))` 는 dart_code(flutter_test 위젯 시험의 main 이 든 Dart 파일 전체)를 "
     "그 패키지의 test 폴더에 잠깐 넣고 돌린 뒤 지운다. `_ROOT` 는 시험을 돌릴 때 저장소 뿌리 경로로 미리 정의되어 있다. "
-    "`assert r.passed, r.failed` 로 판정한다. 위젯 시험은 느리므로 pytest 시험 하나에 flutter_accept 한 번만 부르고, 꼭 필요한 것만 쓴다.\n")
+    "`assert r.passed, r.failed` 로 판정한다. 위젯 시험은 느리므로 pytest 시험 하나에 flutter_accept 한 번만 부르고, 꼭 필요한 것만 쓴다. "
+    "실패하면 r.failed 에 Dart 의 실패 메시지가 함께 나오므로, expect 마다 무엇을 확인하는지 reason 을 단다.\n")
 
 HELPER_SOURCE = r'''
 import json, os, secrets, shutil, subprocess, sys
+
+
+class FailedTests(list):
+    """실패한 위젯 시험 이름 목록. 출력하면 Dart 쪽 실패 메시지(expect 의 기대 · 실제 · reason, 시험 줄, print)도 함께 보인다.
+    11/09 실시험 3 #117: 이름만 남아 판정자도 작업자도 어느 확인이 떨어졌는지 몰랐다."""
+
+    def __init__(self, names, details):
+        super().__init__(names)
+        self.details = details
+
+    def __repr__(self):
+        if not self:
+            return "[]"
+        return "\n" + "\n\n".join(f"[{n}]\n{self.details.get(n, '')}".rstrip() for n in self)[:5000]
+
+    __str__ = __repr__
 
 
 class FlutterResult:
@@ -113,7 +130,7 @@ class FlutterResult:
         self.passed = total > 0 and not failed
 
     def __repr__(self):
-        return f"FlutterResult(total={self.total}, failed={self.failed})"
+        return f"FlutterResult(total={self.total}, failed={self.failed!r})"
 
 
 def flutter_accept(dart_code, package_dir, flutter=None, timeout=900):
@@ -132,7 +149,7 @@ def flutter_accept(dart_code, package_dir, flutter=None, timeout=900):
             os.remove(path)
         except OSError:
             pass
-    names, results = {}, {}
+    names, results, errors, prints = {}, {}, {}, {}
     for line in done.stdout.splitlines():
         line = line.strip()
         if not line.startswith("{"):
@@ -145,6 +162,13 @@ def flutter_accept(dart_code, package_dir, flutter=None, timeout=900):
             names[e["test"]["id"]] = e["test"].get("name", "")
         elif e.get("type") == "testDone" and not e.get("hidden"):
             results[e["testID"]] = e.get("result")
-    failed = [names.get(i, str(i)) for i, r in results.items() if r != "success"]
+        elif e.get("type") == "error":
+            stack = [s for s in str(e.get("stackTrace") or "").splitlines() if "_acc_" in s][:3]
+            errors.setdefault(e.get("testID"), []).append("\n".join([str(e.get("error") or "")[:1500], *stack]))
+        elif e.get("type") == "print":
+            prints.setdefault(e.get("testID"), []).append(str(e.get("message") or ""))
+    ids = [i for i, r in results.items() if r != "success"]
+    details = {names.get(i, str(i)): "\n".join([*errors.get(i, []), *(["print: " + p for p in prints.get(i, [])[-5:]])]) for i in ids}
+    failed = FailedTests([names.get(i, str(i)) for i in ids], details)
     return FlutterResult(len(results), failed, done.stdout[-3000:] + done.stderr[-2000:])
 '''
