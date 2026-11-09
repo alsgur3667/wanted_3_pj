@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../state/office_controller.dart';
 import '../theme.dart';
+import 'office_chevron.dart';
 import 'office_text.dart' show officeKickerStyle;
 
 /// 사무실 맨 위 머리줄: 제목 · 호스트 연결 알약 · 대시보드 링크.
@@ -141,10 +142,7 @@ class OfficeSelectBar extends StatelessWidget {
                     style: TextStyle(fontSize: 13, color: c.text),
                   ),
                   const SizedBox(width: 8),
-                  CustomPaint(
-                    size: const Size(12, 12),
-                    painter: _ChevronPainter(c.muted),
-                  ),
+                  OfficeChevron(color: c.muted),
                 ],
               ),
             ),
@@ -155,24 +153,4 @@ class OfficeSelectBar extends StatelessWidget {
       ),
     );
   }
-}
-
-class _ChevronPainter extends CustomPainter {
-  _ChevronPainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = color
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    canvas.drawLine(Offset(2, size.height * 0.35), Offset(size.width / 2, size.height * 0.7), p);
-    canvas.drawLine(Offset(size.width / 2, size.height * 0.7), Offset(size.width - 2, size.height * 0.35), p);
-  }
-
-  @override
-  bool shouldRepaint(_ChevronPainter old) => old.color != color;
 }

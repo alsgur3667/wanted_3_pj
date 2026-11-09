@@ -116,6 +116,22 @@ class OfficeCounts {
 
 const String idleText = '쉬는 중';
 
+/// 지금 방향: 살아 있고 대기 중이 아니고 글이 비어 있지 않은 첫 방향. 없으면 null.
+Map<String, dynamic>? currentDirection(List<Map<String, dynamic>> directions) {
+  for (final d in directions) {
+    if (d['alive'] != 'dead' &&
+        d['waiting'] == null &&
+        (d['text'] ?? '').toString().trim().isNotEmpty) {
+      return d;
+    }
+  }
+  return null;
+}
+
+/// 지금 방향의 글. 없으면 null.
+String? currentDirectionTitle(List<Map<String, dynamic>> directions) =>
+    currentDirection(directions)?['text'].toString();
+
 class BlockedIssue {
   const BlockedIssue({this.number, required this.title, required this.sessionKey, this.job});
   final int? number;
@@ -221,13 +237,8 @@ class OfficeSnapshot {
       final head = '${n == null ? '' : '#$n '}${f['title'] ?? ''}'.trim();
       activity[r] = list.length > 1 ? '$head 외 ${list.length - 1}건' : head;
     });
-    for (final d in directions) {
-      if (d['alive'] != 'dead' && d['waiting'] == null) {
-        final t = (d['text'] ?? '').toString();
-        if (t.isNotEmpty) activity[OfficeRole.chief] = t;
-        break;
-      }
-    }
+    final dirTitle = currentDirectionTitle(directions);
+    if (dirTitle != null) activity[OfficeRole.chief] = dirTitle;
 
 
     for (final e in issues) {

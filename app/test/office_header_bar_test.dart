@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:agent_desktop/ui/office/office_chevron.dart';
 import 'package:agent_desktop/ui/office/office_page.dart';
 
 import 'chat_controller_test.dart' show FakeHost;
@@ -53,6 +54,12 @@ void main() {
     await openOffice(tester, host);
     expect(find.descendant(of: find.byType(OfficePage), matching: find.byType(Icon)), findsNothing);
     expect(find.descendant(of: find.byKey(const Key('office-layout-select')), matching: find.byType(CustomPaint)), findsWidgets);
+  });
+
+  testWidgets('선택 상자가 공용 꺾쇠를 쓴다', (tester) async {
+    final host = FakeHost()..automationSummary = summary;
+    await openOffice(tester, host);
+    expect(find.descendant(of: find.byKey(const Key('office-layout-select')), matching: find.byType(OfficeChevron)), findsWidgets);
   });
 
   testWidgets('호스트가 끊기면 알약이 «호스트 연결 끊김» 이다', (tester) async {

@@ -223,16 +223,8 @@ class OfficeController extends ChangeNotifier {
     _notify();
   }
 
-  /// 지금 방향의 제목. 살아 있고 대기 중이 아닌 첫 방향의 글. 없으면 null.
-  String? get directionTitle {
-    for (final d in directions) {
-      if (d['alive'] != 'dead' && d['waiting'] == null) {
-        final t = d['text'];
-        if (t is String && t.trim().isNotEmpty) return t;
-      }
-    }
-    return null;
-  }
+  /// 지금 방향의 제목. 글이 빈 방향은 건너뛴다. 없으면 null.
+  String? get directionTitle => currentDirectionTitle(directions);
 
   Future<void> open() async {
     if (!_open) {

@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:agent_desktop/api/host_client.dart';
 import 'package:agent_desktop/state/automation_controller.dart';
 import 'package:agent_desktop/state/office_controller.dart';
+import 'package:agent_desktop/ui/office/office_chevron.dart';
 import 'package:agent_desktop/ui/office/office_page.dart';
 import 'package:agent_desktop/ui/theme.dart';
 
@@ -79,6 +80,17 @@ Future<(List<String>, List<(int, String, String)>)> _boot(
 }
 
 void main() {
+  testWidgets('운영 패널 접기 단추가 공용 꺾쇠를 쓴다', (tester) async {
+    await _boot(tester);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('office-ops-fold')),
+        matching: find.byType(OfficeChevron),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('위치 순서와 실행 → 작업 → 상세', (tester) async {
     final (_, opened) = await _boot(tester);
     double top(String k) => tester.getTopLeft(find.byKey(Key(k))).dy;
