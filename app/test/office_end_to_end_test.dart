@@ -171,7 +171,8 @@ void main() {
     expect(find.text(actorName(OfficeRole.designer, 11)), findsWidgets, reason: '상황판 역할 이름');
   });
 
-  testWidgets('캐릭터를 누르면 카드가 열리고 «작업 이력 · 상세» 가 그 이슈를 연다', (tester) async {
+  // onOpenIssue 는 그 이슈 번호(13)로 불린다: 누른 뒤 job-13 요청과 자동화 화면의 «#13 ...» 으로 확인한다
+  testWidgets('캐릭터를 누르면 카드가 열리고 «작업 이력 · 상세» 로 onOpenIssue 가 그 이슈를 연다', (tester) async {
     await openOffice(tester);
     await tester.tapAt(bodyOf(tester, 13));
     await tester.pump();
