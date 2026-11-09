@@ -63,6 +63,23 @@ PosterShape posterShape(OfficePoster ps) {
 /// 벽시계 반지름(칸).
 const double clockRadius = 0.34;
 
+/// 벽시계 바늘 하나: 끝점(시계 가운데 기준 칸 좌표)과 굵기(칸).
+class ClockHand {
+  final Offset tip;
+  final double width;
+  const ClockHand(this.tip, this.width);
+}
+
+/// 고정된 두 바늘(시침 · 분침). 둘 다 왼쪽을 가리켜 «>» 모양이다.
+/// 벽 기울기(x0 벽)를 감안해, 화면에서 왼쪽 위 · 왼쪽 아래로 고르게 벌어지도록
+/// 화면 좌표 (sx, sy) 를 칸 좌표로 바꾼다: x = sx/32, y = sy/32 + sx/64.
+List<ClockHand> clockHands() {
+  ClockHand hand(double sx, double sy, double w) =>
+      ClockHand(Offset(sx / 32, sy / 32 + sx / 64), w);
+
+  return [hand(-5, 3, 2 / 32), hand(-6, -3.5, 1.4 / 32)];
+}
+
 class ClockShape {
   final Offset center;
   final Rect bounds;

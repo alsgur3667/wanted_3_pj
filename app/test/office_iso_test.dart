@@ -49,7 +49,7 @@ void main() {
 
   test('방 껍데기를 그려도 예외가 없다', () {
     final rec = PictureRecorder();
-    OfficeRoomPainter(now: DateTime(2026, 1, 1, 3, 20))
+    OfficeRoomPainter()
         .paint(Canvas(rec), const Size(800, 500));
     rec.endRecording().dispose();
   });

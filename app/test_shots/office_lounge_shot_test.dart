@@ -26,7 +26,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final boundaryKey = GlobalKey();
-    final painter = OfficeRoomPainter(now: DateTime(2026, 1, 1, 10, 10));
+    final painter = OfficeRoomPainter();
     await tester.pumpWidget(MaterialApp(
       theme: ThemeData(fontFamily: 'Malgun Gothic'),
       home: Scaffold(

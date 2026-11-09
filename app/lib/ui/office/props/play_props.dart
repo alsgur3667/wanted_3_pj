@@ -44,12 +44,6 @@ void _pingpong(Canvas c, OfficeProp p, OfficePalette pal) {
       top: green, left: shade(green, -30), right: shade(green, -45));
   const z = 0.77;
   const white = Color(0xFFFFFFFF);
-  isoPoly(c, [
-    iso(p.x + 0.05, p.y + 0.05, z),
-    iso(p.x + p.w - 0.05, p.y + 0.05, z),
-    iso(p.x + p.w - 0.05, p.y + p.d - 0.05, z),
-    iso(p.x + 0.05, p.y + p.d - 0.05, z),
-  ], null, stroke: white);
   isoLine(c, iso(p.x + 0.05, p.y + p.d / 2, z), iso(p.x + p.w - 0.05, p.y + p.d / 2, z), white);
   final nx = p.x + p.w / 2;
   isoQuadX(c, nx, p.y, p.y + p.d, z, z + 0.15, const Color(0x99FFFFFF));
