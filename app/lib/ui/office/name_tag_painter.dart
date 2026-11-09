@@ -54,7 +54,7 @@ class NameTagPlacement {
 /// 이름표 자리 잡기. 앞쪽(깊이가 큰)부터 확정하고, 겹치면 위로 비켜 쌓는다.
 /// [otherBodies] 는 이름표가 없는 캐릭터의 몸 영역(장애물로만 쓴다).
 List<NameTagPlacement> layoutNameTags(List<NameTagInput> inputs,
-    {List<Rect> otherBodies = const []}) {
+    {List<Rect> otherBodies = const [], List<Rect> obstacles = const []}) {
   final n = inputs.length;
   final circles = <Offset?>[
     for (final i in inputs)
@@ -71,9 +71,10 @@ List<NameTagPlacement> layoutNameTags(List<NameTagInput> inputs,
     final w = tp.width + _tagPad * 2;
     final bottom0 = circles[i] != null ? inp.body.top - 2 * _circleR - 3 : inp.body.top - 2;
     var rect = Rect.fromLTWH(inp.body.center.dx - w / 2, bottom0 - _tagH, w, _tagH);
-    final obstacles = <Rect>[
+    final blockers = <Rect>[
       ...placed,
       ...otherBodies,
+      ...obstacles,
       for (var j = 0; j < n; j++)
         if (j != i) ...[
           inputs[j].body,
@@ -83,7 +84,7 @@ List<NameTagPlacement> layoutNameTags(List<NameTagInput> inputs,
     var moved = false;
     for (var k = 0; k < 100; k++) {
       Rect? hit;
-      for (final o in obstacles) {
+      for (final o in blockers) {
         if (rect.overlaps(o) && (hit == null || o.top < hit.top)) hit = o;
       }
       if (hit == null) break;

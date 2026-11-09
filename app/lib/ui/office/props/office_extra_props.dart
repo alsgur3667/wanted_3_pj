@@ -73,20 +73,81 @@ void _printer(Canvas c, OfficeProp p, OfficePalette pal) {
   ], _darkPlate);
 }
 
-void _plant(Canvas c, OfficeProp p, OfficePalette pal) {
+/// 화분 잎 하나(돌린 타원). 화면 좌표.
+class PlantLeaf {
+  final Offset center;
+  final double angle, w, h;
+
+  /// 가운데 위쪽의 밝은 잎이면 true.
+  final bool light;
+  const PlantLeaf(this.center, this.angle, this.w, this.h, {this.light = false});
+
+  Rect get bounds {
+    final c = math.cos(angle), s = math.sin(angle);
+    final hw = math.sqrt(math.pow(w / 2 * c, 2) + math.pow(h / 2 * s, 2));
+    final hh = math.sqrt(math.pow(w / 2 * s, 2) + math.pow(h / 2 * c, 2));
+    return Rect.fromCenter(center: center, width: hw * 2, height: hh * 2);
+  }
+}
+
+/// 화분 도형 묶음. 화면 좌표(픽셀)이며 Canvas 와 무관하다.
+class PlantShape {
+  /// 화분 상자의 모서리 칸 좌표와 크기.
+  final double x, y, z, r, potH;
+  final List<PlantLeaf> leaves;
+
+  /// 화분 상자의 세 면(왼쪽 · 오른쪽 · 위).
+  final List<List<Offset>> potFaces;
+
+  /// 상자와 모든 잎을 감싸는 사각형.
+  final Rect bounds;
+  const PlantShape(
+      this.x, this.y, this.z, this.r, this.potH, this.leaves, this.potFaces, this.bounds);
+}
+
+PlantShape plantShape(OfficeProp p) {
   final onPanel = p.extra['onPanel'] == true;
   final z = (p.extra['z'] as num?)?.toDouble() ?? 0.0;
   final k = onPanel ? 0.5 : 1.0;
   final r = 0.18 * k;
-  isoBox(c, p.x - r, p.y - r, z, r * 2, r * 2, 0.3 * k,
-      top: shade(pal.pot, 10), left: pal.pot, right: shade(pal.pot, -15));
-  final b = iso(p.x, p.y, z + 0.3 * k);
-  for (var i = 0; i < 6; i++) {
-    final a = i / 6 * math.pi * 2;
-    _leaf(c, Offset(b.dx + math.cos(a) * 6 * k, b.dy - 13 * k + math.sin(a) * 3 * k), a / 3,
-        11 * k, 26 * k, pal.plant);
+  final ph = 0.3 * k;
+  final x = p.x - r, y = p.y - r, w = r * 2, d = r * 2;
+  final faces = [
+    [iso(x, y + d, z), iso(x + w, y + d, z), iso(x + w, y + d, z + ph), iso(x, y + d, z + ph)],
+    [iso(x + w, y, z), iso(x + w, y + d, z), iso(x + w, y + d, z + ph), iso(x + w, y, z + ph)],
+    [iso(x, y, z + ph), iso(x + w, y, z + ph), iso(x + w, y + d, z + ph), iso(x, y + d, z + ph)],
+  ];
+  final b = iso(p.x, p.y, z + ph);
+  final leaves = <PlantLeaf>[
+    for (var i = 0; i < 6; i++)
+      PlantLeaf(
+          Offset(b.dx + math.cos(i / 6 * math.pi * 2) * 6 * k,
+              b.dy - 13 * k + math.sin(i / 6 * math.pi * 2) * 3 * k),
+          i / 6 * math.pi * 2 / 3,
+          11 * k,
+          26 * k),
+    PlantLeaf(Offset(b.dx, b.dy - 20 * k), 0, 10 * k, 20 * k, light: true),
+  ];
+  Rect? bounds;
+  for (final f in faces) {
+    for (final q in f) {
+      final rq = Rect.fromPoints(q, q);
+      bounds = bounds == null ? rq : bounds.expandToInclude(rq);
+    }
   }
-  _leaf(c, Offset(b.dx, b.dy - 20 * k), 0, 10 * k, 20 * k, shade(pal.plant, 22));
+  for (final l in leaves) {
+    bounds = bounds!.expandToInclude(l.bounds);
+  }
+  return PlantShape(x, y, z, r, ph, leaves, faces, bounds!);
+}
+
+void _plant(Canvas c, OfficeProp p, OfficePalette pal) {
+  final s = plantShape(p);
+  isoBox(c, s.x, s.y, s.z, s.r * 2, s.r * 2, s.potH,
+      top: shade(pal.pot, 10), left: pal.pot, right: shade(pal.pot, -15));
+  for (final l in s.leaves) {
+    _leaf(c, l.center, l.angle, l.w, l.h, l.light ? shade(pal.plant, 22) : pal.plant);
+  }
 }
 
 /// 고양이 도형 묶음. 화면 좌표(픽셀)이며 Canvas 와 무관하다.
