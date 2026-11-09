@@ -66,7 +66,7 @@ class _HistoryViewState extends State<HistoryView> {
         Expanded(
           child: data == null
               ? Center(child: Text(ctrl.historyFailed ? '기록을 읽지 못했어요. 호스트가 켜져 있는지 확인해 주세요.' : '기록을 읽는 중이에요', style: TextStyle(color: c.muted)))
-              : _Body(data: data, onOpenRun: widget.onOpenRun),
+              : _Body(data: data, onOpenRun: widget.onOpenRun, panelsOpen: ctrl.historyPanelsOpen, onTogglePanels: ctrl.toggleHistoryPanels),
         ),
       ],
     );
@@ -85,11 +85,21 @@ class _Labeled extends StatelessWidget {
   }
 }
 
+/// 11/09 사용자 요청: 작은 창에서 실행 표가 보기 불편할 만큼 작아졌다.
+/// 위쪽 두 상자는 경계 막대의 손잡이로 접고 펴며, 표가 [minTable] 보다 낮아지면 화면 전체를 스크롤한다(표 머리줄은 위에 붙는다).
 class _Body extends StatelessWidget {
-  const _Body({required this.data, required this.onOpenRun});
+  const _Body({required this.data, required this.onOpenRun, required this.panelsOpen, required this.onTogglePanels});
 
   final Map<String, dynamic> data;
   final ValueChanged<String> onOpenRun;
+  final bool panelsOpen;
+  final VoidCallback onTogglePanels;
+
+  /// 실행 표가 이보다 낮아지면 화면 전체를 스크롤한다
+  static const minTable = 220.0;
+
+  /// 표 아래 안내 글 · 여백이 차지하는 높이(대략). 표가 받는 높이를 잴 때 뺀다
+  static const _below = 64.0;
 
   @override
   Widget build(BuildContext context) {
@@ -106,45 +116,155 @@ class _Body extends StatelessWidget {
       ('거짓 완료', '${t['false_done'] ?? 0}'),
       ('사람이 합친 포기', '${t['human_merged'] ?? 0}건'),     // 11/09: 판정이 너무 엄했던 건수
     ];
+    final quick = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    const side = EdgeInsets.symmetric(horizontal: 28);
     return LayoutBuilder(
       builder: (context, size) {
         final wide = size.maxWidth >= 860;
-        final table = _RunsTable(rows: rows, onOpenRun: onOpenRun);
-        final top = <Widget>[
-          if (wide)
-            Row(children: [
-              for (var i = 0; i < cards.length; i++) ...[
-                if (i > 0) const SizedBox(width: 10),
-                Expanded(child: _Stat(label: cards[i].$1, value: cards[i].$2)),
-              ],
-            ])
-          else
-            Wrap(spacing: 10, runSpacing: 10, children: [for (final s in cards) SizedBox(width: 180, child: _Stat(label: s.$1, value: s.$2))]),
-          const SizedBox(height: 13),
-          if (wide)
-            IntrinsicHeight(
-              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Expanded(child: _Causes(rows: problems)),
-                const SizedBox(width: 12),
-                Expanded(child: _Roles(rows: roles)),
-              ]),
-            )
-          else ...[
-            _Causes(rows: problems),
-            const SizedBox(height: 12),
-            _Roles(rows: roles),
+        final stats = wide
+            ? Row(children: [
+                for (var i = 0; i < cards.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 10),
+                  Expanded(child: _Stat(label: cards[i].$1, value: cards[i].$2)),
+                ],
+              ])
+            : Wrap(spacing: 10, runSpacing: 10, children: [for (final s in cards) SizedBox(width: 180, child: _Stat(label: s.$1, value: s.$2))]);
+        final panels = wide
+            ? IntrinsicHeight(
+                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Expanded(child: _Causes(rows: problems)),
+                  const SizedBox(width: 12),
+                  Expanded(child: _Roles(rows: roles)),
+                ]),
+              )
+            : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_Causes(rows: problems), const SizedBox(height: 12), _Roles(rows: roles)]);
+        return CustomScrollView(
+          key: const Key('history-body'),
+          slivers: [
+            SliverPadding(
+              padding: side,
+              sliver: SliverToBoxAdapter(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  stats,
+                  _Fold(open: panelsOpen, quick: quick, child: Padding(padding: const EdgeInsets.only(top: 13), child: panels)),
+                  _PanelsToggle(open: panelsOpen, quick: quick, onTap: onTogglePanels),
+                  const SizedBox(height: 8),
+                ]),
+              ),
+            ),
+            // 위쪽을 놓은 뒤 표가 받을 높이를 재서 한 화면에 맞출지, 화면 전체를 스크롤할지 정한다(접는 동안에도 다시 잰다)
+            SliverLayoutBuilder(builder: (context, cons) {
+              final room = cons.viewportMainAxisExtent - cons.precedingScrollExtent - _below;
+              const pad = EdgeInsets.fromLTRB(28, 0, 28, 18);
+              if (room >= minTable) {
+                return SliverPadding(
+                  padding: pad,
+                  sliver: SliverFillRemaining(
+                    key: const Key('history-fit'),
+                    hasScrollBody: true,
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      Expanded(child: _RunsTable(rows: rows, onOpenRun: onOpenRun)),
+                      const SizedBox(height: 10),
+                      const _Note(),
+                    ]),
+                  ),
+                );
+              }
+              return SliverPadding(
+                padding: pad,
+                sliver: SliverMainAxisGroup(
+                  key: const Key('history-scroll'),
+                  slivers: [
+                    _RunsTable.slivers(context, rows: rows, onOpenRun: onOpenRun),
+                    const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.only(top: 10), child: _Note())),
+                  ],
+                ),
+              );
+            }),
           ],
-          const SizedBox(height: 13),
-        ];
-        const note = _Note();
-        if (wide && size.maxHeight >= 560) {
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(28, 0, 28, 18),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [...top, Expanded(child: table), const SizedBox(height: 10), note]),
-          );
-        }
-        return ListView(padding: const EdgeInsets.fromLTRB(28, 0, 28, 18), children: [...top, SizedBox(height: 360, child: table), const SizedBox(height: 10), note]);
+        );
       },
+    );
+  }
+}
+
+/// 위쪽 두 상자. 접으면 높이가 0 으로 줄며 흐려지고, 펴면 원래 크기로 돌아온다(0.22초)
+class _Fold extends StatelessWidget {
+  const _Fold({required this.open, required this.quick, required this.child});
+
+  final bool open, quick;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = quick ? Duration.zero : const Duration(milliseconds: 220);
+    return ClipRect(
+      child: AnimatedAlign(
+        key: const Key('history-panels'),
+        alignment: Alignment.topCenter,
+        heightFactor: open ? 1 : 0,
+        duration: d,
+        curve: Curves.easeInOut,
+        child: IgnorePointer(
+          ignoring: !open,
+          child: ExcludeSemantics(excluding: !open, child: AnimatedOpacity(opacity: open ? 1 : 0, duration: d, child: child)),
+        ),
+      ),
+    );
+  }
+}
+
+/// 두 상자와 실행 표 사이의 경계 막대. 가운데 손잡이를 누르면 두 상자가 함께 접히고 펴진다.
+/// 접힌 동안 손잡이에 무엇이 접혔는지 이름을 보인다
+class _PanelsToggle extends StatelessWidget {
+  const _PanelsToggle({required this.open, required this.quick, required this.onTap});
+
+  final bool open, quick;
+  final VoidCallback onTap;
+
+  static const _name = '문제 원인 순위 · 역할과 모델';
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Tooltip(
+        message: open ? '$_name 접기' : '$_name 펼치기',
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            key: const Key('history-panels-toggle'),
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: SizedBox(
+              height: 22,
+              // 손잡이가 반투명 유리라 선이 뒤로 지나가면 비쳐 보인다. 선을 손잡이 양쪽 두 조각으로 나눠 그린다
+              child: Row(children: [
+                Expanded(child: Container(key: const Key('history-divider-left'), height: 3, color: c.border)),
+                const SizedBox(width: 6),
+                DecoratedBox(
+                  key: const Key('history-panels-grip'),
+                  decoration: glass(context, radius: 10, shadow: false),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 1),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      AnimatedRotation(
+                        turns: open ? 0 : 0.5,
+                        duration: quick ? Duration.zero : const Duration(milliseconds: 220),
+                        child: Icon(Icons.keyboard_arrow_up, size: 16, color: c.muted),
+                      ),
+                      if (!open) ...[const SizedBox(width: 4), Text(_name, style: TextStyle(fontSize: 12, color: c.muted))],
+                    ]),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(child: Container(key: const Key('history-divider-right'), height: 3, color: c.border)),
+              ]),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -286,59 +406,86 @@ class _RunsTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
-    Text head(String s) => Text(s, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: softText(context)));
-    Text count(Object? v) => Text(v == null ? '—' : '$v', style: TextStyle(fontSize: 13, color: c.text));
     return Container(
       decoration: glass(context, radius: 12),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _HeadRow(cells: [head('실행'), head('합침'), head('포기'), head('건너뜀'), head('시간'), head('토큰'), head('결과')]),
+          _head(context),
           Expanded(
             child: rows.isEmpty
-                ? Center(child: Text('이 기간에 실행 기록이 없어요', style: TextStyle(color: softText(context))))
-                : ListView.builder(
-                    itemCount: rows.length,
-                    itemBuilder: (context, i) {
-                      final r = rows[i];
-                      final open = r['open'] as String?;
-                      final direction = r['kind'] == 'direction';
-                      final bad = r['bad'] == true;
-                      return _RunRow(
-                        key: Key('history-row-${r['id']}'),
-                        cells: [
-                          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            open == null
-                                ? Text(shortTime(r['started_at']), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.text))
-                                : LinkText(shortTime(r['started_at']), onTap: () => onOpenRun(open)),
-                            if (direction) Text('방향 · 덩어리 ${r['chunks'] ?? 0} · 이슈 ${r['issues'] ?? 0}', style: TextStyle(fontSize: 11.5, color: softText(context))),
-                          ]),
-                          count(r['merged']),
-                          count(r['gave_up']),
-                          count(r['skipped']),
-                          Text(minutes(r['sec'] as num?), style: TextStyle(fontSize: 13, color: c.text)),
-                          Text(grouped(r['tokens'] as num?), style: TextStyle(fontSize: 13, color: c.text)),
-                          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(r['result'] as String? ?? '', style: TextStyle(fontSize: 13, color: bad ? Tone.bad(context).fg : c.text)),
-                            if (direction && (r['text'] as String? ?? '').isNotEmpty)
-                              Text(r['text'] as String, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: softText(context))),
-                          ]),
-                        ],
-                        last: i == rows.length - 1,
-                      );
-                    },
-                  ),
+                ? _empty(context)
+                : ListView.builder(itemCount: rows.length, itemBuilder: (context, i) => _row(context, rows, i, onOpenRun)),
           ),
         ],
       ),
     );
   }
+
+  /// 화면 전체를 스크롤할 때의 표: 같은 유리 상자 안에서 머리줄은 위에 붙고 줄은 바깥 스크롤을 따라 움직인다
+  static Widget slivers(BuildContext context, {required List<Map<String, dynamic>> rows, required ValueChanged<String> onOpenRun}) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    // 붙어 있는 머리줄 아래로 줄이 비치지 않게, 유리 면과 같은 색을 불투명하게 칠한다
+    final solid = Color.alphaBlend(context.colors.card.withValues(alpha: dark ? 0.55 : 0.62), Theme.of(context).scaffoldBackgroundColor);
+    return DecoratedSliver(
+      decoration: glass(context, radius: 12),
+      sliver: SliverMainAxisGroup(slivers: [
+        PinnedHeaderSliver(
+          child: ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+            child: ColoredBox(color: solid, child: _head(context)),
+          ),
+        ),
+        if (rows.isEmpty)
+          SliverToBoxAdapter(child: SizedBox(height: 120, child: _empty(context)))
+        else
+          SliverList.builder(itemCount: rows.length, itemBuilder: (context, i) => _row(context, rows, i, onOpenRun)),
+      ]),
+    );
+  }
+
+  static Widget _head(BuildContext context) {
+    Text head(String s) => Text(s, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: softText(context)));
+    return _HeadRow(key: const Key('history-runs-head'), cells: [head('실행'), head('합침'), head('포기'), head('건너뜀'), head('시간'), head('토큰'), head('결과')]);
+  }
+
+  static Widget _empty(BuildContext context) => Center(child: Text('이 기간에 실행 기록이 없어요', style: TextStyle(color: softText(context))));
+
+  static Widget _row(BuildContext context, List<Map<String, dynamic>> rows, int i, ValueChanged<String> onOpenRun) {
+    final c = context.colors;
+    Text count(Object? v) => Text(v == null ? '—' : '$v', style: TextStyle(fontSize: 13, color: c.text));
+    final r = rows[i];
+    final open = r['open'] as String?;
+    final direction = r['kind'] == 'direction';
+    final bad = r['bad'] == true;
+    return _RunRow(
+      key: Key('history-row-${r['id']}'),
+      cells: [
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          open == null
+              ? Text(shortTime(r['started_at']), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.text))
+              : LinkText(shortTime(r['started_at']), onTap: () => onOpenRun(open)),
+          if (direction) Text('방향 · 덩어리 ${r['chunks'] ?? 0} · 이슈 ${r['issues'] ?? 0}', style: TextStyle(fontSize: 11.5, color: softText(context))),
+        ]),
+        count(r['merged']),
+        count(r['gave_up']),
+        count(r['skipped']),
+        Text(minutes(r['sec'] as num?), style: TextStyle(fontSize: 13, color: c.text)),
+        Text(grouped(r['tokens'] as num?), style: TextStyle(fontSize: 13, color: c.text)),
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(r['result'] as String? ?? '', style: TextStyle(fontSize: 13, color: bad ? Tone.bad(context).fg : c.text)),
+          if (direction && (r['text'] as String? ?? '').isNotEmpty)
+            Text(r['text'] as String, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: softText(context))),
+        ]),
+      ],
+      last: i == rows.length - 1,
+    );
+  }
 }
 
 class _HeadRow extends StatelessWidget {
-  const _HeadRow({required this.cells});
+  const _HeadRow({super.key, required this.cells});
 
   final List<Widget> cells;
 

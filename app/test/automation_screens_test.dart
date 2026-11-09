@@ -479,6 +479,85 @@ void main() {
       expect(find.textContaining('덩어리 1 · auto/r1 를 main 으로 보내기'), findsOneWidget);
     });
 
+    // 11/09: 작은 창에서 위쪽 두 상자 때문에 실행 표가 보기 불편할 만큼 작아졌다.
+    // 경계 막대의 손잡이로 두 상자를 접고, 표 자리가 모자라면 화면 전체를 스크롤한다(A안).
+    double panelsHeight(WidgetTester tester) => tester.getSize(find.byKey(const Key('history-panels'))).height;
+
+    testWidgets('경계 손잡이를 누르면 두 상자가 함께 접히고 다시 누르면 펼쳐진다', (tester) async {
+      await openHistory(tester);
+      expect(panelsHeight(tester), greaterThan(100));
+      expect(find.text('문제 원인 순위 · 역할과 모델'), findsNothing);
+      await tester.tap(find.byKey(const Key('history-panels-toggle')));
+      await settle(tester);
+      expect(panelsHeight(tester), 0);
+      expect(find.text('문제 원인 순위 · 역할과 모델'), findsOneWidget);     // 접힌 동안 무엇이 숨었는지 보인다
+      expect(find.text('8 / 8'), findsOneWidget);                            // 요약 숫자는 그대로 남는다
+      await tester.tap(find.byKey(const Key('history-panels-toggle')));
+      await settle(tester);
+      expect(panelsHeight(tester), greaterThan(100));
+    });
+
+    testWidgets('경계 선은 손잡이 양쪽 두 조각으로 그려 손잡이 뒤로 지나가지 않는다', (tester) async {
+      // 11/09 실제 앱: 손잡이가 반투명 유리라 뒤로 지나가는 선이 비쳐 보였다
+      await openHistory(tester);
+      final grip = tester.getRect(find.byKey(const Key('history-panels-grip')));
+      final left = tester.getRect(find.byKey(const Key('history-divider-left')));
+      final right = tester.getRect(find.byKey(const Key('history-divider-right')));
+      expect(left.right, lessThanOrEqualTo(grip.left));
+      expect(right.left, greaterThanOrEqualTo(grip.right));
+      expect(left.width, greaterThan(100));
+      expect(right.width, greaterThan(100));
+    });
+
+    testWidgets('창이 낮아 표 자리가 모자라면 화면 전체를 스크롤하고, 접으면 다시 한 화면에 맞춘다', (tester) async {
+      final f = withHistory();
+      await open(tester, f, size: const Size(1400, 900));
+      await tester.tap(find.byKey(const Key('tab-history')));
+      await settle(tester);
+      expect(find.byKey(const Key('history-fit')), findsOneWidget);
+      expect(find.byKey(const Key('history-scroll')), findsNothing);
+
+      await tester.binding.setSurfaceSize(null);
+      tester.view.physicalSize = const Size(1400, 560);
+      await settle(tester);
+      expect(find.byKey(const Key('history-scroll')), findsOneWidget);
+      expect(find.byKey(const Key('history-fit')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('history-panels-toggle')));
+      await settle(tester);
+      expect(find.byKey(const Key('history-fit')), findsOneWidget);
+    });
+
+    testWidgets('화면 전체를 스크롤할 때 표 머리줄은 위에 붙어 남는다', (tester) async {
+      final f = withHistory();
+      f.history['rows'] = [
+        for (var i = 0; i < 20; i++)
+          {'kind': 'run', 'id': 'x$i', 'open': null, 'started_at': '2026-11-0${1 + i % 8}T08:00:00', 'merged': 1, 'gave_up': 0, 'skipped': 0, 'sec': 60, 'tokens': null,
+           'result': '모두 합침', 'bad': false},
+      ];
+      await open(tester, f, size: const Size(1400, 560));
+      await tester.tap(find.byKey(const Key('tab-history')));
+      await settle(tester);
+      expect(find.byKey(const Key('history-scroll')), findsOneWidget);
+      final view = tester.getRect(find.byKey(const Key('history-body')));
+      await tester.drag(find.byKey(const Key('history-body')), const Offset(0, -600));
+      await settle(tester);
+      final head = tester.getRect(find.byKey(const Key('history-runs-head')));
+      expect(head.top, closeTo(view.top, 1));
+      expect(find.text('8 / 8').hitTestable(), findsNothing);               // 요약은 위로 지나갔다
+    });
+
+    testWidgets('접은 상태는 지금 탭에 다녀와도 남는다', (tester) async {
+      await openHistory(tester);
+      await tester.tap(find.byKey(const Key('history-panels-toggle')));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('tab-now')));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('tab-history')));
+      await settle(tester);
+      expect(panelsHeight(tester), 0);
+    });
+
     testWidgets('지난 실행을 누르면 그 실행의 끝난 뒤 화면으로 간다', (tester) async {
       final f = await openHistory(tester);
       await tester.tap(find.text('11-08 18:25'));

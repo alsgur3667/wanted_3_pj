@@ -222,6 +222,14 @@ class AutomationController extends ChangeNotifier {
   int? historyDays = 30;
   bool historyFailed = false;
 
+  /// 기록 탭의 «문제 원인 순위 · 역할과 모델» 두 상자를 펼쳐 둘지. 앱을 켜 둔 동안 탭을 오가도 남는다
+  bool historyPanelsOpen = true;
+
+  void toggleHistoryPanels() {
+    historyPanelsOpen = !historyPanelsOpen;
+    _notify();
+  }
+
   Future<void> loadHistory() async {
     try {
       history = await client.automationHistory(repo: historyRepo, days: historyDays);
