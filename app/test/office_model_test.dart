@@ -29,6 +29,28 @@ void main() {
     ],
   };
 
+  test('글이 빈 방향은 건너뛰고 다음 방향을 총괄 활동으로 쓴다', () {
+    final dirs = [
+      {'id': 'a', 'alive': 'alive', 'text': ''},
+      {'id': 'b', 'alive': 'alive', 'text': '가'},
+    ];
+    final s = OfficeSnapshot.from({'alive': true, 'issues': []}, dirs);
+    expect(s.roleActivity[OfficeRole.chief], '가');
+    expect(s.roleActivity[OfficeRole.chief], isNot(idleText));
+    expect(currentDirectionTitle(dirs), '가');
+  });
+
+  test('살아 있는 방향이 없으면 쉬는 중이고 제목은 null', () {
+    final dirs = [
+      {'id': 'a', 'alive': 'dead', 'text': '가'},
+    ];
+    for (final d in [dirs, <Map<String, dynamic>>[]]) {
+      final s = OfficeSnapshot.from({'alive': true, 'issues': []}, d);
+      expect(s.roleActivity[OfficeRole.chief], idleText);
+      expect(currentDirectionTitle(d), isNull);
+    }
+  });
+
   test('지금 실행 줄만 센다', () {
     final c = OfficeSnapshot.from(run, []).counts;
     expect(c.running, 1);

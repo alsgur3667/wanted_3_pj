@@ -56,6 +56,24 @@ class FakeOffice {
 }
 
 void main() {
+  test('directionTitle 은 글이 빈 방향을 건너뛴다', () {
+    final auto = AutomationController(FakeOffice().client);
+    final c = OfficeController(auto);
+    c.directions = [
+      {'id': 'a', 'alive': 'alive', 'text': ''},
+      {'id': 'b', 'alive': 'alive', 'text': '가'},
+    ];
+    expect(c.directionTitle, '가');
+    c.directions = [
+      {'id': 'a', 'alive': 'dead', 'text': '가'},
+    ];
+    expect(c.directionTitle, isNull);
+    c.directions = [];
+    expect(c.directionTitle, isNull);
+    c.dispose();
+    auto.dispose();
+  });
+
   test('열면 호스트의 배치를 읽는다', () async {
     final f = FakeOffice();
     final auto = AutomationController(f.client);

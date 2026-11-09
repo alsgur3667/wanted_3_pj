@@ -3,38 +3,7 @@ import 'package:flutter/material.dart';
 import '../../state/office_controller.dart';
 import '../../state/office_model.dart';
 import '../theme.dart';
-
-/// 그린 꺾쇠. up 이면 위로 뒤집는다.
-class _Chevron extends StatelessWidget {
-  const _Chevron({required this.color, this.up = false});
-  final Color color;
-  final bool up;
-
-  @override
-  Widget build(BuildContext context) => Transform.flip(
-    flipY: up,
-    child: CustomPaint(size: const Size(12, 12), painter: _ChevronPaint(color)),
-  );
-}
-
-class _ChevronPaint extends CustomPainter {
-  _ChevronPaint(this.color);
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = color
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    canvas.drawLine(Offset(2, size.height * 0.35), Offset(size.width / 2, size.height * 0.7), p);
-    canvas.drawLine(Offset(size.width / 2, size.height * 0.7), Offset(size.width - 2, size.height * 0.35), p);
-  }
-
-  @override
-  bool shouldRepaint(_ChevronPaint old) => old.color != color;
-}
+import 'office_chevron.dart';
 
 String _two(int n) => n.toString().padLeft(2, '0');
 
@@ -200,7 +169,7 @@ class _OfficeOpsPanelState extends State<OfficeOpsPanel> {
                       borderRadius: BorderRadius.circular(6),
                       border: Border.all(color: c.border),
                     ),
-                    child: _Chevron(color: c.muted, up: _folded),
+                    child: OfficeChevron(color: c.muted, up: _folded),
                   ),
                 ),
               ],
@@ -322,7 +291,7 @@ class OfficeHistoryPanel extends StatelessWidget {
                           style: TextStyle(fontSize: 13, color: c.text),
                         ),
                         const SizedBox(width: 8),
-                        _Chevron(color: c.muted),
+                        OfficeChevron(color: c.muted),
                       ],
                     ),
                   ),
