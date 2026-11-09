@@ -226,9 +226,10 @@ class _Room extends StatelessWidget {
             if (ctrl.selectedSeat case final sel?)
               Positioned(
                 right: 24,
-                top: 0,
-                bottom: 0,
-                child: Center(
+                top: 24,
+                bottom: 24,
+                child: Align(
+                  alignment: Alignment.bottomRight,
                   child: OfficeActorCard(
                     seat: sel.seat,
                     role: sel.role,

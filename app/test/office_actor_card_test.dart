@@ -247,7 +247,7 @@ void main() {
     final panel = tester.getRect(find.byKey(const Key('office-status-panel')));
     expect(room.contains(card.topLeft) && room.contains(card.bottomRight), isTrue);
     expect(card.overlaps(panel), isFalse);
-    expect(card.center.dy, closeTo(room.center.dy, 40));
+    expect(card.bottom, closeTo(room.bottom - 24, 1));
   });
 
   testWidgets('카드 글자에 영어 낱말이 없고 없는 값은 미확인이다', (tester) async {
