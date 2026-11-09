@@ -32,7 +32,10 @@ class OfficeActorCard extends StatelessWidget {
     final now = seat.now.isEmpty ? _unknown : seat.now;
     final title = seat.title.isEmpty ? _unknown : seat.title;
     final canOpen = number != null && job != null && onOpenHistory != null;
-    return Container(
+    return Semantics(
+      container: true,
+      label: '선택한 작업자 카드, $name',
+      child: Container(
       key: const Key('office-actor-card'),
       width: 290,
       constraints: const BoxConstraints(maxWidth: 290),
@@ -111,6 +114,7 @@ class OfficeActorCard extends StatelessWidget {
           ],
         ),
       ),
+    ),
     );
   }
 

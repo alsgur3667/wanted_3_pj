@@ -57,7 +57,11 @@ class OfficeChipRow extends StatelessWidget {
                   runSpacing: 8,
                   children: [
                     for (final e in seats)
-                      GestureDetector(
+                      Semantics(
+                        button: true,
+                        label: '${actorName(e.role, e.seat.number)}, ${e.seat.status.label}',
+                        excludeSemantics: true,
+                        child: GestureDetector(
                         key: Key('office-chip-${e.seat.sessionKey}'),
                         behavior: HitTestBehavior.opaque,
                         onTap: () => ctrl.selectKey(e.seat.sessionKey),
@@ -72,6 +76,7 @@ class OfficeChipRow extends StatelessWidget {
                             style: TextStyle(fontSize: 12, color: c.text),
                           ),
                         ),
+                      ),
                       ),
                   ],
                 ),

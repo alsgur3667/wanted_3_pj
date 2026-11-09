@@ -74,11 +74,12 @@ class OfficeBTitle extends StatelessWidget {
   }
 }
 
-/// 배치 B 숫자 카드: 한 줄 테두리 상자를 네 칸으로 나눈다.
+/// 배치 B 숫자 카드: 한 줄 테두리 상자를 [columns] 칸씩 나눈다(4 또는 2).
 class OfficeStatCards extends StatelessWidget {
-  const OfficeStatCards({super.key, required this.ctrl});
+  const OfficeStatCards({super.key, required this.ctrl, this.columns = 4});
 
   final OfficeController ctrl;
+  final int columns;
 
   @override
   Widget build(BuildContext context) {
@@ -90,6 +91,37 @@ class OfficeStatCards extends StatelessWidget {
       ('확인 대기', '${n.waiting}'),
       ('끝남 / 전체', '${n.done} / ${n.total}'),
     ];
+    Widget cell(int i) => Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(cells[i].$1, style: TextStyle(fontSize: 12, color: c.muted)),
+            const SizedBox(height: 4),
+            Text(
+              cells[i].$2,
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w800,
+                color: c.text,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    Widget line(List<int> idx) => IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var k = 0; k < idx.length; k++) ...[
+            if (k > 0) VerticalDivider(width: 1, thickness: 1, color: c.border),
+            cell(idx[k]),
+          ],
+        ],
+      ),
+    );
     return Container(
       key: const Key('office-stat-cards'),
       decoration: BoxDecoration(
@@ -97,42 +129,16 @@ class OfficeStatCards extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: c.border),
       ),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < cells.length; i++) ...[
-              if (i > 0) VerticalDivider(width: 1, thickness: 1, color: c.border),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        cells[i].$1,
-                        style: TextStyle(fontSize: 12, color: c.muted),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        cells[i].$2,
-                        style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w800,
-                          color: c.text,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
+      child: columns == 2
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                line(const [0, 1]),
+                Divider(height: 1, thickness: 1, color: c.border),
+                line(const [2, 3]),
+              ],
+            )
+          : line(const [0, 1, 2, 3]),
     );
   }
 }
