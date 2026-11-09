@@ -304,6 +304,7 @@ def history(home: Path, repo: str | None = None, days: int | None = None, now: d
     rows += _direction_rows(home, per_run, repo, days, now)
     rows.sort(key=lambda r: str(r.get("started_at") or ""), reverse=True)
     problems, roles = _problems_and_roles(home, jobs_seen)
+    totals["human_merged"] = sum(1 for j in jobs_seen if (last_decision(home / j) or {}).get("decision") == "merge" if job_folder(home, j))
     return {"repos": sorted(repos), "rows": rows, "problems": problems, "roles": roles,
             "totals": {**totals, "avg_issue_sec": round(sum(issue_secs) / len(issue_secs)) if issue_secs else None,
                        "avg_issue_tokens": round(sum(issue_tokens) / len(issue_tokens)) if issue_tokens else None}}

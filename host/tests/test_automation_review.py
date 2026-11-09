@@ -452,3 +452,79 @@ def test_판단_그림은_이름_규칙과_폴더_밖을_막는다(tmp_path, hom
     assert c.get("/automation/jobs/job-8/images/before/office.png", headers=H).content.endswith(b"before-abc1234")
     assert c.get("/automation/jobs/job-8/images/ref/orig.png", headers=H).content == b"\x89PNG ref"
     assert c.get("/automation/jobs/job-8/images/other/office.png", headers=H).status_code in (404, 422)
+
+
+class JudgeGh(FakeGh):
+    def __init__(self, fail=False, **kw):
+        super().__init__(**kw)
+        self.fail = fail
+
+    def pr_create(self, slug, head, base, title, body):
+        if self.fail:
+            raise RuntimeError("gh 실패: 로그인 안 됨")
+        self.calls.append(("create", slug, head, base, title, body))
+        return "https://github.com/me/repo/pull/99"
+
+    def delete_branch(self, slug, name):
+        if self.fail:
+            raise RuntimeError("gh 실패: 로그인 안 됨")
+        self.calls.append(("delete", slug, name))
+
+
+def test_이대로_합치기는_통합_브랜치로_PR_을_열고_기록한다(tmp_path, home):
+    _judge_world(tmp_path, home)
+    gh = JudgeGh()
+    r = _client(tmp_path, gh=gh).post("/automation/jobs/job-8/judge", json={"decision": "merge"}, headers=H)
+    assert r.status_code == 200 and r.json()["pr"] == "https://github.com/me/repo/pull/99" and r.json()["decision"] == "merge"
+    _, slug, head, base, title, body = gh.calls[-1]
+    assert (slug, head, base) == ("me/repo", "job/job-8", "auto/r2") and title.startswith("[사람 판단] #8")
+    assert body.splitlines()[0] == "사람이 허용 범위로 판단해 합침 · 인수 시험 또는 화면 대조는 실패한 상태"
+    assert [x["decision"] for x in view.read_lines(home / "job-8" / "judge.jsonl")] == ["merge"]
+
+
+def test_main_PR_이_병합됐으면_main_으로_연다(tmp_path, home):
+    _judge_world(tmp_path, home)
+    (home / "runs" / "r2" / "merge.json").write_text(json.dumps({"method": "merge"}), encoding="utf-8")
+    gh = JudgeGh()
+    _client(tmp_path, gh=gh).post("/automation/jobs/job-8/judge", json={"decision": "merge"}, headers=H)
+    assert gh.calls[-1][3] == "main"
+
+
+def test_버리기는_원격_브랜치를_지우고_기록한다(tmp_path, home):
+    _judge_world(tmp_path, home)
+    gh = JudgeGh()
+    r = _client(tmp_path, gh=gh).post("/automation/jobs/job-8/judge", json={"decision": "discard"}, headers=H)
+    assert r.status_code == 200 and gh.calls[-1] == ("delete", "me/repo", "job/job-8") and r.json()["pr"] is None
+
+
+def test_도는_중에는_결정을_거절한다(tmp_path, home):
+    _judge_world(tmp_path, home, status="running")
+    r = _client(tmp_path, gh=JudgeGh()).post("/automation/jobs/job-8/judge", json={"decision": "merge"}, headers=H)
+    assert r.status_code == 409 and "방향이 끝난 뒤" in r.json()["detail"] and not (home / "job-8" / "judge.jsonl").exists()
+
+
+def test_이미_결정했으면_지난_결정을_돌려준다(tmp_path, home):
+    _judge_world(tmp_path, home)
+    gh = JudgeGh()
+    c = _client(tmp_path, gh=gh)
+    first = c.post("/automation/jobs/job-8/judge", json={"decision": "merge"}, headers=H).json()
+    calls = len(gh.calls)
+    again = c.post("/automation/jobs/job-8/judge", json={"decision": "discard"}, headers=H)
+    assert again.status_code == 200 and again.json() == first and len(gh.calls) == calls
+
+
+def test_gh_가_실패하면_502_이고_기록하지_않는다(tmp_path, home):
+    _judge_world(tmp_path, home)
+    r = _client(tmp_path, gh=JudgeGh(fail=True)).post("/automation/jobs/job-8/judge", json={"decision": "merge"}, headers=H)
+    assert r.status_code == 502 and "로그인" in r.json()["detail"] and not (home / "job-8" / "judge.jsonl").exists()
+
+
+def test_모르는_결정은_거절한다(tmp_path, home):
+    _judge_world(tmp_path, home)
+    assert _client(tmp_path, gh=JudgeGh()).post("/automation/jobs/job-8/judge", json={"decision": "maybe"}, headers=H).status_code == 422
+
+
+def test_기록_탭에_사람이_합친_포기를_센다(tmp_path, home):
+    _judge_world(tmp_path, home)
+    _client(tmp_path, gh=JudgeGh()).post("/automation/jobs/job-8/judge", json={"decision": "merge"}, headers=H)
+    assert view.history(home)["totals"]["human_merged"] == 1

@@ -29,6 +29,10 @@ class ViewBody(BaseModel):
     view: Literal["a", "b", "ab"]
 
 
+class JudgeBody(BaseModel):
+    decision: str
+
+
 class MergeBody(BaseModel):
     method: Literal["merge", "squash"]
     commit: str = Field(min_length=1, max_length=64)
@@ -136,6 +140,10 @@ def create_automation_router(home: Callable[[], Path], store, launch=None, alive
     @router.get("/jobs/{job_id}/judge")
     async def judge(job_id: str):
         return _found(await run_in_threadpool(view.judge, home(), job_id))
+
+    @router.post("/jobs/{job_id}/judge")
+    async def judge_decide(job_id: str, body: JudgeBody):
+        return await _act(actions.judge_decide, home(), job_id, body.decision, gh)
 
     @router.get("/jobs/{job_id}/images/{kind}/{name}")
     async def judge_image(job_id: str, kind: Literal["ref", "shot", "before"], name: str):

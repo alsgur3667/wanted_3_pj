@@ -52,6 +52,12 @@ class GhPr:
         # 머리 커밋이 승인한 것과 다르면 GitHub 가 병합을 거절한다. 읽은 뒤 병합하기 전에 커밋이 추가되는 틈을 막는다
         self._run("pr", "merge", url, f"--{method}", "--match-head-commit", sha)
 
+    def pr_create(self, slug: str, head: str, base: str, title: str, body: str) -> str:
+        return self._run("pr", "create", "--repo", slug, "--head", head, "--base", base, "--title", title, "--body", body).strip().splitlines()[-1]
+
+    def delete_branch(self, slug: str, name: str) -> None:
+        self._run("api", "-X", "DELETE", f"repos/{slug}/git/refs/heads/{name}")
+
 
 def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
@@ -170,3 +176,40 @@ def mark_misjudged(home: Path, job_id: str, n: int, note: str) -> dict:
     _append(folder / view.MISJUDGED_FILE, {"at": _now(), "problem": n, "kind": row.get("kind"), "step": row.get("step"), "note": note,
                                            "summary": str(row.get("summary") or "")[:200]})
     return view.problem_rows(home, job_id)[n]
+
+
+JUDGE_DECISIONS = ("merge", "discard")
+JUDGE_HEAD = "사람이 허용 범위로 판단해 합침 · 인수 시험 또는 화면 대조는 실패한 상태"
+
+
+def judge_decide(home: Path, job_id: str, decision: str, gh) -> dict:
+    """포기 작업을 사람이 정한다. merge 는 PR 을 여는 데까지, discard 는 원격 · 로컬 작업 브랜치를 지운다.
+    이미 정했으면 지난 결정을 돌려주고 gh 를 부르지 않는다(11/09 설계 «사람 판단 화면»)."""
+    if decision not in JUDGE_DECISIONS:
+        raise ActionRefused(422, "결정은 merge 또는 discard 다")
+    data = view.judge(home, job_id)
+    if data is None:
+        raise ActionRefused(404, "기록이 없다")
+    if data["decision"]:
+        return data["decision"]
+    if not data["can_decide"]:
+        raise ActionRefused(409, data["why_not"])
+    run = view.read_run(home, data["run"]) if data["run"] else {}
+    slug = (run or {}).get("repo") or ""
+    record = {"at": _now(), "decision": decision, "pr": None, "branch": data["branch"]}
+    try:
+        if decision == "merge":
+            reasons = " / ".join(f"{r['label']}: {r['note'].splitlines()[0]}" for r in data["reasons"])[:600]
+            body = f"{JUDGE_HEAD}\n\n남은 이유: {reasons or '없음'}\n작업 기록: {job_id}"
+            record["pr"] = gh.pr_create(slug, data["branch"], data["target"], f"[사람 판단] #{data['number']} {data['title']}", body)
+            record["base"] = data["target"]
+        else:
+            gh.delete_branch(slug, data["branch"])
+            meta = view.read_json(Path(home) / job_id / "meta.json") or {}
+            repo = meta.get("repo")
+            done = subprocess.run(["git", "-C", repo, "branch", "-D", data["branch"]], capture_output=True, timeout=30) if repo and Path(repo).is_dir() else None
+            record["local_left"] = done is None or done.returncode != 0
+    except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
+        raise ActionRefused(502, f"GitHub 에 {'PR 을 열지' if decision == 'merge' else '브랜치를 지우지'} 못했다: {e}") from None
+    _append(Path(home) / job_id / view.JUDGE_FILE, record)
+    return record
