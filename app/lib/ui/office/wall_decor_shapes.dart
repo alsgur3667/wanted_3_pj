@@ -71,13 +71,13 @@ class ClockHand {
 }
 
 /// 고정된 두 바늘(시침 · 분침). 둘 다 왼쪽을 가리켜 «>» 모양이다.
+/// 벽 기울기(x0 벽)를 감안해, 화면에서 왼쪽 위 · 왼쪽 아래로 고르게 벌어지도록
+/// 화면 좌표 (sx, sy) 를 칸 좌표로 바꾼다: x = sx/32, y = sy/32 + sx/64.
 List<ClockHand> clockHands() {
-  ClockHand hand(double deg, double len, double w) {
-    final a = deg * math.pi / 180;
-    return ClockHand(Offset(math.sin(a) * len, -math.cos(a) * len), w);
-  }
+  ClockHand hand(double sx, double sy, double w) =>
+      ClockHand(Offset(sx / 32, sy / 32 + sx / 64), w);
 
-  return [hand(240, 0.17, 2 / 32), hand(300, 0.25, 1.4 / 32)];
+  return [hand(-5, 3, 2 / 32), hand(-6, -3.5, 1.4 / 32)];
 }
 
 class ClockShape {
