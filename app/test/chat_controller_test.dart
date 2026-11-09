@@ -19,6 +19,10 @@ Map<String, dynamic> channel(String id, String name) => {'id': id, 'name': name,
 class FakeHost {
   /// 없으면 자동화 API 가 없는 호스트다
   Map<String, dynamic>? automationSummary;
+  // 선택: 실행(runs/<id>) · 방향 목록 · 작업(jobs/<id>) 읽기 답. 비어 있으면 예전처럼 답하지 않는다
+  final Map<String, Map<String, dynamic>> automationRuns = {};
+  List<Map<String, dynamic>>? automationDirections;
+  final Map<String, Map<String, dynamic>> automationJobs = {};
   final accounts = [
     {'id': 'jisoo', 'name': '지수', 'role': 'non_dev', 'title': '기획'},
     {'id': 'hyunwoo', 'name': '현우', 'role': 'dev', 'title': '개발'},
@@ -166,6 +170,21 @@ class FakeHost {
             officeLayout = b['layout'] as String;
           }
           return json({'layout': officeLayout});
+        }
+        if (automationSummary != null && path.startsWith('/automation/') && req.method == 'GET') {
+          final seg = path.substring('/automation/'.length).split('/');
+          if (seg[0] == 'runs' && seg.length == 2 && automationRuns.containsKey(seg[1])) {
+            return json(automationRuns[seg[1]]!);
+          }
+          if (seg[0] == 'view') return json({'view': 'a'});
+          if (seg[0] == 'directions' && automationDirections != null) {
+            return json(seg.length == 1 ? automationDirections! : <String, dynamic>{});
+          }
+          if (seg[0] == 'jobs' && seg.length >= 2 && automationJobs.containsKey(seg[1])) {
+            if (seg.length == 2) return json(automationJobs[seg[1]]!);
+            if (seg[2] == 'problems') return json(<Object>[]);
+            if (seg[2] == 'tools') return json({'rows': [], 'next': 0});
+          }
         }
         if (path == '/automation/summary' && automationDown) return http.Response('', 500);
         if (path == '/automation/summary' && automationSummary != null) return json(automationSummary!);
