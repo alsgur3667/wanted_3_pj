@@ -54,7 +54,7 @@ class _JudgeViewState extends State<JudgeView> {
         title: Text(merge ? 'PR 을 열까요?' : '브랜치를 지울까요?'),
         content: Text(merge
             ? '«${d['branch']}» 를 «${d['target']}» 으로 보내는 PR 을 엽니다. 인수 시험 · 화면 대조가 실패한 상태라고 PR 첫 줄에 적습니다. 병합은 GitHub 에서 직접 합니다.'
-            : '«${d['branch']}» 를 GitHub 과 이 PC 에서 지웁니다. 작업 기록과 촬영 그림은 남습니다. 지운 브랜치는 되살리기 어려워요.'),
+            : '«${d['branch']}» 를 GitHub 에서 지우고, 이 PC 에서도 지울 수 있으면 지웁니다. 작업 기록과 촬영 그림은 남습니다. 지운 브랜치는 되살리기 어려워요.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('취소')),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(merge ? 'PR 열기' : '지우기')),
@@ -186,7 +186,14 @@ class _JudgeViewState extends State<JudgeView> {
       return Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 10, children: [
         Pill(text: done['decision'] == 'merge' ? '합치기로 정함' : '버리기로 정함', tone: Tone.ok(context)),
         if (pr != null) LinkText('PR 보기 · $pr', onTap: () => unawaited(openGithub(pr))),
-        if (pr == null) Text('작업 브랜치를 지웠어요. 기록과 그림은 남아 있어요.', style: TextStyle(color: c.text)),
+        if (pr == null)
+          Text(
+            done['local_left'] == true
+                // 최종 검토 4: 작업 폴더가 브랜치를 쓰고 있으면 이 PC 의 브랜치는 지우지 못한다. 그대로 알린다
+                ? 'GitHub 의 작업 브랜치를 지웠어요. 이 PC 의 브랜치는 남아 있어요(작업 폴더가 쓰는 중). 기록과 그림도 남아 있어요.'
+                : '작업 브랜치를 지웠어요. 기록과 그림은 남아 있어요.',
+            style: TextStyle(color: c.text),
+          ),
       ]);
     }
     if (d['can_decide'] != true) {

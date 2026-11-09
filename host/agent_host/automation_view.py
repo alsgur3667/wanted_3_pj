@@ -536,13 +536,16 @@ def judge(home: Path, job_id: str) -> dict | None:
     attempt, shot_dir = _last_shot_dir(job)
     target_info = review_target(home, run_id) if run_id else None
     seen = (target_info or {}).get("seen") or {}
-    target = "main" if (target_info or {}).get("merge") or seen.get("state") in SETTLED else ((target_info or {}).get("branch") or "main")
+    # 최종 검토 1: 합친 이슈가 없는 묶음은 통합 브랜치를 올리지 않아 PR 도 없다. 그럴 때는 main 으로 보낸다
+    open_pr = (target_info or {}).get("pr") and not (target_info or {}).get("merge") and seen.get("state") not in SETTLED
+    target = ((target_info or {}).get("branch") or "main") if open_pr else "main"
     repo = (run or {}).get("repo") or ""
     rows = read_lines(job / "progress.jsonl")
     submits = [r.get("note") for r in rows if r.get("step") == "submit"]
     decision = last_decision(job)
     shown = run_view(home, run_id) if run_id else None
-    busy = bool((shown or {}).get("alive")) or (d is not None and d.data.get("status") not in ("done", "stopped"))
+    # 최종 검토 3: 멈춘 방향은 «이어 가기»로 같은 브랜치를 다시 쓴다. 끝난 방향만 결정할 수 있다
+    busy = bool((shown or {}).get("alive")) or (d is not None and d.data.get("status") != "done")
     why_not = "이미 결정했어요" if decision else (NOT_YET if busy else "")
     key = (issue or {}).get("key")
     skipped = [i["number"] for i in (d.data.get("issues") or []) if d is not None and key and key in (i.get("after") or []) and i.get("state") == "skipped" and i.get("number")] if d is not None else []

@@ -528,3 +528,70 @@ def test_기록_탭에_사람이_합친_포기를_센다(tmp_path, home):
     _judge_world(tmp_path, home)
     _client(tmp_path, gh=JudgeGh()).post("/automation/jobs/job-8/judge", json={"decision": "merge"}, headers=H)
     assert view.history(home)["totals"]["human_merged"] == 1
+
+
+# ---------- 최종 검토 고침 ----------
+
+def test_통합_PR_이_없는_묶음이면_main_으로_연다(tmp_path, home):
+    """최종 검토 1: 합친 이슈가 0개인 묶음은 통합 브랜치를 올리지 않아 그리로 PR 을 열면 늘 실패했다."""
+    _judge_world(tmp_path, home)
+    path = home / "runs" / "r2" / "run.json"
+    run = json.loads(path.read_text(encoding="utf-8"))
+    run["integration"]["pr"] = None
+    path.write_text(json.dumps(run), encoding="utf-8")
+    d = view.direction_of(home, run)
+    d.data["chunks"][0]["pr_url"] = None
+    d.save()
+    assert view.judge(home, "job-8")["target"] == "main"
+
+
+class GoneGh(JudgeGh):
+    def delete_branch(self, slug, name):
+        raise RuntimeError("gh 실패: Reference does not exist (HTTP 422)")
+
+
+class ExistsGh(JudgeGh):
+    def pr_create(self, slug, head, base, title, body):
+        raise RuntimeError("gh 실패: a pull request for branch \"job/job-8\" into branch \"auto/r2\" already exists")
+
+    def pr_find(self, slug, head):
+        self.calls.append(("find", slug, head))
+        return "https://github.com/me/repo/pull/77"
+
+
+def test_이미_지워진_브랜치를_버리면_성공으로_기록한다(tmp_path, home):
+    """최종 검토 2: 사람이 먼저 지운 브랜치는 DELETE 가 422 라 영원히 502 였다."""
+    _judge_world(tmp_path, home)
+    r = _client(tmp_path, gh=GoneGh()).post("/automation/jobs/job-8/judge", json={"decision": "discard"}, headers=H)
+    assert r.status_code == 200 and r.json()["decision"] == "discard"
+
+
+def test_이미_열린_PR_이_있으면_그_주소를_기록한다(tmp_path, home):
+    _judge_world(tmp_path, home)
+    gh = ExistsGh()
+    r = _client(tmp_path, gh=gh).post("/automation/jobs/job-8/judge", json={"decision": "merge"}, headers=H)
+    assert r.status_code == 200 and r.json()["pr"] == "https://github.com/me/repo/pull/77" and ("find", "me/repo", "job/job-8") in gh.calls
+
+
+def test_멈춘_방향은_끝난_것으로_보지_않는다(tmp_path, home):
+    """최종 검토 3: 멈춘 방향은 «이어 가기»로 같은 브랜치를 다시 쓴다. 그 사이 사람이 합치면 실행기가 멈춘다."""
+    _judge_world(tmp_path, home, status="stopped")
+    got = view.judge(home, "job-8")
+    assert got["can_decide"] is False and got["why_not"] == "방향이 끝난 뒤에 합칠 수 있어요"
+
+
+def test_작업_브랜치가_아니거나_저장소를_모르면_정하지_않는다(tmp_path, home):
+    """최종 검토 5: meta 의 브랜치가 job/ 가 아니거나 저장소 이름이 비면 엉뚱한 브랜치 · 저장소를 건드릴 수 있었다."""
+    _judge_world(tmp_path, home)
+    meta = home / "job-8" / "meta.json"
+    meta.write_text(json.dumps({"branch": "main", "base_main": "abc", "repo": str(tmp_path)}), encoding="utf-8")
+    gh = JudgeGh()
+    r = _client(tmp_path, gh=gh).post("/automation/jobs/job-8/judge", json={"decision": "discard"}, headers=H)
+    assert r.status_code == 409 and "작업 브랜치" in r.json()["detail"] and gh.calls == []
+    meta.write_text(json.dumps({"branch": "job/job-8", "base_main": "abc", "repo": str(tmp_path)}), encoding="utf-8")
+    path = home / "runs" / "r2" / "run.json"
+    run = json.loads(path.read_text(encoding="utf-8"))
+    run["repo"] = ""
+    path.write_text(json.dumps(run), encoding="utf-8")
+    r = _client(tmp_path, gh=gh).post("/automation/jobs/job-8/judge", json={"decision": "merge"}, headers=H)
+    assert r.status_code == 409 and gh.calls == []

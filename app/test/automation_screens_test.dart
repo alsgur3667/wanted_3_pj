@@ -339,7 +339,8 @@ void main() {
     });
 
     testWidgets('버리기도 확인을 받고 보낸다', (tester) async {
-      final f = withJudge()..postReply = {'decision': 'discard', 'pr': null};
+      // 최종 검토 4: 작업 폴더가 브랜치를 쓰고 있어 이 PC 의 브랜치는 못 지웠는데 «지웠어요» 만 보였다
+      final f = withJudge()..postReply = {'decision': 'discard', 'pr': null, 'local_left': true};
       await open(tester, f);
       await tester.tap(find.byKey(const Key('judge-24')));
       await settle(tester);
@@ -349,6 +350,9 @@ void main() {
       await tester.tap(find.text('지우기'));
       await settle(tester);
       expect(f.posted.last['body'], {'decision': 'discard'});
+      await settle(tester);
+      await tester.dragUntilVisible(find.textContaining('이 PC 의 브랜치는 남아 있어요'), find.byType(ListView).last, const Offset(0, -300));
+      expect(find.textContaining('이 PC 의 브랜치는 남아 있어요'), findsOneWidget);
     });
 
     testWidgets('결정할 수 없으면 단추 대신 이유를 보인다', (tester) async {

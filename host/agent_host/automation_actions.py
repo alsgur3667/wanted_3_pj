@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import threading
 from collections.abc import Callable
@@ -54,6 +55,12 @@ class GhPr:
 
     def pr_create(self, slug: str, head: str, base: str, title: str, body: str) -> str:
         return self._run("pr", "create", "--repo", slug, "--head", head, "--base", base, "--title", title, "--body", body).strip().splitlines()[-1]
+
+    def pr_find(self, slug: str, head: str) -> str:
+        found = json.loads(self._run("pr", "list", "--repo", slug, "--head", head, "--state", "all", "--json", "url", "--limit", "1") or "[]")
+        if not found:
+            raise RuntimeError(f"gh 실패: {head} 의 PR 을 찾지 못했다")
+        return found[0]["url"]
 
     def delete_branch(self, slug: str, name: str) -> None:
         self._run("api", "-X", "DELETE", f"repos/{slug}/git/refs/heads/{name}")
@@ -179,6 +186,7 @@ def mark_misjudged(home: Path, job_id: str, n: int, note: str) -> dict:
 
 
 JUDGE_DECISIONS = ("merge", "discard")
+SLUG = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 JUDGE_HEAD = "사람이 허용 범위로 판단해 합침 · 인수 시험 또는 화면 대조는 실패한 상태"
 
 
@@ -196,18 +204,30 @@ def judge_decide(home: Path, job_id: str, decision: str, gh) -> dict:
         raise ActionRefused(409, data["why_not"])
     run = view.read_run(home, data["run"]) if data["run"] else {}
     slug = (run or {}).get("repo") or ""
+    # 최종 검토 5: 작업 브랜치(job/…)와 «주인/이름» 저장소가 확실할 때만 gh 를 부른다. 빈 slug 면 gh 가 현재 폴더 저장소를 쓴다
+    if not str(data["branch"]).startswith("job/") or not SLUG.match(slug) or not data["run"]:
+        raise ActionRefused(409, "작업 브랜치나 저장소를 확실히 알 수 없어 정하지 않는다")
     record = {"at": _now(), "decision": decision, "pr": None, "branch": data["branch"]}
     try:
         if decision == "merge":
             reasons = " / ".join(f"{r['label']}: {r['note'].splitlines()[0]}" for r in data["reasons"])[:600]
             body = f"{JUDGE_HEAD}\n\n남은 이유: {reasons or '없음'}\n작업 기록: {job_id}"
-            record["pr"] = gh.pr_create(slug, data["branch"], data["target"], f"[사람 판단] #{data['number']} {data['title']}", body)
+            try:
+                record["pr"] = gh.pr_create(slug, data["branch"], data["target"], f"[사람 판단] #{data['number']} {data['title']}", body)
+            except RuntimeError as e:     # 최종 검토 2: 앞 요청이 PR 을 연 뒤 끊겼으면 이미 있다. 그 주소를 기록한다
+                if "already exists" not in str(e):
+                    raise
+                record["pr"] = gh.pr_find(slug, data["branch"])
             record["base"] = data["target"]
         else:
-            gh.delete_branch(slug, data["branch"])
+            try:
+                gh.delete_branch(slug, data["branch"])
+            except RuntimeError as e:     # 최종 검토 2: 사람이 먼저 지운 브랜치는 지운 것으로 본다
+                if "Reference does not exist" not in str(e):
+                    raise
             meta = view.read_json(Path(home) / job_id / "meta.json") or {}
             repo = meta.get("repo")
-            done = subprocess.run(["git", "-C", repo, "branch", "-D", data["branch"]], capture_output=True, timeout=30) if repo and Path(repo).is_dir() else None
+            done = subprocess.run(["git", "-C", repo, "branch", "-D", "--", data["branch"]], capture_output=True, timeout=30) if repo and Path(repo).is_dir() else None
             record["local_left"] = done is None or done.returncode != 0
     except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
         raise ActionRefused(502, f"GitHub 에 {'PR 을 열지' if decision == 'merge' else '브랜치를 지우지'} 못했다: {e}") from None
