@@ -104,6 +104,11 @@ class OfficeDesk {
   const OfficeDesk(this.role, this.x, this.y, this.side, this.seat, {this.pod = 0});
 }
 
+/// 책상 위 키보드의 바닥 사각형. 앞(s) 책상은 모니터 앞쪽, 뒤(n) 책상은 뒤쪽에 놓인다.
+Rect deskKeyboardRect(double x, double y, String side) => side == 's'
+    ? Rect.fromLTWH(x + 0.45, y + 0.45, 0.55, 0.2)
+    : Rect.fromLTWH(x + 0.45, y + 0.15, 0.55, 0.2);
+
 class OfficeScene {
   final OfficeRoomPlan room;
   final OfficeGrid grid;
@@ -185,6 +190,10 @@ class OfficeScene {
           // 앞(s) 책상은 칸막이 마지막 조각보다 늦게 그려지도록 +0.1.
           add('deskPod', x, y, x + 0.7 + y + 0.4 + (side == 's' ? 0.1 : 0),
               w: 1.4, d: 0.8, extra: {'pod': p, 'side': side, 'k': k});
+          if (p == 1 && k == 0 && side == 's') {
+            add('memo', x + 0.12, y + 0.45, x + 0.7 + y + 0.4 + 0.1 + 0.01,
+                w: 0.25, d: 0.18, h: 0.03, color: const Color(0xFFE8C547));
+          }
           // 의자는 책상과 따로 그려, 캐릭터가 책상과 의자 사이에 끼어 그려질 수 있게 한다.
           add('chair', seat.dx, seat.dy, seat.dx + seat.dy - 0.06, extra: {'side': side});
           solid(x, y, 1.4, 0.8, 0.08);
