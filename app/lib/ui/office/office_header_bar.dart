@@ -38,8 +38,12 @@ class OfficeHeaderBar extends StatelessWidget {
           ListenableBuilder(
             listenable: ctrl.auto,
             builder: (context, _) {
-              final down = ctrl.auto.disconnected;
-              final color = down ? c.danger : const Color(0xFF4CAF7A);
+              final st = ctrl.hostConnected;
+              final color = switch (st) {
+                OfficeHostState.connected => const Color(0xFF4CAF7A),
+                OfficeHostState.disconnected => c.danger,
+                OfficeHostState.checking => c.muted,
+              };
               return Container(
                 key: const Key('office-host-pill'),
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
@@ -53,7 +57,11 @@ class OfficeHeaderBar extends StatelessWidget {
                     Text('●', style: TextStyle(fontSize: 10, color: color)),
                     const SizedBox(width: 6),
                     Text(
-                      down ? '호스트 연결 끊김' : '호스트 연결됨',
+                      switch (st) {
+                        OfficeHostState.connected => '호스트 연결됨',
+                        OfficeHostState.disconnected => '호스트 연결 끊김',
+                        OfficeHostState.checking => '호스트 연결 확인 중',
+                      },
                       style: TextStyle(fontSize: 12, color: c.text),
                     ),
                   ],
