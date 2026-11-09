@@ -149,6 +149,27 @@ void main() {
     expect(find.text('알림 1'), findsOneWidget);
   });
 
+  // 11/09 실시험 3: 총괄이 계획하는 5~7분 · 덩어리 끝 점검 동안 «지금» 탭이 비어 진행 중인지 알 수 없었다
+  for (final (kind, text) in [
+    ('planning', '총괄이 다음 묶음을 계획하는 중 · 13:18부터'),
+    ('checking', '묶음 끝 점검 중(통합 리뷰 · 화면 대조) · 13:18부터'),
+    ('reporting', '방향 마무리 보고를 쓰는 중 · 13:18부터'),
+  ]) {
+    testWidgets('계획 중에는 총괄이 계획하는 중을 시각과 보인다 · $kind', (tester) async {
+      final f = FakeDirections()..direction = {...dir(), 'phase': {'kind': kind, 'at': '2026-11-09T13:18:29'}};
+      await pump(tester, f);
+      expect(find.text(text), findsOneWidget);
+    });
+  }
+
+  for (final phase in [null, {'kind': 'issues', 'at': '2026-11-09T13:18:29'}]) {
+    testWidgets('이슈가 도는 단계나 단계가 없으면 단계 줄이 없다 · ${phase?['kind']}', (tester) async {
+      final f = FakeDirections()..direction = {...dir(), 'phase': phase};
+      await pump(tester, f);
+      expect(find.byKey(const Key('direction-phase')), findsNothing);
+    });
+  }
+
   testWidgets('switch card sends choice with note', (tester) async {
     final f = FakeDirections()
       ..direction = dir(status: 'waiting', alive: 'dead', wait: {'kind': 'switch', 'chunk': 2, 'reason': '다시 쓴 이슈도 실패', 'evidence': '#6', 'proposal': '캔버스 2D 로 근사'});

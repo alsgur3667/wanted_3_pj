@@ -38,6 +38,16 @@ class DirectionBar extends StatelessWidget {
       _ => status,
     };
     final runnerGone = alive == 'dead' && const {'planning', 'running', 'limit', 'queued'}.contains(status);
+    // 11/09 실시험 3: 총괄이 계획하는 동안 · 덩어리 끝 점검 동안 «지금» 탭이 비어 진행 중인지 알 수 없었다
+    final phase = (d['phase'] as Map?)?.cast<String, dynamic>();
+    final phaseText = switch (phase?['kind']) {
+      'planning' => '총괄이 다음 묶음을 계획하는 중',
+      'checking' => '묶음 끝 점검 중(통합 리뷰 · 화면 대조)',
+      'reporting' => '방향 마무리 보고를 쓰는 중',
+      _ => null,
+    };
+    final since = DateTime.tryParse('${phase?['at'] ?? ''}');
+    final phaseWord = phaseText == null ? null : since == null ? phaseText : '$phaseText · ${_hm(since)}부터';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -79,6 +89,12 @@ class DirectionBar extends StatelessWidget {
             ],
           ),
         ),
+        if (phaseWord != null)
+          Padding(
+            key: const Key('direction-phase'),
+            padding: const EdgeInsets.fromLTRB(30, 0, 28, 10),
+            child: Text(phaseWord, style: TextStyle(fontSize: 13.5, color: c.text)),
+          ),
         if (runnerGone)
           _note(context, '실행기가 멈췄어요. «이어 가기»를 누르면 기록에서 이어서 진행해요.'),
         if (wait != null && wait['kind'] == 'approval') ApprovalPanel(ctrl: ctrl, chunk: (wait['chunk'] as num).toInt()),
@@ -102,6 +118,8 @@ class DirectionBar extends StatelessWidget {
         decoration: BoxDecoration(color: context.colors.danger.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
         child: Text(text, style: TextStyle(fontSize: 13.5, color: context.colors.text)),
       );
+
+  static String _hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
   static String _clock(int unix) {
     final t = DateTime.fromMillisecondsSinceEpoch(unix * 1000);
