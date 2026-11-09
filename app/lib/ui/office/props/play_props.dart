@@ -50,56 +50,158 @@ void _pingpong(Canvas c, OfficeProp p, OfficePalette pal) {
   isoLine(c, iso(nx, p.y, z + 0.15), iso(nx, p.y + p.d, z + 0.15), white, 1.5);
 }
 
+/// 축구 게임대 선수 하나. 바닥 직사각형 + 높이.
+class FoosPlayer {
+  const FoosPlayer(this.rect, this.h, this.color);
+  final Rect rect;
+  final double h;
+  final Color color;
+}
+
+/// 축구 게임대 막대 하나.
+class FoosRod {
+  const FoosRod(this.x, this.color, this.players);
+  final double x;
+  final Color color;
+  final List<FoosPlayer> players;
+}
+
+class FoosballShape {
+  const FoosballShape({
+    required this.board,
+    required this.boardZ,
+    required this.frame,
+    required this.leg,
+    required this.rodStep,
+    required this.rods,
+  });
+  final Rect board;
+  final double boardZ;
+  final Color frame;
+  final Color leg;
+  final double rodStep;
+  final List<FoosRod> rods;
+}
+
+FoosballShape foosballShape(OfficeProp p) {
+  const red = Color(0xFFD9534F), blue = Color(0xFF2F6FB0);
+  final step = (p.w - 0.3) / 7;
+  final rods = <FoosRod>[];
+  for (var i = 0; i < 7; i++) {
+    final x = p.x + 0.15 + step * (i + 0.5);
+    final col = i.isEven ? red : blue;
+    final ys = i.isEven ? [p.y + p.d / 2] : [p.y + p.d / 3, p.y + p.d * 2 / 3];
+    rods.add(FoosRod(x, const Color(0xFFD8DCE0), [
+      for (final y in ys)
+        FoosPlayer(Rect.fromCenter(center: Offset(x, y), width: 0.08, height: 0.12), 0.04, col),
+    ]));
+  }
+  return FoosballShape(
+    board: Rect.fromLTRB(p.x + 0.08, p.y + 0.08, p.x + p.w - 0.08, p.y + p.d - 0.08),
+    boardZ: 0.87,
+    frame: const Color(0xFF4A3A2E),
+    leg: const Color(0xFF4A3A2E),
+    rodStep: step,
+    rods: rods,
+  );
+}
+
+void _foosball(Canvas c, OfficeProp p) {
+  final s = foosballShape(p);
+  for (final lx in [p.x + 0.05, p.x + p.w - 0.13]) {
+    for (final ly in [p.y + 0.05, p.y + p.d - 0.13]) {
+      isoBox(c, lx, ly, 0, 0.08, 0.08, 0.75,
+          top: shade(s.leg, 20), left: s.leg, right: shade(s.leg, -20));
+    }
+  }
+  isoBox(c, p.x, p.y, 0.75, p.w, p.d, 0.12,
+      top: shade(s.frame, 15), left: s.frame, right: shade(s.frame, -20));
+  final b = s.board, z = s.boardZ;
+  isoPoly(c, [
+    iso(b.left, b.top, z),
+    iso(b.right, b.top, z),
+    iso(b.right, b.bottom, z),
+    iso(b.left, b.bottom, z),
+  ], const Color(0xFF3E9A5C));
+  for (final r in s.rods) {
+    isoLine(c, iso(r.x, b.top, z + 0.04), iso(r.x, b.bottom, z + 0.04), r.color, 1.2);
+    for (final pl in r.players) {
+      isoBox(c, pl.rect.left, pl.rect.top, z, pl.rect.width, pl.rect.height, pl.h,
+          top: shade(pl.color, 25), left: pl.color, right: shade(pl.color, -20));
+    }
+  }
+}
+
+/// 자판기 앞면의 직사각형(y 범위, z 범위) 하나.
+class VendRect {
+  const VendRect(this.y0, this.y1, this.z0, this.z1, this.color);
+  final double y0, y1, z0, z1;
+  final Color color;
+  double get height => z1 - z0;
+  double get midZ => (z0 + z1) / 2;
+  double get midY => (y0 + y1) / 2;
+}
+
+/// 자판기 상품 칸 하나(앞면 좌표).
+class VendCell extends VendRect {
+  const VendCell(this.row, this.col, super.y0, super.y1, super.z0, super.z1, super.color);
+  final int row, col;
+}
+
+class VendingShape {
+  const VendingShape({
+    required this.faceX,
+    required this.window,
+    required this.cells,
+    required this.handle,
+    required this.slot,
+  });
+  final double faceX;
+  final VendRect window;
+  final List<VendCell> cells;
+  final VendRect handle;
+  final VendRect slot;
+}
+
+VendingShape vendingShape(OfficeProp p) {
+  const w = 0.7, d = 0.75;
+  const pal = [
+    Color(0xFFF4A6C8), Color(0xFFC5E88A), Color(0xFFA8D8F5),
+    Color(0xFFFFE58A), Color(0xFFC9B3F0), Color(0xFFFFC49A),
+  ];
+  final wy0 = p.y + 0.08, wy1 = p.y + d - 0.22;
+  const wz0 = 0.55, wz1 = 1.8;
+  const cols = 3, rows = 6;
+  final cw = (wy1 - wy0 - 0.04) / cols, ch = (wz1 - wz0 - 0.04) / rows;
+  final cells = <VendCell>[
+    for (var r = 0; r < rows; r++)
+      for (var k = 0; k < cols; k++)
+        VendCell(r, k, wy0 + 0.02 + k * cw + 0.01, wy0 + 0.02 + (k + 1) * cw - 0.01,
+            wz0 + 0.02 + r * ch + 0.015, wz0 + 0.02 + (r + 1) * ch - 0.015,
+            pal[(2 * r + k) % pal.length]),
+  ];
+  const mid = (wz0 + wz1) / 2, len = (wz1 - wz0) * 0.2;
+  return VendingShape(
+    faceX: p.x + w,
+    window: VendRect(wy0, wy1, wz0, wz1, const Color(0xFF1B2230)),
+    cells: cells,
+    handle: VendRect(p.y + d - 0.14, p.y + d - 0.10, mid - len / 2, mid + len / 2,
+        const Color(0xFF8FD3F4)),
+    slot: VendRect(p.y + 0.2, p.y + d - 0.2, 0.12, 0.38, const Color(0xFF0E0E12)),
+  );
+}
+
 void _vending(Canvas c, OfficeProp p) {
   final col = p.color ?? const Color(0xFFC0392B);
   const w = 0.7, d = 0.75, h = 1.9;
   isoBox(c, p.x, p.y, 0, w, d, h,
       top: shade(col, 25), left: col, right: shade(col, -20));
-  final xf = p.x + w;
-  isoQuadX(c, xf, p.y + 0.08, p.y + d - 0.08, 0.55, h - 0.1, const Color(0xFF1B2230));
-  const drinks = [
-    Color(0xFFE6B422), Color(0xFF4CAF50), Color(0xFFD9534F), Color(0xFF4A7FD1), Color(0xFFF08A3C),
-  ];
-  var i = 0;
-  for (var r = 0; r < 5; r++) {
-    for (var k = 0; k < 4; k++) {
-      final y0 = p.y + 0.12 + k * 0.145;
-      final z0 = 0.62 + r * 0.22;
-      isoQuadX(c, xf, y0, y0 + 0.1, z0, z0 + 0.15, drinks[(i++ + r) % drinks.length]);
-    }
-  }
-  isoQuadX(c, xf, p.y + 0.2, p.y + d - 0.2, 0.12, 0.38, const Color(0xFF0E0E12));
-}
-
-void _foosball(Canvas c, OfficeProp p) {
-  const wood = Color(0xFF8A5A33);
-  for (final lx in [p.x + 0.05, p.x + p.w - 0.13]) {
-    for (final ly in [p.y + 0.05, p.y + p.d - 0.13]) {
-      isoBox(c, lx, ly, 0, 0.08, 0.08, 0.75,
-          top: shade(wood, 20), left: wood, right: shade(wood, -20));
-    }
-  }
-  isoBox(c, p.x, p.y, 0.75, p.w, p.d, 0.12,
-      top: shade(wood, 15), left: wood, right: shade(wood, -20));
-  const z = 0.87;
-  isoPoly(c, [
-    iso(p.x + 0.08, p.y + 0.08, z),
-    iso(p.x + p.w - 0.08, p.y + 0.08, z),
-    iso(p.x + p.w - 0.08, p.y + p.d - 0.08, z),
-    iso(p.x + 0.08, p.y + p.d - 0.08, z),
-  ], const Color(0xFF3E9A5C));
-  const red = Color(0xFFD9534F), blue = Color(0xFF2F6FB0);
-  const rod = Color(0xFFB8BCC2);
-  final step = (p.w - 0.3) / 8;
-  for (var i = 0; i < 8; i++) {
-    final x = p.x + 0.15 + step * (i + 0.5);
-    isoLine(c, iso(x, p.y, z + 0.1), iso(x, p.y + p.d, z + 0.1), rod, 1.5);
-    final col = i.isEven ? red : blue;
-    for (final fy in [p.y + 0.2, p.y + p.d / 2 - 0.03, p.y + p.d - 0.26]) {
-      isoBox(c, x - 0.03, fy, z, 0.06, 0.06, 0.16,
-          top: shade(col, 25), left: col, right: shade(col, -20));
-    }
-  }
+  final s = vendingShape(p);
+  void q(VendRect r) => isoQuadX(c, s.faceX, r.y0, r.y1, r.z0, r.z1, r.color);
+  q(s.window);
+  s.cells.forEach(q);
+  q(s.handle);
+  q(s.slot);
 }
 
 void _booth(Canvas c, OfficeProp p, OfficePalette pal) {
