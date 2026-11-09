@@ -187,6 +187,63 @@ class OfficeRoomPainter extends CustomPainter {
     return null;
   }
 
+  /// 화면 읽기 도구용 캐릭터 몸 영역([size] 기준 화면 좌표). 그리는 차례대로.
+  /// 겹친 영역은 겹친 너비의 절반씩 줄여 서로 겹치지 않게 한다.
+  List<({bool standing, int index, Rect rect})> actorTargets(Size size) {
+    final f = fit(size);
+    Rect toScreen(Rect r) => Rect.fromLTRB(
+        f.translate.dx + r.left * f.scale,
+        f.translate.dy + r.top * f.scale,
+        f.translate.dx + r.right * f.scale,
+        f.translate.dy + r.bottom * f.scale);
+    final out = <({bool standing, int index, Rect rect})>[];
+    for (final c in paintOrder) {
+      if (c is SeatedCharacter) {
+        out.add((
+          standing: false,
+          index: scene.desks.indexOf(c.desk),
+          rect: toScreen(seatedCharacterRect(c.desk.seat))
+        ));
+      } else if (c is StandingCharacter) {
+        out.add((
+          standing: true,
+          index: scene.standSpots.indexOf(c.spot),
+          rect: toScreen(standingCharacterRect(c.spot))
+        ));
+      }
+    }
+    final rects = [for (final e in out) e.rect];
+    for (var i = 0; i < rects.length; i++) {
+      for (var j = i + 1; j < rects.length; j++) {
+        final o = rects[i].intersect(rects[j]);
+        if (o.width <= 0 || o.height <= 0) continue;
+        if (o.width <= o.height) {
+          final h = o.width / 2 + 0.01;
+          if (rects[i].center.dx <= rects[j].center.dx) {
+            rects[i] = Rect.fromLTRB(rects[i].left, rects[i].top, rects[i].right - h, rects[i].bottom);
+            rects[j] = Rect.fromLTRB(rects[j].left + h, rects[j].top, rects[j].right, rects[j].bottom);
+          } else {
+            rects[j] = Rect.fromLTRB(rects[j].left, rects[j].top, rects[j].right - h, rects[j].bottom);
+            rects[i] = Rect.fromLTRB(rects[i].left + h, rects[i].top, rects[i].right, rects[i].bottom);
+          }
+        } else {
+          final h = o.height / 2 + 0.01;
+          if (rects[i].center.dy <= rects[j].center.dy) {
+            rects[i] = Rect.fromLTRB(rects[i].left, rects[i].top, rects[i].right, rects[i].bottom - h);
+            rects[j] = Rect.fromLTRB(rects[j].left, rects[j].top + h, rects[j].right, rects[j].bottom);
+          } else {
+            rects[j] = Rect.fromLTRB(rects[j].left, rects[j].top, rects[j].right, rects[j].bottom - h);
+            rects[i] = Rect.fromLTRB(rects[i].left, rects[i].top + h, rects[i].right, rects[i].bottom);
+          }
+        }
+      }
+    }
+    return [
+      for (var i = 0; i < out.length; i++)
+        (standing: out[i].standing, index: out[i].index, rect: rects[i]),
+    ];
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final f = fit(size);

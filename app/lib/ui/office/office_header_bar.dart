@@ -23,18 +23,29 @@ class OfficeHeaderBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Text(
-            '에이전트 사무실',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: c.text,
+          Flexible(
+            child: Text(
+              '에이전트 사무실',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: c.text,
+              ),
             ),
           ),
           const SizedBox(width: 12),
           Container(width: 1, height: 16, color: c.border),
           const SizedBox(width: 12),
-          Text('프로젝트 관측', style: officeKickerStyle(c.muted)),
+          Flexible(
+            child: Text(
+              '프로젝트 관측',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: officeKickerStyle(c.muted),
+            ),
+          ),
           const Spacer(),
           ListenableBuilder(
             listenable: ctrl.auto,
@@ -57,13 +68,17 @@ class OfficeHeaderBar extends StatelessWidget {
                   children: [
                     Text('●', style: TextStyle(fontSize: 10, color: color)),
                     const SizedBox(width: 6),
-                    Text(
+                    Flexible(
+                      child: Text(
                       switch (st) {
                         OfficeHostState.connected => '호스트 연결됨',
                         OfficeHostState.disconnected => '호스트 연결 끊김',
                         OfficeHostState.checking => '호스트 연결 확인 중',
                       },
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 12, color: c.text),
+                    ),
                     ),
                   ],
                 ),
@@ -71,12 +86,16 @@ class OfficeHeaderBar extends StatelessWidget {
             },
           ),
           const SizedBox(width: 16),
-          InkWell(
-            key: const Key('office-dashboard-link'),
-            onTap: onOpenDashboard,
-            child: Text(
-              '자동화 대시보드 ↗',
-              style: TextStyle(fontSize: 13, color: c.accent),
+          Flexible(
+            child: InkWell(
+              key: const Key('office-dashboard-link'),
+              onTap: onOpenDashboard,
+              child: Text(
+                '자동화 대시보드 ↗',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 13, color: c.accent),
+              ),
             ),
           ),
         ],
@@ -112,7 +131,8 @@ class OfficeSelectBar extends StatelessWidget {
         children: [
           Text('배치', style: TextStyle(fontSize: 12, color: c.muted)),
           const SizedBox(width: 10),
-          PopupMenuButton<String>(
+          Flexible(
+            child: PopupMenuButton<String>(
             key: const Key('office-layout-select'),
             tooltip: '',
             color: c.card,
@@ -137,15 +157,20 @@ class OfficeSelectBar extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    _names[cur]!,
-                    style: TextStyle(fontSize: 13, color: c.text),
+                  Flexible(
+                    child: Text(
+                      _names[cur]!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, color: c.text),
+                    ),
                   ),
                   const SizedBox(width: 8),
                   OfficeChevron(color: c.muted),
                 ],
               ),
             ),
+          ),
           ),
           const Spacer(),
           const SizedBox(key: Key('office-select-bar-slot')),
