@@ -20,6 +20,7 @@ void main() {
     expect(drawDeskProp(c, scene.props.firstWhere((p) => p.kind == 'panel' && p.extra['side'] == true), pal), isTrue);
     expect(drawDeskProp(c, scene.props.firstWhere((p) => p.kind == 'panel' && p.extra['piece'] != null), pal), isTrue);
     expect(drawDeskProp(c, const OfficeProp('chair', 1, 1, depth: 2, extra: {'side': 'n'}), pal), isTrue);
+    expect(drawDeskProp(c, const OfficeProp('memo', 1, 1, w: 0.25, d: 0.18, h: 0.03, depth: 2), pal), isTrue);
     expect(drawDeskProp(c, const OfficeProp('vending', 1, 1, depth: 2), pal), isFalse);
   });
 

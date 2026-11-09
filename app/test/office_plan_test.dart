@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -35,14 +36,14 @@ void main() {
     expect(s.grid.blocked(-1, -1), isTrue);
   });
 
-  test('kind 28가지와 조각 수', () {
+  test('kind 29가지와 조각 수', () {
     const kinds = {
       'deskPod', 'panel', 'rack', 'printer', 'plant', 'pingpong', 'vending',
       'foosball', 'booth', 'glassX', 'glassY', 'meetingTable', 'stool',
       'counter', 'coffee', 'sink', 'fridge', 'cooler', 'roundTable',
-      'barStool', 'shelf', 'couch', 'coffeeTable', 'beanbag', 'arcade', 'lamp', 'chair', 'cat',
+      'barStool', 'shelf', 'couch', 'coffeeTable', 'beanbag', 'arcade', 'lamp', 'chair', 'cat', 'memo',
     };
-    expect(kinds.length, 28);
+    expect(kinds.length, 29);
     expect(s.props.map((p) => p.kind).toSet(), kinds);
     int n(String k) => s.props.where((p) => p.kind == k).length;
     expect(n('panel'), 10);
@@ -74,6 +75,24 @@ void main() {
         }
       }
     }
+  });
+
+  test('노란 메모는 주황 칸막이 앞쪽 책상 위, 키보드 옆에 있다', () {
+    final memos = s.props.where((p) => p.kind == 'memo').toList();
+    expect(memos.length, 1);
+    final m = memos.single;
+    final mr = Rect.fromLTWH(m.x, m.y, m.w, m.d);
+    final desks = s.props.where((p) =>
+        p.kind == 'deskPod' && p.extra['pod'] == 1 && p.extra['side'] == 's');
+    final desk = desks.firstWhere(
+        (p) => Rect.fromLTWH(p.x, p.y, 1.4, 0.8).contains(mr.topLeft) &&
+            Rect.fromLTWH(p.x, p.y, 1.4, 0.8).contains(mr.bottomRight));
+    final kb = deskKeyboardRect(desk.x, desk.y, 's');
+    expect(mr.overlaps(kb), isFalse);
+    final gx = math.max(kb.left - mr.right, mr.left - kb.right);
+    final gy = math.max(kb.top - mr.bottom, mr.top - kb.bottom);
+    expect(math.max(gx, gy), lessThanOrEqualTo(0.3));
+    expect(m.depth, greaterThan(desk.depth));
   });
 
   test('고양이 1개, 칸막이 위 화분 1개, 회의실 구석에는 화분이 없다', () {

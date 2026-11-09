@@ -16,6 +16,11 @@ bool drawDeskProp(Canvas canvas, OfficeProp p, OfficePalette pal) {
       final side = (p.extra['side'] as String?) ?? 's';
       _chair(canvas, p.x, p.y, side, pal);
       return true;
+    case 'memo':
+      final m = p.color ?? const Color(0xFFE8C547);
+      isoBox(canvas, p.x, p.y, 0.79, p.w, p.d, p.h,
+          top: shade(m, 20), left: m, right: shade(m, -15));
+      return true;
     case 'panel':
       final c = p.color ?? const Color(0xFF7D93C4);
       isoBox(canvas, p.x, p.y, 0, p.w, p.d, p.h,
@@ -50,10 +55,12 @@ void _desk(Canvas c, double x, double y, String side, OfficePalette pal) {
       iso(mx + 0.56, y + 0.26, sz + 0.36),
       iso(mx + 0.04, y + 0.26, sz + 0.36),
     ], pal.screenOff);
-    isoBox(c, mx, y + 0.45, top, 0.55, 0.2, 0.025,
+    final kb = deskKeyboardRect(x, y, side);
+    isoBox(c, kb.left, kb.top, top, kb.width, kb.height, 0.025,
         top: const Color(0xFFD8D8D8), left: const Color(0xFFAAAAAA), right: const Color(0xFF999999));
   } else {
-    isoBox(c, mx, y + 0.15, top, 0.55, 0.2, 0.025,
+    final kb = deskKeyboardRect(x, y, side);
+    isoBox(c, kb.left, kb.top, top, kb.width, kb.height, 0.025,
         top: const Color(0xFFD8D8D8), left: const Color(0xFFAAAAAA), right: const Color(0xFF999999));
     isoBox(c, mx + 0.2, y + 0.35, top, 0.2, 0.15, 0.04,
         top: shade(pal.monitor, 15), left: shade(pal.monitor, 8), right: shade(pal.monitor, 12));
