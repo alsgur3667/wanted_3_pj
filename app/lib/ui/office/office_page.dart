@@ -56,108 +56,116 @@ class _OfficePageState extends State<OfficePage> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final ctrl = widget.ctrl;
-    return LayoutBuilder(builder: (context, outer) {
-      final narrow = outer.maxWidth < 900;
-      return ListenableBuilder(
-      listenable: ctrl,
-      builder: (context, _) {
-        final b = ctrl.layout == 'b';
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            OfficeHeaderBar(
-              ctrl: ctrl,
-              onOpenDashboard: widget.onOpenDashboard,
-            ),
-            OfficeSelectBar(ctrl: ctrl),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: b
-                          ? SingleChildScrollView(
-                              key: const Key('office-b-body'),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  OfficeBTitle(ctrl: ctrl),
-                                  const SizedBox(height: 16),
-                                  OfficeStatCards(ctrl: ctrl, columns: narrow ? 2 : 4),
-                                  const SizedBox(height: 16),
-                                  SizedBox(
-                                    height: 620,
-                                    child: _Room(
-                                      ctrl: ctrl,
-                                      onOpenIssue: widget.onOpenIssue,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  OfficeChipRow(ctrl: ctrl),
-                                  const SizedBox(height: 16),
-                                  OfficeOpsPanel(ctrl: ctrl),
-                                  const SizedBox(height: 16),
-                                  OfficeHistoryPanel(
-                                    ctrl: ctrl,
-                                    onOpenIssue: widget.onOpenIssue,
-                                  ),
-                                ],
-                              ),
-                            )
-                          : narrow
-                          ? SingleChildScrollView(
-                              key: const Key('office-a-body'),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  SizedBox(
-                                    height: 480,
-                                    child: _Room(
-                                      ctrl: ctrl,
-                                      onOpenIssue: widget.onOpenIssue,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Container(
-                                    key: const Key('office-status-panel'),
-                                    padding: const EdgeInsets.all(14),
-                                    decoration: _panel(c),
-                                    child: OfficeStatusBoard(ctrl: ctrl),
-                                  ),
-                                ],
-                              ),
-                            )
-                          : Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Expanded(
-                                  child: _Room(
-                                    ctrl: ctrl,
-                                    onOpenIssue: widget.onOpenIssue,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Container(
-                                  key: const Key('office-status-panel'),
-                                  width: 320,
-                                  padding: const EdgeInsets.all(14),
-                                  decoration: _panel(c),
-                                  child: OfficeStatusBoard(ctrl: ctrl),
-                                ),
-                              ],
-                            ),
-                    ),
-                  ],
+    return LayoutBuilder(
+      builder: (context, outer) {
+        final narrow = outer.maxWidth < 900;
+        return ListenableBuilder(
+          listenable: ctrl,
+          builder: (context, _) {
+            final b = ctrl.layout == 'b';
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OfficeHeaderBar(
+                  ctrl: ctrl,
+                  onOpenDashboard: widget.onOpenDashboard,
                 ),
-              ),
-            ),
-          ],
+                OfficeSelectBar(ctrl: ctrl),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: b
+                              ? SingleChildScrollView(
+                                  key: const Key('office-b-body'),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      OfficeBTitle(ctrl: ctrl),
+                                      const SizedBox(height: 16),
+                                      OfficeStatCards(
+                                        ctrl: ctrl,
+                                        columns: narrow ? 2 : 4,
+                                      ),
+                                      const SizedBox(height: 16),
+                                      SizedBox(
+                                        height: 620,
+                                        child: _Room(
+                                          ctrl: ctrl,
+                                          onOpenIssue: widget.onOpenIssue,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 12),
+                                      OfficeChipRow(ctrl: ctrl),
+                                      const SizedBox(height: 16),
+                                      OfficeOpsPanel(ctrl: ctrl),
+                                      const SizedBox(height: 16),
+                                      OfficeHistoryPanel(
+                                        ctrl: ctrl,
+                                        onOpenIssue: widget.onOpenIssue,
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : narrow
+                              ? SingleChildScrollView(
+                                  key: const Key('office-a-body'),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      SizedBox(
+                                        height: 480,
+                                        child: _Room(
+                                          ctrl: ctrl,
+                                          onOpenIssue: widget.onOpenIssue,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Container(
+                                        key: const Key('office-status-panel'),
+                                        padding: const EdgeInsets.all(14),
+                                        decoration: _panel(c),
+                                        child: OfficeStatusBoard(ctrl: ctrl),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Expanded(
+                                      child: _Room(
+                                        ctrl: ctrl,
+                                        onOpenIssue: widget.onOpenIssue,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Container(
+                                      key: const Key('office-status-panel'),
+                                      width: 320,
+                                      padding: const EdgeInsets.all(14),
+                                      decoration: _panel(c),
+                                      child: OfficeStatusBoard(ctrl: ctrl),
+                                    ),
+                                  ],
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         );
       },
     );
-    });
   }
 
   BoxDecoration _panel(AppColors c) => BoxDecoration(
@@ -182,109 +190,116 @@ class _Room extends StatelessWidget {
     final byDesk = ctrl.seats.byDesk;
     final standing = ctrl.seats.standing;
     final scene = ctrl.scene;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(10),
-      child: ColoredBox(
-        color: _bg,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: LayoutBuilder(
-                builder: (context, box) {
-                  final painter = _painter(
-                    byDesk,
-                    standing,
-                    scene,
-                    ctrl.seats.roleByDesk,
-                  );
-                  return GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTapUp: (d) => _tap(
-                      painter,
-                      d.localPosition,
-                      box.biggest,
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: c.border),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: ColoredBox(
+          color: _bg,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final painter = _painter(
                       byDesk,
                       standing,
-                    ),
-                    child: CustomPaint(
-                      key: const Key('office-room-paint'),
-                      painter: painter,
-                      size: Size.infinite,
-                    ),
-                  );
-                },
-              ),
-            ),
-            Positioned.fill(
-              child: LayoutBuilder(
-                builder: (context, box) {
-                  final painter = _painter(
-                    byDesk,
-                    standing,
-                    scene,
-                    ctrl.seats.roleByDesk,
-                  );
-                  return Stack(
-                    children: [
-                      for (final t in painter.actorTargets(box.biggest))
-                        if (t.standing
-                            ? standing[t.index] != null
-                            : byDesk[t.index] != null)
-                          _target(t, byDesk, standing, scene),
-                    ],
-                  );
-                },
-              ),
-            ),
-            Positioned(
-              left: 24,
-              top: 24,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '프로젝트 관측',
-                    key: const Key('office-scene-kicker'),
-                    style: officeKickerStyle(c.muted),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '팀이 움직이는 공간',
-                    key: const Key('office-scene-title'),
-                    style: const TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Positioned(
-              left: 24,
-              bottom: 24,
-              child: Text(
-                '관측 전용 · 이동은 연출',
-                key: const Key('office-scene-caption'),
-                style: TextStyle(fontSize: 12, color: c.muted),
-              ),
-            ),
-            if (ctrl.selectedSeat case final sel?)
-              Positioned(
-                right: 24,
-                top: 24,
-                bottom: 24,
-                child: Align(
-                  alignment: Alignment.bottomRight,
-                  child: OfficeActorCard(
-                    seat: sel.seat,
-                    role: sel.role,
-                    onOpenHistory: onOpenIssue,
-                  ),
+                      scene,
+                      ctrl.seats.roleByDesk,
+                    );
+                    return GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapUp: (d) => _tap(
+                        painter,
+                        d.localPosition,
+                        box.biggest,
+                        byDesk,
+                        standing,
+                      ),
+                      child: CustomPaint(
+                        key: const Key('office-room-paint'),
+                        painter: painter,
+                        size: Size.infinite,
+                      ),
+                    );
+                  },
                 ),
               ),
-          ],
+              Positioned.fill(
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final painter = _painter(
+                      byDesk,
+                      standing,
+                      scene,
+                      ctrl.seats.roleByDesk,
+                    );
+                    return Stack(
+                      children: [
+                        for (final t in painter.actorTargets(box.biggest))
+                          if (t.standing
+                              ? standing[t.index] != null
+                              : byDesk[t.index] != null)
+                            _target(t, byDesk, standing, scene),
+                      ],
+                    );
+                  },
+                ),
+              ),
+              Positioned(
+                left: 24,
+                top: 24,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '프로젝트 관측',
+                      key: const Key('office-scene-kicker'),
+                      style: officeKickerStyle(c.muted),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '팀이 움직이는 공간',
+                      key: const Key('office-scene-title'),
+                      style: const TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Positioned(
+                left: 24,
+                bottom: 24,
+                child: Text(
+                  '관측 전용 · 이동은 연출',
+                  key: const Key('office-scene-caption'),
+                  style: TextStyle(fontSize: 12, color: c.muted),
+                ),
+              ),
+              if (ctrl.selectedSeat case final sel?)
+                Positioned(
+                  right: 24,
+                  top: 24,
+                  bottom: 24,
+                  child: Align(
+                    alignment: Alignment.bottomRight,
+                    child: OfficeActorCard(
+                      seat: sel.seat,
+                      role: sel.role,
+                      onOpenHistory: onOpenIssue,
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -306,7 +321,8 @@ class _Room extends StatelessWidget {
       role = ctrl.seats.roleByDesk[t.index] ?? scene.desks[t.index].role;
     }
     final issue = seat.number != null ? '#${seat.number}' : '없음';
-    final label = '${actorName(role, seat.number)}, 이슈 $issue, ${seat.status.label}';
+    final label =
+        '${actorName(role, seat.number)}, 이슈 $issue, ${seat.status.label}';
     return Positioned.fromRect(
       rect: t.rect,
       child: Semantics(
