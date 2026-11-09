@@ -365,3 +365,13 @@ def test_기다리거나_끝나면_지금_단계를_지운다(tmp_path):
     d.set_phase("issues")
     d.set_status("done")
     assert d.data["phase"] is None
+
+
+def test_덩어리_상한_카드는_쉬운_말이다(tmp_path, monkeypatch):
+    from agent_host.jobs import direction_loop
+    monkeypatch.setattr(direction_loop, "MAX_CHUNKS", 1)
+    d, chief, w = make(tmp_path), FakeChief(first=first_plan(n_chunks=1)), World(outcomes={1: {"a": "gave_up"}})
+    assert drive(d, w.deps(d, chief))[0] == "wait"
+    card = d.data["wait"]
+    assert card["ask"] == "묶음을 1개까지만 쓰기로 해서 더 계획할 수 없습니다. 여기서 끝낼지 정해 주세요"
+    assert "제안대로 계속" in card["proposal"] and "여기서 끝내기" in card["proposal"]

@@ -113,6 +113,17 @@ def _apply_pr_unit_file(d: Direction, deps: Deps, c: int) -> None:
     d.event("pr_unit", note=f"{now} → {new}", chunk=c)
 
 
+_CAP_CHOICES = ("제안대로 계속: 덧붙인 글대로 남은 일을 줄여 상한 안에서 다시 계획합니다\n"
+                "같은 일 다시: 포기한 이슈를 다시 쓰게 합니다(상한 때문에 또 멈출 수 있습니다)\n"
+                "여기서 끝내기: 남은 차이는 보고에 남기고 마무리합니다")
+
+
+def _left_issues(d: Direction) -> list[dict]:
+    """카드에 붙일 포기 · 막힘 이슈(«#번호 짧은 이름»), 최근 5개."""
+    return [{"number": r["number"], "name": str(r.get("title") or "")[:24]} for r in d.data.get("issues") or []
+            if r.get("number") and r.get("state") in FAILED_STATES][-5:]
+
+
 def _wait_switch(d: Direction, c: int, card: dict) -> Outcome:
     d.wait_for("switch", {**card, "chunk": c})
     return "wait"
@@ -246,7 +257,9 @@ def _after(d: Direction, deps: Deps, c: int, ch: dict) -> Outcome:
     if not remaining and not unseen and not d.data.get("choice_pending"):     # 사람이 대안 · 재시도를 골랐으면 끝내지 않고 다시 계획한다(11/08 실제 시험)
         return _finish(d, deps)
     if c + 1 > MAX_CHUNKS:
-        return _wait_switch(d, c, {"reason": f"덩어리 상한 {MAX_CHUNKS}개에 닿았다", "evidence": "", "proposal": "남은 일을 새 방향으로 맡긴다"})
+        return _wait_switch(d, c, {"ask": f"묶음을 {MAX_CHUNKS}개까지만 쓰기로 해서 더 계획할 수 없습니다. 여기서 끝낼지 정해 주세요",
+                                   "reason": f"묶음 {c}개를 모두 썼는데 포기 · 막힘 이슈가 남았습니다.", "evidence": "",
+                                   "proposal": _CAP_CHOICES, "issues": _left_issues(d)})
     try:
         plan = deps.chief.next_chunk(d, res.get("review") or "")
     except PlanFailed as e:
@@ -268,8 +281,9 @@ def _after(d: Direction, deps: Deps, c: int, ch: dict) -> Outcome:
                                  "result": None})
     if len(d.data["chunks"]) > MAX_CHUNKS:
         d.save()
-        return _wait_switch(d, c, {"reason": f"총괄이 덩어리를 {len(d.data['chunks'])}개로 늘렸다. 상한은 {MAX_CHUNKS}개다", "evidence": plan.changes,
-                                   "proposal": "범위를 줄이거나 새 방향으로 나눈다"})
+        return _wait_switch(d, c, {"ask": f"총괄이 묶음을 {len(d.data['chunks'])}개로 늘리려 합니다. 상한 {MAX_CHUNKS}개 안에서 어떻게 할지 정해 주세요",
+                                   "reason": f"총괄이 덩어리를 {len(d.data['chunks'])}개로 늘렸다. 상한은 {MAX_CHUNKS}개다", "evidence": plan.changes,
+                                   "proposal": _CAP_CHOICES, "issues": _left_issues(d)})
     d.data["issues"] += _rows(plan.issues, c + 1, plan.retry_of)
     d.data["current"] = c + 1
     d.save()

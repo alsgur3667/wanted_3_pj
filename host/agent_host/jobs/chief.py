@@ -114,6 +114,12 @@ def _order_problem(issues: list[dict]) -> str | None:
     return None
 
 
+# 11/09 실시험 3: 카드가 «방향을 바꿔야 할 것 같아요» 와 긴 이유만 보여 무엇을 정해야 하는지 알기 어려웠다(사용자 «이해하기 어려운 문장들»)
+CARD_RULES = ("카드는 사람이 한 번에 읽고 고르게 쓴다. ask 는 사람에게 정해 달라는 것 한 문장이다(예: «남은 이슈 2개가 또 실패했습니다. 계속 고칠지 넘어갈지 정해 주세요»). "
+              "reason 은 무슨 일이 있었나를 3줄 안에, evidence 는 근거를 짧게 쓴다. "
+              "proposal 은 단추마다 한 줄씩 «제안대로 계속: …», «같은 일 다시: …», «여기서 끝내기: …» 로, 고르면 무엇이 일어나는지 쓴다. "
+              "이슈는 «#번호 짧은 이름» 으로 부르고(issues 에 number · name), 목록은 5개까지, 명사만 이어 붙이지 않고 동사로 쓴다. "
+              "give_up · alternative 같은 영어 단계 이름을 쓰지 않는다.\n")
 REASON_LAST = 2000    # 바로 앞 덩어리의 포기 · 막힘 이유 길이
 REASON_OLD = 300
 CHUNK_SHAPE ='{"title": "", "goal": "", "done_when": ""}'
@@ -162,12 +168,21 @@ def _to_plan(data: dict) -> Plan:
               for c in (data.get("chunks") or []) if isinstance(c, dict)]
     switch = data.get("switch")
     if isinstance(switch, dict):
-        switch = {k: str(switch.get(k) or "") for k in ("reason", "evidence", "proposal")}
+        switch = {**{k: str(switch.get(k) or "") for k in ("ask", "reason", "evidence", "proposal")}, "issues": _card_issues(switch.get("issues"))}
     else:
         switch = None
     unit = data.get("pr_unit") if data.get("pr_unit") in ("chunk", "end") else None
     return Plan(str(data.get("understood") or ""), chunks, issues, unit, str(data.get("pr_reason") or ""), str(data.get("notes") or ""), switch,
                 str(data.get("changes") or ""), retry)
+
+
+def _card_issues(raw) -> list[dict]:
+    """카드의 «#번호 짧은 이름» 목록. 모양이 틀린 항목은 버린다."""
+    out = []
+    for x in raw if isinstance(raw, list) else []:
+        if isinstance(x, dict) and str(x.get("number") or "").isdigit() and int(x["number"]) > 0:
+            out.append({"number": int(x["number"]), "name": str(x.get("name") or "")[:40]})
+    return out
 
 
 def _rename_used_keys(plan: Plan, used: set[str]) -> Plan:
@@ -306,11 +321,12 @@ class Chief:
             "참고 그림에 맞춰 요구를 하나로 고쳐 다시 쓴다. 화면 대조가 «이슈 글이 기준 그림과 다르다» 고 했으면 그 이슈 글의 설명을 고친다. "
             "앞 화면 대조와 이번 화면 대조가 참고 그림을 반대로 설명하면, 이슈 글에 그 모습을 단정해 적지 말고 «참고 그림의 그 자리와 같게» 로 쓴다.\n"
             "방향 원문이 요구하는 결과를 빼야만 하거나, 시도한 결과로 보아 방향대로는 답이 없으면 이슈 대신 switch 에 이유 · 근거(어떤 시도가 어떻게 실패했나) · 대안을 쓴다.\n"
+            + CARD_RULES
             + ISSUE_RULES + _refs_part(names) +
             "마지막에 JSON 하나만 둔다:\n"
             '{"issues": [{"key": "", "title": "", "body": "", "after": [], "retry_of": null, "screen": "참고 그림이 있을 때만 true 또는 false"}], '
             f'"chunks": [{CHUNK_SHAPE}], "changes": "", '
-            '"switch": null 또는 {"reason": "", "evidence": "", "proposal": ""}}')
+            '"switch": null 또는 {"ask": "", "reason": "", "evidence": "", "proposal": "", "issues": [{"number": 0, "name": ""}]}}')
         return self._ask_plan("chief_next", prompt, {i["key"] for i in direction.data["issues"]}, True, True, _must_retry(direction), names)
 
     def switch_card(self, direction, failed: list[dict]) -> dict:
@@ -319,15 +335,16 @@ class Chief:
         prompt = self._direction_part(Prompt("chief_switch", marks=(mark,)).fixed(
             "너는 총괄이다. 다시 쓴 이슈까지 실패해 방향을 계속할지 사람에게 물어야 한다. 파일은 고치지 않는다.\n"), direction, mark)
         prompt.fixed(f"<failed-{mark}>\n").data("failed", listing).fixed(
-            f"\n</failed-{mark}>\n사람이 한 번에 이해할 수 있게 왜 막혔는지, 근거, 대신 할 수 있는 방법을 쓴다. 한국어로 쓴다. 마지막에 JSON 하나만 둔다:\n"
-            '{"reason": "", "evidence": "", "proposal": ""}')
+            f"\n</failed-{mark}>\n" + CARD_RULES + "한국어로 쓴다. 마지막에 JSON 하나만 둔다:\n"
+            '{"ask": "", "reason": "", "evidence": "", "proposal": "", "issues": [{"number": 0, "name": ""}]}')
         r = self.ask("chief_switch", prompt, self.model)
         try:
             data = _parse(r.text) if r.ok else {}
         except ValueError:
             data = {}
-        return {"reason": str(data.get("reason") or "다시 쓴 이슈도 실패했다"), "evidence": str(data.get("evidence") or listing),
-                "proposal": str(data.get("proposal") or "")}
+        issues = _card_issues(data.get("issues")) or [{"number": f["number"], "name": str(f.get("title") or "")[:24]} for f in failed if f.get("number")]
+        return {"ask": str(data.get("ask") or "다시 쓴 이슈도 실패했습니다. 계속할지 정해 주세요"), "reason": str(data.get("reason") or "다시 쓴 이슈도 실패했다"),
+                "evidence": str(data.get("evidence") or listing), "proposal": str(data.get("proposal") or ""), "issues": issues}
 
     def report(self, direction) -> str:
         mark = secrets.token_hex(6)

@@ -91,7 +91,7 @@ def test_next_chunk_returns_switch(direction):
     direction.data["chunks"] = [{"n": 1, "title": "t", "goal": "g", "done_when": "d", "result": {"merged": [], "gave_up": [3]}}]
     text = json.dumps({"switch": {"reason": "WebGL 없이 안 된다", "evidence": "#3 두 번 실패", "proposal": "캔버스 2D 로 근사"}}, ensure_ascii=False)
     plan = Chief(FakeAsk(text), "opus").next_chunk(direction, "리뷰 지적 없음")
-    assert plan.switch == {"reason": "WebGL 없이 안 된다", "evidence": "#3 두 번 실패", "proposal": "캔버스 2D 로 근사"}
+    assert plan.switch == {"ask": "", "reason": "WebGL 없이 안 된다", "evidence": "#3 두 번 실패", "proposal": "캔버스 2D 로 근사", "issues": []}
 
 
 def test_switch_card_has_reason_and_proposal(direction):
@@ -275,3 +275,22 @@ def test_이미_쓴_key_는_실행기가_바꿔_계획을_받는다(direction):
     keys = [i["key"] for i in plan.issues]
     assert len(ask.prompts) == 1 and "tags" not in keys and len(set(keys)) == 2
     assert plan.issues[1]["after"] == [keys[0]]     # 바꾼 이름으로 after 도 잇는다
+
+
+def test_전환_카드는_정할_것_한_문장과_이슈_이름을_돌려준다(direction):
+    """11/09 실시험 3: 카드가 «방향을 바꿔야 할 것 같아요» 와 긴 이유 · 근거 · 제안만 보여 무엇을 정해야 하는지 알기 어려웠다."""
+    text = json.dumps({"ask": "남은 이슈 2개가 또 실패했습니다. 계속 고칠지 넘어갈지 정해 주세요", "reason": "r", "evidence": "e", "proposal": "p",
+                       "issues": [{"number": 123, "name": "이름표 배치"}]}, ensure_ascii=False)
+    card = Chief(FakeAsk(text), "opus").switch_card(direction, [{"number": 123, "title": "이름표", "reason": "포기"}])
+    assert card["ask"].startswith("남은 이슈 2개가") and card["issues"] == [{"number": 123, "name": "이름표 배치"}]
+    empty = Chief(FakeAsk(json.dumps({"reason": "r"})), "opus").switch_card(direction, [{"number": 7, "title": "별 그리기", "reason": "x"}])
+    assert empty["ask"] == "다시 쓴 이슈도 실패했습니다. 계속할지 정해 주세요" and empty["issues"] == [{"number": 7, "name": "별 그리기"}]
+
+
+def test_카드_프롬프트에_쉬운_말_규칙이_있다(direction):
+    from agent_host.jobs.chief import CARD_RULES
+    ask = FakeAsk(json.dumps({"reason": "r"}))
+    Chief(ask, "opus").switch_card(direction, [{"number": 1, "title": "t", "reason": "x"}])
+    assert CARD_RULES in ask.prompts[0].text and CARD_RULES in _next_prompt(direction)
+    for word in ("«#번호 짧은 이름»", "제안대로 계속", "같은 일 다시", "여기서 끝내기"):
+        assert word in CARD_RULES
