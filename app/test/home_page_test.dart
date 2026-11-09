@@ -11,14 +11,17 @@ import 'package:agent_desktop/ui/theme.dart';
 
 import 'chat_controller_test.dart' show FakeHost;
 
-Future<ChatController> pump(WidgetTester tester, FakeHost host) async {
+/// [demo]: 시연 빌드(DEMO_MODE)처럼 데모 계정 버튼을 보일지. 평소 빌드는 숨긴다(11/09)
+Future<ChatController> pump(WidgetTester tester, FakeHost host, {bool demo = true, FakeHost? team}) async {
   tester.view.physicalSize = const Size(1400, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final ctrl = ChatController(HostClient(client: host.client), pollEvery: null);
+  final ctrl = team == null
+      ? ChatController(HostClient(client: host.client), pollEvery: null)
+      : ChatController(HostClient(baseUrl: 'http://127.0.0.1:8766', client: team.client), local: HostClient(client: host.client), pollEvery: null);
   await tester.pumpWidget(MaterialApp(
     theme: buildTheme(Brightness.light),
-    home: HomePage(controller: ctrl, openSettings: (_) async {}),
+    home: HomePage(controller: ctrl, openSettings: (_) async {}, demoAccounts: demo),
   ));
   await tester.pumpAndSettle();
   return ctrl;
@@ -31,6 +34,42 @@ void main() {
     for (final label in ['기획자로 보기', '개발자로 보기', '디자이너로 보기']) {
       expect(find.text(label), findsOneWidget);
     }
+  });
+
+  group('평소 빌드 로그인(11/09)', () {
+    testWidgets('데모 계정 버튼 없이 로그인 칸과 «로컬로 사용하기»가 보인다', (tester) async {
+      await pump(tester, FakeHost(), demo: false);
+      expect(find.text('데모 계정으로 보기'), findsNothing);
+      expect(find.text('개발자로 보기'), findsNothing);
+      expect(find.text('시연용 데모 계정이에요'), findsNothing);
+      expect(find.widgetWithText(FilledButton, '로그인'), findsOneWidget);
+      expect(find.text('로컬로 사용하기'), findsOneWidget);
+    });
+
+    testWidgets('«로컬로 사용하기»를 누르면 로그인 없이 로컬 계정으로 들어간다', (tester) async {
+      final ctrl = await pump(tester, FakeHost(), demo: false);
+      await tester.tap(find.text('로컬로 사용하기'));
+      await tester.pumpAndSettle();
+      expect(ctrl.meId, 'local');
+      expect(find.text('팀 전담 AI 매니저에 로그인'), findsNothing);
+    });
+
+    testWidgets('팀 서버가 꺼져 있으면 로그인을 잠그고 «로컬로 사용하기»를 앞에 둔다', (tester) async {
+      final ctrl = await pump(tester, FakeHost(), demo: false, team: FakeHost()..healthy = false);
+      expect(find.text('팀 서버에 연결되지 않았어요'), findsOneWidget);
+      final login = tester.widget<FilledButton>(find.widgetWithText(FilledButton, '로그인'));
+      expect(login.onPressed, isNull);
+      expect(find.widgetWithText(FilledButton, '로컬로 사용하기'), findsOneWidget);   // 주 버튼
+      await tester.tap(find.text('로컬로 사용하기'));
+      await tester.pumpAndSettle();
+      expect(ctrl.meId, 'local');
+    });
+
+    testWidgets('팀 서버가 켜져 있으면 연결됨을 보이고 «로컬로 사용하기»는 보조 버튼이다', (tester) async {
+      await pump(tester, FakeHost(), demo: false, team: FakeHost());
+      expect(find.text('팀 서버 연결됨'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, '로컬로 사용하기'), findsOneWidget);
+    });
   });
 
   testWidgets('데모 버튼을 누르면 아이디 · 비밀번호가 채워지고 로그인하면 프로젝트가 보인다', (tester) async {

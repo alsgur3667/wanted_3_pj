@@ -668,6 +668,14 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
             raise HTTPException(401, "아이디나 비밀번호가 틀렸다")
         return {**account, "token": store.new_session(account["id"])}
 
+    @app.post("/accounts/local")
+    async def local_account():
+        """«로컬로 사용하기»(11/09): 이 PC 호스트의 로컬 계정을 만들거나 돌려준다. 앱은 이 계정으로 로그인 없이 들어간다.
+        여러 사람이 붙는 서버 호스트(토큰 필요)에서는 열지 않는다."""
+        if require_token:
+            raise HTTPException(403, "로컬 계정은 이 PC 호스트에서만 쓴다")
+        return store.ensure_local_account()
+
     # --- 로컬 정리 요약(작업 14): 로컬 호스트가 숫자만 만들고, 앱이 로그인 토큰으로 서버 호스트에 올린다 ---
 
     summary_log = os.environ.get("AGENT_HOST_SUMMARY_LOG") or Path(db_path).parent / "local-summaries.jsonl"

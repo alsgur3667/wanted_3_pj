@@ -225,6 +225,11 @@ class FakeHost {
           personal.insert(0, made);
           return json(made);
         }
+        if (path == '/accounts/local' && req.method == 'POST') {
+          const mine = {'id': 'local', 'name': '나', 'role': 'dev', 'title': '로컬'};
+          if (!accounts.any((a) => a['id'] == 'local')) accounts.add(mine);
+          return json(mine);
+        }
         if (path == '/login') {
           final body = jsonDecode(req.body) as Map<String, dynamic>;
           final found = accounts.where((a) => a['id'] == body['id']).firstOrNull;

@@ -20,7 +20,9 @@ enum Screen { home, chat, files, agents, models, automation }
 /// 채널 여러 개와 팀원끼리 대화하는 팀 채팅 하나가 있다. 세 계정이 호스트 하나를 같이 쓰므로,
 /// 열린 대화를 주기적으로 다시 불러 다른 사람이 쓴 글을 반영한다.
 class ChatController extends ChangeNotifier {
-  ChatController(this.client, {HostClient? local, this.pollEvery = const Duration(seconds: 1), this.supervisor}) : local = local ?? client;
+  ChatController(this.client, {HostClient? local, this.pollEvery = const Duration(seconds: 1), this.supervisor})
+      : local = local ?? client,
+        team = client;
 
   /// 앱이 켜는 내 PC 호스트 관리자. 없으면(시험 · 팀 호스트만) 켜지 않는다
   final HostSupervisor? supervisor;
@@ -38,8 +40,24 @@ class ChatController extends ChangeNotifier {
     return tail == null || tail.isEmpty ? null : tail;
   }
 
-  /// 팀 호스트: 로그인 · 프로젝트 · 채널 · 팀 채팅 · 매니저 · 모델 상태. 서버 호스트에 붙이면 여러 PC 가 같은 팀 채팅을 본다
-  final HostClient client;
+  /// 팀 호스트: 로그인 · 프로젝트 · 채널 · 팀 채팅 · 매니저 · 모델 상태. 서버 호스트에 붙이면 여러 PC 가 같은 팀 채팅을 본다.
+  /// «로컬로 사용하기» 동안에는 내 PC 호스트([local])를 가리킨다
+  HostClient client;
+
+  /// 앱이 처음 받은 팀 호스트. 로컬로 쓰다 로그아웃하면 [client] 를 이것으로 되돌린다
+  final HostClient team;
+
+  /// 팀 서버 주소를 따로 받았는가. 아니면 팀 기능도 처음부터 내 PC 호스트가 맡는다
+  bool get hasTeamServer => !identical(local, team);
+
+  /// «로컬로 사용하기»(11/09): 팀 서버 없이 내 PC 호스트만으로, 로그인 없이 로컬 계정으로 쓰는 중
+  bool localMode = false;
+
+  /// 팀 서버에 닿는가. 팀 서버 주소가 없으면 null
+  bool? teamOnline;
+
+  /// 내 PC 호스트에 닿는가
+  bool localOnline = false;
 
   /// 내 PC 호스트: 파일 정리 · 내 대화 · Windows 고르기 창 · 직원 설정. 주소를 따로 주지 않으면 client 와 같다
   final HostClient local;
@@ -161,7 +179,12 @@ class ChatController extends ChangeNotifier {
       s.addListener(notifyListeners);   // 켜는 중 문구가 바로 보이게
       await s.ensureRunning();
     }
-    connected = await client.health() && (!split || await local.health());
+    // 팀 서버와 내 PC 호스트를 따로 잰다. 팀 서버가 꺼져도 로그인 화면이 «로컬로 사용하기»를 보일 수 있게
+    final teamOk = hasTeamServer && !localMode ? await team.health() : null;
+    localOnline = await local.health();
+    if (hasTeamServer && !localMode) teamOnline = teamOk;
+    if (!hasTeamServer) teamOnline = null;
+    connected = localOnline && (teamOk ?? true);
     if (connected) {
       try {
         await Future.wait([_loadPresets(), refreshAgents(), _loadAccounts(), _loadTrackers()]);
@@ -205,6 +228,25 @@ class ChatController extends ChangeNotifier {
       return null;
     } on HostException catch (e) {
       return e.message;
+    }
+  }
+
+  /// «로컬로 사용하기»(11/09): 팀 서버를 쓰지 않고 내 PC 호스트의 로컬 계정으로 로그인 없이 들어간다.
+  /// 실패하면 사용자에게 보일 메시지를 돌려주고 팀 서버 쪽으로 되돌린다.
+  Future<String?> useLocal() async {
+    try {
+      final account = await local.localAccount();
+      localMode = true;
+      client = local;
+      connected = true;
+      await Future.wait([_loadPresets(), refreshAgents(), _loadAccounts(), _loadTrackers()]);
+      await chooseAccount(account['id'] as String);
+      return null;
+    } on Exception catch (e) {
+      localMode = false;
+      client = team;
+      notifyListeners();
+      return e is HostException ? e.message : '이 PC 호스트에 연결하지 못했어요';
     }
   }
 
@@ -484,6 +526,12 @@ class ChatController extends ChangeNotifier {
     client.account = null;
     client.token = null;
     local.account = null;
+    if (localMode) {
+      // 로컬로 쓰던 것을 끝내고 팀 서버 쪽으로 돌아간다. 계정 목록 · 연결 상태도 팀 서버 기준으로 다시 읽는다
+      localMode = false;
+      client = team;
+      unawaited(checkHost());
+    }
     projects = [];
     projectId = null;
     conversationId = null;

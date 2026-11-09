@@ -23,18 +23,25 @@ class HomePage extends StatefulWidget {
     super.key,
     required this.controller,
     required this.openSettings,
+    this.demoAccounts = demoBuild,
   });
+
+  /// 시연용 빌드(`run_demo.bat`, --dart-define=DEMO_MODE=true)인가. 시연 패널 · 데모 계정 버튼은 이때만 보인다
+  static const demoBuild = bool.fromEnvironment('DEMO_MODE');
 
   final ChatController controller;
   final Future<void> Function(BuildContext context) openSettings;
+
+  /// 로그인 화면에 데모 계정 버튼을 보일지(11/09: 평소 빌드는 숨긴다). 시험에서 바꿀 수 있게 값으로 받는다
+  final bool demoAccounts;
 
   @override
   State<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends State<HomePage> {
-  /// 시연용 빌드(`run_demo.bat`, --dart-define=DEMO_MODE=true)에서만 시연 패널을 켠다. 평소 앱에는 보이지 않는다
-  static const demoMode = bool.fromEnvironment('DEMO_MODE');
+  /// 시연용 빌드에서만 시연 패널을 켠다. 평소 앱에는 보이지 않는다
+  static const demoMode = HomePage.demoBuild;
 
   // 시연 대본(docs/demo/play). 실행 파일 위치 → 현재 폴더 순서로 저장소를 찾는다. 없으면 시연 패널을 숨긴다
   String? demoRoot;
@@ -71,7 +78,7 @@ class _HomePageState extends State<HomePage> {
           return Scaffold(
             body: Stack(
               children: [
-                LoginPage(ctrl: ctrl),
+                LoginPage(ctrl: ctrl, demoAccounts: widget.demoAccounts),
                 Positioned(
                   top: 12,
                   right: 12,

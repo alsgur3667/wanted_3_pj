@@ -209,6 +209,10 @@ class HostClient {
           _http.post(_u('/login'), headers: _headers, body: jsonEncode({'id': id, 'password': password})))
       as Map<String, dynamic>;
 
+  /// «로컬로 사용하기»(11/09): 내 PC 호스트의 로컬 계정(없으면 호스트가 만든다). 서버 호스트는 403
+  Future<Map<String, dynamic>> localAccount() async =>
+      await _json(_http.post(_u('/accounts/local'), headers: _headers)) as Map<String, dynamic>;
+
   /// 홈의 최근 대화: 내 대화 + 내가 속한 프로젝트의 채널 · 팀 채팅
   Future<List<dynamic>> recent() async => await _json(_http.get(_u('/recent'), headers: _headers)) as List;
 

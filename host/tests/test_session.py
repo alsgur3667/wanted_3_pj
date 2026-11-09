@@ -78,3 +78,26 @@ def test_서버_호스트도_로그인_화면이_부르는_목록은_토큰_없�
     for path in ("/presets", "/agents", "/trackers", "/accounts"):
         assert c.get(path, headers=H).status_code == 200, path
     assert c.put("/agents/tracker/settings", headers=H, json={"values": {}}).status_code == 401   # 쓰기는 여전히 토큰
+
+
+# --- 로컬로 사용하기(11/09): 팀 서버 없이 이 PC 호스트만으로 로그인 없이 들어간다 ---
+
+def test_로컬_호스트는_로컬_계정을_만들어_돌려준다(tmp_path, monkeypatch):
+    c = client(tmp_path, monkeypatch)
+    first = c.post("/accounts/local", headers=H)
+    assert first.status_code == 200, first.text
+    assert first.json() == {"id": "local", "name": "나", "role": "dev", "title": "로컬"}
+    again = c.post("/accounts/local", headers=H)
+    assert again.json()["id"] == "local"
+    ids = [a["id"] for a in c.get("/accounts", headers=H).json()]
+    assert ids.count("local") == 1                       # 두 번 불러도 하나만 있다
+    assert {"jisoo", "hyunwoo", "seoyeon"} <= set(ids)   # 데모 계정은 그대로 남는다
+
+
+def test_서버_호스트는_로컬_계정을_만들지_않는다(tmp_path, monkeypatch):
+    c = client(tmp_path, monkeypatch, require_token=True)
+    assert c.post("/accounts/local", headers=H).status_code in (401, 403)
+    token = login(c)
+    r = c.post("/accounts/local", headers={**H, "Authorization": f"Bearer {token}"})
+    assert r.status_code == 403
+    assert "local" not in [a["id"] for a in c.get("/accounts", headers=H).json()]
