@@ -41,16 +41,6 @@ bool drawPantryProp(Canvas canvas, OfficeProp p, OfficePalette pal) {
 void _counter(Canvas c, OfficeProp p, OfficePalette pal) {
   isoBox(c, p.x, p.y, 0, p.w, p.d, p.h,
       top: pal.counter, left: pal.counterL, right: pal.counterR);
-  final ln = shade(pal.counterL, -25);
-  final yf = p.y + p.d;
-  final x0 = p.x + 0.06, x1 = p.x + p.w - 0.06;
-  for (final x in [x0, x1]) {
-    isoLine(c, iso(x, yf, 0.05), iso(x, yf, p.h - 0.12), ln);
-  }
-  isoLine(c, iso(x0, yf, p.h - 0.12), iso(x1, yf, p.h - 0.12), ln);
-  isoLine(c, iso(x0, yf, 0.05), iso(x1, yf, 0.05), ln);
-  final mx = p.x + p.w / 2;
-  isoLine(c, iso(mx - 0.1, yf, p.h - 0.22), iso(mx + 0.1, yf, p.h - 0.22), ln);
 }
 
 void _coffee(Canvas c, OfficeProp p) {
@@ -94,23 +84,31 @@ void _sink(Canvas c, OfficeProp p, OfficePalette pal) {
       top: shade(pal.metal, 25), left: pal.metal, right: shade(pal.metal, -15));
 }
 
+/// 냉장고 윗문과 아랫문을 나누는 높이(칸).
+const double fridgeDoorSplitZ = 1.25;
+
+/// 냉장고 자석 3개: 가로 위치(칸), 높이(칸), 색.
+@visibleForTesting
+List<({double x, double z, Color color})> fridgeMagnets(OfficeProp p) => [
+      (x: p.x + 0.16, z: 1.55, color: const Color(0xFFF08A3C)),
+      (x: p.x + 0.42, z: 1.40, color: const Color(0xFF4A7FD1)),
+      (x: p.x + 0.28, z: 0.85, color: const Color(0xFF4CAF50)),
+    ];
+
 void _fridge(Canvas c, OfficeProp p) {
   isoBox(c, p.x, p.y, 0, 0.8, 0.75, 1.9, top: _white, left: _whiteL, right: _whiteR);
   final yf = p.y + 0.75;
   const ln = Color(0xFF9A9A9A);
-  isoLine(c, iso(p.x, yf, 1.25), iso(p.x + 0.8, yf, 1.25), ln);
+  isoLine(c, iso(p.x, yf, fridgeDoorSplitZ), iso(p.x + 0.8, yf, fridgeDoorSplitZ), ln);
   isoLine(c, iso(p.x + 0.65, yf, 1.35), iso(p.x + 0.65, yf, 1.7), ln);
   isoLine(c, iso(p.x + 0.65, yf, 0.7), iso(p.x + 0.65, yf, 1.15), ln);
-  var i = 0;
-  for (final col in const [Color(0xFFD9534F), Color(0xFF4A7FD1), Color(0xFF4CAF50), Color(0xFFE6B422)]) {
-    final mx = p.x + 0.1 + (i % 2) * 0.12, mz = 1.5 + (i ~/ 2) * 0.14;
+  for (final m in fridgeMagnets(p)) {
     isoPoly(c, [
-      iso(mx, yf, mz),
-      iso(mx + 0.07, yf, mz),
-      iso(mx + 0.07, yf, mz + 0.07),
-      iso(mx, yf, mz + 0.07),
-    ], col);
-    i++;
+      iso(m.x, yf, m.z),
+      iso(m.x + 0.07, yf, m.z),
+      iso(m.x + 0.07, yf, m.z + 0.07),
+      iso(m.x, yf, m.z + 0.07),
+    ], m.color);
   }
 }
 

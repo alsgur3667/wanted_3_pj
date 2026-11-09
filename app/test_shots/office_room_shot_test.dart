@@ -45,7 +45,7 @@ void main() {
           child: SizedBox.expand(
             child: CustomPaint(
               key: const Key('room'),
-              painter: OfficeRoomPainter(now: DateTime(2026, 1, 1, 10, 10)),
+              painter: OfficeRoomPainter(),
             ),
           ),
         ),

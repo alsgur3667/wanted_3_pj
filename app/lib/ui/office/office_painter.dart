@@ -32,7 +32,6 @@ class OfficeNameTag {
 
 class OfficeRoomPainter extends CustomPainter {
   final OfficePalette palette;
-  final DateTime? now;
   final OfficeScene scene;
 
   /// 앉은 사람: 키는 `scene.desks` 번호, 값은 겉모습 번호.
@@ -57,7 +56,7 @@ class OfficeRoomPainter extends CustomPainter {
   final double topInset;
 
   OfficeRoomPainter(
-      {OfficeScene? scene, OfficePalette? palette, this.now, this.occupants = const <int, int>{},
+      {OfficeScene? scene, OfficePalette? palette, this.occupants = const <int, int>{},
       this.tags = const <int, OfficeNameTag>{},
       this.sessionKeys = const <int, String>{},
       this.standOccupants = const <int, int>{},
@@ -380,7 +379,6 @@ class OfficeRoomPainter extends CustomPainter {
   /// 왼쪽 벽 모서리 근처의 둥근 시계.
   void _clock(Canvas c) {
     final p = palette;
-    final t = now ?? DateTime(2026, 1, 1, 10, 10);
     onWallUnits(c, WallSide.x0, 1.0, 1.85, (cv) {
       final face = Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: clockRadius));
       cv.drawPath(face, Paint()..color = p.bubble);
@@ -390,15 +388,14 @@ class OfficeRoomPainter extends CustomPainter {
             ..color = p.trim
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2 / 32);
-      void hand(double ang, double len, double w) {
-        cv.drawLine(Offset.zero, Offset(math.sin(ang) * len, -math.cos(ang) * len),
+      for (final h in wd.clockHands()) {
+        cv.drawLine(
+            Offset.zero,
+            h.tip,
             Paint()
               ..color = p.bubbleInk
-              ..strokeWidth = w);
+              ..strokeWidth = h.width);
       }
-
-      hand(((t.hour % 12) + t.minute / 60) / 12 * math.pi * 2, 0.17, 2 / 32);
-      hand(t.minute / 60 * math.pi * 2, 0.25, 1.4 / 32);
     });
   }
 
@@ -427,7 +424,6 @@ class OfficeRoomPainter extends CustomPainter {
       old.scene != scene ||
       old.topInset != topInset ||
       old.palette != palette ||
-      old.now != now ||
       !mapEquals(old.occupants, occupants) ||
       !mapEquals(old.tags, tags) ||
       !mapEquals(old.sessionKeys, sessionKeys) ||
