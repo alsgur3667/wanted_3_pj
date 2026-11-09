@@ -93,7 +93,7 @@ FoosballShape foosballShape(OfficeProp p) {
     final ys = i.isEven ? [p.y + p.d / 2] : [p.y + p.d / 3, p.y + p.d * 2 / 3];
     rods.add(FoosRod(x, const Color(0xFFD8DCE0), [
       for (final y in ys)
-        FoosPlayer(Rect.fromCenter(center: Offset(x, y), width: 0.08, height: 0.12), 0.04, col),
+        FoosPlayer(Rect.fromCenter(center: Offset(x, y), width: 0.04, height: 0.04), 0.11, col),
     ]));
   }
   return FoosballShape(
@@ -166,24 +166,24 @@ class VendingShape {
 VendingShape vendingShape(OfficeProp p) {
   const w = 0.7, d = 0.75;
   const pal = [
-    Color(0xFFF4A6C8), Color(0xFFC5E88A), Color(0xFFA8D8F5),
-    Color(0xFFFFE58A), Color(0xFFC9B3F0), Color(0xFFFFC49A),
+    Color(0xFFFF9F4A), Color(0xFF6FCF6F), Color(0xFF5CC8F5),
+    Color(0xFFFFD84A), Color(0xFFB58CF0), Color(0xFFF57FB0),
   ];
   final wy0 = p.y + 0.08, wy1 = p.y + d - 0.22;
   const wz0 = 0.55, wz1 = 1.8;
-  const cols = 3, rows = 6;
-  final cw = (wy1 - wy0 - 0.04) / cols, ch = (wz1 - wz0 - 0.04) / rows;
+  const cols = 3, rows = 5;
+  final cw = (wy1 - wy0 - 0.06) / cols, ch = (wz1 - wz0 - 0.06) / rows;
   final cells = <VendCell>[
     for (var r = 0; r < rows; r++)
       for (var k = 0; k < cols; k++)
-        VendCell(r, k, wy0 + 0.02 + k * cw + 0.01, wy0 + 0.02 + (k + 1) * cw - 0.01,
-            wz0 + 0.02 + r * ch + 0.015, wz0 + 0.02 + (r + 1) * ch - 0.015,
+        VendCell(r, k, wy0 + 0.03 + k * cw + 0.025, wy0 + 0.03 + (k + 1) * cw - 0.025,
+            wz0 + 0.03 + r * ch + 0.04, wz0 + 0.03 + (r + 1) * ch - 0.04,
             pal[(2 * r + k) % pal.length]),
   ];
   const mid = (wz0 + wz1) / 2, len = (wz1 - wz0) * 0.2;
   return VendingShape(
     faceX: p.x + w,
-    window: VendRect(wy0, wy1, wz0, wz1, const Color(0xFF1B2230)),
+    window: VendRect(wy0, wy1, wz0, wz1, const Color(0xFF141B3A)),
     cells: cells,
     handle: VendRect(p.y + d - 0.14, p.y + d - 0.10, mid - len / 2, mid + len / 2,
         const Color(0xFF8FD3F4)),
