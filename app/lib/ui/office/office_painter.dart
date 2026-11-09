@@ -6,7 +6,9 @@ import 'package:flutter/widgets.dart';
 
 import 'character_painter.dart';
 import 'iso.dart';
+import 'name_tag_obstacles.dart';
 import 'name_tag_painter.dart';
+import 'wall_decor_shapes.dart' as wd;
 import 'office_palette.dart';
 import 'office_text.dart';
 import 'package:agent_desktop/state/office_model.dart' show SeatStatus;
@@ -139,7 +141,8 @@ class OfficeRoomPainter extends CustomPainter {
         others.add(standingCharacterRect(scene.standSpots[k]));
       }
     }
-    return layoutNameTags(inputs, otherBodies: others);
+    return layoutNameTags(inputs,
+        otherBodies: others, obstacles: [for (final o in nameTagObstacles(scene)) o.rect]);
   }();
 
   /// 장면 좌표 p 는 화면의 `translate + p * scale` 에 그려진다.
@@ -341,9 +344,8 @@ class OfficeRoomPainter extends CustomPainter {
   }
 
   void _leftWall(Canvas c) {
-    Offset P(double x, double y, double z) => iso(x, y, z);
     for (final ps in plan.posters) {
-      isoPoly(c, [P(0, ps.y, 0.95), P(0, ps.y + 0.9, 0.95), P(0, ps.y + 0.9, 1.95), P(0, ps.y, 1.95)],
+      isoPoly(c, wd.posterShape(ps).plate,
           ps.color);
       onWall(c, WallSide.x0, ps.y + 0.45, 1.4, (cv) {
         const white = Color(0xFFFFFFFF);
@@ -353,7 +355,7 @@ class OfficeRoomPainter extends CustomPainter {
         }
         // 체크 표시는 글꼴 없이 꺾인 선으로 그린다.
         final tp = officeTextPainter(ps.text, 8, FontWeight.w800, white);
-        const cw = 7.0, gap = 2.5;
+        const cw = wd.posterCheckWidth, gap = wd.posterCheckGap;
         final total = tp.width + gap + cw;
         final base = tp.computeDistanceToActualBaseline(TextBaseline.alphabetic);
         tp.paint(cv, Offset(-total / 2, -base));
@@ -401,7 +403,7 @@ class OfficeRoomPainter extends CustomPainter {
   }
 
   /// 벽시계 반지름(칸).
-  static const double clockRadius = 0.34;
+  static const double clockRadius = wd.clockRadius;
 
   @visibleForTesting
   static Float64List clockMatrix() => wallMatrix(WallSide.x0);
