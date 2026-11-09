@@ -33,7 +33,9 @@ String withStatusLabel(SeatStatus s, String name) =>
 /// 머리 위에 상태 원을 그리는 상태인가(글자가 있는 상태만).
 bool hasStatusCircle(SeatStatus s) => statusBadge(s).glyph.isNotEmpty;
 
-const double _tagH = 11, _tagPad = 5, _tagR = 5.5, _circleR = 7;
+/// 화면 px 기준 크기. 장면 배율과 상관없이 이 크기로 그린다.
+const double nameTagFontPx = 10;
+const double _tagH = 14, _tagPad = 6, _circleR = 7, _circleGap = 1, _gap = 4, _headGap = 2;
 
 class NameTagInput {
   final String text;
@@ -43,76 +45,82 @@ class NameTagInput {
   const NameTagInput(this.text, this.status, this.depth, this.body);
 }
 
+/// 이름표 한 묶음(이름표 + 아래 붙은 상태 원)의 자리. 좌표는 layout 에 준 좌표계.
 class NameTagPlacement {
   final Rect tag;
   final Offset? circle;
-  final Offset headTop;
-  final bool moved;
-  const NameTagPlacement(this.tag, this.circle, this.headTop, this.moved);
+
+  /// 묶음 전체(이름표와 원을 합친 사각형).
+  final Rect group;
+  const NameTagPlacement(this.tag, this.circle, this.group);
+
+  /// 장면 좌표 자리를 화면 좌표로 옮긴다. 크기는 화면 px 로 고정이라 [scale] 만큼 되키운다.
+  NameTagPlacement toScreen(Offset translate, double scale) {
+    Rect r(Rect x) => Rect.fromCenter(
+        center: translate + x.center * scale, width: x.width * scale, height: x.height * scale);
+    return NameTagPlacement(r(tag),
+        circle == null ? null : translate + circle! * scale, r(group));
+  }
 }
 
-/// 이름표 자리 잡기. 앞쪽(깊이가 큰)부터 확정하고, 겹치면 위로 비켜 쌓는다.
-/// [otherBodies] 는 이름표가 없는 캐릭터의 몸 영역(장애물로만 쓴다).
-List<NameTagPlacement> layoutNameTags(List<NameTagInput> inputs,
-    {List<Rect> otherBodies = const [], List<Rect> obstacles = const []}) {
+/// 이름표 자리 잡기. 크기는 화면 px 기준이고 [scale] 로 장면 좌표로 바꿔 쓴다.
+/// 앞쪽(깊이가 큰) 묶음부터 확정하고, 다른 묶음과 4px 안으로 붙으면 후보 자리를 시험한다.
+List<NameTagPlacement> layoutNameTags(List<NameTagInput> inputs, {double scale = 1}) {
   final n = inputs.length;
-  final circles = <Offset?>[
-    for (final i in inputs)
-      hasStatusCircle(i.status) ? Offset(i.body.center.dx, i.body.top - _circleR - 1) : null
-  ];
   final order = List<int>.generate(n, (i) => i)
     ..sort((a, b) => inputs[b].depth.compareTo(inputs[a].depth));
   final result = List<NameTagPlacement?>.filled(n, null);
   final placed = <Rect>[];
+  final gap = _gap / scale;
   for (final i in order) {
     final inp = inputs[i];
-    final tp = officeTextPainter(
-        withStatusLabel(inp.status, inp.text), 7.5, FontWeight.w700, const Color(0xFFFFFFFF));
-    final w = tp.width + _tagPad * 2;
-    final bottom0 = circles[i] != null ? inp.body.top - 2 * _circleR - 3 : inp.body.top - 2;
-    var rect = Rect.fromLTWH(inp.body.center.dx - w / 2, bottom0 - _tagH, w, _tagH);
-    final blockers = <Rect>[
-      ...placed,
-      ...otherBodies,
-      ...obstacles,
-      for (var j = 0; j < n; j++)
-        if (j != i) ...[
-          inputs[j].body,
-          if (circles[j] != null) Rect.fromCircle(center: circles[j]!, radius: _circleR),
-        ],
+    final tp = officeTextPainter(withStatusLabel(inp.status, inp.text), nameTagFontPx,
+        FontWeight.w700, const Color(0xFFFFFFFF));
+    final w = (tp.width + _tagPad * 2) / scale;
+    final th = _tagH / scale;
+    final hasCircle = hasStatusCircle(inp.status);
+    final gh = hasCircle ? th + (_circleGap + 2 * _circleR) / scale : th;
+    final cx = inp.body.center.dx;
+    final baseBottom = inp.body.top - _headGap / scale;
+    final step = gh + gap;
+    Rect groupAt(double dx, int up) =>
+        Rect.fromLTWH(cx + dx - w / 2, baseBottom - gh - up * step, w, gh);
+    final cands = <Rect>[
+      groupAt(0, 0),
+      for (var k = 1; k <= 3; k++) groupAt(0, k),
+      groupAt(-(w / 2 + gap), 0),
+      groupAt(w / 2 + gap, 0),
+      for (var k = 1; k <= 3; k++) ...[
+        groupAt(-(w / 2 + gap), k),
+        groupAt(w / 2 + gap, k),
+      ],
     ];
-    var moved = false;
-    for (var k = 0; k < 100; k++) {
-      Rect? hit;
-      for (final o in blockers) {
-        if (rect.overlaps(o) && (hit == null || o.top < hit.top)) hit = o;
+    var g = cands.last;
+    for (final c in cands) {
+      final inflated = c.inflate(gap);
+      if (!placed.any((o) => o.overlaps(inflated))) {
+        g = c;
+        break;
       }
-      if (hit == null) break;
-      rect = Rect.fromLTWH(rect.left, hit.top - 2 - _tagH, w, _tagH);
-      moved = true;
     }
-    placed.add(rect);
-    result[i] = NameTagPlacement(rect, circles[i], Offset(inp.body.center.dx, inp.body.top), moved);
+    placed.add(g);
+    final tag = Rect.fromLTWH(g.left, g.top, w, th);
+    final circle = hasCircle
+        ? Offset(tag.center.dx, tag.bottom + (_circleGap + _circleR) / scale)
+        : null;
+    result[i] = NameTagPlacement(tag, circle, g);
   }
   return [for (final r in result) r!];
 }
 
-/// 알약 상자와 글자(옮겨졌으면 머리에 잇는 선도).
+/// 알약 상자와 글자. [p] 는 화면 좌표(배율 1 캔버스).
 void paintNameTag(Canvas canvas, NameTagPlacement p, String text, SeatStatus status) {
   final tp = officeTextPainter(
-      withStatusLabel(status, text), 7.5, FontWeight.w700, const Color(0xFFFFFFFF));
+      withStatusLabel(status, text), nameTagFontPx, FontWeight.w700, const Color(0xFFFFFFFF));
   final rect = p.tag;
-  if (p.moved) {
-    canvas.drawLine(
-        Offset(rect.center.dx, rect.bottom),
-        p.headTop,
-        Paint()
-          ..color = const Color(0x80FFFFFF)
-          ..strokeWidth = 1);
-  }
-  canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(_tagR)),
+  canvas.drawRRect(RRect.fromRectAndRadius(rect, Radius.circular(rect.height / 2)),
       Paint()..color = const Color(0xCC1A1A1A));
-  tp.paint(canvas, Offset(rect.left + _tagPad, rect.top + (rect.height - tp.height) / 2));
+  tp.paint(canvas, Offset(rect.center.dx - tp.width / 2, rect.top + (rect.height - tp.height) / 2));
 }
 
 /// 머리 위에 떠 있는 상태 원. 일하는 중이면 아무것도 그리지 않는다.
