@@ -331,8 +331,8 @@ class _Causes extends StatelessWidget {
                     alignment: Alignment.centerLeft,
                     child: FractionallySizedBox(
                       widthFactor: ((r['count'] as num) / top).clamp(0.04, 1.0).toDouble(),
-                      // 유리 대신 칠한 모양: 값을 보여 주는 막대 · 어두운 원문 판이라 색이 곧 뜻이다(glass_test 의 «상자가 아닌 것»)
-                      child: Container(height: 10, decoration: ShapeDecoration(color: linkColor(context), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)))),
+                      // 유리 예외(glass_test 의 allowed): 막대 길이 · 색이 값이다
+                      child: Container(height: 10, decoration: BoxDecoration(color: linkColor(context), borderRadius: BorderRadius.circular(5))),
                     ),
                   ),
                 ),

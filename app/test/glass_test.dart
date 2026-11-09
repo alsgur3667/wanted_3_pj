@@ -46,8 +46,12 @@ void main() {
   }
 
   test('ui 폴더의 둥근 상자는 모두 유리를 쓴다 (BoxDecoration에 borderRadius가 남지 않는다)', () {
-    // 글자 강조처럼 상자가 아닌 것만 예외로 둔다
-    const allowed = {'layout_view.dart': 1};
+    // 글자 강조처럼 상자가 아닌 것만 예외로 둔다.
+    // 11/09 추가: 색이 곧 값인 셋은 유리로 바꾸면 반투명해져 값이 흐려진다(병합 기록 docs/records/merge-conflicts/ 의 C3)
+    //   stage_bar.dart — 단계 진행 막대(채운 칸 · 빈 칸의 색 차이가 진행 정도)
+    //   history_view.dart — 문제 원인 순위 막대그래프(막대 길이 · 색이 값)
+    //   job_logs.dart — 원문 기록 판(어두운 바탕 · 밝은 글자, 밝은 테마에서 유리면 읽기 어렵다)
+    const allowed = {'layout_view.dart': 1, 'stage_bar.dart': 1, 'history_view.dart': 1, 'job_logs.dart': 1};
     final left = <String, int>{};
     for (final f in Directory('lib/ui').listSync(recursive: true).whereType<File>()) {
       if (!f.path.endsWith('.dart') || f.path.endsWith('glass.dart')) continue;
@@ -63,7 +67,8 @@ void main() {
         if (src.substring(m.start, i).contains('borderRadius')) n++;
       }
       final name = f.uri.pathSegments.last;
-      if (n > (allowed[name] ?? 0)) left[name] = n;
+      // 예외는 정확히 그 수만큼만. 다른 꾸밈(ShapeDecoration 등)으로 바꿔 예외가 비면 목록에서 지우도록 알린다
+      if (n != (allowed[name] ?? 0)) left[name] = n;
     }
     expect(left, isEmpty);
   });

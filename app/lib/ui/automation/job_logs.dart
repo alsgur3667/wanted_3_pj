@@ -402,8 +402,8 @@ class _RawPanelState extends State<RawPanel> {
     return Container(
       key: const Key('raw-panel'),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      // 유리 대신 칠한 모양: 값을 보여 주는 막대 · 어두운 원문 판이라 색이 곧 뜻이다(glass_test 의 «상자가 아닌 것»)
-      decoration: ShapeDecoration(color: _panelBg(context), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+      // 유리 예외(glass_test 의 allowed): 어두운 바탕 · 밝은 글자라 밝은 테마의 유리 위에서는 읽기 어렵다
+      decoration: BoxDecoration(color: _panelBg(context), borderRadius: BorderRadius.circular(12)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
