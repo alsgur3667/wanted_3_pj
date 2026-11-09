@@ -20,9 +20,8 @@ void main() {
 
   test('이름표 글자는 상태 · 역할 · 번호이고 영어가 없다', () {
     expect(nameTagText(SeatStatus.blocked, OfficeRole.worker, 57), '막힘 · 작업자 #57');
-    // 'QA' 역할 이름은 영어지만 이름 바꾸기는 이 이슈 범위 밖이라 뺀다.
     for (final s in SeatStatus.values) {
-      for (final r in OfficeRole.values.where((r) => r != OfficeRole.qa)) {
+      for (final r in OfficeRole.values) {
         expect(RegExp('[A-Za-z]').hasMatch(nameTagText(s, r, 7)), isFalse);
       }
     }

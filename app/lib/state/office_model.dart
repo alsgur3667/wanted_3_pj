@@ -12,7 +12,7 @@ extension OfficeRoleLabel on OfficeRole {
         OfficeRole.acceptance => '인수 시험',
         OfficeRole.worker => '작업자',
         OfficeRole.reviewer => '리뷰',
-        OfficeRole.qa => 'QA',
+        OfficeRole.qa => '품질 확인',
         OfficeRole.arbiter => '판정자',
       };
 }
@@ -165,11 +165,15 @@ class OfficeSnapshot {
     this.counts, {
     this.blockedIssues = const [],
     this.roleActivity = _idleActivity,
+    this.roleLead = const {},
   });
   final Map<OfficeRole, List<Seat>> seats;
   final OfficeCounts counts;
   final List<BlockedIssue> blockedIssues;
   final Map<OfficeRole, String> roleActivity;
+
+  /// 역할별 «지금 하는 일» 로 고른 이슈의 번호(없으면 키가 없거나 null).
+  final Map<OfficeRole, int?> roleLead;
 
   ({int done, int total}) get progress => counts.progress;
 
@@ -230,10 +234,12 @@ class OfficeSnapshot {
     final activity = <OfficeRole, String>{
       for (final r in OfficeRole.values) r: idleText,
     };
+    final lead = <OfficeRole, int?>{};
     byRole.forEach((r, list) {
       list.sort((a, b) => num0(a).compareTo(num0(b)));
       final f = list.first;
       final n = f['number'];
+      lead[r] = n is int ? n : null;
       final head = '${n == null ? '' : '#$n '}${f['title'] ?? ''}'.trim();
       activity[r] = list.length > 1 ? '$head 외 ${list.length - 1}건' : head;
     });
@@ -278,6 +284,6 @@ class OfficeSnapshot {
       }
     }
     return OfficeSnapshot(seats, counts,
-        blockedIssues: blockedIssues, roleActivity: activity);
+        blockedIssues: blockedIssues, roleActivity: activity, roleLead: lead);
   }
 }

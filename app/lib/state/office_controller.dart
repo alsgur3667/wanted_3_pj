@@ -214,6 +214,7 @@ class OfficeController extends ChangeNotifier {
   List<BlockedIssue> get blockedIssues => snapshot.blockedIssues;
   ({int done, int total}) get progress => snapshot.progress;
   Map<OfficeRole, String> get roleActivity => snapshot.roleActivity;
+  Map<OfficeRole, int?> get roleLead => snapshot.roleLead;
 
   /// 배치 B 탭에서 고른 칩 필터. 칩 줄이 생기면 이 값으로 거른다.
   OfficeChipFilter chipFilter = OfficeChipFilter.all;
