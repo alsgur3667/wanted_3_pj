@@ -9,6 +9,9 @@ import 'seat_assignment.dart';
 /// 배치 B 탭: all 전체 칩, seated 자리에 앉은 세션 칩만, linked 이슈가 붙은 세션 칩만.
 enum OfficeChipFilter { all, seated, linked }
 
+/// 호스트 연결 상태: 확인 중 · 연결됨 · 끊김.
+enum OfficeHostState { checking, connected, disconnected }
+
 /// 작업 이력 칸의 기록 선택: current 지금 실행, directions 최근 방향.
 enum OfficeHistorySource { current, directions }
 
@@ -157,6 +160,26 @@ class OfficeController extends ChangeNotifier {
   final OfficeScene scene = OfficeScene.standard();
   SeatAssignment _seats = SeatAssignment.empty;
   SeatAssignment get seats => _seats;
+
+  /// 호스트 연결 판단의 유일한 자리. 끊김을 먼저 본다(첫 읽기가 실패하면 lastSeen 은 null).
+  OfficeHostState get hostConnected {
+    if (auto.disconnected) return OfficeHostState.disconnected;
+    if (auto.lastSeen == null) return OfficeHostState.checking;
+    return OfficeHostState.connected;
+  }
+
+  DateTime? get hostLastSeen => auto.lastSeen;
+
+  /// 칩 줄에 보일 세션: 현재 탭 기준.
+  List<Seat> get chipSeats {
+    final seated = _seats.byDesk.values;
+    if (chipFilter == OfficeChipFilter.seated) return seated.toList();
+    final all = <Seat>[...seated, ..._seats.standing.values.map((s) => s.seat)];
+    if (chipFilter == OfficeChipFilter.linked) {
+      return all.where((s) => s.job != null).toList();
+    }
+    return all;
+  }
 
   void _reassign() {
     _seats = assignSeats(snapshot, scene, previous: _seats.keyToDesk);

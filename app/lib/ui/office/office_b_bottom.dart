@@ -71,16 +71,8 @@ class OfficeChipRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final seats = <Seat>[
-      ...ctrl.seats.byDesk.values,
-      ...ctrl.seats.standing.values.map((s) => s.seat),
-    ].where((s) => switch (ctrl.chipFilter) {
-          OfficeChipFilter.all => true,
-          OfficeChipFilter.seated => true,
-          OfficeChipFilter.linked => s.job != null,
-        }).toList();
-    final auto = ctrl.auto;
-    final lost = auto.disconnected || auto.lastSeen == null;
+    final seats = ctrl.chipSeats;
+    final lost = ctrl.hostConnected == OfficeHostState.disconnected;
     return Column(
       key: const Key('office-chip-row'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -96,8 +88,9 @@ class OfficeChipRow extends StatelessWidget {
                   children: [
                     for (final s in seats)
                       GestureDetector(
+                        key: Key('office-chip-${s.sessionKey}'),
                         behavior: HitTestBehavior.opaque,
-                        onTap: () => s.job != null ? ctrl.select(s.job) : ctrl.selectKey(s.sessionKey),
+                        onTap: () => ctrl.selectKey(s.sessionKey),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           decoration: BoxDecoration(
@@ -122,6 +115,7 @@ class OfficeChipRow extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             '연결 원본을 읽지 못했습니다. 마지막 관측은 오래되었을 수 있습니다.',
+            key: const Key('office-chip-host-note'),
             style: TextStyle(fontSize: 12, color: c.muted),
           ),
         ],
@@ -170,8 +164,8 @@ class _OfficeOpsPanelState extends State<OfficeOpsPanel> {
     final c = context.colors;
     final ctrl = widget.ctrl;
     final auto = ctrl.auto;
-    final seen = auto.lastSeen;
-    final connected = !auto.disconnected && seen != null;
+    final host = ctrl.hostConnected;
+    final seen = ctrl.hostLastSeen;
     final run = auto.run;
     final chunks = ((auto.direction?['chunks'] as List?) ?? const []).whereType<Map>().toList();
     final doneChunks = chunks.where((x) => x['result'] != null).length;
@@ -220,11 +214,16 @@ class _OfficeOpsPanelState extends State<OfficeOpsPanel> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    connected
-                        ? '연결됨 · 마지막 관측: ${_hm(seen)}'
-                        : '연결 끊김 · 호스트에 연결하지 못했습니다. 연결을 확인하세요.',
+                    switch (host) {
+                      OfficeHostState.connected => '연결됨 · 마지막 관측: ${seen == null ? '' : _hm(seen)}',
+                      OfficeHostState.disconnected => '연결 끊김 · 호스트에 연결하지 못했습니다. 연결을 확인하세요.',
+                      OfficeHostState.checking => '연결 확인 중 · 호스트를 읽고 있습니다.',
+                    },
                     key: const Key('office-ops-host'),
-                    style: TextStyle(fontSize: 13, color: connected ? c.text : c.muted),
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: host == OfficeHostState.connected ? c.text : c.muted,
+                    ),
                   ),
                   const SizedBox(height: 10),
                   Text(
