@@ -46,10 +46,13 @@ void main() {
             it(3, 'running', 'design', '설정 화면 설계'),
             it(4, 'blocked', 'review', '저장 오류 원인 찾기'),
             it(5, 'waiting', 'work', '알림 문구 정리'),
+            it(6, 'running', 'qa', '화면 품질 확인'),
           ],
         };
       } else if (p == '/automation/directions') {
-        body = [];
+        body = [
+          {'id': 'd1', 'alive': 'alive', 'text': '사무실 화면 옮기기'}
+        ];
       }
       return http.Response.bytes(utf8.encode(jsonEncode(body)), 200,
           headers: {'content-type': 'application/json'});
