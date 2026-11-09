@@ -520,6 +520,7 @@ def run_direction_chunk(d: Direction, home: Path, gh, me: str, models: Models, c
             for key, word in (("gave_up", "포기"), ("blocked", "막힘"), ("failed", "실패"), ("skipped", "건너뜀")) for r in report[key]
             if "number" in r and r["number"] not in numbers]
     base = integration.base
+    d.set_phase("checking")     # 통합 리뷰 · 덩어리 끝 화면 대조 · 최종 시험
     result = finish_integration(integration, _issue_texts(gh, slug, numbers, run), left, helper._project_tests, helper._run_acceptance,
                                 lambda job: read_acceptance(home, job), lambda text, folder: helper.review_integration(text, folder, base),
                                 gh_integration_pr(repo), clean=helper.records.masker.clean, preface=start.preface, publish_pr=start.open_pr)

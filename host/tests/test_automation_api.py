@@ -204,6 +204,14 @@ def test_detail_shows_wait_card_and_alive(tmp_path, home, gitrepo):
     assert _dclient(tmp_path, Launch()).get("/automation/directions/없음", headers=H).status_code == 404
 
 
+def test_방향_상세에_지금_단계가_있다(tmp_path, home, gitrepo):
+    d = _waiting(home, gitrepo)
+    d.data["status"] = "running"
+    d.set_phase("checking")
+    got = _dclient(tmp_path, Launch()).get(f"/automation/directions/{d.id}", headers=H).json()
+    assert got["phase"]["kind"] == "checking"
+
+
 def test_approve_applies_and_relaunches(tmp_path, home, gitrepo):
     d, launch = _waiting(home, gitrepo), Launch()
     c = _dclient(tmp_path, launch)

@@ -311,3 +311,57 @@ def test_choice_records_kind_for_chief(tmp_path, choice):
     drive(d, w.deps(d, chief))
     apply_choice(d, choice, "")
     assert d.data["choice_pending"] is True and d.data["choice_kind"] == choice
+
+
+class PhaseChief(FakeChief):
+    """불릴 때의 «지금 단계»를 남긴다."""
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.phases = []
+
+    def plan(self, direction, open_issues):
+        self.phases.append(("plan", (direction.data.get("phase") or {}).get("kind")))
+        return super().plan(direction, open_issues)
+
+    def next_chunk(self, direction, review_notes):
+        self.phases.append(("next", (direction.data.get("phase") or {}).get("kind")))
+        return super().next_chunk(direction, review_notes)
+
+    def report(self, direction):
+        self.phases.append(("report", (direction.data.get("phase") or {}).get("kind")))
+        return super().report(direction)
+
+
+def test_총괄이_계획하는_동안_지금_단계는_계획이다(tmp_path):
+    """11/09 실시험 3: 총괄이 다음 덩어리를 계획하는 5~7분 동안 «지금» 탭이 비어 진행 중인지 알 수 없었다."""
+    d, chief, w = make(tmp_path), PhaseChief(), World()
+    drive(d, w.deps(d, chief))
+    assert ("plan", "planning") in chief.phases and ("next", "planning") in chief.phases
+
+
+def test_덩어리를_돌릴_때는_이슈_단계다(tmp_path):
+    d, chief, w = make(tmp_path), FakeChief(), World()
+    seen = []
+    run = w.run_chunk(d)
+    deps = w.deps(d, chief)
+    deps.run_chunk = lambda c, s: (seen.append((d.data.get("phase") or {}).get("kind")), run(c, s))[1]
+    drive(d, deps)
+    assert seen and set(seen) == {"issues"}
+
+
+def test_마무리_보고를_쓰는_동안은_보고_단계다(tmp_path):
+    d, chief, w = make(tmp_path), PhaseChief(), World()
+    drive(d, w.deps(d, chief))
+    assert ("report", "reporting") in chief.phases
+
+
+def test_기다리거나_끝나면_지금_단계를_지운다(tmp_path):
+    d = make(tmp_path)
+    d.set_phase("planning")
+    assert d.data["phase"]["kind"] == "planning" and d.data["phase"]["at"]
+    d.wait_for("switch", {"chunk": 1, "reason": "r"})
+    assert d.data["phase"] is None
+    d.set_phase("issues")
+    d.set_status("done")
+    assert d.data["phase"] is None

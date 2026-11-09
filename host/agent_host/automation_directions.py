@@ -125,7 +125,7 @@ def attach(router: APIRouter, home: Callable[[], Path], store, launch=None, aliv
 
     def detail(d: Direction) -> dict:
         keep = ("id", "repo", "slug", "text", "added", "settings", "status", "wait", "chunks", "issues", "notices", "pr_unit_now", "limit_reset_at",
-                "beat_at", "runner_commit", "approved", "understood", "pr_reason", "plan_notes", "report", "end_pr", "created_at", "current", "refs")
+                "beat_at", "runner_commit", "approved", "understood", "pr_reason", "plan_notes", "report", "end_pr", "created_at", "current", "refs", "phase")
         return {**{k: d.data.get(k) for k in keep}, "alive": alive(d), "stop_requested": (d.dir / STOP_FILE).exists()}
 
     @router.get("/options")

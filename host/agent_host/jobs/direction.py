@@ -120,8 +120,16 @@ class Direction:
     def set_status(self, status: str, note: str = "") -> None:
         with self._lock:
             self.data["status"] = status
+            if status != "running":     # 멈춤 · 한도 · 끝남이면 실행기의 지금 단계는 없다
+                self.data["phase"] = None
             self.save()
         self.event(f"status_{status}", note=note)
+
+    def set_phase(self, kind: str | None) -> None:
+        """실행기의 지금 단계(planning · issues · checking · reporting). 이슈가 없는 단계도 «지금» 탭에 보이게 한다(11/09 실시험 3)."""
+        with self._lock:
+            self.data["phase"] = {"kind": kind, "at": _now()} if kind else None
+            self.save()
 
     def notice(self, text: str) -> None:
         with self._lock:
@@ -133,6 +141,7 @@ class Direction:
         with self._lock:
             self.data["wait"] = {"kind": kind, **card}
             self.data["status"] = "waiting"
+            self.data["phase"] = None
             self.save()
         self.event(f"wait_{kind}", note=str(card.get("reason", ""))[:200], chunk=card.get("chunk"))
 

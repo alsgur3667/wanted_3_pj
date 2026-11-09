@@ -122,6 +122,7 @@ def _finish(d: Direction, deps: Deps) -> Outcome:
     if d.data["pr_unit_now"] == "end" and not d.data.get("end_pr") and any(x.get("result", {}) and x["result"].get("merged") for x in d.data["chunks"]):
         d.data["end_pr"] = deps.close_end()
         d.save()
+    d.set_phase("reporting")
     d.data["report"] = deps.chief.report(d)
     d.data["ending"] = False
     d.save()
@@ -164,6 +165,7 @@ def step(d: Direction, deps: Deps) -> Outcome:
 
 
 def _plan_first(d: Direction, deps: Deps) -> Outcome:
+    d.set_phase("planning")
     try:
         plan = deps.chief.plan(d, deps.open_issues())
     except PlanFailed as e:
@@ -189,6 +191,7 @@ def _run(d: Direction, deps: Deps, c: int, ch: dict) -> Outcome:
     d.data["status"] = "running"
     d.save()
     d.event("chunk_start", chunk=c)
+    d.set_phase("issues")
     result = deps.run_chunk(c, start)
     if result.limit_reset_at:
         d.data["limit_reset_at"] = result.limit_reset_at
@@ -221,6 +224,7 @@ def _run(d: Direction, deps: Deps, c: int, ch: dict) -> Outcome:
 
 def _after(d: Direction, deps: Deps, c: int, ch: dict) -> Outcome:
     res = ch["result"]
+    d.set_phase("planning")
     rows = d.issues_of(c)
     if not ch.get("switch_handled"):
         failed_retries = [r for r in rows if r.get("retry_of") and r["state"] in FAILED_STATES]
