@@ -94,8 +94,6 @@ List<NameTagPlacement> layoutNameTags(List<NameTagInput> inputs, {double scale =
         groupAt(-(w / 2 + gap), k),
         groupAt(w / 2 + gap, k),
       ],
-      // 위 후보가 모두 막히면(머리가 한 곳에 많이 겹칠 때) 더 위 칸까지 늘려 본다.
-      for (var k = 4; k <= 6; k++) groupAt(0, k),
     ];
     var g = cands.last;
     for (final c in cands) {
