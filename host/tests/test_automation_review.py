@@ -383,3 +383,72 @@ def test_GitHub_에서_이미_병합한_PR_은_확인으로_남기지_않는다(
     run.update(jobs={"7": "job-7"}, plan=[{"number": 7, "title": "성운", "after": []}])
     (home / "runs" / "r2" / "run.json").write_text(json.dumps(run), encoding="utf-8")
     assert c.get("/automation/summary", headers=H).json()["review"] is False
+
+
+# ---------- 사람 판단(11/09 설계 «사람 판단 화면») ----------
+
+SPEC_BODY = "## 만들 것\n고양이\n\n## 확인 방법\n시험\n\n## 화면 기준\n그림: orig.png\n촬영: app/test_shots/cat_shot_test.dart\n- 앉아 있다\n- 꼬리를 세운다\n"
+
+
+def _judge_world(tmp_path, home, status="done", spec=True):
+    d = Direction.create(home, tmp_path, "me/repo", "사무실", {"mode": "direct"}, [], "me")
+    d.data.update(status=status, chunks=[{"n": 1, "title": "가구", "run_id": "r2", "pr_url": PR, "branch": "auto/r2", "result": {"merged": [7], "gave_up": [8]}}],
+                  issues=[{"key": "cat", "chunk": 1, "number": 8, "title": "별", "body": SPEC_BODY if spec else "## 만들 것\nx\n\n## 확인 방법\ny",
+                           "after": [], "state": "gave_up"},
+                          {"key": "walk", "chunk": 1, "number": 9, "title": "은하", "body": "x", "after": ["cat"], "state": "skipped"}])
+    d.save()
+    (d.dir / "refs").mkdir(exist_ok=True)
+    (d.dir / "refs" / "orig.png").write_bytes(b"\x89PNG ref")
+    path = home / "runs" / "r2" / "run.json"
+    run = json.loads(path.read_text(encoding="utf-8"))
+    run["direction"] = {"id": d.id, "chunk": 1}
+    path.write_text(json.dumps(run), encoding="utf-8")
+    job = home / "job-8"
+    if spec:
+        for folder in ("shots/a2", "shots/a3", "shots/before-abc1234"):
+            (job / folder).mkdir(parents=True, exist_ok=True)
+            (job / folder / "office.png").write_bytes(b"\x89PNG " + folder.encode())
+        (job / "look-a3.txt").write_text("FIX\n고양이가 엎드려 있다", encoding="utf-8")
+    _lines(job / "progress.jsonl", [
+        {"at": "2026-11-06T10:01:00", "step": "design", "attempt": 0, "ok": True, "note": ""},
+        {"at": "2026-11-06T10:05:00", "step": "look", "attempt": 2, "ok": False, "note": "화면 대조 지적: FIX\n고양이 자세"},
+        {"at": "2026-11-06T10:09:00", "step": "look", "attempt": 3, "ok": False, "note": "화면 대조 지적: FIX\n고양이 자세가 여전히"},
+        {"at": "2026-11-06T10:10:00", "step": "qa", "attempt": 3, "ok": False, "note": "QA 실패: test_cat"},
+        {"at": "2026-11-06T10:11:00", "step": "give_up", "attempt": 3, "ok": False, "note": "QA 실패: test_cat"},
+        {"at": "2026-11-06T10:20:00", "step": "submit", "attempt": 3, "ok": None, "note": "gave_up"},
+    ])
+    (job / "meta.json").write_text(json.dumps({"branch": "job/job-8", "base_main": "abc", "repo": str(tmp_path / "없는 저장소")}), encoding="utf-8")
+    return d
+
+
+def test_판단_자료에_원본_촬영_이유_파일이_있다(tmp_path, home):
+    _judge_world(tmp_path, home)
+    got = _client(tmp_path).get("/automation/jobs/job-8/judge", headers=H).json()
+    assert (got["number"], got["branch"], got["refs"], got["attempt"], got["shots"], got["before"]) == (8, "job/job-8", ["orig.png"], 3, ["office.png"], ["office.png"])
+    assert [(r["label"], r["attempt"]) for r in got["reasons"]] == [("화면 대조", 3), ("인수 시험", 3)]     # 같은 첫 줄은 마지막 하나만
+    assert got["can_decide"] is True and got["skipped_after"] == [9] and got["files"] == []
+    assert got["target"] == "auto/r2" and got["compare_url"] == "https://github.com/me/repo/compare/auto/r2...job/job-8"
+
+
+def test_방향이_도는_중이면_결정할_수_없다(tmp_path, home):
+    _judge_world(tmp_path, home, status="running")
+    got = _client(tmp_path).get("/automation/jobs/job-8/judge", headers=H).json()
+    assert got["can_decide"] is False and got["why_not"] == "방향이 끝난 뒤에 합칠 수 있어요"
+
+
+def test_화면_기준이_없는_이슈도_판단_자료를_준다(tmp_path, home):
+    _judge_world(tmp_path, home, spec=False)
+    got = _client(tmp_path).get("/automation/jobs/job-8/judge", headers=H).json()
+    assert got["refs"] == [] and got["shots"] == [] and got["attempt"] is None and got["reasons"]
+
+
+def test_판단_그림은_이름_규칙과_폴더_밖을_막는다(tmp_path, home):
+    _judge_world(tmp_path, home)
+    c = _client(tmp_path)
+    assert c.get("/automation/jobs/job-8/images/ref/..%2Fx.png", headers=H).status_code == 404
+    assert c.get("/automation/jobs/job-8/images/ref/nope.png", headers=H).status_code == 404
+    ok = c.get("/automation/jobs/job-8/images/shot/office.png", headers=H)
+    assert ok.status_code == 200 and ok.headers["content-type"] == "image/png" and ok.content.endswith(b"shots/a3")
+    assert c.get("/automation/jobs/job-8/images/before/office.png", headers=H).content.endswith(b"before-abc1234")
+    assert c.get("/automation/jobs/job-8/images/ref/orig.png", headers=H).content == b"\x89PNG ref"
+    assert c.get("/automation/jobs/job-8/images/other/office.png", headers=H).status_code in (404, 422)

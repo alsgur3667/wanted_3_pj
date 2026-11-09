@@ -12,7 +12,7 @@ import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from agent_host.jobs import reading
+from agent_host.jobs import reading, screens
 from agent_host.jobs.direction import Direction, list_directions
 
 SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
@@ -449,3 +449,126 @@ def _problems_and_roles(home: Path, jobs: list[str]) -> tuple[list[dict], list[d
     ranked = sorted(kinds.items(), key=lambda kv: -kv[1])
     out = [{**r, "avg_sec": round(r["sec"] / r["calls"]) if r["calls"] else None, "sec": round(r["sec"])} for r in roles.values()]
     return [{"kind": k, "count": n} for k, n in ranked], out
+
+
+# ---------- 사람 판단(11/09 설계 «사람 판단 화면») ----------
+
+JUDGE_FILE = "judge.jsonl"
+JUDGE_STEPS = {"implement": "구현", "test": "프로젝트 시험", "review": "리뷰", "look": "화면 대조", "qa": "인수 시험", "arbitrate": "판정", "integrate": "합치기"}
+NOT_YET = "방향이 끝난 뒤에 합칠 수 있어요"
+
+
+def run_of_job(home: Path, job_id: str) -> tuple[str | None, dict | None, int | None]:
+    """작업을 맡은 실행 · 그 실행 기록 · 이슈 번호. 최근 실행부터 찾는다."""
+    folder = Path(home) / "runs"
+    for path in sorted((p for p in folder.iterdir() if p.is_dir()), key=lambda p: p.name, reverse=True) if folder.is_dir() else []:
+        run = read_run(home, path.name)
+        for number, job in ((run or {}).get("jobs") or {}).items():
+            if job == job_id:
+                return path.name, run, int(number)
+    return None, None, None
+
+
+def _image_names(folder: Path | None) -> list[str]:
+    return sorted(p.name for p in folder.iterdir() if p.is_file() and SHOT_NAME.match(p.name)) if folder and folder.is_dir() else []
+
+
+def _last_shot_dir(job: Path) -> tuple[int | None, Path | None]:
+    found = [(int(p.name[1:]), p) for p in (job / "shots").glob("a*") if p.is_dir() and p.name[1:].isdigit() and _image_names(p)]
+    return max(found, default=(None, None), key=lambda x: x[0])
+
+
+def _before_dir(job: Path) -> Path | None:
+    return next((p for p in sorted((job / "shots").glob("before-*")) if _image_names(p)), None)
+
+
+def _refs_dir(home: Path, run: dict | None) -> Path | None:
+    d = direction_of(home, run or {})
+    return d.dir / "refs" if d is not None else None
+
+
+def _judge_reasons(rows: list[dict]) -> list[dict]:
+    """단계마다 마지막 실패 하나. 첫 줄이 같은 이유는 한 번만(뒤 것)."""
+    last: dict[str, dict] = {}
+    for r in rows:
+        if r.get("ok") is False and r.get("step") in JUDGE_STEPS and r.get("note"):
+            last[r["step"]] = r
+    out, heads = [], set()
+    for r in sorted(last.values(), key=lambda r: str(r.get("at"))):
+        head = str(r["note"]).strip().split("\n")[0]
+        if head in heads:
+            continue
+        heads.add(head)
+        out.append({"step": r["step"], "label": JUDGE_STEPS[r["step"]], "attempt": r.get("attempt"), "note": str(r["note"])[:2000]})
+    return out
+
+
+def _changed_files(meta: dict) -> list[str]:
+    import subprocess
+    repo, base, branch = meta.get("repo"), meta.get("base_main"), meta.get("branch")
+    if not (repo and base and branch) or not Path(repo).is_dir():
+        return []
+    try:
+        done = subprocess.run(["git", "-C", repo, "diff", "--name-only", f"{base}...{branch}"], capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [x for x in done.stdout.splitlines() if x.strip()][:200] if done.returncode == 0 else []
+
+
+def last_decision(job: Path) -> dict | None:
+    rows = read_lines(job / JUDGE_FILE)
+    return rows[-1] if rows else None
+
+
+def judge(home: Path, job_id: str) -> dict | None:
+    """포기 작업을 사람이 판단할 자료: 원본 · 촬영 · 이슈 전 그림, 단계별 마지막 이유, 바뀐 파일, 비교 링크, 지금 결정할 수 있는지."""
+    job = job_folder(home, job_id)
+    if job is None:
+        return None
+    run_id, run, number = run_of_job(home, job_id)
+    meta = read_json(job / "meta.json") or {}
+    branch = meta.get("branch") or f"job/{job_id}"
+    d = direction_of(home, run or {})
+    issue = next((i for i in (d.data.get("issues") or []) if i.get("number") == number), None) if d is not None and number is not None else None
+    spec = screens.parse_screen_spec((issue or {}).get("body") or "")
+    attempt, shot_dir = _last_shot_dir(job)
+    target_info = review_target(home, run_id) if run_id else None
+    seen = (target_info or {}).get("seen") or {}
+    target = "main" if (target_info or {}).get("merge") or seen.get("state") in SETTLED else ((target_info or {}).get("branch") or "main")
+    repo = (run or {}).get("repo") or ""
+    rows = read_lines(job / "progress.jsonl")
+    submits = [r.get("note") for r in rows if r.get("step") == "submit"]
+    decision = last_decision(job)
+    shown = run_view(home, run_id) if run_id else None
+    busy = bool((shown or {}).get("alive")) or (d is not None and d.data.get("status") not in ("done", "stopped"))
+    why_not = "이미 결정했어요" if decision else (NOT_YET if busy else "")
+    key = (issue or {}).get("key")
+    skipped = [i["number"] for i in (d.data.get("issues") or []) if d is not None and key and key in (i.get("after") or []) and i.get("state") == "skipped" and i.get("number")] if d is not None else []
+    return {"job": job_id, "number": number, "title": (issue or {}).get("title") or ((run or {}).get("titles") or {}).get(str(number), ""),
+            "status": submits[-1] if submits else None, "run": run_id, "branch": branch, "target": target,
+            "compare_url": f"https://github.com/{repo}/compare/{target}...{branch}" if repo else None,
+            "refs": list(spec.refs) if spec else [], "attempt": attempt, "shots": _image_names(shot_dir), "before": _image_names(_before_dir(job)),
+            "reasons": _judge_reasons(rows), "files": _changed_files(meta), "decision": decision, "can_decide": not why_not, "why_not": why_not,
+            "skipped_after": skipped}
+
+
+def job_image(home: Path, job_id: str, kind: str, name: str) -> tuple[Path, str] | None:
+    """판단 화면 그림 하나. 이름 규칙에 맞고 그 폴더 바로 안의 파일만 내준다."""
+    job = job_folder(home, job_id)
+    if job is None or not isinstance(name, str) or not SHOT_NAME.match(name):
+        return None
+    if kind == "shot":
+        folder = _last_shot_dir(job)[1]
+    elif kind == "before":
+        folder = _before_dir(job)
+    elif kind == "ref":
+        folder = _refs_dir(home, run_of_job(home, job_id)[1])
+    else:
+        return None
+    if folder is None:
+        return None
+    path = (folder / name).resolve()
+    if path.parent != folder.resolve() or not path.is_file():
+        return None
+    return path, SHOT_TYPES[name.rsplit(".", 1)[1].lower()]

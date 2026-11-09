@@ -133,6 +133,15 @@ def create_automation_router(home: Callable[[], Path], store, launch=None, alive
         path, media = _found(await run_in_threadpool(view.shot_file, home(), job_id, attempt, name))
         return FileResponse(path, media_type=media)
 
+    @router.get("/jobs/{job_id}/judge")
+    async def judge(job_id: str):
+        return _found(await run_in_threadpool(view.judge, home(), job_id))
+
+    @router.get("/jobs/{job_id}/images/{kind}/{name}")
+    async def judge_image(job_id: str, kind: Literal["ref", "shot", "before"], name: str):
+        path, media = _found(await run_in_threadpool(view.job_image, home(), job_id, kind, name))
+        return FileResponse(path, media_type=media)
+
     @router.get("/jobs/{job_id}/calls/{call}/{kind}")
     async def call(job_id: str, call: int, kind: Literal["prompt", "transcript"]):
         return _found(await run_in_threadpool(reading.call_text, home(), job_id, call, kind))
