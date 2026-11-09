@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../state/chat_controller.dart';
 import 'schedule_section.dart';
+import 'glass.dart';
 import 'theme.dart';
 
 const fileHint = '예: 다운로드 폴더를 종류별로 정리해 줘 · «계약 기간» 들어간 파일 찾아 줘';
@@ -116,49 +117,51 @@ class HomeView extends StatelessWidget {
                 style: TextStyle(fontSize: 14, color: c.muted),
               )
             else
-              Material(
-                color: c.card,
-                clipBehavior: Clip.antiAlias,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: BorderSide(color: c.border),
-                ),
-                child: Column(
-                  children: [
-                    for (final r in ctrl.recent)
-                      ListTile(
-                        leading: Icon(
-                          r['project_id'] == null
-                              ? Icons.person_outline
-                              : Icons.tag,
-                          color: c.muted,
-                        ),
-                        title: Text(
-                          r['title'] as String,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                            color: c.text,
+              DecoratedBox(
+                decoration: glass(context, radius: 16),
+                child: Material(
+                  color: Colors.transparent,
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    children: [
+                      for (final r in ctrl.recent)
+                        ListTile(
+                          leading: Icon(
+                            r['project_id'] == null
+                                ? Icons.person_outline
+                                : Icons.tag,
+                            color: c.muted,
+                          ),
+                          title: Text(
+                            r['title'] as String,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                              color: c.text,
+                            ),
+                          ),
+                          subtitle: Text(
+                            '${r['place']} · ${r['last']}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 13, color: c.muted),
+                          ),
+                          trailing: Text(
+                            ago(r['at'] as String),
+                            style: TextStyle(fontSize: 12.5, color: c.muted),
+                          ),
+                          onTap: () => ctrl.open(
+                            r['id'] as String,
+                            inProject: r['project_id'] as String?,
                           ),
                         ),
-                        subtitle: Text(
-                          '${r['place']} · ${r['last']}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 13, color: c.muted),
-                        ),
-                        trailing: Text(
-                          ago(r['at'] as String),
-                          style: TextStyle(fontSize: 12.5, color: c.muted),
-                        ),
-                        onTap: () => ctrl.open(
-                          r['id'] as String,
-                          inProject: r['project_id'] as String?,
-                        ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             if (!wide) ...[const SizedBox(height: 28), ...sideCards],
@@ -213,7 +216,7 @@ class _StartCard extends StatelessWidget {
     return Opacity(
       opacity: onTap == null ? 0.5 : 1,
       child: Material(
-        color: c.card,
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
@@ -222,10 +225,7 @@ class _StartCard extends StatelessWidget {
             width: 200,
             height: 128,
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              border: Border.all(color: c.border),
-              borderRadius: BorderRadius.circular(16),
-            ),
+            decoration: glass(context, radius: 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -233,10 +233,7 @@ class _StartCard extends StatelessWidget {
                   children: [
                     Container(
                       padding: const EdgeInsets.all(7),
-                      decoration: BoxDecoration(
-                        color: tone.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
+                      decoration: glass(context, radius: 10, tint: tone, shadow: false),
                       child: Icon(icon, size: 20, color: tone),
                     ),
                     const Spacer(),
@@ -275,14 +272,9 @@ class _Box extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     return Container(
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: c.card,
-        border: Border.all(color: c.border),
-        borderRadius: BorderRadius.circular(16),
-      ),
+      decoration: glass(context, radius: 16),
       child: child,
     );
   }
@@ -424,10 +416,7 @@ class ModelStatusCard extends StatelessWidget {
           const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              border: Border.all(color: c.border),
-              borderRadius: BorderRadius.circular(12),
-            ),
+            decoration: glass(context, radius: 12, shadow: false),
             child: Row(
               children: [
                 Icon(Icons.memory, color: c.accent),
@@ -572,10 +561,7 @@ class _Tag extends StatelessWidget {
     final c = context.colors;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-      decoration: BoxDecoration(
-        border: Border.all(color: c.border),
-        borderRadius: BorderRadius.circular(6),
-      ),
+      decoration: glass(context, radius: 6, shadow: false),
       child: Text(
         text,
         style: TextStyle(
@@ -771,10 +757,7 @@ class _AgentRow extends StatelessWidget {
           children: [
             Container(
               padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: c.accent.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(10),
-              ),
+              decoration: glass(context, radius: 10, tint: c.accent, shadow: false),
               child: Icon(icon, size: 20, color: c.accent),
             ),
             const SizedBox(width: 12),
@@ -846,9 +829,8 @@ class _AutomationCard extends StatelessWidget {
     return Padding(
       key: const Key('automation-home-card'),
       padding: const EdgeInsets.only(bottom: 18),
-      child: Material(
-        color: c.card,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: c.accent.withValues(alpha: 0.5))),
+      child: DecoratedBox(
+        decoration: glass(context, radius: 12, rim: c.accent.withValues(alpha: 0.5)),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../state/automation_controller.dart';
+import '../glass.dart';
 import '../theme.dart';
 import 'header.dart';
 import 'marks.dart';
@@ -210,7 +211,8 @@ class _Causes extends StatelessWidget {
                     alignment: Alignment.centerLeft,
                     child: FractionallySizedBox(
                       widthFactor: ((r['count'] as num) / top).clamp(0.04, 1.0).toDouble(),
-                      child: Container(height: 10, decoration: BoxDecoration(color: linkColor(context), borderRadius: BorderRadius.circular(5))),
+                      // 유리 대신 칠한 모양: 값을 보여 주는 막대 · 어두운 원문 판이라 색이 곧 뜻이다(glass_test 의 «상자가 아닌 것»)
+                      child: Container(height: 10, decoration: ShapeDecoration(color: linkColor(context), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)))),
                     ),
                   ),
                 ),
@@ -288,7 +290,7 @@ class _RunsTable extends StatelessWidget {
     Text head(String s) => Text(s, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: softText(context)));
     Text count(Object? v) => Text(v == null ? '—' : '$v', style: TextStyle(fontSize: 13, color: c.text));
     return Container(
-      decoration: BoxDecoration(color: c.card, border: Border.all(color: c.border), borderRadius: BorderRadius.circular(12)),
+      decoration: glass(context, radius: 12),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

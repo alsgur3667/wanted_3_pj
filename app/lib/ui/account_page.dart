@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../state/chat_controller.dart';
+import 'glass.dart';
 import 'theme.dart';
 
 /// 데모 계정 공용 비밀번호. 비밀이 아니다: 아래 «○○로 보기» 버튼이 채워 넣는 시연용 값이다(호스트 store.DEMO_PASSWORD와 같다).
@@ -164,11 +165,10 @@ class _Panel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     return Container(
       width: width,
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(color: c.card, border: Border.all(color: c.border), borderRadius: BorderRadius.circular(16)),
+      decoration: glass(context, radius: 16),
       child: child,
     );
   }
@@ -189,7 +189,7 @@ class RoleBadge extends StatelessWidget {
     final label = role == 'dev' ? '개발자' : '비개발자';
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(color: tone.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(6)),
+      decoration: glass(context, radius: 6, tint: tone, shadow: false),
       child: Text(title == null || title!.isEmpty ? label : '$label · $title',
           style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: tone)),
     );

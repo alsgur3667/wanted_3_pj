@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../state/chat_controller.dart';
 import '../state/demo_script.dart';
+import 'glass.dart';
 import 'theme.dart';
 
 /// 시연 패널을 화면 위 아무 곳에나 둔다. 손잡이를 끌어 옮기고, 화면 밖으로는 나가지 않는다(11/02).
@@ -192,7 +193,6 @@ class _DemoPanelState extends State<DemoPanel> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<AppColors>();
-    final border = colors?.border ?? Colors.black26;
     final muted = colors?.muted ?? Colors.black54;
     if (!open) {
       return Row(mainAxisSize: MainAxisSize.min, children: [
@@ -206,13 +206,10 @@ class _DemoPanelState extends State<DemoPanel> {
     }
     final step = done == 0 ? null : current.steps[done - 1];
     return Material(
-      elevation: 6,
-      borderRadius: BorderRadius.circular(14),
-      color: colors?.card ?? Theme.of(context).colorScheme.surface,
-      child: Container(
+      type: MaterialType.transparency,
+      child: FloatingGlass(radius: 14, child: Container(
         width: 320,
         padding: const EdgeInsets.fromLTRB(14, 8, 8, 12),
-        decoration: BoxDecoration(border: Border.all(color: border), borderRadius: BorderRadius.circular(14)),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -289,7 +286,7 @@ class _DemoPanelState extends State<DemoPanel> {
             ),
           ],
         ),
-      ),
+      )),
     );
   }
 }

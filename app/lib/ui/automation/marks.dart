@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../schedule_section.dart' show githubPageUri;
+import '../glass.dart';
 import '../theme.dart';
 
 /// 자동화 화면이 함께 쓰는 색 · 글자 · 작은 부품. 시안(11/06 «자동화 작업 화면 목업»)의 값을 옮겼다.
@@ -111,7 +112,7 @@ class Panel extends StatelessWidget {
     final c = context.colors;
     return Container(
       padding: padding,
-      decoration: BoxDecoration(color: c.card, border: Border.all(color: strong ? c.text : c.border), borderRadius: BorderRadius.circular(radius)),
+      decoration: glass(context, radius: radius, rim: strong ? c.text : null),
       child: child,
     );
   }
@@ -129,7 +130,7 @@ class Pill extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: EdgeInsets.symmetric(horizontal: round ? 10 : 8, vertical: round ? 4 : 2),
-      decoration: BoxDecoration(color: tone.bg, borderRadius: BorderRadius.circular(round ? 999 : 6)),
+      decoration: glass(context, radius: round ? 999 : 6, tint: tone.fg, shadow: false),
       child: Text(text, style: TextStyle(fontSize: round ? 12.5 : 12, fontWeight: FontWeight.w700, color: tone.fg)),
     );
   }
@@ -195,7 +196,7 @@ class SmallSelect<T> extends StatelessWidget {
     return Container(
       height: height,
       padding: const EdgeInsets.only(left: 10, right: 4),
-      decoration: BoxDecoration(color: c.card, border: Border.all(color: c.border), borderRadius: BorderRadius.circular(7)),
+      decoration: glass(context, radius: 7),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<T>(
           value: value,

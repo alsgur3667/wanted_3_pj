@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../state/automation_controller.dart';
+import '../glass.dart';
 import '../theme.dart';
 import 'job_logs.dart';
 import 'marks.dart';
@@ -176,7 +177,7 @@ class _Stat extends StatelessWidget {
     final c = context.colors;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(color: c.card, border: Border.all(color: c.border), borderRadius: BorderRadius.circular(8)),
+      decoration: glass(context, radius: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,

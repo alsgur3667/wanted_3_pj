@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../api/host_client.dart';
 import '../../state/automation_controller.dart';
+import '../glass.dart';
 import '../theme.dart';
 import 'marks.dart';
 
@@ -229,7 +230,7 @@ class _PictureState extends State<_Picture> {
     final c = context.colors;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(border: Border.all(color: c.border), borderRadius: BorderRadius.circular(8)),
+      decoration: glass(context, radius: 8),
       clipBehavior: Clip.antiAlias,
       child: FutureBuilder<List<int>>(
         future: _bytes,

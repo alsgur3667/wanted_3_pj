@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../api/host_client.dart';
 import '../../state/automation_controller.dart';
+import '../glass.dart';
 import '../theme.dart';
 import 'marks.dart';
 import 'stage_bar.dart';
@@ -227,7 +228,7 @@ class _ProblemTable extends StatelessWidget {
         ]);
     Text head(String s) => Text(s, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: softText(context)));
     return Container(
-      decoration: BoxDecoration(color: c.card, border: Border.all(color: c.border), borderRadius: BorderRadius.circular(12)),
+      decoration: glass(context, radius: 12),
       clipBehavior: Clip.antiAlias,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -307,7 +308,7 @@ class _NearTools extends StatelessWidget {
     Text cell(String s, {bool code = false}) =>
         Text(s, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: code ? 12.5 : 13, color: c.text, fontFamily: code ? mono : null, fontFamilyFallback: monoFallback));
     return Container(
-      decoration: BoxDecoration(color: c.card, border: Border.all(color: c.border), borderRadius: BorderRadius.circular(12)),
+      decoration: glass(context, radius: 12),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -401,7 +402,8 @@ class _RawPanelState extends State<RawPanel> {
     return Container(
       key: const Key('raw-panel'),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(color: _panelBg(context), borderRadius: BorderRadius.circular(12)),
+      // 유리 대신 칠한 모양: 값을 보여 주는 막대 · 어두운 원문 판이라 색이 곧 뜻이다(glass_test 의 «상자가 아닌 것»)
+      decoration: ShapeDecoration(color: _panelBg(context), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -467,7 +469,7 @@ class _ShotsPanelState extends State<ShotsPanel> {
     return Container(
       key: const Key('shots-panel'),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(color: c.card, border: Border.all(color: c.border), borderRadius: BorderRadius.circular(12)),
+      decoration: glass(context, radius: 12),
       child: FutureBuilder<Map<String, dynamic>>(
         future: _list,
         builder: (context, snap) {

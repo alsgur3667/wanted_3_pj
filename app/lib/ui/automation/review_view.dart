@@ -5,6 +5,7 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
 import '../../api/host_client.dart';
 import '../../state/automation_controller.dart';
+import '../glass.dart';
 import '../theme.dart';
 import 'header.dart';
 import 'marks.dart';
@@ -295,7 +296,7 @@ class _ReviewViewState extends State<ReviewView> {
 
   Widget _note(BuildContext context, String text, Tone tone) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(color: tone.bg, borderRadius: BorderRadius.circular(8)),
+        decoration: glass(context, radius: 8, tint: tone.fg, shadow: false),
         child: Text(text, style: TextStyle(fontSize: 13, color: tone.fg)),
       );
 
@@ -397,7 +398,7 @@ class _Rows extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     return Container(
-      decoration: BoxDecoration(color: c.card, border: Border.all(color: c.border), borderRadius: BorderRadius.circular(14)),
+      decoration: glass(context, radius: 14),
       clipBehavior: Clip.antiAlias,
       child: Column(children: [
         for (var k = 0; k < children.length; k++)

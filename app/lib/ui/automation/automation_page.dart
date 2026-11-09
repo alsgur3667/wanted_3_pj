@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../state/automation_controller.dart';
+import '../glass.dart';
 import '../theme.dart';
 import 'direction_bar.dart';
 import 'direction_start.dart';
@@ -285,7 +286,7 @@ class _Banner extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.fromLTRB(28, 0, 28, 10),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-      decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
+      decoration: glass(context, radius: 8, tint: color, shadow: false),
       child: Text(text, style: TextStyle(fontSize: 13.5, color: context.colors.text)),
     );
   }
@@ -413,7 +414,7 @@ class _BoardView extends StatelessWidget {
           padding: EdgeInsets.only(right: index == 3 ? 0 : 10),
           child: Container(
             padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: c.sidebar, borderRadius: BorderRadius.circular(12)),
+            decoration: glass(context, radius: 12, shadow: false),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -601,16 +602,18 @@ class _CardShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: c.card,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: c.border)),
-        child: InkWell(
+      child: DecoratedBox(
+        decoration: glass(context, radius: 10),
+        child: Material(
+          color: Colors.transparent,
           borderRadius: BorderRadius.circular(10),
-          onTap: onTap,
-          child: Padding(padding: const EdgeInsets.all(12), child: child),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: onTap,
+            child: Padding(padding: const EdgeInsets.all(12), child: child),
+          ),
         ),
       ),
     );

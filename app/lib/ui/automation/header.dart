@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../glass.dart';
 import '../theme.dart';
 
 /// 자동화 작업 화면 머리: 제목 · «지금 | 기록» 탭 · 한 줄 설명 · 오른쪽 조작(시안 «기록 탭» · «끝난 뒤»)
@@ -75,7 +76,7 @@ class _Tabs extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(color: c.sidebar, borderRadius: BorderRadius.circular(9)),
+      decoration: glass(context, radius: 9, shadow: false),
       child: Row(mainAxisSize: MainAxisSize.min, children: [one('now', '지금'), const SizedBox(width: 2), one('history', '기록')]),
     );
   }

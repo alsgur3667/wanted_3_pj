@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../state/automation_controller.dart';
+import '../glass.dart';
 import '../theme.dart';
 
 /// 방향 진행 줄과 사람을 부르는 카드(11/08 설계 «앱 화면»). 기록을 읽어 그리고, 단추는 호스트에 요청만 보낸다.
@@ -56,7 +57,7 @@ class DirectionBar extends StatelessWidget {
           key: const Key('direction-bar'),
           margin: const EdgeInsets.fromLTRB(28, 0, 28, 10),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(border: Border.all(color: c.border), borderRadius: BorderRadius.circular(10), color: c.card),
+          decoration: glass(context, radius: 10),
           child: Wrap(
             spacing: 14,
             runSpacing: 8,
@@ -108,7 +109,7 @@ class DirectionBar extends StatelessWidget {
     final c = context.colors;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(color: (danger ? c.danger : c.accent).withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
+      decoration: glass(context, radius: 20, tint: danger ? c.danger : c.accent, shadow: false),
       child: Text(text, style: TextStyle(fontSize: 12.5, color: c.text)),
     );
   }
@@ -116,7 +117,7 @@ class DirectionBar extends StatelessWidget {
   Widget _note(BuildContext context, String text) => Container(
         margin: const EdgeInsets.fromLTRB(28, 0, 28, 10),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        decoration: BoxDecoration(color: context.colors.danger.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
+        decoration: glass(context, radius: 8, tint: context.colors.danger, shadow: false),
         child: Text(text, style: TextStyle(fontSize: 13.5, color: context.colors.text)),
       );
 
@@ -195,7 +196,7 @@ class _ApprovalPanelState extends State<ApprovalPanel> {
       key: const Key('approval-panel'),
       margin: const EdgeInsets.fromLTRB(28, 0, 28, 10),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(border: Border.all(color: c.accent), borderRadius: BorderRadius.circular(10)),
+      decoration: glass(context, radius: 10, rim: c.accent),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -292,7 +293,7 @@ class _SwitchCardState extends State<SwitchCard> {
       key: const Key('switch-card'),
       margin: const EdgeInsets.fromLTRB(28, 0, 28, 10),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(border: Border.all(color: c.danger), borderRadius: BorderRadius.circular(10), color: c.danger.withValues(alpha: 0.06)),
+      decoration: glass(context, radius: 10, tint: c.danger, rim: c.danger),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

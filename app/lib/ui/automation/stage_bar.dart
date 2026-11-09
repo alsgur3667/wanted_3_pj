@@ -96,9 +96,10 @@ class _Cell extends StatelessWidget {
     final c = context.colors;
     final base = Container(
       height: 6,
-      decoration: BoxDecoration(
+      // 유리 대신 칠한 모양: 값을 보여 주는 막대 · 어두운 원문 판이라 색이 곧 뜻이다(glass_test 의 «상자가 아닌 것»)
+      decoration: ShapeDecoration(
         color: filled ? c.accent : (active ? c.accent.withValues(alpha: 0.3) : c.border),
-        borderRadius: BorderRadius.circular(3),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3)),
       ),
     );
     if (!active || !moving) return base;

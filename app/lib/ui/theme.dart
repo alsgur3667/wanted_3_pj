@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'glass.dart';
+
 /// Claude처럼 따뜻한 크림색 바탕, 절제된 색. 포인트는 포스터의 네이비·하늘색.
 class AppColors extends ThemeExtension<AppColors> {
   const AppColors({
@@ -62,6 +64,15 @@ ThemeData buildTheme(Brightness brightness) {
     textTheme: base.textTheme.apply(bodyColor: c.text, displayColor: c.text),
     dividerColor: c.border,
     tooltipTheme: TooltipThemeData(waitDuration: const Duration(milliseconds: 400)),
+    // 대화 상자 · 메뉴도 앱의 상자와 같은 유리 테두리를 쓴다
+    dialogTheme: DialogThemeData(
+      backgroundColor: c.card.withValues(alpha: 0.94),
+      shape: GlassBorder(brightness: brightness, rim: c.border),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: c.card.withValues(alpha: 0.96),
+      shape: GlassBorder(brightness: brightness, rim: c.border, radius: 12),
+    ),
   );
 }
 
