@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../state/timeline.dart';
+import '../glass.dart';
 import '../theme.dart';
 
 class SettingsRequiredCardView extends StatelessWidget {
@@ -16,11 +17,7 @@ class SettingsRequiredCardView extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 6),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: c.card,
-        border: Border.all(color: c.border),
-        borderRadius: BorderRadius.circular(12),
-      ),
+      decoration: glass(context, radius: 12),
       child: Row(children: [
         Icon(Icons.tune, size: 16, color: c.muted),
         const SizedBox(width: 8),

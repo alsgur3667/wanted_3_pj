@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../api/events.dart';
 import '../../state/timeline.dart';
+import '../glass.dart';
 import '../theme.dart';
 import 'layout_view.dart';
 import 'result_table.dart';
@@ -44,11 +45,7 @@ class _ApprovalCardViewState extends State<ApprovalCardView> {
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 6),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: c.card,
-        border: Border.all(color: pending ? c.accent : c.border, width: pending ? 1.5 : 1),
-        borderRadius: BorderRadius.circular(12),
-      ),
+      decoration: glass(context, radius: 12, rim: pending ? c.accent : null, rimWidth: pending ? 1.5 : 1),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Icon(Icons.shield_outlined, size: 16, color: c.accent),

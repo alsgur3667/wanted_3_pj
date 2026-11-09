@@ -12,6 +12,7 @@ import 'demo_panel.dart';
 import 'files_view.dart';
 import 'home_view.dart';
 import 'project_dialog.dart';
+import 'glass.dart';
 import 'theme.dart';
 import 'tool_dialog.dart';
 
@@ -531,27 +532,30 @@ class _NavTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return Material(
-      color: selected ? c.accent.withValues(alpha: 0.16) : Colors.transparent,
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
+    return DecoratedBox(
+      decoration: selected ? glass(context, radius: 10, tint: c.accent, shadow: false) : const BoxDecoration(),
+      child: Material(
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          child: Row(
-            children: [
-              Icon(icon, size: 19, color: selected ? c.accent : c.muted),
-              const SizedBox(width: 10),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 14.5,
-                  color: c.text,
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            child: Row(
+              children: [
+                Icon(icon, size: 19, color: selected ? c.accent : c.muted),
+                const SizedBox(width: 10),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    color: c.text,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -645,34 +649,37 @@ class _SidebarTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return Material(
-      color: selected ? c.border.withValues(alpha: 0.7) : Colors.transparent,
-      borderRadius: BorderRadius.circular(8),
-      child: InkWell(
+    return DecoratedBox(
+      decoration: selected ? glass(context, radius: 8, shadow: false) : const BoxDecoration(),
+      child: Material(
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(8),
-        onTap: onTap,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(28, trailing == null ? 7 : 0, trailing == null ? 10 : 0, trailing == null ? 7 : 0),
-          child: Row(
-            children: [
-              if (icon != null) ...[
-                Icon(icon, size: 16, color: c.muted),
-                const SizedBox(width: 6),
-              ],
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: muted ? c.muted : c.text,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(28, trailing == null ? 7 : 0, trailing == null ? 10 : 0, trailing == null ? 7 : 0),
+            child: Row(
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 16, color: c.muted),
+                  const SizedBox(width: 6),
+                ],
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: muted ? c.muted : c.text,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    ),
                   ),
                 ),
-              ),
-              ?trailing,
-            ],
+                ?trailing,
+              ],
+            ),
           ),
         ),
       ),

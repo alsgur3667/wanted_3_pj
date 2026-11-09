@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../state/chat_controller.dart';
+import 'glass.dart';
 import 'theme.dart';
 import 'tool_dialog.dart';
 
@@ -55,11 +56,10 @@ class _Card extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(color: c.card, border: Border.all(color: c.border), borderRadius: BorderRadius.circular(14)),
+      decoration: glass(context, radius: 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
     );
   }
@@ -126,10 +126,7 @@ class _ProjectTableState extends State<_ProjectTable> {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
       margin: const EdgeInsets.only(bottom: 4),
-      decoration: BoxDecoration(
-        color: mine ? c.accent.withValues(alpha: 0.06) : null,
-        borderRadius: BorderRadius.circular(8),
-      ),
+      decoration: mine ? glass(context, radius: 8, tint: c.accent, shadow: false) : null,
       child: Row(children: [
         SizedBox(
           width: 120,

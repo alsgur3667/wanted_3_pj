@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../state/chat_controller.dart';
+import 'glass.dart';
 import 'theme.dart';
 
 const toolNames = {
@@ -195,7 +196,7 @@ class _ToolCard extends StatelessWidget {
     final c = context.colors;
     final tone = selected ? c.accent : c.border;
     return Material(
-      color: selected ? c.accent.withValues(alpha: 0.10) : c.card,
+      color: Colors.transparent,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
@@ -203,7 +204,7 @@ class _ToolCard extends StatelessWidget {
         child: Container(
           width: 150,
           padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(border: Border.all(color: tone, width: selected ? 2 : 1), borderRadius: BorderRadius.circular(12)),
+          decoration: glass(context, radius: 12, rim: tone, rimWidth: selected ? 2 : 1),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Icon(_toolIcons[id], size: 18, color: selected ? c.accent : c.muted),
@@ -241,7 +242,7 @@ class ToolChip extends StatelessWidget {
     final tone = ready ? c.accent : c.muted;
     final chip = Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-      decoration: BoxDecoration(border: Border.all(color: tone.withValues(alpha: 0.5)), borderRadius: BorderRadius.circular(6)),
+      decoration: glass(context, radius: 6, rim: tone.withValues(alpha: 0.5), shadow: false),
       child: Text(text, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: tone)),
     );
     return Tooltip(

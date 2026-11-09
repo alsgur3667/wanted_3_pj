@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/host_client.dart';
 import '../state/chat_controller.dart';
+import 'glass.dart';
 import 'theme.dart';
 import 'tools_section.dart';
 
@@ -103,11 +104,7 @@ class _Failures extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: c.danger.withValues(alpha: 0.08),
-        border: Border.all(color: c.danger.withValues(alpha: 0.4)),
-        borderRadius: BorderRadius.circular(12),
-      ),
+      decoration: glass(context, radius: 12, tint: c.danger, rim: c.danger.withValues(alpha: 0.4)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('불러오지 못한 에이전트', style: TextStyle(fontWeight: FontWeight.w700, color: c.danger)),
         const SizedBox(height: 6),
@@ -162,7 +159,7 @@ class _AgentSectionState extends State<_AgentSection> {
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(color: c.card, border: Border.all(color: c.border), borderRadius: BorderRadius.circular(14)),
+      decoration: glass(context, radius: 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Text(widget.agent['name'] as String, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
@@ -170,7 +167,7 @@ class _AgentSectionState extends State<_AgentSection> {
             const SizedBox(width: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(color: c.danger.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
+              decoration: glass(context, radius: 20, tint: c.danger, shadow: false),
               child: Text('설정 필요', style: TextStyle(fontSize: 11.5, color: c.danger, fontWeight: FontWeight.w600)),
             ),
           ],
@@ -268,7 +265,7 @@ class _FolderListState extends State<_FolderList> {
         Container(
           margin: const EdgeInsets.only(bottom: 6),
           padding: const EdgeInsets.only(left: 12),
-          decoration: BoxDecoration(color: c.background, borderRadius: BorderRadius.circular(8)),
+          decoration: glass(context, radius: 8, shadow: false),
           child: Row(children: [
             Icon(Icons.folder_outlined, size: 16, color: c.muted),
             const SizedBox(width: 8),

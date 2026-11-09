@@ -5,6 +5,7 @@ import '../api/host_client.dart';
 import '../state/chat_controller.dart';
 import 'cards/result_table.dart';
 import 'home_view.dart' show fileHint;
+import 'glass.dart';
 import 'theme.dart';
 
 /// 파일 정리 · 검색 화면: 다룰 폴더 → 내용 색인(OCR · PDF · 오피스) → 내용으로 찾기.
@@ -348,11 +349,7 @@ class _Card extends StatelessWidget {
     final c = context.colors;
     return Container(
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: c.card,
-        border: Border.all(color: c.border),
-        borderRadius: BorderRadius.circular(16),
-      ),
+      decoration: glass(context, radius: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

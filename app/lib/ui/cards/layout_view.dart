@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../glass.dart';
 import '../theme.dart';
 
 const _newColor = Color(0xFF2BB673);
@@ -130,7 +131,7 @@ class _Tree extends StatelessWidget {
     walk(nodes, 0);
     return Container(
       padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(border: Border.all(color: c.border), borderRadius: BorderRadius.circular(8)),
+      decoration: glass(context, radius: 8, shadow: false),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(title, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: c.text)),
         if (subtitle != null) Text(subtitle!, style: TextStyle(fontSize: 11.5, color: c.muted)),
