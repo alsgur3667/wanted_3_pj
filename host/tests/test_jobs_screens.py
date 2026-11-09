@@ -32,6 +32,17 @@ def test_화면_기준을_읽는다():
     assert spec.package == "app" and spec.shot_name == "office_shot_test.dart"
 
 
+def test_촬영_경로_뒤의_설명은_빼고_읽는다():
+    """11/09 실시험 3 덩어리 11: 총괄이 «촬영: app/test_shots/office_small_props_shot_test.dart (앱이 쓰는 … 로 방 전체를 찍는다)» 로 써서
+    계획 검사가 경로 꼴이 아니라며 계획 전체를 거부했고 방향이 실패로 멈췄다."""
+    issue = ("## 화면 기준\n그림: orig-office.png\n"
+             "촬영: `app/test_shots/office_small_props_shot_test.dart` (앱이 쓰는 `OfficeRoomPainter` 로 방 전체를 찍는다)\n- 하나\n- 둘\n")
+    spec = parse_screen_spec(issue)
+    assert spec.shot == "app/test_shots/office_small_props_shot_test.dart"
+    assert spec_problem(spec, {"orig-office.png"}) is None
+    assert parse_screen_spec("## 화면 기준\n그림: a.png\n촬영: app/test_shots/a_shot_test.dart — 방 전체\n- 하나\n- 둘\n").shot == "app/test_shots/a_shot_test.dart"
+
+
 def test_화면_기준이_없으면_None():
     assert parse_screen_spec("## 만들 것\n저장 API\n\n## 확인 방법\n200 을 준다") is None
 

@@ -76,7 +76,9 @@ def parse_screen_spec(issue: str) -> ScreenSpec | None:
         if s.startswith("그림:"):
             refs += [x.strip().strip("`") for x in re.split(r"[,·]", s[3:]) if x.strip()]
         elif s.startswith("촬영:"):
-            shot = s[3:].strip().strip("`").replace("\\", "/")
+            # 11/09 덩어리 11: 총괄이 경로 뒤에 «(… 로 방 전체를 찍는다)» 설명을 붙여 계획 전체가 거부됐다. 경로는 첫 낱말이다
+            words = s[3:].split()
+            shot = words[0].strip("`").replace("\\", "/") if words else ""
         elif s[:2] in ("- ", "* "):
             points.append(s[2:].strip())
     return ScreenSpec(refs, shot, points)
