@@ -7,9 +7,10 @@ import '../theme.dart';
 
 /// 방향 진행 줄과 사람을 부르는 카드(11/08 설계 «앱 화면»). 기록을 읽어 그리고, 단추는 호스트에 요청만 보낸다.
 class DirectionBar extends StatelessWidget {
-  const DirectionBar({super.key, required this.ctrl});
+  const DirectionBar({super.key, required this.ctrl, this.onJudge});
 
   final AutomationController ctrl;
+  final ValueChanged<int>? onJudge;
 
   @override
   Widget build(BuildContext context) {
@@ -98,7 +99,7 @@ class DirectionBar extends StatelessWidget {
         if (runnerGone)
           _note(context, '실행기가 멈췄어요. «이어 가기»를 누르면 기록에서 이어서 진행해요.'),
         if (wait != null && wait['kind'] == 'approval') ApprovalPanel(ctrl: ctrl, chunk: (wait['chunk'] as num).toInt()),
-        if (wait != null && (wait['kind'] == 'switch' || wait['kind'] == 'failed')) SwitchCard(ctrl: ctrl, wait: wait),
+        if (wait != null && (wait['kind'] == 'switch' || wait['kind'] == 'failed')) SwitchCard(ctrl: ctrl, wait: wait, onJudge: onJudge),
       ],
     );
   }
@@ -258,17 +259,22 @@ class _ApprovalPanelState extends State<ApprovalPanel> {
 
 /// 방향 전환 · 계획 실패 카드. 사람이 다음을 고른다.
 class SwitchCard extends StatefulWidget {
-  const SwitchCard({super.key, required this.ctrl, required this.wait});
+  const SwitchCard({super.key, required this.ctrl, required this.wait, this.onJudge});
 
   final AutomationController ctrl;
   final Map<String, dynamic> wait;
+  /// 카드의 이슈 칩(«#번호 이름»)을 누르면 그 이슈의 판단 화면을 연다
+  final ValueChanged<int>? onJudge;
 
   @override
   State<SwitchCard> createState() => _SwitchCardState();
 }
 
+/// 11/09 실시험 3: «방향을 바꿔야 할 것 같아요» · «대안으로 진행» 같은 문장을 이해하기 어려웠다(사용자).
+/// 제목은 정해 달라는 것(ask), 이어서 무슨 일 · 고르면 어떻게 되나, 근거는 접어 둔다.
 class _SwitchCardState extends State<SwitchCard> {
   final _note = TextEditingController();
+  bool _showEvidence = false;
 
   @override
   void dispose() {
@@ -281,6 +287,7 @@ class _SwitchCardState extends State<SwitchCard> {
     final c = context.colors;
     final w = widget.wait;
     final failed = w['kind'] == 'failed';
+    final issues = ((w['issues'] as List?) ?? const []).whereType<Map>().map((m) => m.cast<String, dynamic>()).where((m) => m['number'] is num).toList();
     return Container(
       key: const Key('switch-card'),
       margin: const EdgeInsets.fromLTRB(28, 0, 28, 10),
@@ -289,11 +296,33 @@ class _SwitchCardState extends State<SwitchCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(failed ? '계획을 세우지 못했어요' : '방향을 바꿔야 할 것 같아요', style: TextStyle(fontWeight: FontWeight.w800, color: c.text)),
+          Text((w['ask'] as String?)?.isNotEmpty == true ? w['ask'] as String : (failed ? '계획을 세우지 못했어요' : '방향을 바꿔야 할 것 같아요'),
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: c.text)),
           const SizedBox(height: 6),
-          Text('왜: ${w['reason'] ?? ''}', style: TextStyle(color: c.text)),
-          if ((w['evidence'] as String?)?.isNotEmpty == true) Text('근거: ${w['evidence']}', style: TextStyle(color: c.muted)),
-          if ((w['proposal'] as String?)?.isNotEmpty == true) Text('대안: ${w['proposal']}', style: TextStyle(color: c.text)),
+          if ((w['reason'] as String?)?.isNotEmpty == true) Text('무슨 일: ${w['reason']}', style: TextStyle(color: c.text)),
+          if (issues.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Wrap(spacing: 8, runSpacing: 6, children: [
+              for (final i in issues)
+                ActionChip(
+                  key: Key('judge-${i['number']}'),
+                  label: Text('#${i['number']} ${i['name'] ?? ''}'),
+                  tooltip: '판단하기 · 원본과 촬영 그림 · 이유 보기',
+                  onPressed: widget.onJudge == null ? null : () => widget.onJudge!((i['number'] as num).toInt()),
+                ),
+            ]),
+          ],
+          if ((w['proposal'] as String?)?.isNotEmpty == true) ...[
+            const SizedBox(height: 6),
+            Text('고르면 어떻게 되나', style: TextStyle(fontWeight: FontWeight.w700, color: c.text)),
+            Text(w['proposal'] as String, style: TextStyle(color: c.text)),
+          ],
+          if ((w['evidence'] as String?)?.isNotEmpty == true)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(onPressed: () => setState(() => _showEvidence = !_showEvidence), child: Text(_showEvidence ? '근거 접기' : '근거 보기')),
+            ),
+          if (_showEvidence) Text('${w['evidence']}', style: TextStyle(color: c.muted)),
           const SizedBox(height: 8),
           TextField(key: const Key('switch-note'), controller: _note, decoration: const InputDecoration(isDense: true, hintText: '덧붙일 한 줄 (선택)')),
           const SizedBox(height: 8),
@@ -305,17 +334,17 @@ class _SwitchCardState extends State<SwitchCard> {
                 FilledButton(
                   key: const Key('choice-alternative'),
                   onPressed: () => unawaited(widget.ctrl.chooseSwitch('alternative', _note.text.trim())),
-                  child: const Text('대안으로 진행'),
+                  child: const Text('제안대로 계속'),
                 ),
               OutlinedButton(
                 key: const Key('choice-retry'),
                 onPressed: () => unawaited(widget.ctrl.chooseSwitch('retry', _note.text.trim())),
-                child: Text(failed ? '다시 계획' : '같은 방향으로 다시 시도'),
+                child: Text(failed ? '다시 계획' : '같은 일 다시'),
               ),
               TextButton(
                 key: const Key('choice-end'),
                 onPressed: () => unawaited(widget.ctrl.chooseSwitch('end', _note.text.trim())),
-                child: const Text('방향 끝내기'),
+                child: const Text('여기서 끝내기'),
               ),
             ],
           ),

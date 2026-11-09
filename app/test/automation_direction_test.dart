@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:agent_desktop/api/host_client.dart';
 import 'package:agent_desktop/state/automation_controller.dart';
 import 'package:agent_desktop/ui/automation/automation_page.dart';
+import 'package:agent_desktop/ui/automation/direction_bar.dart';
 import 'package:agent_desktop/ui/automation/direction_start.dart';
 import 'package:agent_desktop/ui/theme.dart';
 
@@ -180,6 +181,48 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
     await tester.pump();
     expect(f.posts['/automation/directions/d1/choice'], {'choice': 'alternative', 'note': '그림자는 빼도 된다'});
+  });
+
+  testWidgets('카드는 정할 것을 제목으로 쉬운 단추 이름을 보인다', (tester) async {
+    // 11/09 실시험 3: «방향을 바꿔야 할 것 같아요» · «대안으로 진행» 같은 문장을 이해하기 어려웠다
+    final f = FakeDirections()
+      ..direction = dir(status: 'waiting', alive: 'dead', wait: {
+        'kind': 'switch', 'chunk': 11, 'ask': '남은 이슈 2개가 또 실패했습니다. 계속 고칠지 넘어갈지 정해 주세요',
+        'reason': '#123 이름표 배치가 #122 규칙과 부딪쳤습니다', 'evidence': '시도 3회 모두 같은 시험에서 실패',
+        'proposal': '제안대로 계속: 이름표만 다시 씁니다\n같은 일 다시: 두 이슈를 다시 씁니다\n여기서 끝내기: 남은 차이를 보고에 남깁니다',
+        'issues': [{'number': 123, 'name': '이름표 배치'}],
+      });
+    await pump(tester, f);
+    expect(find.text('남은 이슈 2개가 또 실패했습니다. 계속 고칠지 넘어갈지 정해 주세요'), findsOneWidget);
+    for (final word in ['제안대로 계속', '같은 일 다시', '여기서 끝내기']) {
+      expect(find.text(word), findsOneWidget, reason: word);
+    }
+    expect(find.textContaining('alternative'), findsNothing);
+    expect(find.text('#123 이름표 배치'), findsOneWidget);
+    expect(find.textContaining('시도 3회 모두'), findsNothing);     // 근거는 접혀 있다
+    await tester.tap(find.text('근거 보기'));
+    await tester.pump();
+    expect(find.textContaining('시도 3회 모두'), findsOneWidget);
+  });
+
+  testWidgets('옛 카드는 지금 제목을 쓰고 실패 카드는 다시 계획 단추를 보인다', (tester) async {
+    final f = FakeDirections()..direction = dir(status: 'waiting', alive: 'dead', wait: {'kind': 'failed', 'chunk': 2, 'reason': '계획 검사 실패'});
+    await pump(tester, f);
+    expect(find.text('계획을 세우지 못했어요'), findsOneWidget);
+    expect(find.text('다시 계획'), findsOneWidget);
+  });
+
+  testWidgets('카드의 이슈 칩을 누르면 판단하기로 이어진다', (tester) async {
+    final f = FakeDirections();
+    final c = AutomationController(f.client);
+    addTearDown(c.dispose);
+    final picked = <int>[];
+    await tester.pumpWidget(MaterialApp(
+      theme: buildTheme(Brightness.light),
+      home: Scaffold(body: SwitchCard(ctrl: c, wait: const {'kind': 'switch', 'ask': '정해 주세요', 'issues': [{'number': 123, 'name': '이름표 배치'}]}, onJudge: picked.add)),
+    ));
+    await tester.tap(find.byKey(const Key('judge-123')));
+    expect(picked, [123]);
   });
 
   testWidgets('dead runner shows resume', (tester) async {
