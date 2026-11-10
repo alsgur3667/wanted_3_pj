@@ -3,8 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../state/automation_controller.dart';
+import '../../state/office_controller.dart';
 import '../glass.dart';
 import '../theme.dart';
+import '../office/office_layout_select.dart';
+import '../office/office_page.dart';
 import 'direction_bar.dart';
 import 'direction_start.dart';
 import 'header.dart';
@@ -20,9 +23,11 @@ const startCommand = 'python -m agent_host.jobs auto --repo <저장소 폴더> -
 /// 자동화 작업 화면. «지금» 탭은 도는 실행(진행 화면)이나 끝난 실행(끝난 뒤 화면)을, «기록» 탭은 지난 실행과 추세를 보인다.
 /// 기록을 읽어 그리기만 하고, 사람의 동작(병합 · 다시 시도 · 오판 표시)은 호스트에 맡긴다.
 class AutomationPage extends StatefulWidget {
-  const AutomationPage({super.key, required this.ctrl, this.reopened = 0});
+  const AutomationPage({super.key, required this.ctrl, this.office, this.reopened = 0});
 
   final AutomationController ctrl;
+  /// 넘기면 머리에 «사무실» 탭이 생긴다(11/10). 예전 왼쪽 목록의 «사무실»을 옮겼다
+  final OfficeController? office;
   /// 왼쪽 메뉴를 다시 누른 횟수. 바뀌면 이슈 상세 · 보고서 · 고른 실행을 닫고 탭의 맨 위 화면으로 돌아간다(11/09)
   final int reopened;
 
@@ -77,8 +82,12 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // 움직임 줄이기 설정이면 멈춘다
-    if (MediaQuery.of(context).disableAnimations) {
+    _syncFlow();
+  }
+
+  /// 흐르는 점은 지금 탭의 진행 화면에만 쓴다. 움직임 줄이기 설정이거나 사무실 탭이면 멈춘다
+  void _syncFlow() {
+    if (MediaQuery.of(context).disableAnimations || _tab == 'office') {
       _flow.stop();
     } else if (!_flow.isAnimating) {
       unawaited(_flow.repeat());
@@ -88,8 +97,12 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
   @override
   void dispose() {
     _flow.dispose();
-    widget.ctrl.closeJob();
-    widget.ctrl.close();
+    // 화면을 닫는 동안은 트리가 잠겨 있다. 알림을 보내면 왼쪽 메뉴 같은 다른 위젯이 단언에 걸리므로 한 박자 늦춘다(11/10)
+    final ctrl = widget.ctrl;
+    scheduleMicrotask(() {
+      ctrl.closeJob();
+      ctrl.close();
+    });
     super.dispose();
   }
 
@@ -120,12 +133,16 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
     widget.ctrl.closeJob();
   }
 
-  void _pickTab(String tab) => setState(() {
-        _tab = tab;
-        _historyRun = null;
-      });
+  void _pickTab(String tab) {
+    setState(() {
+      _tab = tab;
+      _historyRun = null;
+    });
+    _syncFlow();
+  }
 
-  Widget _header(String? subtitle, List<Widget> trailing) => AutomationHeader(tab: _tab, onTab: _pickTab, subtitle: subtitle, trailing: trailing);
+  Widget _header(String? subtitle, List<Widget> trailing) =>
+      AutomationHeader(tab: _tab, onTab: _pickTab, subtitle: subtitle, trailing: trailing, office: widget.office != null);
 
   @override
   Widget build(BuildContext context) {
@@ -148,6 +165,22 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
             runId: report,
             onBack: () => setState(() => _report = null),
             backLabel: _tab == 'history' || ctrl.latestFinished ? '끝난 뒤 화면으로 돌아가기' : '자동화 작업으로 돌아가기',
+          );
+        }
+        final office = widget.office;
+        if (_tab == 'office' && office != null) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _header(null, [OfficeLayoutSelect(ctrl: office)]),
+              if (ctrl.disconnected) _Banner(color: context.colors.danger, text: _hostLost),
+              Expanded(
+                child: OfficePage(
+                  ctrl: office,
+                  onOpenIssue: (n, job, t) => _openJob({'number': n, 'job': job, 'title': t}, backLabel: '사무실로 돌아가기'),
+                ),
+              ),
+            ],
           );
         }
         if (_tab == 'history') {
@@ -247,7 +280,7 @@ class _Now extends StatelessWidget {
             if (run?['integration'] is Map)
               _IntegrationLine(data: (run!['integration'] as Map).cast<String, dynamic>()),
             if (ctrl.disconnected)
-              _Banner(color: c.danger, text: '호스트에 연결되지 않았어요. 작업은 따로 돌기 때문에 계속되고 있을 수 있어요. 다시 연결되면 이어서 보여 드려요.'),
+              _Banner(color: c.danger, text: _hostLost),
             if (dead)
               _Banner(color: c.danger, text: '실행이 멈췄어요. 프로세스가 사라졌어요. 다음 실행을 시작하면 하던 작업을 이어 갑니다.'),
         ];
@@ -283,6 +316,8 @@ class _Now extends StatelessWidget {
     _ => status ?? '',
   };
 }
+
+const _hostLost = '호스트에 연결되지 않았어요. 작업은 따로 돌기 때문에 계속되고 있을 수 있어요. 다시 연결되면 이어서 보여 드려요.';
 
 class _Banner extends StatelessWidget {
   const _Banner({required this.color, required this.text});

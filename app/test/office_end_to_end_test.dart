@@ -13,6 +13,7 @@ import 'package:agent_desktop/ui/office/office_page.dart';
 import 'package:agent_desktop/ui/office/office_painter.dart';
 
 import 'chat_controller_test.dart' show FakeHost;
+import 'office_page_test.dart' show goOffice;
 
 Map<String, dynamic> _issue(int n, String state, String step,
         {String? ended, bool elsewhere = false}) =>
@@ -75,7 +76,7 @@ void main() {
     await tester.pumpAndSettle();
     await ctrl.automation.refresh();
     await tester.pump();
-    await tester.tap(find.text('사무실'));
+    await goOffice(tester);
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 200));
     }

@@ -6,6 +6,7 @@ import 'package:agent_desktop/state/office_controller.dart';
 import 'package:agent_desktop/ui/automation/automation_page.dart';
 import 'package:agent_desktop/ui/automation/job_detail.dart';
 import 'package:agent_desktop/ui/automation/stage_bar.dart';
+import 'package:agent_desktop/ui/office/office_page.dart';
 import 'package:agent_desktop/ui/theme.dart';
 
 import 'automation_controller_test.dart' show FakeAutomation;
@@ -39,17 +40,19 @@ FakeAutomation world({bool alive = true, List<Map<String, dynamic>>? issues}) =>
         ],
   };
 
-Future<AutomationController> pump(WidgetTester tester, FakeAutomation f, {Brightness brightness = Brightness.light, bool still = false}) async {
+Future<AutomationController> pump(WidgetTester tester, FakeAutomation f, {Brightness brightness = Brightness.light, bool still = false, bool office = false}) async {
   tester.view.physicalSize = const Size(1400, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final c = AutomationController(f.client);
   addTearDown(c.dispose);
+  final o = office ? OfficeController(c) : null;
+  if (o != null) addTearDown(o.dispose);
   await tester.pumpWidget(MaterialApp(
     theme: buildTheme(brightness),
     home: MediaQuery(
       data: MediaQueryData(size: const Size(1400, 900), disableAnimations: still),
-      child: Scaffold(body: AutomationPage(ctrl: c)),
+      child: Scaffold(body: AutomationPage(ctrl: c, office: o)),
     ),
   ));
   await tester.runAsync(() async {
@@ -61,6 +64,48 @@ Future<AutomationController> pump(WidgetTester tester, FakeAutomation f, {Bright
 
 void main() {
   _integrationCases();
+
+  group('사무실 탭(11/10)', () {
+    Future<void> openOffice(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('tab-office')));
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    testWidgets('사무실을 넘기면 머리에 «사무실» 탭이 생기고, 안 넘기면 없다', (tester) async {
+      await pump(tester, world(), office: true);
+      expect(find.byKey(const Key('tab-office')), findsOneWidget);
+      await pump(tester, world());
+      expect(find.byKey(const Key('tab-office')), findsNothing);
+    });
+
+    testWidgets('사무실 탭을 누르면 사무실이 보이고, 배치 선택만 머리 오른쪽에 있다', (tester) async {
+      await pump(tester, world(), office: true);
+      await openOffice(tester);
+      expect(find.byType(OfficePage), findsOneWidget);
+      expect(find.byKey(const Key('office-layout-select')), findsOneWidget);
+      expect(find.descendant(of: find.byType(OfficePage), matching: find.byKey(const Key('office-layout-select'))), findsNothing);
+      expect(find.byKey(const Key('office-header')), findsNothing);
+      expect(find.byKey(const Key('new-direction')), findsNothing);
+      expect(find.text('B 칸반'), findsNothing);
+    });
+
+    testWidgets('사무실에서 이슈 기록을 열고 돌아가면 다시 사무실이다', (tester) async {
+      await pump(tester, world()..jobs['job-7'] = job(), office: true, still: true);
+      await openOffice(tester);
+      tester.widget<OfficePage>(find.byType(OfficePage)).onOpenIssue!(7, 'job-7', '일감 7');
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      });
+      await tester.pump();
+      expect(find.byType(JobDetail), findsOneWidget);
+      await tester.tap(find.text('사무실로 돌아가기'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(OfficePage), findsOneWidget);
+    });
+  });
 
   testWidgets('도는 이슈마다 단계와 지금 도구가 보인다', (tester) async {
     await pump(tester, world());

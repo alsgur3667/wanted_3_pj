@@ -52,8 +52,6 @@ void main() {
 
     double top(String k) => tester.getTopLeft(find.byKey(Key(k))).dy;
     final order = [
-      'office-header',
-      'office-select-bar',
       'office-b-title',
       'office-stat-cards',
       'office-room-paint',

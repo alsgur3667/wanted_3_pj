@@ -27,6 +27,14 @@ Future<ChatController> openHome(WidgetTester tester, FakeHost host) async {
   return ctrl;
 }
 
+/// 사무실은 자동화 작업의 탭이다(11/10). 왼쪽 «자동화 작업»을 누른 뒤 «사무실» 탭을 누른다
+Future<void> goOffice(WidgetTester tester) async {
+  await tester.tap(find.text('자동화 작업').first);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 100));
+  await tester.tap(find.byKey(const Key('tab-office')));
+}
+
 const summary = {'running': 0, 'waiting': 0, 'latest': null};
 
 void main() {
@@ -38,7 +46,7 @@ void main() {
   testWidgets('메뉴를 누르면 사무실 화면이 열리고 배치를 읽는다', (tester) async {
     final host = FakeHost()..automationSummary = summary;
     await openHome(tester, host);
-    await tester.tap(find.text('사무실'));
+    await goOffice(tester);
     await tester.pumpAndSettle();
     expect(find.byType(OfficePage), findsOneWidget);
     expect(host.calls, contains('GET /automation/office-layout'));
@@ -50,7 +58,7 @@ void main() {
       ..automationSummary = summary
       ..officeLayout = 'b';
     await openHome(tester, host);
-    await tester.tap(find.text('사무실'));
+    await goOffice(tester);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('office-stat-cards')), findsOneWidget);
     expect(find.byKey(const Key('office-b-title')), findsOneWidget);
@@ -62,7 +70,7 @@ void main() {
       ..automationSummary = summary
       ..officeLayout = 'b';
     await openHome(tester, host);
-    await tester.tap(find.text('사무실'));
+    await goOffice(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('office-layout-select')));
     await tester.pumpAndSettle();
@@ -77,9 +85,10 @@ void main() {
   testWidgets('다른 메뉴로 옮기면 보는 화면 수가 0 으로 돌아간다', (tester) async {
     final host = FakeHost()..automationSummary = summary;
     final ctrl = await openHome(tester, host);
-    await tester.tap(find.text('사무실'));
+    await goOffice(tester);
     await tester.pumpAndSettle();
-    expect(ctrl.automation.watching, 1);
+    // 자동화 작업 화면과 그 안의 사무실 탭이 함께 본다(11/10)
+    expect(ctrl.automation.watching, greaterThan(0));
     await tester.tap(find.text('홈').first);
     await tester.pumpAndSettle();
     expect(ctrl.automation.watching, 0);
@@ -88,7 +97,7 @@ void main() {
   testWidgets('화면의 글자에 영문 소문자 낱말이 없다', (tester) async {
     final host = FakeHost()..automationSummary = summary;
     await openHome(tester, host);
-    await tester.tap(find.text('사무실'));
+    await goOffice(tester);
     await tester.pumpAndSettle();
     final texts = find.descendant(of: find.byType(OfficePage), matching: find.byType(Text));
     for (final t in tester.widgetList<Text>(texts)) {
@@ -99,7 +108,7 @@ void main() {
   testWidgets('장면 제목과 안내 글이 방 위에 겹친다', (tester) async {
     final host = FakeHost()..automationSummary = summary;
     await openHome(tester, host);
-    await tester.tap(find.text('사무실'));
+    await goOffice(tester);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('office-scene-kicker')), findsOneWidget);
     final kicker = tester.widget<Text>(find.byKey(const Key('office-scene-kicker')));
@@ -123,7 +132,7 @@ void main() {
   testWidgets('화면의 글자에 영문 대문자 낱말이 없다', (tester) async {
     final host = FakeHost()..automationSummary = summary;
     await openHome(tester, host);
-    await tester.tap(find.text('사무실'));
+    await goOffice(tester);
     await tester.pumpAndSettle();
     final texts = find.descendant(of: find.byType(OfficePage), matching: find.byType(Text));
     for (final t in tester.widgetList<Text>(texts)) {

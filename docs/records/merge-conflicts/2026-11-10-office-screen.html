@@ -1,0 +1,336 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>병합 충돌 처리 기록 — 시험 저장소 사무실 화면(PR #139) → 자동화 통합 브랜치</title><style>/* docs/flow 세 페이지가 함께 쓰는 글꼴 · 색 · 기본 글자 규칙(docs/flow/DESIGN.md 2절).
+   각 페이지의 생성 도구가 이 파일을 읽어 페이지 <style> 맨 앞에 넣는다. 페이지는 지금처럼 파일 하나로 열린다.
+   값을 바꿀 때는 이 파일만 고치고 세 페이지를 다시 만든다. */
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+:root{
+  --ink:#1a1f2e;--sub:#5f677a;--line:#e3e6ee;--bg:#f6f7fa;--paper:#fff;--soft:#f1f3f7;
+  --acc:#2563eb;--acc-soft:#e8f0ff;
+  --human:#fff3e0;--human-line:#f08c00;--code:#e8f0ff;--code-line:#2563eb;--ai:#f3ecff;--ai-line:#6d28d9;
+  --ev-exp:#e8f0ff;--ev-exp-ink:#1d4ed8;--ev-now:#f3ecff;--ev-now-ink:#6d28d9;--ev-rev:#f1f3f7;--ev-rev-ink:#5f677a;
+  --note:#fff6e5;--note-line:#f0b429;--r:14px;--head:56px;
+  --font:"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --mono:Consolas,"D2Coding",monospace;
+  color-scheme:light;
+}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15.5px;line-height:1.65}
+button,input,select,textarea{font-family:inherit}
+a{color:var(--acc)}
+a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+code,pre,kbd{font-family:var(--mono)}
+/* 오른쪽 위 «디자인» 드롭다운(세 페이지 공통) */
+.pick{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);flex-shrink:0}
+.pick select{font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 30px 6px 12px;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%235f677a' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 10px center;appearance:none;cursor:pointer}
+@media (max-width:900px){.pick>span{display:none}}
+/* 디자인 고르기(오른쪽 위 «디자인» 드롭다운) — body[data-design] 값마다 강조색을 바꾼다. 위쪽 탭(정보 화면 메뉴)과는 별개다 */
+body[data-design=matrix]{--acc:#2563eb;--acc-soft:#e8f0ff}
+body[data-design=docs]{--acc:#635bff;--acc-soft:#efeeff}
+body[data-design=flow]{--acc:#5b4bdb;--acc-soft:#ecebff}
+body[data-design=editorial]{--acc:#0a7d5a;--acc-soft:#e6f4ee;--bg:#fff}
+
+pre{background:var(--soft);padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:13.5px;line-height:1.5}
+
+*{box-sizing:border-box}
+.top{position:sticky;top:0;z-index:2;background:var(--paper);border-bottom:1px solid var(--line);padding:14px 24px}
+.top h1{margin:0;font-size:22px;line-height:1.3}
+.wrap{display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;max-width:1240px;margin:0 auto;padding:24px}
+nav{position:sticky;top:76px;align-self:start;max-height:calc(100vh - 96px);overflow:auto;font-size:14px}
+nav a{display:block;padding:5px 10px;color:var(--sub);text-decoration:none;border-left:3px solid transparent}
+nav a.l3{padding-left:22px;font-size:13px}
+nav a.on{color:var(--acc);border-left-color:var(--acc);background:var(--acc-soft);font-weight:600}
+main{min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:8px 30px 30px}
+h2{font-size:21px;margin:30px 0 10px;padding-top:6px;scroll-margin-top:80px}
+h3{font-size:16px;margin:22px 0 8px;scroll-margin-top:80px}
+p,li{max-width:76ch}
+.tw{overflow-x:auto;margin:10px 0;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{padding:8px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+th{background:var(--soft);font-weight:600;white-space:nowrap}
+code{background:var(--soft);padding:1px 5px;border-radius:5px;font-size:13.5px;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:12px 14px;border-radius:10px;overflow-x:auto;line-height:1.5}
+pre code{background:none;padding:0;overflow-wrap:normal}
+@media (max-width:860px){.wrap{display:block;padding:12px 16px}nav{display:none}main{padding:4px 16px 20px}.top{padding:12px 16px}}
+</style></head><body>
+<header class="top"><h1>병합 충돌 처리 기록 — 시험 저장소 사무실 화면(PR #139) → 자동화 통합 브랜치</h1></header>
+<div class="wrap"><nav aria-label="목차"><a href="#s-한눈에-보기" class="l2">한눈에 보기</a><a href="#s-합친-두-쪽이-한-일" class="l2">합친 두 쪽이 한 일</a><a href="#s-처리-순서" class="l2">처리 순서</a><a href="#s-충돌-목록" class="l2">충돌 목록</a><a href="#s-C1-home_page-dart-화면-분기" class="l3">C1. home_page.dart — 화면 분기</a><a href="#s-C2-automation_api-py-상수와-본문-모델" class="l3">C2. automation_api.py — 상수와 본문 모델</a><a href="#s-C3-규칙-시험-둥근-상자-14곳" class="l3">C3. 규칙 시험 — 둥근 상자 14곳</a><a href="#s-C4-시험-하나가-옛-화면-위치를-찾음" class="l3">C4. 시험 하나가 옛 화면 위치를 찾음</a><a href="#s-C5-자동화-화면을-떠날-때-단언-오류-기존-결함" class="l3">C5. 자동화 화면을 떠날 때 단언 오류(기존 결함)</a><a href="#s-탭으로-옮기며-바꾼-시험" class="l2">탭으로 옮기며 바꾼 시험</a><a href="#s-위험-검토-에이전트가-볼-것" class="l2">위험 검토 에이전트가 볼 것</a></nav><main><p>2026-11-10. 시험 저장소 <code>pjh6954/agent-office-trial</code> 에서 자동화가 만든 사무실 화면(PR #139, 브랜치 <code>auto/20261109-133312-a00c</code>)을 자동화 통합 브랜치(<code>feat/automation-integration</code>)에 합쳤다. 이 문서는 그때 생긴 충돌과 처리 과정을 남긴다. 형식은 11/09 기록 <a href="2026-11-09-app-liquid-glass.html">2026-11-09-app-liquid-glass.md</a> 와 같다. 충돌마다 한 줄씩 <a href="conflicts.jsonl">conflicts.jsonl</a> 에도 적었다.</p>
+<p>작업은 브랜치 <code>feat/office-screen</code> 에서 했다. 병합 커밋 하나와, 사무실을 왼쪽 목록에서 «자동화 작업» 의 탭으로 옮기는 커밋 하나로 나눴다.</p>
+<h2 id="s-한눈에-보기">한눈에 보기</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>항목</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>합친 쪽</td>
+<td>시험 저장소 PR #139 <code>e92cd23</code>. 공통 조상 뒤 커밋 140개 · 파일 113개. 자동화(방향 맡기기)가 썼다</td>
+</tr>
+<tr>
+<td>받은 쪽</td>
+<td><code>feat/automation-integration</code> <code>529354e</code>. 공통 조상 뒤 커밋 43개</td>
+</tr>
+<tr>
+<td>공통 조상</td>
+<td><code>d521680</code>. 11/08 에 시험 저장소를 만들 때 복사한 통합 브랜치 커밋</td>
+</tr>
+<tr>
+<td>양쪽이 같이 고친 파일</td>
+<td>11개(앱 7 · 호스트 4)</td>
+</tr>
+<tr>
+<td>git 이 보인 충돌</td>
+<td>2개 파일, 3곳 (<code>home_page.dart</code> 1 · <code>automation_api.py</code> 2)</td>
+</tr>
+<tr>
+<td>시험으로 드러난 충돌</td>
+<td>시험 2개 실패 → 고칠 곳 15곳 (둥근 상자 14 · 옛 PR 주소 위치 1)</td>
+</tr>
+<tr>
+<td>드러난 기존 결함</td>
+<td>1건. 자동화 화면을 떠날 때 디버그 빌드에서 단언 오류가 났다. 통합 브랜치에도 있던 결함이다</td>
+</tr>
+<tr>
+<td>결과</td>
+<td>병합 커밋 <code>4144e80</code>(app 시험 513개 통과). 이어서 탭 옮기기 커밋(app 시험 518개 통과)과 화면 확인</td>
+</tr>
+</tbody>
+</table></div>
+<p>git 미리보기는 «파일 2개 충돌»이라고 했지만 실제로 손댄 곳은 18곳이었다. 11/09 와 같이 차이는 <strong>규칙 시험</strong>(<code>glass_test</code>)에서 나왔다. 사무실 화면은 팀원의 유리 상자 규칙이 생기기 전(11/08)의 코드에서 갈라져 나왔기 때문에 옛 상자를 그대로 썼다.</p>
+<h2 id="s-합친-두-쪽이-한-일">합친 두 쪽이 한 일</h2>
+<p><strong>시험 저장소 쪽(PR #139).</strong> 사이드 프로젝트 Agent Office 의 사무실 화면을 Flutter 로 다시 그렸다. 비스듬히 내려다본 방, 역할별 사람, 이름표, 상황판, A/B 배치를 넣었고, 배치는 호스트에 저장한다(<code>GET/PUT /automation/office-layout</code>). 왼쪽 목록에 «사무실» 항목을 따로 두었고, 사무실 화면은 자기 머리줄(제목 · 호스트 연결 알약 · 자동화 대시보드 링크)과 배치 선택줄을 가졌다.</p>
+<p><strong>통합 브랜치 쪽.</strong> 같은 기간에 판단 화면 · 쉬운 전환 카드 · 지금 단계 표시 · 기록 탭 접기 · 로그인 1차를 만들었고, 팀원 리퀴드 글라스(#221)를 합쳤다. 이때 <code>glass_test</code> 가 들어왔다.</p>
+<h2 id="s-처리-순서">처리 순서</h2>
+<ol>
+<li><code>git merge-tree</code> 로 미리 합쳐 봤다. 텍스트 충돌은 <code>home_page.dart</code> · <code>automation_api.py</code> 두 파일이었다.</li>
+<li>사무실 화면 파일에 둥근 단색 상자가 몇 개인지 미리 셌다. 6개 파일에서 걸릴 것으로 봤다.</li>
+<li>새 작업 공간(<code>.worktrees/office-merge</code>, 브랜치 <code>feat/office-screen</code>)에서 <code>git merge --no-ff --no-commit</code> 으로 합쳤다.</li>
+<li>충돌 3곳은 양쪽을 모두 살려 풀었다(C1 · C2).</li>
+<li><code>flutter test</code> 를 돌렸다. 511개 통과, 2개 실패였다(C3 · C4).</li>
+<li>14곳을 <code>glass()</code> 로 바꾸고(1곳은 예외), 시험 하나의 찾는 위치를 고쳤다. 513개 통과를 확인하고 병합 커밋 <code>4144e80</code> 을 만들었다.</li>
+<li>다음 커밋에서 사무실을 «자동화 작업» 의 세 번째 탭으로 옮겼다. 시험을 먼저 쓰고(실패 확인) 구현했다.</li>
+<li>옮기는 중에 시험이 기존 결함 하나를 드러냈다(C5). 결함을 재현하는 시험을 먼저 넣고 고쳤다.</li>
+<li>앱 시험 518개 통과를 확인하고, 실제 화면을 그려 원본 Agent Office 그림과 비교했다.</li>
+</ol>
+<h2 id="s-충돌-목록">충돌 목록</h2>
+<p>분류는 11/09 기록과 같은 말을 쓴다: 단순 겹침 · 같은 기능 다른 구현 · 이름 · 구조 · 규칙 시험(의미 충돌) · 설정 · 의존성. 이번에는 «기존 결함 드러남»을 하나 더 썼다.</p>
+<h3 id="s-C1-home_page-dart-화면-분기">C1. <code>home_page.dart</code> — 화면 분기</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>칸</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>드러난 곳</td>
+<td><code>git merge</code> 텍스트 충돌</td>
+</tr>
+<tr>
+<td>분류</td>
+<td>단순 겹침</td>
+</tr>
+<tr>
+<td>우리 쪽</td>
+<td><code>Screen.automation</code> 줄에 <code>reopened</code>(왼쪽 메뉴를 다시 누른 횟수) 인자를 더했다</td>
+</tr>
+<tr>
+<td>시험 저장소 쪽</td>
+<td>같은 자리 바로 아래에 <code>Screen.office</code> 분기(사무실 화면)를 더했다</td>
+</tr>
+<tr>
+<td>해결</td>
+<td>우리 줄을 두고 그 아래에 사무실 분기를 붙였다. 사무실 분기는 다음 커밋에서 탭으로 옮기며 지웠다</td>
+</tr>
+<tr>
+<td>위험</td>
+<td>낮음. 두 쪽이 서로 다른 줄을 더했을 뿐이다</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="s-C2-automation_api-py-상수와-본문-모델">C2. <code>automation_api.py</code> — 상수와 본문 모델</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>칸</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>드러난 곳</td>
+<td><code>git merge</code> 텍스트 충돌 2곳</td>
+</tr>
+<tr>
+<td>분류</td>
+<td>단순 겹침</td>
+</tr>
+<tr>
+<td>우리 쪽</td>
+<td>병합 방식 상수(<code>METHOD_KEY</code>)와 판단 · 병합 · 다시 시도 · 오판 본문 모델 4개를 더했다</td>
+</tr>
+<tr>
+<td>시험 저장소 쪽</td>
+<td>같은 자리에 배치 상수(<code>LAYOUT_KEY</code>)와 <code>LayoutBody</code> 를 더했다</td>
+</tr>
+<tr>
+<td>해결</td>
+<td>둘 다 남겼다. 경로 함수(<code>/office-layout</code>)는 자동으로 합쳐졌다</td>
+</tr>
+<tr>
+<td>위험</td>
+<td>낮음. 호스트 시험으로 확인했다</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="s-C3-규칙-시험-둥근-상자-14곳">C3. 규칙 시험 — 둥근 상자 14곳</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>칸</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>드러난 곳</td>
+<td><code>flutter test</code> 의 <code>glass_test</code> 실패</td>
+</tr>
+<tr>
+<td>분류</td>
+<td>규칙 시험(의미 충돌)</td>
+</tr>
+<tr>
+<td>내용</td>
+<td>사무실 화면 6개 파일의 <code>BoxDecoration(borderRadius …)</code> 14곳</td>
+</tr>
+<tr>
+<td>해결</td>
+<td>판 · 단추 · 칩 13곳을 <code>glass()</code> 로 바꿨다. 사람 카드는 늘 어두운 방 그림 위에 뜨고 글자색이 흰색으로 고정이라, 테마와 상관없이 어두운 유리(<code>GlassDecoration(brightness: dark)</code>)로 그렸다. 방 그림 테두리는 앞에 덧그리던 선을 유리 액자로 바꿨다</td>
+</tr>
+<tr>
+<td>예외</td>
+<td>상황판 진행 막대 1곳(<code>office_status_board.dart</code>)은 채운 길이가 값이라 11/09 규칙(«색이 곧 값이면 예외»)대로 <code>allowed</code> 에 올렸다</td>
+</tr>
+<tr>
+<td>위험</td>
+<td>중간. 팀원이 정한 규칙의 예외 목록이 하나 늘었다. 팀원에게 알릴 것</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="s-C4-시험-하나가-옛-화면-위치를-찾음">C4. 시험 하나가 옛 화면 위치를 찾음</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>칸</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>드러난 곳</td>
+<td><code>flutter test</code> 의 <code>automation_page_test</code> «사무실을 열었다 닫아도 작업 상세가 비지 않는다» 실패</td>
+</tr>
+<tr>
+<td>분류</td>
+<td>같은 기능 다른 구현</td>
+</tr>
+<tr>
+<td>우리 쪽</td>
+<td>11/08 시안에 맞춰 이슈 상세의 PR 주소를 «성능» 탭으로 옮겼다</td>
+</tr>
+<tr>
+<td>시험 저장소 쪽</td>
+<td>상세를 열자마자 PR 주소가 보인다고 가정한 시험을 더했다</td>
+</tr>
+<tr>
+<td>해결</td>
+<td>시험이 «성능» 탭을 누른 뒤 PR 주소를 찾게 고쳤다. 시험이 보려는 것(사무실을 닫아도 상세가 비지 않음)은 그대로다</td>
+</tr>
+<tr>
+<td>위험</td>
+<td>낮음. git 은 이 파일을 충돌 없이 합쳤지만, 시험이 다른 쪽 화면 배치를 가정하고 있었다</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="s-C5-자동화-화면을-떠날-때-단언-오류-기존-결함">C5. 자동화 화면을 떠날 때 단언 오류(기존 결함)</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>칸</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>드러난 곳</td>
+<td>탭 옮기기 뒤 <code>office_page_test</code> «다른 메뉴로 옮기면 보는 화면 수가 0 으로 돌아간다» 실패</td>
+</tr>
+<tr>
+<td>분류</td>
+<td>기존 결함 드러남</td>
+</tr>
+<tr>
+<td>원인</td>
+<td><code>AutomationPage.dispose</code> 가 화면을 닫는 도중(트리가 잠긴 때)에 <code>closeJob()</code> 으로 알림을 보냈다. 왼쪽 메뉴처럼 아직 붙어 있는 위젯이 다시 그리려다 단언에 걸렸다</td>
+</tr>
+<tr>
+<td>확인</td>
+<td>통합 브랜치(<code>529354e</code>)에서 «자동화 작업 → 홈» 만으로 같은 오류가 났다. 사무실과 상관없는 결함이다. 릴리스 빌드는 단언을 검사하지 않아 드러나지 않았다</td>
+</tr>
+<tr>
+<td>해결</td>
+<td>정리를 <code>scheduleMicrotask</code> 로 한 박자 늦췄다. 사무실 화면이 이미 쓰던 방식이다. 재현 시험(<code>home_page_test</code> «자동화 작업에서 다른 메뉴로 옮겨도 예외가 없다»)을 먼저 넣어 실패를 본 뒤 고쳤다</td>
+</tr>
+<tr>
+<td>위험</td>
+<td>낮음</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="s-탭으로-옮기며-바꾼-시험">탭으로 옮기며 바꾼 시험</h2>
+<p>사무실을 왼쪽 목록에서 «자동화 작업 → 사무실 탭» 으로 옮기면서, 시험 저장소 시험 중 다음을 바꿨다.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>시험</th>
+<th>바꾼 것</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>office_page_test</code> · <code>office_tab_test</code> · <code>office_end_to_end_test</code></td>
+<td>왼쪽 «사무실» 을 누르던 것을 <code>goOffice()</code>(«자동화 작업» → «사무실» 탭)로</td>
+</tr>
+<tr>
+<td><code>office_header_bar_test</code> → <code>office_tab_test</code></td>
+<td>사무실 자체 머리줄이 없고 배치 선택이 자동화 머리에 하나 있는지 본다. 연결 알약 시험은 «사무실 탭에도 빨간 안내 띠가 뜬다» 로 바꿨다</td>
+</tr>
+<tr>
+<td><code>office_layout_b_top_test</code></td>
+<td>위아래 순서 목록에서 지운 머리줄 · 선택줄 두 개를 뺐다</td>
+</tr>
+<tr>
+<td><code>office_chip_row_test</code></td>
+<td>지운 연결 알약 글자(«호스트 연결 끊김» · «호스트 연결 확인 중»)를 찾던 두 줄을 뺐다</td>
+</tr>
+<tr>
+<td><code>office_page_test</code> «보는 화면 수»</td>
+<td>자동화 화면과 사무실 탭이 함께 보므로 «1» 을 «0 보다 크다» 로 바꿨다. «다른 메뉴로 옮기면 0» 은 그대로 본다</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="s-위험-검토-에이전트가-볼-것">위험 검토 에이전트가 볼 것</h2>
+<ul>
+<li>11/09 와 같이, <strong>규칙 시험</strong>이 있는 저장소에서는 git 미리보기 수가 실제 작업량을 크게 밑돈다. 갈라진 시점이 규칙 시험보다 앞선 쪽은 걸릴 가능성이 높다. 갈라진 시점과 규칙 시험이 들어온 커밋을 비교하면 미리 셀 수 있다.</li>
+<li>git 이 충돌 없이 합친 <strong>시험 파일</strong>도 다른 쪽 화면 배치를 가정할 수 있다(C4). 합친 뒤 시험을 돌려야 드러난다.</li>
+<li>화면 하나를 다른 화면 <strong>안으로 옮기면</strong> 두 화면의 열기 · 닫기 알림이 겹친다. 이때 원래 있던 생명주기 결함이 드러날 수 있다(C5).</li>
+</ul></main></div><script>
+const links=[...document.querySelectorAll('nav a')];const heads=links.map(a=>document.getElementById(a.getAttribute('href').slice(1)));
+function mark(){let k=0;heads.forEach((h,i)=>{if(h.getBoundingClientRect().top<120)k=i});links.forEach((a,i)=>a.classList.toggle('on',i===k))}
+addEventListener('scroll',mark,{passive:true});mark();
+</script></body></html>

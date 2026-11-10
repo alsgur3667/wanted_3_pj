@@ -325,6 +325,26 @@ void main() {
       return ctrl;
     }
 
+    testWidgets('왼쪽 목록에 «사무실»이 없고, 자동화 작업 안의 탭으로 들어간다(11/10)', (tester) async {
+      await login(tester, {'running': 0, 'waiting': 0, 'latest': null});
+      expect(find.text('사무실'), findsNothing);
+      await tester.tap(find.text('자동화 작업').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byKey(const Key('tab-office')), findsOneWidget);
+    });
+
+    testWidgets('자동화 작업에서 다른 메뉴로 옮겨도 예외가 없다(11/10)', (tester) async {
+      // 화면을 닫는 중(트리가 잠긴 때)에 컨트롤러 알림을 보내 단언에 걸리던 결함
+      await login(tester, {'running': 0, 'waiting': 0, 'latest': null});
+      await tester.tap(find.text('자동화 작업').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.text('홈').first);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('API 가 없으면 메뉴와 카드를 숨긴다', (tester) async {
       await login(tester, null);
       expect(find.text('자동화 작업'), findsNothing);

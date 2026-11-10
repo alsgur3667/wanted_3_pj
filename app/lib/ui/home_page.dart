@@ -13,7 +13,6 @@ import 'composer.dart';
 import 'demo_panel.dart';
 import 'files_view.dart';
 import 'home_view.dart';
-import 'office/office_page.dart';
 import 'project_dialog.dart';
 import 'glass.dart';
 import 'theme.dart';
@@ -101,16 +100,7 @@ class _HomePageState extends State<HomePage> {
                       child: switch (ctrl.view) {
                         Screen.home => HomeView(ctrl: ctrl, onSettings: _settings),
                         Screen.files => FilesView(ctrl: ctrl),
-                        Screen.automation => AutomationPage(ctrl: ctrl.automation, reopened: ctrl.reopened),
-                        Screen.office => OfficePage(
-                          ctrl: ctrl.office,
-                          onOpenDashboard: () => ctrl.show(Screen.automation),
-                          onOpenIssue: (n, job, t) {
-                            ctrl.automation
-                                .requestOpen(number: n, job: job, title: t);
-                            ctrl.show(Screen.automation);
-                          },
-                        ),
+                        Screen.automation => AutomationPage(ctrl: ctrl.automation, office: ctrl.office, reopened: ctrl.reopened),
                         Screen.agents => PanelPage(
                           title: '에이전트',
                           child: AgentListCard(
@@ -337,18 +327,6 @@ class _SidebarState extends State<_Sidebar> {
                           : auto.needsReview     // 볼 이슈나 main 으로 보낼 PR 이 남았다
                           ? Text('확인', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: c.accent))
                           : null,
-                    );
-                  },
-                ),
-                ListenableBuilder(
-                  listenable: ctrl.automation,
-                  builder: (context, _) {
-                    if (!ctrl.automation.available) return const SizedBox.shrink();
-                    return _NavTile(
-                      icon: Icons.apartment_outlined,
-                      label: '사무실',
-                      selected: ctrl.view == Screen.office,
-                      onTap: () => ctrl.show(Screen.office),
                     );
                   },
                 ),

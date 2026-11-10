@@ -117,7 +117,7 @@ void main() {
     expect(ctrl.hostConnected, OfficeHostState.disconnected);
     expect(find.text('표시할 세션이 없습니다.'), findsOneWidget);
     expect(find.byKey(const Key('office-chip-host-note')), findsOneWidget);
-    expect(find.text('호스트 연결 끊김'), findsOneWidget);
+    // 머리줄의 «호스트 연결 끊김» 알약은 11/10 에 뺐다(자동화 작업 화면의 빨간 띠가 대신한다)
     expect(find.textContaining('연결됨'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     ctrl.close();
@@ -129,7 +129,6 @@ void main() {
     ctrl.setLayout('b');
     await tester.pump();
     expect(ctrl.hostConnected, OfficeHostState.checking);
-    expect(find.text('호스트 연결 확인 중'), findsOneWidget);
     expect(
       tester.widget<Text>(find.byKey(const Key('office-ops-host'))).data,
       startsWith('연결 확인 중'),

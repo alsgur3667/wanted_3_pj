@@ -13,7 +13,7 @@ import 'office_controller.dart';
 import 'timeline.dart';
 
 /// 가운데에 무엇을 보이는지: 홈 · 대화 · 에이전트 목록 · 모델 관리
-enum Screen { home, chat, files, agents, models, automation, office }
+enum Screen { home, chat, files, agents, models, automation }
 
 /// 화면 전체 상태. 화면은 이 객체만 보고 그린다.
 ///

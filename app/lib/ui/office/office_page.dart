@@ -11,25 +11,21 @@ import 'name_tag_painter.dart';
 import 'office_actor_card.dart';
 import 'office_b_bottom.dart';
 import 'office_b_top.dart';
-import 'office_header_bar.dart';
 import 'office_painter.dart';
 import 'office_plan.dart' show OfficeScene;
 import 'office_status_board.dart';
 import 'office_text.dart' show officeKickerStyle;
 
-/// 사무실 화면. 맨 위에 머리줄 · 선택줄, 방 위에 제목 · 안내 글을 겹친다.
+/// 사무실 화면. 자동화 작업의 «사무실» 탭 본문이다(11/10). 방 위에 제목 · 안내 글을 겹친다.
+/// 머리(제목 · 탭 · 배치 선택)는 자동화 작업 화면이 그린다.
 class OfficePage extends StatefulWidget {
   const OfficePage({
     super.key,
     required this.ctrl,
     this.onOpenIssue,
-    this.onOpenDashboard,
   });
 
   final OfficeController ctrl;
-
-  /// «자동화 대시보드» 링크를 눌렀을 때 자동화 화면을 여는 콜백.
-  final VoidCallback? onOpenDashboard;
 
   /// «작업 이력 · 상세» 를 눌렀을 때 그 이슈의 기록 화면을 여는 콜백.
   final void Function(int number, String job, String title)? onOpenIssue;
@@ -67,11 +63,6 @@ class _OfficePageState extends State<OfficePage> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                OfficeHeaderBar(
-                  ctrl: ctrl,
-                  onOpenDashboard: widget.onOpenDashboard,
-                ),
-                OfficeSelectBar(ctrl: ctrl),
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.all(20),

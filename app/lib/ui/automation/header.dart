@@ -3,16 +3,18 @@ import 'package:flutter/material.dart';
 import '../glass.dart';
 import '../theme.dart';
 
-/// 자동화 작업 화면 머리: 제목 · «지금 | 기록» 탭 · 한 줄 설명 · 오른쪽 조작(시안 «기록 탭» · «끝난 뒤»)
+/// 자동화 작업 화면 머리: 제목 · «지금 | 기록 | 사무실» 탭 · 한 줄 설명 · 오른쪽 조작(시안 «기록 탭» · «끝난 뒤»)
+/// «사무실» 탭은 사무실을 넘겼을 때만 보인다(11/10).
 typedef HeaderBuilder = Widget Function(String? subtitle, List<Widget> trailing);
 
 class AutomationHeader extends StatelessWidget {
-  const AutomationHeader({super.key, required this.tab, required this.onTab, this.subtitle, this.trailing = const []});
+  const AutomationHeader({super.key, required this.tab, required this.onTab, this.subtitle, this.trailing = const [], this.office = false});
 
   final String tab;
   final ValueChanged<String> onTab;
   final String? subtitle;
   final List<Widget> trailing;
+  final bool office;
 
   @override
   Widget build(BuildContext context) {
@@ -31,7 +33,7 @@ class AutomationHeader extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text('자동화 작업', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: c.text)),
-              _Tabs(tab: tab, onTab: onTab),
+              _Tabs(tab: tab, onTab: onTab, office: office),
               if (subtitle != null && subtitle!.isNotEmpty) Text(subtitle!, style: TextStyle(fontSize: 13, color: c.muted)),
             ],
           ),
@@ -43,10 +45,11 @@ class AutomationHeader extends StatelessWidget {
 }
 
 class _Tabs extends StatelessWidget {
-  const _Tabs({required this.tab, required this.onTab});
+  const _Tabs({required this.tab, required this.onTab, required this.office});
 
   final String tab;
   final ValueChanged<String> onTab;
+  final bool office;
 
   @override
   Widget build(BuildContext context) {
@@ -77,7 +80,12 @@ class _Tabs extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: glass(context, radius: 9, shadow: false),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [one('now', '지금'), const SizedBox(width: 2), one('history', '기록')]),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        one('now', '지금'),
+        const SizedBox(width: 2),
+        one('history', '기록'),
+        if (office) ...[const SizedBox(width: 2), one('office', '사무실')],
+      ]),
     );
   }
 }
