@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:agent_desktop/state/automation_controller.dart';
+import 'package:agent_desktop/state/office_controller.dart';
 import 'package:agent_desktop/ui/automation/automation_page.dart';
 import 'package:agent_desktop/ui/automation/job_detail.dart';
 import 'package:agent_desktop/ui/automation/stage_bar.dart';
@@ -389,6 +390,30 @@ extension on WidgetTester {
 }
 
 void _integrationCases() {
+  testWidgets('사무실을 열었다 닫아도 작업 상세가 비지 않는다', (tester) async {
+    final f = world()..jobs['job-7'] = job();
+    final c = await pump(tester, f, still: true);
+    await tester.tap(find.text('일감 7').first);
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    });
+    await tester.pump();
+    expect(find.byType(JobDetail), findsOneWidget);
+    final office = OfficeController(c);
+    await tester.runAsync(() async {
+      await office.open();
+      office.close();
+    });
+    await tester.pump();
+    expect(find.byType(JobDetail), findsOneWidget);
+    expect(find.textContaining('#7 일감 7'), findsWidgets);
+    // 통합 브랜치에서 PR 주소는 «성능» 탭으로 옮겼다(11/08 시안). 그 탭에서 내용이 남았는지 본다
+    await tester.tap(find.text('성능'));
+    await tester.pumpAndSettleBounded();
+    expect(find.textContaining('https://example.invalid/pr/1'), findsOneWidget);
+    office.dispose();
+  });
+
   testWidgets('시작 전 이슈를 눌러도 터지지 않고 자세히로 가지 않는다', (tester) async {
     final f = world(issues: [
       {...issue(8, 'job-8', 'queued'), 'job': null, 'after': [7], 'attempts': 0, 'started_at': null},

@@ -25,11 +25,21 @@ class AutomationController extends ChangeNotifier {
   List<Map<String, dynamic>> problems = [];
   String view = 'a';
 
+  /// 사무실 카드에서 눌러 둔 «열어 달라는» 기록. 작업 화면이 열릴 때 가져간다.
+  ({int number, String job, String title})? pendingOpen;
+
+  void requestOpen({required int number, required String job, required String title}) {
+    pendingOpen = (number: number, job: job, title: title);
+  }
+
   /// 호스트에 자동화 API 가 있는가(서버 호스트에는 없다). 처음 읽기 전에는 숨긴다
   bool available = false;
   bool disconnected = false;
 
-  bool _watching = false;
+  /// summary 를 마지막으로 읽은 시각. 한 번도 못 읽었으면 null.
+  DateTime? lastSeen;
+
+  int _watching = 0; // 보고 있는 화면 수
   String? _jobId;
   int _toolsNext = 0;
   int _jobToken = 0;
@@ -55,9 +65,12 @@ class AutomationController extends ChangeNotifier {
     _timer = Timer(nextDelay, _tick);
   }
 
+  @visibleForTesting
+  int get watching => _watching;
+
   /// 페이지를 열 때
   Future<void> open() async {
-    _watching = true;
+    _watching++;
     await refresh();
     try {
       view = await client.automationView();
@@ -68,8 +81,8 @@ class AutomationController extends ChangeNotifier {
   }
 
   void close() {
-    _watching = false;
-    closeJob();
+    if (_watching > 0) _watching--;
+    if (_watching == 0) closeJob();
   }
 
   Future<void> refresh() async {
@@ -79,7 +92,8 @@ class AutomationController extends ChangeNotifier {
       summary = await client.automationSummary();
       available = true;
       disconnected = false;
-      if (_watching) {
+      lastSeen = DateTime.now();
+      if (_watching > 0) {
         final latest = summary?['latest'] as String?;
         run = latest == null ? null : await client.automationRun(latest);
         final id = _jobId;

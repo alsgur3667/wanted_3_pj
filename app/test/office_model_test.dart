@@ -1,0 +1,113 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:agent_desktop/state/office_model.dart';
+
+Map<String, dynamic> issue(int n, String state,
+        {String? step, String now = '', bool elsewhere = false}) =>
+    {
+      'number': n,
+      'job': state == 'done' ? null : 'j$n',
+      'title': '이슈 $n',
+      'state': state,
+      'now': now,
+      'current': step == null ? null : {'step': step},
+      'done_steps': [],
+      'elsewhere': elsewhere,
+    };
+
+void main() {
+  final run = {
+    'alive': true,
+    'issues': [
+      issue(1, 'running', step: 'review'),
+      issue(2, 'blocked'),
+      issue(3, 'done'),
+      issue(4, 'done'),
+      issue(5, 'waiting', elsewhere: true),
+      issue(6, 'waiting', elsewhere: true),
+      issue(7, 'waiting', elsewhere: true),
+    ],
+  };
+
+  test('글이 빈 방향은 건너뛰고 다음 방향을 총괄 활동으로 쓴다', () {
+    final dirs = [
+      {'id': 'a', 'alive': 'alive', 'text': ''},
+      {'id': 'b', 'alive': 'alive', 'text': '가'},
+    ];
+    final s = OfficeSnapshot.from({'alive': true, 'issues': []}, dirs);
+    expect(s.roleActivity[OfficeRole.chief], '가');
+    expect(s.roleActivity[OfficeRole.chief], isNot(idleText));
+    expect(currentDirectionTitle(dirs), '가');
+  });
+
+  test('살아 있는 방향이 없으면 쉬는 중이고 제목은 null', () {
+    final dirs = [
+      {'id': 'a', 'alive': 'dead', 'text': '가'},
+    ];
+    for (final d in [dirs, <Map<String, dynamic>>[]]) {
+      final s = OfficeSnapshot.from({'alive': true, 'issues': []}, d);
+      expect(s.roleActivity[OfficeRole.chief], idleText);
+      expect(currentDirectionTitle(d), isNull);
+    }
+  });
+
+  test('지금 실행 줄만 센다', () {
+    final c = OfficeSnapshot.from(run, []).counts;
+    expect(c.running, 1);
+    expect(c.blocked, 1);
+    expect(c.waiting, 0);
+    expect(c.done, 2);
+    expect(c.total, 4);
+  });
+
+  test('리뷰와 통합 중 자리', () {
+    final s = OfficeSnapshot.from({
+      'alive': true,
+      'issues': [
+        issue(1, 'running', step: 'review'),
+        issue(2, 'running', step: 'integrate'),
+      ],
+    }, []);
+    expect(s.seats[OfficeRole.reviewer]!.single.status, SeatStatus.working);
+    expect(s.seats[OfficeRole.worker]!.single.status, SeatStatus.integrating);
+    expect(SeatStatus.integrating.label, '통합 중');
+  });
+
+  test('한도 대기', () {
+    final s = OfficeSnapshot.from({
+      'alive': true,
+      'issues': [issue(1, 'running', now: limitWaitText)],
+    }, []);
+    expect(s.seats[OfficeRole.worker]!.single.status, SeatStatus.limitWait);
+  });
+
+  test('alive false 면 자리가 비는다', () {
+    final s = OfficeSnapshot.from({...run, 'alive': false}, [
+      {'alive': 'running', 'waiting': null, 'text': 'x'}
+    ]);
+    for (final r in OfficeRole.values) {
+      expect(s.seats[r], isEmpty);
+    }
+  });
+
+  test('run 이 null 이면 모두 0', () {
+    final c = OfficeSnapshot.from(null, []).counts;
+    expect([c.running, c.blocked, c.waiting, c.done, c.total], [0, 0, 0, 0, 0]);
+  });
+
+  test('총괄 자리', () {
+    final s = OfficeSnapshot.from(run, [
+      {'alive': 'running', 'waiting': null, 'text': '가'},
+      {'alive': 'running', 'waiting': 'approval', 'text': '나'},
+    ]);
+    expect(s.seats[OfficeRole.chief]!.map((e) => e.title), ['가']);
+  });
+
+  test('directionHeadline: 머리표를 떼고 비지 않은 첫 줄', () {
+    expect(directionHeadline('가. 사무실 화면 옮기기\n- 세부'), '사무실 화면 옮기기', reason: '가. 머리표');
+    expect(directionHeadline('\n  \n# 제목  하나\n둘'), '제목 하나', reason: '빈 줄 건너뜀');
+    expect(directionHeadline('가'), '가', reason: '머리표 뒤 글이 없는 한 글자는 그대로');
+    expect(directionHeadline('- \n> \n1.'), isNull, reason: '머리표만 있으면 null');
+    expect(directionHeadline(''), isNull, reason: '빈 글');
+  });
+}

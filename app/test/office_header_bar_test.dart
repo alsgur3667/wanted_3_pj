@@ -1,0 +1,83 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:agent_desktop/ui/office/office_chevron.dart';
+import 'package:agent_desktop/ui/office/office_page.dart';
+
+import 'chat_controller_test.dart' show FakeHost;
+import 'office_page_test.dart' show openHome, summary;
+
+Future<void> openOffice(WidgetTester tester, FakeHost host) async {
+  await openHome(tester, host);
+  await tester.tap(find.text('사무실'));
+  await tester.pumpAndSettle();
+}
+
+void expectNoEnglish(WidgetTester tester) {
+  final texts = find.descendant(of: find.byType(OfficePage), matching: find.byType(Text));
+  for (final t in tester.widgetList<Text>(texts)) {
+    expect(RegExp(r'[A-Za-z]{2,}').hasMatch(t.data ?? ''), isFalse, reason: t.data);
+  }
+}
+
+void main() {
+  for (final l in ['a', 'b']) {
+    testWidgets('$l 배치에도 머리줄과 선택줄이 하나씩 있다', (tester) async {
+      final host = FakeHost()
+        ..automationSummary = summary
+        ..officeLayout = l;
+      await openOffice(tester, host);
+      expect(find.byKey(const Key('office-header')), findsOneWidget);
+      expect(find.byKey(const Key('office-select-bar')), findsOneWidget);
+      expect(find.byKey(const Key('office-top-bar')), findsNothing);
+      expect(find.descendant(of: find.byKey(const Key('office-select-bar')), matching: find.text('배치')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('office-select-bar')), matching: find.byKey(const Key('office-layout-select'))), findsOneWidget);
+    });
+  }
+
+  testWidgets('선택 상자로 B 를 고르면 저장한다', (tester) async {
+    final host = FakeHost()..automationSummary = summary;
+    await openOffice(tester, host);
+    await tester.tap(find.byKey(const Key('office-layout-select')));
+    await tester.pumpAndSettle();
+    expectNoEnglish(tester);
+    await tester.tap(find.text('B: 위 숫자 카드 + 사무실 + 아래 상세').last);
+    await tester.pumpAndSettle();
+    expect(host.officeLayoutPuts, [
+      {'layout': 'b'}
+    ]);
+    expect(find.byKey(const Key('office-stat-cards')), findsOneWidget);
+  });
+
+  testWidgets('아이콘 위젯이 없고 화살표는 CustomPaint 다', (tester) async {
+    final host = FakeHost()..automationSummary = summary;
+    await openOffice(tester, host);
+    expect(find.descendant(of: find.byType(OfficePage), matching: find.byType(Icon)), findsNothing);
+    expect(find.descendant(of: find.byKey(const Key('office-layout-select')), matching: find.byType(CustomPaint)), findsWidgets);
+  });
+
+  testWidgets('선택 상자가 공용 꺾쇠를 쓴다', (tester) async {
+    final host = FakeHost()..automationSummary = summary;
+    await openOffice(tester, host);
+    expect(find.descendant(of: find.byKey(const Key('office-layout-select')), matching: find.byType(OfficeChevron)), findsWidgets);
+  });
+
+  testWidgets('호스트가 끊기면 알약이 «호스트 연결 끊김» 이다', (tester) async {
+    final host = FakeHost()..automationSummary = summary;
+    final ctrl = await openHome(tester, host);
+    await tester.tap(find.text('사무실'));
+    await tester.pumpAndSettle();
+    final pill = find.byKey(const Key('office-host-pill'));
+    expect(find.descendant(of: pill, matching: find.textContaining('호스트 연결됨')), findsOneWidget);
+    host.automationDown = true;
+    await ctrl.automation.refresh();
+    await tester.pump();
+    expect(find.descendant(of: pill, matching: find.textContaining('호스트 연결 끊김')), findsOneWidget);
+  });
+
+  testWidgets('화면 글자에 영문 낱말이 없다', (tester) async {
+    final host = FakeHost()..automationSummary = summary;
+    await openOffice(tester, host);
+    expectNoEnglish(tester);
+  });
+}

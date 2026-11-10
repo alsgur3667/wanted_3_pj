@@ -51,7 +51,8 @@ void main() {
     //   stage_bar.dart — 단계 진행 막대(채운 칸 · 빈 칸의 색 차이가 진행 정도)
     //   history_view.dart — 문제 원인 순위 막대그래프(막대 길이 · 색이 값)
     //   job_logs.dart — 원문 기록 판(어두운 바탕 · 밝은 글자, 밝은 테마에서 유리면 읽기 어렵다)
-    const allowed = {'layout_view.dart': 1, 'stage_bar.dart': 1, 'history_view.dart': 1, 'job_logs.dart': 1};
+    //   office_status_board.dart — 사무실 상황판 진행 막대(채운 길이가 진행 정도, 11/10 사무실 화면 병합)
+    const allowed = {'layout_view.dart': 1, 'stage_bar.dart': 1, 'history_view.dart': 1, 'job_logs.dart': 1, 'office_status_board.dart': 1};
     final left = <String, int>{};
     for (final f in Directory('lib/ui').listSync(recursive: true).whereType<File>()) {
       if (!f.path.endsWith('.dart') || f.path.endsWith('glass.dart')) continue;

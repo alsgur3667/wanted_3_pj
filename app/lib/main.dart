@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 import 'api/host_client.dart';
 import 'host/host_supervisor.dart';
 import 'state/chat_controller.dart';
+import 'third_party_licenses.dart';
 import 'ui/home_page.dart';
 import 'ui/settings_page.dart';
 import 'ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  registerThirdPartyLicenses();
   // 팀 호스트(HOST_URL)와 내 PC 호스트(LOCAL_HOST_URL)가 다르면 둘을 나눠 쓴다. 기본은 둘 다 127.0.0.1:8765
   final localUrl = await pickLocalUrl(HostClient.localUrl, HostSupervisor.probeUrl);
   final same = HostClient.localUrl == HostClient.defaultUrl;

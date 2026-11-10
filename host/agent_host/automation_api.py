@@ -23,6 +23,8 @@ VIEW_KEY = "automation_view"
 DEFAULT_VIEW = "a"
 METHOD_KEY = "automation_merge_method:"     # 저장소마다 마지막 병합 방식
 DEFAULT_METHOD = "merge"
+LAYOUT_KEY = "office_layout"
+DEFAULT_LAYOUT = "a"
 
 
 class ViewBody(BaseModel):
@@ -46,6 +48,10 @@ class RetryBody(BaseModel):
 
 class MisjudgedBody(BaseModel):
     note: str = Field("", max_length=2000)
+
+
+class LayoutBody(BaseModel):
+    layout: Literal["a", "b"]
 
 
 def _found(value):
@@ -162,5 +168,14 @@ def create_automation_router(home: Callable[[], Path], store, launch=None, alive
     async def put_view(body: ViewBody):
         store.set_config(VIEW_KEY, body.view)
         return {"view": body.view}
+
+    @router.get("/office-layout")
+    async def get_layout():
+        return {"layout": store.get_config(LAYOUT_KEY) or DEFAULT_LAYOUT}
+
+    @router.put("/office-layout")
+    async def put_layout(body: LayoutBody):
+        store.set_config(LAYOUT_KEY, body.layout)
+        return {"layout": body.layout}
 
     return router

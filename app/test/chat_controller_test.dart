@@ -19,6 +19,10 @@ Map<String, dynamic> channel(String id, String name) => {'id': id, 'name': name,
 class FakeHost {
   /// 없으면 자동화 API 가 없는 호스트다
   Map<String, dynamic>? automationSummary;
+  // 선택: 실행(runs/<id>) · 방향 목록 · 작업(jobs/<id>) 읽기 답. 비어 있으면 예전처럼 답하지 않는다
+  final Map<String, Map<String, dynamic>> automationRuns = {};
+  List<Map<String, dynamic>>? automationDirections;
+  final Map<String, Map<String, dynamic>> automationJobs = {};
   final accounts = [
     {'id': 'jisoo', 'name': '지수', 'role': 'non_dev', 'title': '기획'},
     {'id': 'hyunwoo', 'name': '현우', 'role': 'dev', 'title': '개발'},
@@ -53,6 +57,9 @@ class FakeHost {
   final List<String> calls = []; // «메서드 경로» 순서대로(주소 둘 시험용)
   final List<Map<String, dynamic>> bodies = []; // 메시지 · 올리기 · 요약 본문
   bool summaryOn = true;
+  String officeLayout = 'a';
+  bool automationDown = false;
+  final List<Map<String, dynamic>> officeLayoutPuts = [];
   int pickCount = 0;
   String? rejectMessage; // 있으면 메시지 보내기에 422 와 이 안내로 답한다
   String? sseError; // 있으면 메시지 보내기에 이 오류(retryable) 이벤트로 답한다
@@ -156,6 +163,30 @@ class FakeHost {
           bodies.add(jsonDecode(req.body) as Map<String, dynamic>);
           return json({'ok': true}, 201);
         }
+        if (path == '/automation/office-layout' && automationSummary != null) {
+          if (req.method == 'PUT') {
+            final b = jsonDecode(req.body) as Map<String, dynamic>;
+            officeLayoutPuts.add(b);
+            officeLayout = b['layout'] as String;
+          }
+          return json({'layout': officeLayout});
+        }
+        if (automationSummary != null && path.startsWith('/automation/') && req.method == 'GET') {
+          final seg = path.substring('/automation/'.length).split('/');
+          if (seg[0] == 'runs' && seg.length == 2 && automationRuns.containsKey(seg[1])) {
+            return json(automationRuns[seg[1]]!);
+          }
+          if (seg[0] == 'view') return json({'view': 'a'});
+          if (seg[0] == 'directions' && automationDirections != null) {
+            return json(seg.length == 1 ? automationDirections! : <String, dynamic>{});
+          }
+          if (seg[0] == 'jobs' && seg.length >= 2 && automationJobs.containsKey(seg[1])) {
+            if (seg.length == 2) return json(automationJobs[seg[1]]!);
+            if (seg[2] == 'problems') return json(<Object>[]);
+            if (seg[2] == 'tools') return json({'rows': [], 'next': 0});
+          }
+        }
+        if (path == '/automation/summary' && automationDown) return http.Response('', 500);
         if (path == '/automation/summary' && automationSummary != null) return json(automationSummary!);
         if (path == '/health') return healthy ? json({'ok': true}) : http.Response('', 500);
         if (path == '/presets') {

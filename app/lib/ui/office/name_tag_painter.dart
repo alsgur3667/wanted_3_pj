@@ -1,0 +1,145 @@
+import 'dart:ui';
+
+import 'package:flutter/painting.dart' show FontWeight;
+import 'package:agent_desktop/state/office_model.dart';
+
+import 'office_palette.dart';
+import 'office_text.dart';
+
+/// 이름표에 쓰는 «상태 · 역할 #번호».
+String nameTagText(SeatStatus s, OfficeRole r, int? number) =>
+    '${s.label} · ${actorName(r, number)}';
+
+/// 이름 부분(카드 제목 · 이름표 공통). 총괄은 번호 없이 «총괄».
+String actorName(OfficeRole r, int? number, {String? unknown}) {
+  if (r == OfficeRole.chief) return r.label;
+  if (number != null) return '${r.label} #$number';
+  return unknown != null ? '${r.label} #$unknown' : r.label;
+}
+
+/// [name] 앞에 «상태 · » 가 없으면 붙인다(이미 있으면 그대로).
+String withStatusLabel(SeatStatus s, String name) =>
+    name.startsWith('${s.label} · ') ? name : '${s.label} · $name';
+
+/// 상태 표시: 글자(원이 없으면 빈 글자)와 색.
+({String glyph, Color color}) statusBadge(SeatStatus s) => switch (s) {
+      SeatStatus.blocked => (glyph: '!', color: const Color(0xFFF0A020)),
+      SeatStatus.waiting => (glyph: '?', color: const Color(0xFFE8C238)),
+      SeatStatus.working => (glyph: '', color: const Color(0xFF3FB950)),
+      SeatStatus.limitWait => (glyph: 'z', color: const Color(0xFF6B7794)),
+      SeatStatus.integrating => (glyph: '', color: const Color(0xFF3B8EE0)),
+    };
+
+/// 머리 위에 상태 원을 그리는 상태인가(글자가 있는 상태만).
+bool hasStatusCircle(SeatStatus s) => statusBadge(s).glyph.isNotEmpty;
+
+/// 화면 px 기준 크기. 장면 배율과 상관없이 이 크기로 그린다.
+const double nameTagFontPx = 10;
+const double _tagH = 14, _tagPad = 6, _circleR = 7, _circleGap = 1, _gap = 4, _headGap = 2;
+
+class NameTagInput {
+  final String text;
+  final SeatStatus status;
+  final double depth;
+  final Rect body;
+  const NameTagInput(this.text, this.status, this.depth, this.body);
+}
+
+/// 이름표 한 묶음(이름표 + 아래 붙은 상태 원)의 자리. 좌표는 layout 에 준 좌표계.
+class NameTagPlacement {
+  final Rect tag;
+  final Offset? circle;
+
+  /// 묶음 전체(이름표와 원을 합친 사각형).
+  final Rect group;
+  const NameTagPlacement(this.tag, this.circle, this.group);
+
+  /// 장면 좌표 자리를 화면 좌표로 옮긴다. 크기는 화면 px 로 고정이라 [scale] 만큼 되키운다.
+  NameTagPlacement toScreen(Offset translate, double scale) {
+    Rect r(Rect x) => Rect.fromCenter(
+        center: translate + x.center * scale, width: x.width * scale, height: x.height * scale);
+    return NameTagPlacement(r(tag),
+        circle == null ? null : translate + circle! * scale, r(group));
+  }
+}
+
+/// 이름표 자리 잡기. 크기는 화면 px 기준이고 [scale] 로 장면 좌표로 바꿔 쓴다.
+/// 앞쪽(깊이가 큰) 묶음부터 확정하고, 다른 묶음과 4px 안으로 붙으면 후보 자리를 시험한다.
+List<NameTagPlacement> layoutNameTags(List<NameTagInput> inputs, {double scale = 1}) {
+  final n = inputs.length;
+  final order = List<int>.generate(n, (i) => i)
+    ..sort((a, b) => inputs[b].depth.compareTo(inputs[a].depth));
+  final result = List<NameTagPlacement?>.filled(n, null);
+  final placed = <Rect>[];
+  final gap = _gap / scale;
+  for (final i in order) {
+    final inp = inputs[i];
+    final tp = officeTextPainter(withStatusLabel(inp.status, inp.text), nameTagFontPx,
+        FontWeight.w700, const Color(0xFFFFFFFF));
+    final w = (tp.width + _tagPad * 2) / scale;
+    final th = _tagH / scale;
+    final hasCircle = hasStatusCircle(inp.status);
+    final gh = hasCircle ? th + (_circleGap + 2 * _circleR) / scale : th;
+    final cx = inp.body.center.dx;
+    final baseBottom = inp.body.top - _headGap / scale;
+    final step = gh + gap;
+    Rect groupAt(double dx, int up) =>
+        Rect.fromLTWH(cx + dx - w / 2, baseBottom - gh - up * step, w, gh);
+    final cands = <Rect>[
+      groupAt(0, 0),
+      for (var k = 1; k <= 3; k++) groupAt(0, k),
+      groupAt(-(w / 2 + gap), 0),
+      groupAt(w / 2 + gap, 0),
+      for (var k = 1; k <= 3; k++) ...[
+        groupAt(-(w / 2 + gap), k),
+        groupAt(w / 2 + gap, k),
+      ],
+    ];
+    var g = cands.last;
+    for (final c in cands) {
+      final inflated = c.inflate(gap);
+      if (!placed.any((o) => o.overlaps(inflated))) {
+        g = c;
+        break;
+      }
+    }
+    placed.add(g);
+    final tag = Rect.fromLTWH(g.left, g.top, w, th);
+    final circle = hasCircle
+        ? Offset(tag.center.dx, tag.bottom + (_circleGap + _circleR) / scale)
+        : null;
+    result[i] = NameTagPlacement(tag, circle, g);
+  }
+  return [for (final r in result) r!];
+}
+
+/// 알약 상자와 글자. [p] 는 화면 좌표(배율 1 캔버스).
+void paintNameTag(Canvas canvas, NameTagPlacement p, String text, SeatStatus status) {
+  final tp = officeTextPainter(
+      withStatusLabel(status, text), nameTagFontPx, FontWeight.w700, const Color(0xFFFFFFFF));
+  final rect = p.tag;
+  canvas.drawRRect(RRect.fromRectAndRadius(rect, Radius.circular(rect.height / 2)),
+      Paint()..color = const Color(0xCC1A1A1A));
+  tp.paint(canvas, Offset(rect.center.dx - tp.width / 2, rect.top + (rect.height - tp.height) / 2));
+}
+
+/// 머리 위에 떠 있는 상태 원. 일하는 중이면 아무것도 그리지 않는다.
+void paintStatusCircle(Canvas canvas, Offset? center, SeatStatus status) {
+  if (center == null) return;
+  final b = statusBadge(status);
+  if (b.glyph.isEmpty) return;
+  canvas.drawCircle(center, _circleR, Paint()..color = b.color);
+  final dark = status == SeatStatus.waiting;
+  final g = officeTextPainter(b.glyph, 9.5, FontWeight.w800,
+      dark ? const Color(0xFF3A2E00) : const Color(0xFFFFFFFF));
+  g.paint(canvas, center - Offset(g.width / 2, g.height / 2));
+}
+
+/// [anchor] 는 머리 꼭대기 바로 위 가운데. 한 개를 단독으로 그린다.
+void drawNameTag(
+    Canvas canvas, Offset anchor, String text, SeatStatus status, OfficePalette pal) {
+  final body = Rect.fromLTRB(anchor.dx - 9, anchor.dy + 4, anchor.dx + 9, anchor.dy + 42);
+  final p = layoutNameTags([NameTagInput(text, status, 0, body)]).single;
+  paintStatusCircle(canvas, p.circle, status);
+  paintNameTag(canvas, p, text, status);
+}
