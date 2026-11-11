@@ -125,7 +125,7 @@ class _OfficeOpsPanelState extends State<OfficeOpsPanel> {
         // md 원문 대신 실행 보고서와 같은 모양으로 그린다. 폭은 창 안으로 제한해 긴 줄은 줄을 바꾼다(11/11)
         content: SizedBox(
           width: math.min(900, MediaQuery.sizeOf(ctx).width * 0.8),
-          child: SingleChildScrollView(child: SelectionArea(child: ReportMarkdown(text))),
+          child: SingleChildScrollView(child: ReportMarkdown(text)), // 끌어서 고르기는 앱 전체 선택 영역이 맡는다
         ),
         actions: [
           TextButton(

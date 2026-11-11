@@ -99,7 +99,7 @@ class _ReviewViewState extends State<ReviewView> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('main 에 병합할까요?'),
-        content: SelectableText('PR ${pr['url']}\n방식 ${_method == 'squash' ? 'squash' : 'merge 커밋'}\n승인할 커밋 $commit\n\n병합한 뒤에는 되돌리기 어려워요.'),
+        content: Text('PR ${pr['url']}\n방식 ${_method == 'squash' ? 'squash' : 'merge 커밋'}\n승인할 커밋 $commit\n\n병합한 뒤에는 되돌리기 어려워요.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('취소')),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('병합')),

@@ -132,7 +132,7 @@ class _JobDetailState extends State<JobDetail> with SingleTickerProviderStateMix
                               _Stat(label: '토큰', value: tokens == null ? '기록 없음' : '입력 ${tokens['input']} · 출력 ${tokens['output']}'),
                             ],
                           ),
-                          if (url != null) ...[const SizedBox(height: 8), SelectableText(url, style: TextStyle(fontSize: 13, color: linkColor(context)))],
+                          if (url != null) ...[const SizedBox(height: 8), Text(url, style: TextStyle(fontSize: 13, color: linkColor(context)))],
                         ],
                       ),
                     ),
@@ -250,7 +250,7 @@ class _ProgressTabState extends State<_ProgressTab> {
               SizedBox(width: 60, child: Text('시도 ${r['attempt'] ?? 0}', style: TextStyle(fontSize: 12.5, color: c.muted))),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  SelectableText(shown, style: TextStyle(color: same != null && !open ? c.muted : c.text)),
+                  Text(shown, style: TextStyle(color: same != null && !open ? c.muted : c.text)),
                   if (folds)
                     TextButton(
                       key: Key('note-more-$i'),
@@ -448,20 +448,19 @@ class _TextLines extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final lines = splitLongLines(text, 2000);
-    return SelectionArea(
-      child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-        itemCount: lines.length + (truncated ? 1 : 0),
-        itemBuilder: (context, i) {
-          if (i == lines.length) {
-            return Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Text('글이 길어 뒤를 잘랐어요. 전체는 이 PC 의 기록 폴더에 있어요.', style: TextStyle(color: c.danger, fontSize: 13)),
-            );
-          }
-          return Text(lines[i], style: TextStyle(fontFamily: _mono, fontFamilyFallback: monoFallback, fontSize: 12.5, color: c.text));
-        },
-      ),
+    // 끌어서 고르기는 앱 전체 선택 영역이 맡는다(11/11)
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+      itemCount: lines.length + (truncated ? 1 : 0),
+      itemBuilder: (context, i) {
+        if (i == lines.length) {
+          return Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text('글이 길어 뒤를 잘랐어요. 전체는 이 PC 의 기록 폴더에 있어요.', style: TextStyle(color: c.danger, fontSize: 13)),
+          );
+        }
+        return Text(lines[i], style: TextStyle(fontFamily: _mono, fontFamilyFallback: monoFallback, fontSize: 12.5, color: c.text));
+      },
     );
   }
 }

@@ -4,6 +4,7 @@ import 'api/host_client.dart';
 import 'host/host_supervisor.dart';
 import 'state/chat_controller.dart';
 import 'third_party_licenses.dart';
+import 'ui/selection.dart';
 import 'ui/home_page.dart';
 import 'ui/settings_page.dart';
 import 'ui/theme.dart';
@@ -35,6 +36,7 @@ class AgentDesktopApp extends StatelessWidget {
         theme: buildTheme(Brightness.light),
         darkTheme: buildTheme(Brightness.dark),
         themeMode: mode,
+        builder: appBuilder, // 어느 화면 · 대화상자든 글을 끌어서 복사한다(11/11)
         home: HomePage(
           controller: controller,
           openSettings: (context) => Navigator.of(context).push(

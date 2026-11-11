@@ -104,7 +104,7 @@ class _ChatViewState extends State<ChatView> {
                     vertical: 11,
                   ),
                   decoration: glass(context, radius: 18),
-                  child: SelectableText(
+                  child: Text(
                     text,
                     style: TextStyle(fontSize: 15, color: c.text, height: 1.45),
                   ),
@@ -127,7 +127,7 @@ class _ChatViewState extends State<ChatView> {
                   vertical: 11,
                 ),
                 decoration: glass(context, radius: 18, tint: c.accent),
-                child: SelectableText(
+                child: Text(
                   text,
                   style: TextStyle(fontSize: 15, color: c.text, height: 1.45),
                 ),
@@ -200,7 +200,7 @@ class _ChatViewState extends State<ChatView> {
             Icon(Icons.error_outline, size: 16, color: c.danger),
             const SizedBox(width: 8),
             Expanded(
-              child: SelectableText(
+              child: Text(
                 message,
                 style: TextStyle(color: c.text, fontSize: 13.5),
               ),
@@ -321,7 +321,7 @@ class _OcrLine extends StatelessWidget {
           title: Text('$name — 읽은 글자(OCR)'),
           content: SizedBox(
             width: 420,
-            child: SingleChildScrollView(child: SelectableText(text)),
+            child: SingleChildScrollView(child: Text(text)),
           ),
           actions: [
             TextButton(
@@ -462,7 +462,7 @@ class _TurnLogLineState extends State<_TurnLogLine> {
             if (open)
               Padding(
                 padding: const EdgeInsets.only(left: 20, top: 4),
-                child: SelectableText(
+                child: Text(
                   [
                     if (log.intent != null)
                       '분류: ${log.intent}${log.confidence == null ? '' : ' (확신도 ${log.confidence!.toStringAsFixed(2)})'}'

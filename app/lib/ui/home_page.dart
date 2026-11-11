@@ -937,7 +937,7 @@ class _ConnectionBanner extends StatelessWidget {
                 context: context,
                 builder: (_) => AlertDialog(
                   title: const Text('호스트 기록'),
-                  content: SizedBox(width: 640, child: SingleChildScrollView(child: SelectableText(ctrl.hostLogTail!))),
+                  content: SizedBox(width: 640, child: SingleChildScrollView(child: Text(ctrl.hostLogTail!))),
                 ),
               ),
               child: const Text('자세히'),

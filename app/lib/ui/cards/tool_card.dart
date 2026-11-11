@@ -77,14 +77,14 @@ class _ToolCardViewState extends State<ToolCardView> {
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 _Label('입력'),
-                SelectableText(
+                Text(
                   const JsonEncoder.withIndent('  ').convert(card.args),
                   style: TextStyle(fontFamily: 'Consolas', fontSize: 12, color: c.text),
                 ),
                 if (card.summary.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   _Label('결과'),
-                  SelectableText(card.summary, style: TextStyle(fontSize: 13, color: c.text)),
+                  Text(card.summary, style: TextStyle(fontSize: 13, color: c.text)),
                 ],
                 if (card.table != null) ...[const SizedBox(height: 8), ResultTable(card.table!)],
               ]),

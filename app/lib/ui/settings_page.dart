@@ -109,7 +109,7 @@ class _Failures extends StatelessWidget {
         Text('불러오지 못한 에이전트', style: TextStyle(fontWeight: FontWeight.w700, color: c.danger)),
         const SizedBox(height: 6),
         for (final e in failures.entries)
-          SelectableText('${e.key}: ${e.value}', style: TextStyle(fontSize: 13, color: c.text)),
+          Text('${e.key}: ${e.value}', style: TextStyle(fontSize: 13, color: c.text)),
       ]),
     );
   }
@@ -269,7 +269,7 @@ class _FolderListState extends State<_FolderList> {
           child: Row(children: [
             Icon(Icons.folder_outlined, size: 16, color: c.muted),
             const SizedBox(width: 8),
-            Expanded(child: SelectableText(f, style: const TextStyle(fontSize: 13))),
+            Expanded(child: Text(f, style: const TextStyle(fontSize: 13))),
             IconButton(
               tooltip: '빼기',
               icon: const Icon(Icons.close, size: 16),

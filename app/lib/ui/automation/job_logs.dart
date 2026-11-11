@@ -427,7 +427,7 @@ class _RawPanelState extends State<RawPanel> {
                       final lines = '${data['text'] ?? ''}'.split('\n');
                       final from = ((widget.line ?? 0) - 2).clamp(0, lines.length);
                       final part = lines.skip(from).take(16).where((l) => l.trim().isNotEmpty).map(readableLine).join('\n');
-                      return SingleChildScrollView(child: SelectableText(part.isEmpty ? '(빈 원문)' : part, style: style));
+                      return SingleChildScrollView(child: Text(part.isEmpty ? '(빈 원문)' : part, style: style));
                     },
                   ),
           ),
@@ -495,7 +495,7 @@ class _ShotsPanelState extends State<ShotsPanel> {
                               const SizedBox(height: 8),
                               Text('판정 글', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: c.text)),
                               const SizedBox(height: 4),
-                              SelectableText(verdict, style: TextStyle(fontSize: 13, height: 1.55, color: c.text)),
+                              Text(verdict, style: TextStyle(fontSize: 13, height: 1.55, color: c.text)),
                             ],
                           ]),
               ),

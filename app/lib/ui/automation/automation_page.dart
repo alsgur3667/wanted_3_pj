@@ -394,7 +394,7 @@ class _IntegrationLine extends StatelessWidget {
           word('통합 브랜치 ${data['branch'] ?? ''}'),
           word('합친 이슈 $merged / ${data['total'] ?? merged}', color: c.text),
           if (data['merging'] != null) word('#${data['merging']} 합치는 중', color: c.text),
-          if (data['pr'] != null) SelectableText('${data['pr']}', style: TextStyle(fontSize: 13, color: c.text)),
+          if (data['pr'] != null) Text('${data['pr']}', style: TextStyle(fontSize: 13, color: c.text)),
           if (problems > 0) word('확인할 문제 $problems', color: c.danger),
         ],
       ),

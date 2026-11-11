@@ -144,7 +144,7 @@ class _JudgeViewState extends State<JudgeView> {
       padding: const EdgeInsets.only(bottom: 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('${r['label']} · 시도 ${r['attempt'] ?? 0}', style: TextStyle(fontWeight: FontWeight.w700, color: context.colors.text)),
-        SelectableText(lines.take(8).join('\n'), style: TextStyle(fontSize: 13.5, color: context.colors.text)),
+        Text(lines.take(8).join('\n'), style: TextStyle(fontSize: 13.5, color: context.colors.text)),
       ]),
     );
   }
