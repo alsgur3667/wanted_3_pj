@@ -94,10 +94,12 @@ class _HomePageState extends State<HomePage> {
               Positioned.fill(
                 child: Row(
                   children: [
-                    _Sidebar(ctrl: ctrl, onSettings: _settings),
+                    // 옆 메뉴와 내용은 선택 영역을 따로 둔다. 스크롤 영역 둘이 한 선택 영역에 있으면
+                    // 내용에서 시작한 끌기를 옆 메뉴가 가로챈다(11/11 사용자 확인)
+                    SelectionArea(child: _Sidebar(ctrl: ctrl, onSettings: _settings)),
                     VerticalDivider(width: 1, color: c.border),
                     Expanded(
-                      child: switch (ctrl.view) {
+                      child: SelectionArea(child: switch (ctrl.view) {
                         Screen.home => HomeView(ctrl: ctrl, onSettings: _settings),
                         Screen.files => FilesView(ctrl: ctrl),
                         Screen.automation => AutomationPage(ctrl: ctrl.automation, office: ctrl.office, reopened: ctrl.reopened),
@@ -177,7 +179,7 @@ class _HomePageState extends State<HomePage> {
                             ),
                           ],
                         ),
-                      },
+                      }),
                     ),
                   ],
                 ),

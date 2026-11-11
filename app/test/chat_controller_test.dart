@@ -24,6 +24,8 @@ class FakeHost {
   List<Map<String, dynamic>>? automationDirections;
   Map<String, dynamic> automationHome = {'todo': [], 'running': [], 'queue': [], 'recent': []};
   final Map<String, Map<String, dynamic>> automationJobs = {};
+  /// 선택: 실행 보고서 글(`runs/<id>/report`). 11/11 끌어서 복사 시험
+  final Map<String, String> automationReports = {};
   final accounts = [
     {'id': 'jisoo', 'name': '지수', 'role': 'non_dev', 'title': '기획'},
     {'id': 'hyunwoo', 'name': '현우', 'role': 'dev', 'title': '개발'},
@@ -186,6 +188,9 @@ class FakeHost {
           final seg = path.substring('/automation/'.length).split('/');
           if (seg[0] == 'runs' && seg.length == 2 && automationRuns.containsKey(seg[1])) {
             return json(automationRuns[seg[1]]!);
+          }
+          if (seg[0] == 'runs' && seg.length == 3 && seg[2] == 'report' && automationReports.containsKey(seg[1])) {
+            return json({'text': automationReports[seg[1]]!});
           }
           if (seg[0] == 'view') return json({'view': 'a'});
           if (seg[0] == 'home') return json(automationHome); // 11/11 자동화 홈
