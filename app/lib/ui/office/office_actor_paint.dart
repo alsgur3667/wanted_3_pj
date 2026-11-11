@@ -86,3 +86,53 @@ void paintIdleBubble(Canvas canvas, Offset top, ActorView a, double t, DateTime 
   final tp = officeTextPainter(g, 13, FontWeight.w400, Color.fromRGBO(255, 255, 255, alpha));
   tp.paint(canvas, top - Offset(tp.width / 2, 10 + tp.height / 2));
 }
+
+/// 깊이 정렬에 들어가는 고양이.
+class MovingCat implements Depthed {
+  final Offset at;
+  final int face;
+  final bool moving;
+  const MovingCat(this.at, this.face, this.moving);
+
+  @override
+  double get depth => at.dx + at.dy;
+}
+
+/// 돌아다니는 고양이(원본 office.js:1450-1476). 걸을 때 다리가 번갈아 움직이고 꼬리가 흔들린다.
+void drawCatAt(Canvas canvas, MovingCat k, OfficePalette pal, double t) {
+  final p = iso(k.at.dx, k.at.dy);
+  canvas.save();
+  canvas.translate(p.dx, p.dy);
+  canvas.scale(k.face.toDouble(), 1);
+  canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 16, height: 6), Paint()..color = pal.shadow);
+  const col = Color(0xFFE09A4A);
+  final fill = Paint()..color = col;
+  final w = k.moving;
+  if (w) {
+    final s = math.sin(t * 14) * 1.5;
+    canvas.drawRect(Rect.fromLTWH(-5, -4, 2, 4 + s), fill);
+    canvas.drawRect(Rect.fromLTWH(3, -4, 2, 4 - s), fill);
+  }
+  canvas.drawOval(Rect.fromCenter(center: Offset(0, w ? -6 : -4), width: 14, height: w ? 8 : 10), fill);
+  canvas.drawCircle(Offset(6, w ? -10 : -9), 3.6, fill);
+  canvas.drawPath(Path()..addPolygon(const [Offset(4, -12), Offset(5, -16), Offset(7, -12.5)], true), fill);
+  canvas.drawPath(Path()..addPolygon(const [Offset(7, -12.5), Offset(9, -15.5), Offset(9.5, -11)], true), fill);
+  canvas.drawPath(
+      Path()
+        ..moveTo(-6, -6)
+        ..quadraticBezierTo(-12, -8 + math.sin(t * 3) * 3, -10, -14),
+      Paint()
+        ..color = col
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round);
+  canvas.drawRect(Rect.fromLTWH(7, -10.5, 1.2, w ? 1.2 : 0.6), Paint()..color = const Color(0xFF2A2018));
+  canvas.restore();
+}
+
+/// 탁구공과 그 그림자(원본 office.js:1488-1495). [b] 는 바닥 칸 x · y 와 높이 z.
+void drawPingPongBall(Canvas canvas, ({double x, double y, double z}) b) {
+  final sh = iso(b.x, b.y, 0.77);
+  canvas.drawOval(Rect.fromCenter(center: sh, width: 5, height: 2.4), Paint()..color = const Color(0x40000000));
+  canvas.drawCircle(iso(b.x, b.y, b.z), 2.2, Paint()..color = const Color(0xFFFFFFFF));
+}

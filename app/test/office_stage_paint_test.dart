@@ -48,14 +48,18 @@ OfficeStage wandering(int n, {double seconds = 30}) {
 
 void main() {
   offDutyPlacementTests();
-  test('일하는 사람만 있으면 연출 상태로 그려도 지금과 같은 그림이다', () {
+  test('일하는 사람만 있으면 연출 상태로 그려도 사람 그림은 지금과 같다', () {
     final stage = OfficeStage(scene)..update(snap(), desks({0: working('a', 1), 3: working('b', 2)}), 0);
     final old = OfficeRoomPainter(
       occupants: {0: appearanceOf('a'), 3: appearanceOf('b')},
       tags: const {0: OfficeNameTag('일하는 중 · 설계자 #1', SeatStatus.working), 3: OfficeNameTag('일하는 중 · 작업자 #2', SeatStatus.working)},
       sessionKeys: const {0: 'a', 3: 'b'},
     );
-    expect(paintRects(OfficeRoomPainter(stage: stage)), paintRects(old));
+    // 사람 몸 영역 안의 그림만 비교한다(고양이는 11/11 부터 연출 상태에서 돌아다니는 동물로 따로 그린다)
+    final bodies = [seatedCharacterRect(scene.desks[0].seat).inflate(2), seatedCharacterRect(scene.desks[3].seat).inflate(2)];
+    List<Rect> people(List<Rect> all) => [for (final r in all) if (bodies.any((b) => b.contains(r.topLeft) && b.contains(r.bottomRight))) r];
+    expect(people(paintRects(OfficeRoomPainter(stage: stage))), people(paintRects(old)));
+    expect(people(paintRects(old)), isNotEmpty);
   });
 
   test('걷는 사람은 다리가 움직인다', () {

@@ -4,6 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:agent_desktop/ui/office/office_palette.dart';
 import 'package:agent_desktop/ui/office/office_plan.dart';
 import 'package:agent_desktop/ui/office/props/props.dart';
+import 'package:agent_desktop/state/office_model.dart';
+import 'package:agent_desktop/state/seat_assignment.dart';
+import 'package:agent_desktop/ui/office/office_painter.dart';
+import 'package:agent_desktop/ui/office/office_stage.dart';
 
 /// 소품 움직임(11/11 사무실 움직임 1단계 4). 원본 office.js 의 서버 · 커피 · 정수기 · 오락기 · 자판기 · 화분 · 모니터
 class _Rec implements Canvas {
@@ -35,6 +39,7 @@ List<String> draw(OfficeProp p, {double? t, int busy = 0, bool working = false})
 }
 
 void main() {
+  catPaintTests();
   const kinds = ['rack', 'coffee', 'cooler', 'arcade', 'vending', 'plant'];
 
   test('시각 0 이면 소품 그림이 지금과 같다', () {
@@ -67,5 +72,28 @@ void main() {
   test('뒤돌아 앉은 일하는 책상은 모니터 뒤 불이 깜빡인다', () {
     final p = OfficeScene.standard().props.firstWhere((p) => p.kind == 'deskPod' && p.extra['side'] == 'n');
     expect(draw(p, t: 0.2, working: true), isNot(draw(p, t: 1.4, working: true)));
+  });
+}
+
+void catPaintTests() {
+  test('연출 상태로 그리면 고양이가 움직인 자리에 그려진다', () {
+    final scene = OfficeScene.standard();
+    final stage = OfficeStage(scene, seed: 9);
+    stage.update(OfficeSnapshot({for (final r in OfficeRole.values) r: <Seat>[]}, const OfficeCounts()), const SeatAssignment({}, {}, []), 0);
+    List<String> paintLog() {
+      final c = _Rec();
+      OfficeRoomPainter(stage: stage).paint(c, const Size(1400, 900));
+      return c.log;
+    }
+
+    final before = paintLog();
+    final start = stage.cat.at;
+    var t = 0.0;
+    while ((stage.cat.at - start).distance < 1 && t < 60) {
+      t += 0.05;
+      stage.step(0.05, t);
+    }
+    expect((stage.cat.at - start).distance, greaterThanOrEqualTo(1));
+    expect(paintLog(), isNot(before));
   });
 }

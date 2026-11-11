@@ -5,6 +5,7 @@ import 'package:agent_desktop/state/office_model.dart';
 import 'package:agent_desktop/state/seat_assignment.dart';
 import 'package:agent_desktop/ui/office/office_plan.dart';
 import 'package:agent_desktop/ui/office/office_stage.dart';
+import 'package:agent_desktop/ui/office/office_walk_map.dart';
 
 /// 연출 상태(11/11 사무실 움직임 2단계). 원본 office.js:476-597 · 1515-1533
 final scene = OfficeScene.standard();
@@ -29,6 +30,7 @@ void run(OfficeStage s, double seconds, {double from = 0}) {
 
 void main() {
   settleTests();
+  catAndBallTests();
   test('첫 명단은 걷지 않고 제자리에 둔다', () {
     final s = OfficeStage(scene);
     s.update(snap(), desks({0: working('a', 1)}), 0);
@@ -122,5 +124,39 @@ void settleTests() {
     s.update(snap(), desks({}), 0);
     s.settle(0);
     expect(s.actors, isEmpty, reason: '빠진 사람은 바로 사라진다');
+  });
+}
+
+void catAndBallTests() {
+  test('고양이는 쉴 때 늘 걸을 수 있는 곳에 있고, 멈췄다 다시 간다', () {
+    final s = OfficeStage(scene, seed: 9);
+    s.update(snap(), desks({}), 0);
+    final map = OfficeWalkMap.fromScene(scene);
+    final seen = <bool>{};
+    final spots = <Offset>{};
+    for (var t = 0.05; t < 90; t += 0.05) {
+      s.step(0.05, t);
+      final c = s.cat;
+      seen.add(c.moving);
+      if (!c.moving) {
+        expect(map.walkable(cellOf(c.at)) || spots.isEmpty, isTrue, reason: '쉬는 자리 ${c.at}');
+        spots.add(c.at);
+      }
+    }
+    expect(seen, {true, false});
+    expect(spots.length, greaterThan(1), reason: '다른 곳으로 옮겨 쉰다');
+  });
+
+  test('탁구 짝이 둘 다 있으면 공이 오가고, 한 명뿐이면 없다', () {
+    final pp = [for (var i = 0; i < scene.pois.length; i++) if (scene.pois[i].pair == 'pp') i];
+    final s = OfficeStage(scene, seed: 1);
+    s.update(snap(), desks({}), 0);
+    s.update(snap(idle: [resting('p1', 1), resting('p2', 2)]), desks({}), 0);
+    s.debugPlaceAtPoi('p1', pp[0], 0);
+    expect(s.pingPongBall(1.0), isNull);
+    s.debugPlaceAtPoi('p2', pp[1], 0);
+    final a = s.pingPongBall(0.3)!, b = s.pingPongBall(0.7)!;
+    expect(a.x, isNot(b.x));
+    expect(a.y, b.y);
   });
 }

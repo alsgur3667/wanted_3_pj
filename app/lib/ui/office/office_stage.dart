@@ -97,6 +97,80 @@ class OfficeStage {
 
   int get offDuty => _offDuty;
 
+  // 고양이(원본 office.js:217 · 1432-1448). 걸을 수 있는 아무 곳으로 초당 1.2칸 걸어가 4~12초 쉰다.
+  late Offset _catAt = () {
+    final c = scene.props.where((p) => p.kind == 'cat').firstOrNull;
+    return c == null ? Offset(scene.room.w - 3, scene.room.d - 2) : Offset(c.x, c.y);
+  }();
+  List<Offset> _catPath = [];
+  double _catUntil = 0;
+  int _catFace = 1;
+  late final math.Random _catRng = math.Random(0xCA7 ^ _seed);
+
+  /// 고양이 자리 · 얼굴 방향(1 오른쪽, -1 왼쪽) · 걷는 중인지.
+  ({Offset at, int face, bool moving}) get cat => (at: _catAt, face: _catFace, moving: _catPath.isNotEmpty);
+
+  void _moveCat(double dt, double now) {
+    if (_catPath.isEmpty && now > _catUntil) {
+      Offset target = _catAt;
+      for (var tries = 0; tries < 30; tries++) {
+        final c = Offset(0.6 + _catRng.nextDouble() * (scene.room.w - 1.2), 1 + _catRng.nextDouble() * (scene.room.d - 1.6));
+        if (_map.walkable(cellOf(c))) {
+          target = cellOf(c).center;
+          break;
+        }
+      }
+      final cells = _map.findPath(cellOf(_catAt), cellOf(target));
+      _catPath = cells == null ? [] : [for (final c in cells.skip(1)) c.center];
+      _catUntil = double.infinity;
+      if (_catPath.isEmpty) _catUntil = now + 4 + _catRng.nextDouble() * 8;
+    }
+    if (_catPath.isEmpty) return;
+    final n = _catPath.first;
+    final d = n - _catAt;
+    final dist = d.distance, v = 1.2 * dt;
+    if (dist > 0.001) _catFace = d.dx - d.dy >= 0 ? 1 : -1;
+    if (dist <= v) {
+      _catAt = n;
+      _catPath.removeAt(0);
+      if (_catPath.isEmpty) _catUntil = now + 4 + _catRng.nextDouble() * 8;
+    } else {
+      _catAt += d / dist * v;
+    }
+  }
+
+  /// 탁구 짝 둘이 모두 도착해 있으면 공 자리(바닥 칸 x · y 와 높이 z), 아니면 null(원본 office.js:1478-1496).
+  ({double x, double y, double z})? pingPongBall(double now) {
+    final pp = [for (var i = 0; i < scene.pois.length; i++) if (scene.pois[i].pair == 'pp') i];
+    if (pp.length < 2) return null;
+    final players = pp.where((i) {
+      final k = _poiTaken[i];
+      final p = k == null ? null : _people[k];
+      return p != null && p.arrivedAtPoi && p.path.isEmpty;
+    });
+    if (players.length < 2) return null;
+    final xs = [for (final i in pp) scene.pois[i].at.dx]..sort();
+    final x0 = xs.first + 0.35, x1 = xs.last - 0.35, y = scene.pois[pp.first].at.dy;
+    final k = (now * 1000 / 900) % 2;
+    final f = k < 1 ? k : 2 - k;
+    return (x: x0 + 0.3 + f * (x1 - x0 - 0.6), y: y, z: 0.8 + (math.sin(f * math.pi * 2)).abs() * 0.45);
+  }
+
+  /// 시험용: [key] 사람을 [poi] 쉬는 곳에 도착한 채로 둔다.
+  void debugPlaceAtPoi(String key, int poi, double now) {
+    final p = _people[key];
+    if (p == null) return;
+    _release(p);
+    p.mode = ActorMode.wander;
+    p.poi = poi;
+    _poiTaken[poi] = key;
+    p.pos = scene.pois[poi].at;
+    p.path = [];
+    p.arrivedAtPoi = true;
+    p.stay = 60;
+    p.until = now + 60;
+  }
+
   /// 명단이 바뀔 때 부른다. 새 사람은 문에서, 빠진 사람은 문으로 걷는다. 첫 명단은 제자리에 둔다.
   void update(OfficeSnapshot snap, SeatAssignment seats, double now) {
     _offDuty = snap.offDuty + seats.overflow.length;
@@ -287,6 +361,7 @@ class OfficeStage {
       final p = _people.remove(k);
       if (p != null) _release(p);
     }
+    _moveCat(dt, now);
   }
 
   /// 시계가 멈춰 있을 때(움직임 줄이기 · 연출 일시정지) 부른다. 걷던 사람은 바로 도착하고, 쉬는 사람은 쉬는 곳에 놓이고,

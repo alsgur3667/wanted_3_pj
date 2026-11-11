@@ -356,7 +356,15 @@ class OfficeRoomPainter extends CustomPainter {
     _rightWall(canvas);
     _leftWall(canvas);
     final actors = stage?.actors;
-    final order = actors == null ? paintOrder : depthSorted<Depthed>([...scene.props, for (final a in actors) MovingCharacter(a)]);
+    final cat = stage?.cat;
+    final order = actors == null
+        ? paintOrder
+        : depthSorted<Depthed>([
+            // 연출 상태로 그릴 때 고양이는 멈춘 소품 대신 돌아다니는 동물로 그린다(11/11)
+            ...scene.props.where((p) => p.kind != 'cat'),
+            for (final a in actors) MovingCharacter(a),
+            if (cat != null) MovingCat(cat.at, cat.face, cat.moving),
+          ]);
     final busy = actors == null ? _busy : actors.where((a) => a.desk != null || a.stand != null).length;
     final working = actors == null
         ? _workingDesks
@@ -367,6 +375,8 @@ class OfficeRoomPainter extends CustomPainter {
     for (final p in order) {
       if (p is MovingCharacter) {
         drawActor(canvas, p.actor, palette, t);
+      } else if (p is MovingCat) {
+        drawCatAt(canvas, p, palette, t);
       } else if (p is OfficeProp) {
         drawProp(canvas, p, palette, t: t, busy: busy, working: p.kind == 'deskPod' && working.contains('${p.x},${p.y}'));
       } else if (p is SeatedCharacter) {
@@ -376,6 +386,8 @@ class OfficeRoomPainter extends CustomPainter {
         paintStandingCharacter(canvas, p.spot, p.appearance, palette, status: p.status, t: t, phase: p.phase);
       }
     }
+    final ball = stage?.pingPongBall(t);
+    if (ball != null) drawPingPongBall(canvas, ball);
     onLayer?.call('furniture');
     canvas.restore();
     if (stage != null && stage!.offDuty > 0) {
