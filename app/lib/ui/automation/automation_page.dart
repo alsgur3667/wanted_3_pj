@@ -10,7 +10,7 @@ import '../office/office_layout_select.dart';
 import '../office/office_page.dart';
 import 'direction_bar.dart';
 import 'direction_start.dart';
-import 'assign_dialog.dart';
+import 'assign_view.dart';
 import 'header.dart';
 import 'home_view.dart';
 import 'history_view.dart';
@@ -50,6 +50,7 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
   String _tab = 'home';
   String? _historyRun;     // 기록 탭에서 고른 실행의 끝난 뒤 화면
   String? _report;         // 보고서를 연 실행
+  bool _assigning = false;  // «이슈 맡기기» 화면을 열었다(11/11)
   String? _judge;          // 판단 화면을 연 작업(11/09)
 
   @override
@@ -73,6 +74,7 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
     final hadJob = _job != null;
     _job = null;     // 바로 뒤에 build 가 돈다. 빌드 중에 알림을 보내지 않도록 컨트롤러 정리는 다음 틱에 한다
     _report = null;
+    _assigning = false;
     _historyRun = null;
     _judge = null;
     _tab = 'home';     // 왼쪽 메뉴를 다시 누르면 홈으로(11/11)
@@ -158,6 +160,9 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
         if (judge != null) {
           return JudgeView(ctrl: ctrl, jobId: judge, onBack: () => setState(() => _judge = null), backLabel: '돌아가기');
         }
+        if (_assigning) {
+          return AssignView(ctrl: ctrl, onClose: () => setState(() => _assigning = false));
+        }
         final report = _report;
         if (report != null) {
           return ReportView(
@@ -217,7 +222,7 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
                   }),
                   onJudge: (job) => setState(() => _judge = job),
                   onProgress: () => _pickTab('progress'),
-                  onAssign: () => unawaited(AssignDialog.open(context, ctrl)),
+                  onAssign: () => setState(() => _assigning = true), // 11/11: 대화상자 대신 본문 미리보기가 있는 전체 화면
                   onNewDirection: () => unawaited(DirectionStart.open(context, ctrl)),
                 ),
               ),

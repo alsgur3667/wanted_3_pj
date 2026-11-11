@@ -173,6 +173,10 @@ class HostClient {
       ((await _json(_http.get(_u('/automation/issues', {'repo': repo}), headers: _headers).timeout(readTimeout))) as List)
           .cast<Map<String, dynamic>>();
 
+  /// 이슈 하나의 본문 미리보기(11/11)
+  Future<Map<String, dynamic>> automationIssue(String repo, int number) async =>
+      await _json(_http.get(_u('/automation/issues/$number', {'repo': repo}), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+
   Future<Map<String, dynamic>> createIssue(String repo, String title, String body) =>
       _post('/automation/issues', {'repo': repo, 'title': title, 'body': body});
 

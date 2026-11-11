@@ -240,6 +240,7 @@ class AutomationController extends ChangeNotifier {
 
   // 이슈 맡기기 · 대기열(11/11)
   Future<List<Map<String, dynamic>>> issuesOf(String repo) => client.automationIssues(repo);
+  Future<Map<String, dynamic>> issuePreview(String repo, int number) => client.automationIssue(repo, number);
 
   Future<Map<String, dynamic>> createIssue(String repo, String title, String body) => client.createIssue(repo, title, body);
 

@@ -55,6 +55,8 @@ class FakeAutomation {
   // 자동화 홈 · 이슈 맡기기(11/11)
   Map<String, dynamic> homeData = {'todo': [], 'running': [], 'queue': [], 'recent': []};
   List<Map<String, dynamic>> issueRows = [];
+  /// 이슈 미리보기 답(issues/<번호>). 없으면 502(11/11)
+  final Map<int, Map<String, dynamic>> issuePreviews = {};
   Map<String, dynamic> options = {
     'repos': [
       {'path': 'C:/repo', 'slug': 'me/repo'},
@@ -118,6 +120,11 @@ class FakeAutomation {
     if (path == '/automation/home') return _reply(homeData);
     if (path == '/automation/options') return _reply(options);
     if (path == '/automation/issues' && r.method == 'GET') return _reply(issueRows);
+    if (path.startsWith('/automation/issues/') && r.method == 'GET') {
+      final n = int.parse(path.substring('/automation/issues/'.length));
+      final got = issuePreviews[n];
+      return got == null ? _reply({'detail': 'no issue $n'}, 502) : _reply(got);
+    }
     if ((path == '/automation/issues' || path == '/automation/assign') && r.method == 'POST') {
       posted.add({'path': path, 'body': jsonDecode(r.body)});
       if (postStatus != 200) return _reply({'detail': postDetail}, postStatus);

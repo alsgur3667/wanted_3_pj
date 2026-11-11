@@ -202,12 +202,17 @@ void main() {
       expect(find.byKey(const Key('review-view')), findsOneWidget);
     });
 
-    testWidgets('홈의 이슈 맡기기를 누르면 맡기기 창이 열린다', (tester) async {
+    testWidgets('홈의 이슈 맡기기를 누르면 맡기기 화면이 열리고, 뒤로 가면 홈이다', (tester) async {
       await pump(tester, world(), tab: 'home');
       await tester.tap(find.byKey(const Key('assign-open')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.byKey(const Key('assign-dialog')), findsOneWidget);
+      expect(find.byKey(const Key('assign-view')), findsOneWidget, reason: '11/11: 대화상자 대신 전체 화면');
+      expect(find.byType(Dialog), findsNothing);
+      await tester.tap(find.text('자동화 홈으로 돌아가기'));
+      await tester.pump();
+      expect(find.byKey(const Key('assign-view')), findsNothing);
+      expect(find.byKey(const Key('assign-open')), findsOneWidget);
     });
 
     testWidgets('왼쪽 메뉴를 다시 누르면 홈으로 돌아간다', (tester) async {

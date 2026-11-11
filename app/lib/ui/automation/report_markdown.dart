@@ -9,9 +9,12 @@ import 'marks.dart';
 /// 보고서 md 를 원문 기호 없이 그린다: 맨 앞 머리 + «## » 절마다 패널, 표 · 목록 · 글자 링크.
 /// 실행 보고서 화면과 사무실 «일일 보고» 가 같이 쓴다(11/11).
 class ReportMarkdown extends StatelessWidget {
-  const ReportMarkdown(this.text, {super.key});
+  const ReportMarkdown(this.text, {super.key, this.panels = true});
 
   final String text;
+
+  /// 거짓이면 «## » 절을 패널로 나누지 않고 한 덩어리로 그린다(이슈 본문 미리보기)
+  final bool panels;
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +41,7 @@ class ReportMarkdown extends StatelessWidget {
             if (href != null) unawaited(openGithub(href));
           },
         );
+    if (!panels) return markdown(text);
     final parts = splitSections(text);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (parts.head.trim().isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 4), child: markdown(parts.head)),
