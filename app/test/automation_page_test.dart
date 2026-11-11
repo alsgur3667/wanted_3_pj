@@ -202,6 +202,14 @@ void main() {
       expect(find.byKey(const Key('review-view')), findsOneWidget);
     });
 
+    testWidgets('홈의 이슈 맡기기를 누르면 맡기기 창이 열린다', (tester) async {
+      await pump(tester, world(), tab: 'home');
+      await tester.tap(find.byKey(const Key('assign-open')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const Key('assign-dialog')), findsOneWidget);
+    });
+
     testWidgets('왼쪽 메뉴를 다시 누르면 홈으로 돌아간다', (tester) async {
       final f = world();
       final c = AutomationController(f.client);

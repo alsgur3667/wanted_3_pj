@@ -55,6 +55,15 @@ class FakeAutomation {
   // 자동화 홈 · 이슈 맡기기(11/11)
   Map<String, dynamic> homeData = {'todo': [], 'running': [], 'queue': [], 'recent': []};
   List<Map<String, dynamic>> issueRows = [];
+  Map<String, dynamic> options = {
+    'repos': [
+      {'path': 'C:/repo', 'slug': 'me/repo'},
+    ],
+    'bundles': {
+      '권장': {'designer': 'opus', 'worker': 'sonnet'},
+      '아끼기': {'designer': 'sonnet', 'worker': 'haiku'},
+    },
+  };
 
   late final client = HostClient(client: MockClient(_handle), readTimeout: readTimeout);
 
@@ -107,6 +116,7 @@ class FakeAutomation {
       return found == null ? _reply({'detail': 'PR 상태를 읽지 못했다'}, path.endsWith('/pr') ? 502 : 404) : _reply(found);
     }
     if (path == '/automation/home') return _reply(homeData);
+    if (path == '/automation/options') return _reply(options);
     if (path == '/automation/issues' && r.method == 'GET') return _reply(issueRows);
     if ((path == '/automation/issues' || path == '/automation/assign') && r.method == 'POST') {
       posted.add({'path': path, 'body': jsonDecode(r.body)});

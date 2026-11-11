@@ -10,6 +10,7 @@ import '../office/office_layout_select.dart';
 import '../office/office_page.dart';
 import 'direction_bar.dart';
 import 'direction_start.dart';
+import 'assign_dialog.dart';
 import 'header.dart';
 import 'home_view.dart';
 import 'history_view.dart';
@@ -215,7 +216,7 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
                   }),
                   onJudge: (job) => setState(() => _judge = job),
                   onProgress: () => _pickTab('progress'),
-                  onAssign: () {},
+                  onAssign: () => unawaited(AssignDialog.open(context, ctrl)),
                   onNewDirection: () => unawaited(DirectionStart.open(context, ctrl)),
                 ),
               ),
