@@ -95,7 +95,9 @@ void main() {
     issues = [for (var n = 1; n <= 4; n++) issue(n, 'running', 'work')];
     final ctrl = await boot(tester);
     final p = painter(tester);
-    expect(p.drawnSessionKeys.toSet(), {for (var n = 1; n <= 4; n++) 'job-$n:work'});
+    // 11/11 상주 직원: 번호가 가장 작은 #1 은 작업자 직원(staff:worker), 나머지는 지원 인원
+    expect(p.drawnSessionKeys.toSet().where((k) => k == 'staff:worker' || k.startsWith('job-')).toSet(),
+        {'staff:worker', for (var n = 2; n <= 4; n++) 'job-$n:work'});
     expect(p.standTags, isEmpty);
     expect(p.occupants.length, 4);
     await tester.pumpWidget(const SizedBox());

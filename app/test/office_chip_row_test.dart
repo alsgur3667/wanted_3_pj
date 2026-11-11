@@ -72,7 +72,9 @@ int _chips(WidgetTester t) => find
     .descendant(
       of: find.byKey(const Key('office-chip-row')),
       matching: find.byWidgetPredicate(
-        (w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('office-chip-job-'),
+        // 11/11: 역할의 첫 사람은 상주 직원 키(staff:역할)로 칩이 생긴다
+        (w) => w.key is ValueKey<String> &&
+            ((w.key as ValueKey<String>).value.startsWith('office-chip-job-') || (w.key as ValueKey<String>).value.startsWith('office-chip-staff:')),
       ),
     )
     .evaluate()

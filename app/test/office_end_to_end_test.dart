@@ -155,12 +155,14 @@ void main() {
         reason: '캐릭터 수는 지금 실행 세션 수(4)');
     final roles = {11: OfficeRole.designer, 12: OfficeRole.worker, 13: OfficeRole.worker, 14: OfficeRole.reviewer};
     final tagTexts = [...p.tags.values, ...p.standTags.values].map((t) => t.text).toList();
+    // 11/11 상주 직원: 역할의 첫 이슈(번호가 가장 작은 것)는 그 역할 직원 칩(staff:역할), 나머지는 세션 칩
+    const chipOf = {11: 'staff:designer', 12: 'staff:worker', 13: '세션-13', 14: 'staff:reviewer'};
     for (final n in _current) {
       final name = actorName(roles[n]!, n);
       expect(tagTexts.any((t) => t.contains(name)), isTrue, reason: '이름표에 $name');
-      expect(find.byKey(Key('office-chip-세션-$n')), findsOneWidget, reason: '칩 $n');
+      expect(find.byKey(Key('office-chip-${chipOf[n]}')), findsOneWidget, reason: '칩 $n');
       expect(
-        find.descendant(of: find.byKey(Key('office-chip-세션-$n')), matching: find.textContaining(name)),
+        find.descendant(of: find.byKey(Key('office-chip-${chipOf[n]}')), matching: find.textContaining(name)),
         findsOneWidget,
         reason: '칩에 같은 이름 $name',
       );

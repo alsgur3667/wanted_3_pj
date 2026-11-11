@@ -82,7 +82,7 @@ void main() {
     final h = tester.ensureSemantics();
     await _pump(tester, const Size(1400, 900), 'a');
     final finder = find.bySemanticsLabel(_actorLabel);
-    expect(finder.evaluate().length, 6, reason: '캐릭터 수만큼 라벨(일하는 5 + 끝난 #1 이 쉬는 사람 1, 11/11)');
+    expect(finder.evaluate().length, 8, reason: '캐릭터 수만큼 라벨(일하는 5 + 일이 없는 직원 3 — 인수 시험 · 품질 확인 · 판정자, 11/11 상주 직원)');
     final labels = <String>{};
     final rects = <Rect>[];
     for (final e in finder.evaluate()) {
@@ -90,7 +90,7 @@ void main() {
       labels.add(n.label);
       rects.add(tester.getRect(find.byElementPredicate((x) => x == e)));
     }
-    expect(labels.length, 6, reason: '라벨이 서로 달라야 한다');
+    expect(labels.length, 8, reason: '라벨이 서로 달라야 한다');
     for (var i = 0; i < rects.length; i++) {
       for (var j = i + 1; j < rects.length; j++) {
         final o = rects[i].intersect(rects[j]);

@@ -180,8 +180,8 @@ class IdleSeat {
   final Seat seat;
 }
 
-/// 사무실에 남아 돌아다니는 쉬는 사람 수의 상한(원본 office.js:14 MAX_WANDERERS).
-const maxWanderers = 7;
+/// 역할마다 늘 있는 직원의 세션 키(11/11 상주 직원). 겉모습이 이 키에서 나오므로 앱을 다시 열어도 같은 사람이다.
+String staffKey(OfficeRole r) => 'staff:${r.name}';
 
 class OfficeSnapshot {
   const OfficeSnapshot(
@@ -195,11 +195,11 @@ class OfficeSnapshot {
   });
   final Map<OfficeRole, List<Seat>> seats;
 
-  /// 지금 실행(끝났으면 마지막 실행)에서 끝난 이슈(합침 · 건너뜀)의 작업자. 최근에 끝난 순, 최대 [maxWanderers].
-  /// 숫자(counts)에는 세지 않는다. 포기한 작업은 «확인 대기» 로 책상에 남는다.
+  /// 일이 없는 역할의 직원(키 [staffKey]). 역할 순서. 그 역할이 지금 실행에서 마지막으로 맡은 이슈를 seat 에 담는다(없으면 번호 null).
+  /// 숫자(counts)에는 세지 않는다.
   final List<IdleSeat> idle;
 
-  /// [maxWanderers] 를 넘어 화면 밖에서 쉬는 사람 수.
+  /// 화면 밖에서 쉬는 사람 수. 직원은 늘 일곱이라 0 이다(지원 인원 넘침은 연출 상태가 센다).
   final int offDuty;
   final OfficeCounts counts;
   final List<BlockedIssue> blockedIssues;
@@ -228,7 +228,7 @@ class OfficeSnapshot {
     List<Map<String, dynamic>> directions,
   ) {
     final seats = _empty();
-    if (run == null) return OfficeSnapshot(seats, const OfficeCounts());
+    if (run == null) return _withStaff(seats, const OfficeCounts(), const [], directions);
     final issues = (run['issues'] as List? ?? const [])
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
@@ -247,8 +247,7 @@ class OfficeSnapshot {
       done: count((e) => e['state'] == 'done'),
       total: issues.length,
     );
-    final (idle, offDuty) = _idleOf(issues);
-    if (!alive) return OfficeSnapshot(seats, counts, idle: idle, offDuty: offDuty);
+    if (!alive) return _withStaff(seats, counts, issues, directions);
 
     int num0(Map<String, dynamic> e) => (e['number'] as int?) ?? 1 << 30;
     final blockedIssues = [
@@ -308,8 +307,23 @@ class OfficeSnapshot {
         observedAt: _observedAtOf(e),
       ));
     }
+    return _withStaff(seats, counts, issues, directions, blockedIssues: blockedIssues, roleActivity: activity, roleLead: lead);
+  }
+
+  /// 역할마다 첫 사람(번호가 가장 작은 이슈)을 그 역할 직원([staffKey])으로 하고, 일이 없는 역할의 직원은 쉬는 사람으로 둔다(11/11).
+  /// 같은 역할의 나머지는 지원 인원(지금 키 그대로)이다. 총괄은 방향이 살아 있고 결정을 기다리지 않으면 일한다.
+  static OfficeSnapshot _withStaff(
+    Map<OfficeRole, List<Seat>> seats,
+    OfficeCounts counts,
+    List<Map<String, dynamic>> issues,
+    List<Map<String, dynamic>> directions, {
+    List<BlockedIssue> blockedIssues = const [],
+    Map<OfficeRole, String> roleActivity = _idleActivity,
+    Map<OfficeRole, int?> roleLead = const {},
+  }) {
     for (final d in directions) {
-      if (d['alive'] != 'dead' && d['waiting'] == null) {
+      // 실행기가 살아 있거나(계획 · 점검) 사람 결정을 기다리면 총괄은 책상에 있다
+      if (d['alive'] != 'dead' || d['waiting'] != null) {
         seats[OfficeRole.chief]!.add(Seat(
           title: (d['text'] ?? '').toString(),
           status: SeatStatus.working,
@@ -317,34 +331,54 @@ class OfficeSnapshot {
         ));
       }
     }
+    int num0(Seat s) => s.number ?? 1 << 30;
+    for (final r in OfficeRole.values) {
+      final list = seats[r]!;
+      if (list.isEmpty) continue;
+      list.sort((a, b) => num0(a).compareTo(num0(b)));
+      final f = list.first;
+      list[0] = Seat(
+        job: f.job,
+        number: f.number,
+        title: f.title,
+        status: f.status,
+        now: f.now,
+        sessionKey: staffKey(r),
+        sessionId: f.sessionId,
+        observedAt: f.observedAt,
+      );
+    }
+    final last = _lastIssueByRole(issues);
+    final idle = [
+      for (final r in OfficeRole.values)
+        if (seats[r]!.isEmpty)
+          IdleSeat(
+            r,
+            Seat(
+              job: last[r]?['job'] as String?,
+              number: last[r]?['number'] as int?,
+              title: (last[r]?['title'] ?? '').toString(),
+              status: SeatStatus.idle,
+              sessionKey: staffKey(r),
+              observedAt: last[r]?['ended_at']?.toString(),
+            ),
+          ),
+    ];
     return OfficeSnapshot(seats, counts,
-        blockedIssues: blockedIssues, roleActivity: activity, roleLead: lead, idle: idle, offDuty: offDuty);
+        blockedIssues: blockedIssues, roleActivity: roleActivity, roleLead: roleLead, idle: idle);
   }
 
-  static (List<IdleSeat>, int) _idleOf(List<Map<String, dynamic>> issues) {
-    final done = issues.where((e) => e['state'] == 'done' || e['state'] == 'skipped').toList()
-      ..sort((a, b) {
-        final c = (b['ended_at'] ?? '').toString().compareTo((a['ended_at'] ?? '').toString());
-        return c != 0 ? c : ((b['number'] as int?) ?? 0).compareTo((a['number'] as int?) ?? 0);
-      });
-    final shown = [
-      for (final e in done.take(maxWanderers))
-        () {
-          final steps = (e['done_steps'] as List?) ?? const [];
-          final step = _stepOf(e) ?? (steps.isEmpty ? null : steps.last.toString());
-          return IdleSeat(
-            roleOfStep(step),
-            Seat(
-              job: e['job'] as String?,
-              number: e['number'] as int?,
-              title: (e['title'] ?? '').toString(),
-              status: SeatStatus.idle,
-              sessionKey: _sessionKeyOf(e, step),
-              observedAt: (e['ended_at'] ?? '').toString(),
-            ),
-          );
-        }(),
-    ];
-    return (shown, done.length - shown.length);
+  /// 역할마다 그 단계를 거친 이슈 중 가장 늦게 끝난 것(ended_at, 없으면 번호).
+  static Map<OfficeRole, Map<String, dynamic>> _lastIssueByRole(List<Map<String, dynamic>> issues) {
+    String order(Map<String, dynamic> e) => '${e['ended_at'] ?? ''}#${((e['number'] as int?) ?? 0).toString().padLeft(9, '0')}';
+    final out = <OfficeRole, Map<String, dynamic>>{};
+    for (final e in issues) {
+      final steps = [...((e['done_steps'] as List?) ?? const []).map((x) => x.toString()), ?_stepOf(e)];
+      for (final r in {for (final st in steps) roleOfStep(st)}) {
+        final cur = out[r];
+        if (cur == null || order(e).compareTo(order(cur)) > 0) out[r] = e;
+      }
+    }
+    return out;
   }
 }

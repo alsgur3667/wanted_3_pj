@@ -155,9 +155,14 @@ void main() {
     }
   });
 
-  test('세션 키: id 우선, 없으면 job:step', () {
-    String keyOf(Map<String, dynamic> i) =>
-        snap([i]).seats.values.expand((l) => l).single.sessionKey;
+  test('세션 키: id 우선, 없으면 job:step(역할의 첫 사람은 상주 직원 키, 11/11)', () {
+    // 같은 역할에 번호가 더 작은 이슈를 하나 두면 시험하는 이슈는 지원 인원이라 자기 세션 키를 그대로 쓴다
+    String keyOf(Map<String, dynamic> i) {
+      final step = (i['current'] as Map)['step'] as String;
+      final list = snap([issue(0, 'running', step: step), i]).seats.values.expand((l) => l).toList();
+      expect(list.first.sessionKey, startsWith('staff:'));
+      return list[1].sessionKey;
+    }
     expect(
         keyOf(issue(1, 'running', step: 'work', extra: {'session_id': 'abc'})),
         'abc');
