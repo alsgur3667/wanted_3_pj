@@ -17,6 +17,17 @@ Map<String, dynamic> issue(int n, String state,
 
 void main() {
   group('상주 직원(11/11)', idleTests);
+  test('일곱 직원의 겉모습은 서로 다르다', () {
+    expect({for (final r in OfficeRole.values) appearanceOf(staffKey(r))}, hasLength(7));
+  });
+  test('지원 인원의 겉모습은 어느 직원과도 같지 않다(설계 §4)', () {
+    final staff = {for (final r in OfficeRole.values) appearanceOf(staffKey(r))};
+    for (var n = 1; n <= 400; n++) {
+      for (final step in ['design', 'acceptance', 'implement', 'test', 'review', 'look', 'qa', 'judge', 'work']) {
+        expect(staff, isNot(contains(appearanceOf('job-$n:$step'))), reason: 'job-$n:$step');
+      }
+    }
+  });
   final run = {
     'alive': true,
     'issues': [

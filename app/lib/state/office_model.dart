@@ -94,13 +94,28 @@ const int kHairVariants = 4;
 const int kOutfitVariants = 6;
 
 /// 세션 키로 정한 겉모습 번호. 0 <= 값 < 몸 × 머리 × 옷. 32비트 FNV-1a.
+/// 직원(staff:역할)이 아닌 사람은 일곱 직원의 겉모습을 건너뛴다. 지원 인원이 직원과 똑같아 보이지 않게(11/11 상주 직원 설계 §4).
 int appearanceOf(String sessionKey) {
+  const total = kBodyVariants * kHairVariants * kOutfitVariants;
+  var a = _fnv(sessionKey) % total;
+  if (sessionKey.startsWith('staff:')) return a;
+  while (_staffLooks.contains(a)) {
+    a = (a + 1) % total;
+  }
+  return a;
+}
+
+int _fnv(String s) {
   var h = 0x811C9DC5;
-  for (final b in utf8.encode(sessionKey)) {
+  for (final b in utf8.encode(s)) {
     h = ((h ^ b) * 0x01000193) & 0xFFFFFFFF;
   }
-  return h % (kBodyVariants * kHairVariants * kOutfitVariants);
+  return h;
 }
+
+final Set<int> _staffLooks = {
+  for (final r in OfficeRole.values) _fnv(staffKey(r)) % (kBodyVariants * kHairVariants * kOutfitVariants),
+};
 
 class OfficeCounts {
   const OfficeCounts({
