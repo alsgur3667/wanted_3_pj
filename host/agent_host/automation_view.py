@@ -111,20 +111,17 @@ def counts_of(issues: list[dict]) -> dict:
 
 
 def summary(home: Path) -> dict:
-    """사이드바 · 홈 카드. «확인할 이슈»는 최근 실행의 포기 · 막힘 · 건너뜀이다."""
+    """사이드바 · 홈 카드. «확인» 은 홈의 «내가 할 일» 이 있을 때만 켠다(11/11 설계 2-2). 막힘 · 건너뜀은 끝난 뒤 화면에서 본다."""
+    from agent_host.automation_home import todo_of     # 홈이 이 모듈을 읽으므로 쓸 때 읽는다
     base = reading.summary(home)
     counts = {"merged": 0, "gave_up": 0, "blocked": 0, "skipped": 0}
-    waiting, review = 0, False
+    waiting = 0
     latest = base.get("latest")
     shown = run_view(home, latest) if latest else None
     if shown:
         counts = counts_of(shown["issues"])
         waiting = sum(i["state"] in MINE for i in shown["issues"])
-        target = review_target(home, latest)
-        seen = (target or {}).get("seen") or {}
-        pending = bool(target and target["pr"] and not target["merge"] and seen.get("state") not in SETTLED)
-        review = not shown["alive"] and (waiting > 0 or pending)
-    return {**base, "waiting": waiting, "counts": counts, "review": review}
+    return {**base, "waiting": waiting, "counts": counts, "review": bool(todo_of(home))}
 
 
 # ---------- 끝난 뒤 ----------

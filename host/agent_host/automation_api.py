@@ -16,6 +16,7 @@ from starlette.concurrency import run_in_threadpool
 
 from agent_host import automation_actions as actions
 from agent_host import automation_assign as assign
+from agent_host import automation_home
 from agent_host import automation_directions as directions
 from agent_host import automation_view as view
 from agent_host.jobs import queue_launcher, reading
@@ -90,6 +91,20 @@ def create_automation_router(home: Callable[[], Path], store, launch=None, alive
     @router.get("/summary")
     async def summary():
         return await run_in_threadpool(view.summary, home())
+
+    def pr_state(url: str) -> str | None:
+        return gh.pr_view(url).get("state")
+
+    def read_home() -> dict:
+        try:     # 홈을 읽을 때 죽은 대기열 실행기를 다시 띄운다(11/11 설계 2-4)
+            queue_launcher.revive_all(home(), spawn_queue)
+        except OSError:
+            pass
+        return automation_home.home_view(home(), pr_state)
+
+    @router.get("/home")
+    async def get_home():
+        return await run_in_threadpool(read_home)
 
     @router.get("/runs")
     async def runs(limit: int = 20):
