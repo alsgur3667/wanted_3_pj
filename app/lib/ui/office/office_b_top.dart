@@ -32,8 +32,6 @@ class OfficeBTitle extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 ctrl.directionTitle ?? '자동화 사무실',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 26,
                   fontWeight: FontWeight.w800,

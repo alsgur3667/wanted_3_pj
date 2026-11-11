@@ -490,7 +490,6 @@ class _SidebarState extends State<_Sidebar> {
                       Flexible(
                         child: Text(
                           p['name'] as String,
-                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w800,
@@ -667,8 +666,6 @@ class _ModelMini extends StatelessWidget {
             Text(
               model?['name'] as String? ??
                   (ctrl.checkingStatus ? '확인 중…' : '모델 없음'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
@@ -746,8 +743,6 @@ class _SidebarTile extends StatelessWidget {
                 Expanded(
                   child: Text(
                     title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 14,
                       color: muted ? c.muted : c.text,
@@ -783,8 +778,6 @@ class _MemberTile extends StatelessWidget {
           Flexible(
             child: Text(
               member['name'] as String,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 14, color: c.text),
             ),
           ),

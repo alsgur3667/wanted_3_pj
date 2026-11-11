@@ -429,7 +429,7 @@ class _IssueLine extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
       child: LayoutBuilder(builder: (context, size) {
         final titleText = Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: c.text));
-        final metaText = Text(meta, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: softText(context)));
+        final metaText = Text(meta, style: TextStyle(fontSize: 13, color: softText(context)));
         if (size.maxWidth < 640) {
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [if (leading != null) ...[leading!, const SizedBox(width: 10)], Expanded(child: titleText)]),

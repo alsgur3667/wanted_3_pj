@@ -296,7 +296,7 @@ class _Stat extends StatelessWidget {
         children: [
           Text(label, style: TextStyle(fontSize: 12, color: softText(context))),
           const SizedBox(height: 2),
-          Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800, color: c.text)),
+          Text(value, style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800, color: c.text)),
         ],
       ),
     );
@@ -363,7 +363,7 @@ class _Roles extends StatelessWidget {
         );
     Text head(String s) => Text(s, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: softText(context)));
     Text cell(String s, {Color? color, bool bold = false}) =>
-        Text(s, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: color ?? c.text, fontWeight: bold ? FontWeight.w700 : FontWeight.w400));
+        Text(s, style: TextStyle(fontSize: 13, color: color ?? c.text, fontWeight: bold ? FontWeight.w700 : FontWeight.w400));
     // 시안 순서: 역할(구현 · 인수 시험 · 리뷰 · 판정 · 설계 · 화면 대조)마다 모델 이름 순
     const order = ['implement', 'acceptance', 'review', 'arbitrate', 'design', 'look'];
     int rank(Map<String, dynamic> r) {
@@ -476,7 +476,7 @@ class _RunsTable extends StatelessWidget {
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(r['result'] as String? ?? '', style: TextStyle(fontSize: 13, color: bad ? Tone.bad(context).fg : c.text)),
           if (direction && (r['text'] as String? ?? '').isNotEmpty)
-            Text(r['text'] as String, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: softText(context))),
+            Text(r['text'] as String, style: TextStyle(fontSize: 12, color: softText(context))),
         ]),
       ],
       last: i == rows.length - 1,

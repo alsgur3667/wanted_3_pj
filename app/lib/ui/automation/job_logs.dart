@@ -175,7 +175,7 @@ class _ProblemLogsState extends State<ProblemLogs> {
         content: SizedBox(
           width: 480,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('${problem['summary'] ?? ''}', maxLines: 4, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: softText(context))),
+            Text('${problem['summary'] ?? ''}', style: TextStyle(fontSize: 13, color: softText(context))),
             const SizedBox(height: 10),
             TextField(
               key: const Key('misjudge-note'),
@@ -260,7 +260,7 @@ class _ProblemTable extends StatelessWidget {
                         Text(problemWord(kind), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.text)),
                         Text('${r['attempt'] ?? 0}', style: TextStyle(fontSize: 13, color: c.text)),
                         // 지적과 판정 글은 줄이지 않는다. 고른 줄만 다 펼치고, 나머지는 두 줄로 보인다
-                        Text(summary, maxLines: i == picked ? null : 2, overflow: i == picked ? null : TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.text)),
+                        Text(summary, style: TextStyle(fontSize: 13, color: c.text)),
                         Text('${(r['handled'] as String? ?? '').isEmpty ? '—' : r['handled']}', style: TextStyle(fontSize: 13, color: c.text)),
                         if (marked)
                           Align(alignment: Alignment.centerLeft, child: Pill(text: '오판 표시함', tone: Tone.bad(context), round: false))
@@ -306,7 +306,7 @@ class _NearTools extends StatelessWidget {
         ]);
     Text head(String s) => Text(s, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: softText(context)));
     Text cell(String s, {bool code = false}) =>
-        Text(s, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: code ? 12.5 : 13, color: c.text, fontFamily: code ? mono : null, fontFamilyFallback: monoFallback));
+        Text(s, style: TextStyle(fontSize: code ? 12.5 : 13, color: c.text, fontFamily: code ? mono : null, fontFamilyFallback: monoFallback));
     return Container(
       decoration: glass(context, radius: 12),
       clipBehavior: Clip.antiAlias,

@@ -576,8 +576,6 @@ class _RunningCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             [if (current != null) stageLabel(current['step'] as String?), if (now.isNotEmpty) now].join(' · '),
-            maxLines: compact ? 2 : 1,
-            overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 13, color: c.text),
           ),
         ],
@@ -619,7 +617,7 @@ class _SmallCard extends StatelessWidget {
         children: [
           _Title(issue: issue),
           const SizedBox(height: 4),
-          Text(line, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: status == 'done' || status == null ? c.muted : c.danger)),
+          Text(line, style: TextStyle(fontSize: 12.5, color: status == 'done' || status == null ? c.muted : c.danger)),
         ],
       ),
     );

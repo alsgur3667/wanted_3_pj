@@ -139,7 +139,6 @@ class _ProjectTableState extends State<_ProjectTable> {
           child: Text(
             kind == 'none' ? '-' : (target.isEmpty ? '연결 대상 없음' : target),
             style: kind != 'none' && target.isEmpty ? TextStyle(fontSize: 13, color: c.danger) : muted,
-            overflow: TextOverflow.ellipsis,
           ),
         ),
         if (mine) ...[

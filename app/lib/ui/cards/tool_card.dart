@@ -52,7 +52,6 @@ class _ToolCardViewState extends State<ToolCardView> {
                       TextSpan(text: '  ·  ${card.tool}', style: TextStyle(color: c.muted, fontFamily: 'Consolas')),
                     ]),
                     style: TextStyle(fontSize: 13, color: c.text),
-                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 const SizedBox(width: 10),

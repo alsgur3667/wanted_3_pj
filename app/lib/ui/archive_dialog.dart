@@ -82,7 +82,7 @@ class _ArchiveDialogState extends State<ArchiveDialog> {
                     padding: const EdgeInsets.symmetric(vertical: 2),
                     child: Row(children: [
                       Expanded(
-                        child: Text(_title(conv), maxLines: 1, overflow: TextOverflow.ellipsis,
+                        child: Text(_title(conv),
                             style: TextStyle(fontSize: 14, color: c.text)),
                       ),
                       TextButton(

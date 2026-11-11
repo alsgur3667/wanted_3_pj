@@ -66,8 +66,6 @@ class StageBar extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     entry.value,
-                    maxLines: 1,
-                    overflow: TextOverflow.clip,
                     style: TextStyle(
                       fontSize: 11.5,
                       color: entry.key == now ? c.accent : c.muted,

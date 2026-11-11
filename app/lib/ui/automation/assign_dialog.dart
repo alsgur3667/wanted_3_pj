@@ -166,8 +166,9 @@ class _AssignDialogState extends State<AssignDialog> {
               DropdownButton<String>(
                 key: const Key('assign-repo'),
                 isExpanded: true,
+                itemHeight: null, // 긴 경로는 «...» 대신 줄을 바꾼다(11/11)
                 value: _repo,
-                items: [for (final r in _repos) DropdownMenuItem(value: r['path'] as String, child: Text('${r['slug']}  ·  ${r['path']}', overflow: TextOverflow.ellipsis))],
+                items: [for (final r in _repos) DropdownMenuItem(value: r['path'] as String, child: Text('${r['slug']}  ·  ${r['path']}'))],
                 onChanged: (v) {
                   setState(() {
                     _repo = v;
@@ -273,7 +274,7 @@ class _AssignDialogState extends State<AssignDialog> {
         child: Row(children: [
           Checkbox(value: on, onChanged: locked ? null : (_) => toggle()),
           SizedBox(width: 40, child: Text('#$n', style: TextStyle(color: c.muted, fontSize: 13))),
-          Expanded(child: Text('${i['title'] ?? ''}', style: TextStyle(fontSize: 14, color: locked ? c.muted : c.text), overflow: TextOverflow.ellipsis)),
+          Expanded(child: Text('${i['title'] ?? ''}', style: TextStyle(fontSize: 14, color: locked ? c.muted : c.text))),
           for (final t in _tags(i)) ...[const SizedBox(width: 6), _tag(context, t)],
         ]),
       ),

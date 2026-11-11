@@ -185,7 +185,6 @@ class _FilesViewState extends State<FilesView> {
                                 Expanded(
                                   child: Text(
                                     r,
-                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: 13.5,
                                       color: c.text,

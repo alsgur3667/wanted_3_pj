@@ -80,8 +80,6 @@ class OfficeActorCard extends StatelessWidget {
             const SizedBox(height: 14),
             Text(
               now,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 14, color: Colors.white),
             ),
             const SizedBox(height: 14),
@@ -130,8 +128,6 @@ class OfficeActorCard extends StatelessWidget {
         Expanded(
           child: Text(
             v,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 11.5, color: Colors.white),
           ),
         ),
