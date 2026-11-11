@@ -98,7 +98,8 @@ class OfficeStage {
   int get offDuty => _offDuty;
 
   // 고양이(원본 office.js:217 · 1432-1448). 걸을 수 있는 아무 곳으로 초당 1.2칸 걸어가 4~12초 쉰다.
-  late Offset _catAt = () {
+  // 시작 자리도 씨앗으로 고른다. 화면을 열 때마다 다른 곳에서 시작한다(11/11). 못 찾으면 장면의 고양이 소품 자리
+  late Offset _catAt = _catSpot() ?? () {
     final c = scene.props.where((p) => p.kind == 'cat').firstOrNull;
     return c == null ? Offset(scene.room.w - 3, scene.room.d - 2) : Offset(c.x, c.y);
   }();
@@ -110,16 +111,18 @@ class OfficeStage {
   /// 고양이 자리 · 얼굴 방향(1 오른쪽, -1 왼쪽) · 걷는 중인지.
   ({Offset at, int face, bool moving}) get cat => (at: _catAt, face: _catFace, moving: _catPath.isNotEmpty);
 
+  /// 고양이가 갈 수 있는 아무 칸의 가운데. 30번 안에 못 찾으면 null.
+  Offset? _catSpot() {
+    for (var tries = 0; tries < 30; tries++) {
+      final c = Offset(0.6 + _catRng.nextDouble() * (scene.room.w - 1.2), 1 + _catRng.nextDouble() * (scene.room.d - 1.6));
+      if (_map.walkable(cellOf(c))) return cellOf(c).center;
+    }
+    return null;
+  }
+
   void _moveCat(double dt, double now) {
     if (_catPath.isEmpty && now > _catUntil) {
-      Offset target = _catAt;
-      for (var tries = 0; tries < 30; tries++) {
-        final c = Offset(0.6 + _catRng.nextDouble() * (scene.room.w - 1.2), 1 + _catRng.nextDouble() * (scene.room.d - 1.6));
-        if (_map.walkable(cellOf(c))) {
-          target = cellOf(c).center;
-          break;
-        }
-      }
+      final target = _catSpot() ?? _catAt;
       final cells = _map.findPath(cellOf(_catAt), cellOf(target));
       _catPath = cells == null ? [] : [for (final c in cells.skip(1)) c.center];
       _catUntil = double.infinity;

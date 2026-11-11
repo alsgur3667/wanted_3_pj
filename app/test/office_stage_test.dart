@@ -155,6 +155,17 @@ void settleTests() {
 }
 
 void catAndBallTests() {
+  test('고양이는 씨앗마다 다른 곳, 걸을 수 있는 칸에서 시작한다(11/11)', () {
+    final map = OfficeWalkMap.fromScene(scene);
+    final starts = <String>{};
+    for (var seed = 0; seed < 30; seed++) {
+      final at = OfficeStage(scene, seed: seed).cat.at;
+      expect(map.walkable(cellOf(at)), isTrue, reason: 'seed $seed 시작 자리 $at');
+      starts.add('${at.dx.toStringAsFixed(1)},${at.dy.toStringAsFixed(1)}');
+    }
+    expect(starts.length, greaterThan(20), reason: '늘 같은 자리에서 시작하지 않는다');
+  });
+
   test('고양이는 쉴 때 늘 걸을 수 있는 곳에 있고, 멈췄다 다시 간다', () {
     final s = OfficeStage(scene, seed: 9);
     s.update(snap(), desks({}), 0);
