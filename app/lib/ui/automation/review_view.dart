@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../api/host_client.dart';
 import '../../state/automation_controller.dart';
@@ -614,7 +615,19 @@ class _ReportViewState extends State<ReportView> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(28, 18, 28, 8),
-          child: Align(alignment: Alignment.centerLeft, child: LinkText(widget.backLabel, onTap: widget.onBack)),
+          child: Row(children: [
+            LinkText(widget.backLabel, onTap: widget.onBack),
+            const Spacer(),
+            // 형태 그대로 가져갈 때는 md 원문을, 일부만 필요하면 끌어서 고른다(11/11 사용자 요청)
+            if (_text != null)
+              TextButton(
+                onPressed: () => Clipboard.setData(ClipboardData(text: [
+                  if (_chief != null && _chief!.trim().isNotEmpty) _chief!,
+                  _text!,
+                ].join('\n\n'))),
+                child: const Text('원문 복사'),
+              ),
+          ]),
         ),
         Expanded(
           child: _text == null && _error == null

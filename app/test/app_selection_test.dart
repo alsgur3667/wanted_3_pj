@@ -135,6 +135,27 @@ void main() {
     expect(copied, contains('합침'));
   });
 
+  testWidgets('실행 보고서 화면의 원문 복사는 md 원문을 복사한다', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String?;
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final client = HostClient(client: MockClient((req) async {
+      final body = req.url.path.endsWith('/report') ? {'text': report} : <String, dynamic>{};
+      return http.Response.bytes(utf8.encode(jsonEncode(body)), 200, headers: {'content-type': 'application/json'});
+    }));
+    await tester.pumpWidget(MaterialApp(
+      theme: buildTheme(Brightness.dark),
+      home: Scaffold(body: ReportView(ctrl: AutomationController(client), runId: 'r1', onBack: () {}, backLabel: '돌아가기')),
+    ));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.text('원문 복사'));
+    await tester.pump();
+    expect(copied, report);
+  });
+
   testWidgets('단추는 그대로 눌린다', (tester) async {
     await boot(tester);
     await tester.tap(find.text('열기'));
