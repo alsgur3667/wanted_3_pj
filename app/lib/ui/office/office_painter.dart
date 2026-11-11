@@ -117,6 +117,14 @@ class OfficeRoomPainter extends CustomPainter {
             status: standTags[e.key]?.status, phase: phaseOf(standKeys[e.key] ?? 's${e.key}')),
   ]);
 
+  /// 이름표마다 동작 박자(_tagEntries 와 같은 차례).
+  late final List<double> _tagPhases = [
+    for (final e in tags.entries)
+      if (e.key >= 0 && e.key < scene.desks.length) phaseOf(sessionKeys[e.key] ?? '${e.key}'),
+    for (final e in standTags.entries)
+      if (e.key >= 0 && e.key < scene.standSpots.length) phaseOf(standKeys[e.key] ?? 's${e.key}'),
+  ];
+
   late final List<OfficeNameTag> _tagEntries = [
     for (final e in tags.entries)
       if (e.key >= 0 && e.key < scene.desks.length) e.value,
@@ -154,7 +162,7 @@ class OfficeRoomPainter extends CustomPainter {
               standingCharacterRect(scene.standSpots[e.key])));
           t++;
         }
-        return layoutNameTags(inputs, scale: scale);
+        return layoutNameTags(inputs, scale: scale, dots: clock != null);
       });
 
   /// 장면 좌표 p 는 화면의 `translate + p * scale` 에 그려진다.
@@ -301,8 +309,10 @@ class OfficeRoomPainter extends CustomPainter {
       ..sort((a, b) => _tagDepths[a].compareTo(_tagDepths[b]));
     for (final i in idx) {
       final p = lay[i].toScreen(f.translate, f.scale);
-      paintStatusCircle(canvas, p.circle, _tagEntries[i].status);
-      paintNameTag(canvas, p, _tagEntries[i].text, _tagEntries[i].status);
+      final moving = clock != null;
+      paintStatusCircle(canvas, p.circle, _tagEntries[i].status, t: t);
+      paintNameTag(canvas, p, _tagEntries[i].text, _tagEntries[i].status, dots: moving);
+      if (moving && hasWorkDots(_tagEntries[i].status)) paintWorkDots(canvas, p.tag, t, _tagPhases[i]);
       onTagText?.call(withStatusLabel(_tagEntries[i].status, _tagEntries[i].text), nameTagFontPx);
     }
   }
