@@ -18,9 +18,8 @@ import 'marks.dart';
 import 'review_view.dart';
 import 'stage_bar.dart';
 
-const startCommand = 'python -m agent_host.jobs auto --repo <저장소 폴더> --github <소유자/이름> --publish';
-
-/// 자동화 작업 화면. «지금» 탭은 도는 실행(진행 화면)이나 끝난 실행(끝난 뒤 화면)을, «기록» 탭은 지난 실행과 추세를 보인다.
+/// 자동화 작업 화면(11/11 설계 2-1). «홈» 은 내가 할 일 · 도는 것 · 대기열 · 최근 끝난 것, «진행» 은 지금 도는 실행의 진행 화면,
+/// «기록» 은 지난 실행과 그 끝난 뒤 화면, «사무실» 은 사무실 그림이다. 탭은 상황에 따라 저절로 바뀌지 않는다.
 /// 기록을 읽어 그리기만 하고, 사람의 동작(병합 · 다시 시도 · 오판 표시)은 호스트에 맡긴다.
 class AutomationPage extends StatefulWidget {
   const AutomationPage({super.key, required this.ctrl, this.office, this.reopened = 0});
@@ -46,10 +45,9 @@ class _OpenJob {
 class _AutomationPageState extends State<AutomationPage> with SingleTickerProviderStateMixin {
   late final AnimationController _flow = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800));
   _OpenJob? _job;
-  String _tab = 'now';
+  String _tab = 'home';
   String? _historyRun;     // 기록 탭에서 고른 실행의 끝난 뒤 화면
   String? _report;         // 보고서를 연 실행
-  bool _board = false;     // 끝난 실행에서도 진행 화면을 고르면
   String? _judge;          // 판단 화면을 연 작업(11/09)
 
   @override
@@ -74,8 +72,8 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
     _job = null;     // 바로 뒤에 build 가 돈다. 빌드 중에 알림을 보내지 않도록 컨트롤러 정리는 다음 틱에 한다
     _report = null;
     _historyRun = null;
-    _board = false;
     _judge = null;
+    _tab = 'home';     // 왼쪽 메뉴를 다시 누르면 홈으로(11/11)
     if (hadJob) scheduleMicrotask(widget.ctrl.closeJob);
   }
 
@@ -85,9 +83,9 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
     _syncFlow();
   }
 
-  /// 흐르는 점은 지금 탭의 진행 화면에만 쓴다. 움직임 줄이기 설정이거나 사무실 탭이면 멈춘다
+  /// 흐르는 점은 진행 탭에만 쓴다. 움직임 줄이기 설정이거나 다른 탭이면 멈춘다
   void _syncFlow() {
-    if (MediaQuery.of(context).disableAnimations || _tab == 'office') {
+    if (MediaQuery.of(context).disableAnimations || _tab != 'progress') {
       _flow.stop();
     } else if (!_flow.isAnimating) {
       unawaited(_flow.repeat());
@@ -164,7 +162,7 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
             ctrl: ctrl,
             runId: report,
             onBack: () => setState(() => _report = null),
-            backLabel: _tab == 'history' || ctrl.latestFinished ? '끝난 뒤 화면으로 돌아가기' : '자동화 작업으로 돌아가기',
+            backLabel: _tab == 'history' ? '끝난 뒤 화면으로 돌아가기' : '자동화 작업으로 돌아가기',
           );
         }
         final office = widget.office;
@@ -199,21 +197,13 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
           }
           return HistoryView(ctrl: ctrl, header: _header, onOpenRun: (id) => setState(() => _historyRun = id));
         }
-        final latest = ctrl.run?['id'] as String?;
-        if (ctrl.latestFinished && !_board && latest != null) {
-          return ReviewView(
-            ctrl: ctrl,
-            runId: latest,
-            header: _header,
-            onOpenJob: (issue) => _openJob(issue, backLabel: '끝난 뒤 화면으로 돌아가기'),
-            onReport: (id) => setState(() => _report = id),
-            onOpenRun: (id) => setState(() {
-              _tab = 'history';
-              _historyRun = id;
-            }),
-            onJudge: _openJudge,
-            trailing: [
-              OutlinedButton(style: lineButton(context, height: 36), onPressed: () => setState(() => _board = true), child: const Text('진행 화면 보기')),
+        if (_tab == 'home') {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _header(null, [_newDirection(context, ctrl)]),
+              if (ctrl.disconnected) _Banner(color: context.colors.danger, text: _hostLost),
+              const Expanded(child: SizedBox(key: Key('automation-home'))),
             ],
           );
         }
@@ -223,7 +213,10 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
           onOpen: _openJob,
           header: _header,
           onReport: (id) => setState(() => _report = id),
-          onReview: ctrl.latestFinished ? () => setState(() => _board = false) : null,
+          onLastRun: (id) => setState(() {
+            _tab = 'history';
+            _historyRun = id;
+          }),
           onJudge: _judgeNumber,
         );
       },
@@ -231,15 +224,23 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
   }
 }
 
+Widget _newDirection(BuildContext context, AutomationController ctrl) => FilledButton.icon(
+      key: const Key('new-direction'),
+      onPressed: () => unawaited(DirectionStart.open(context, ctrl)),
+      icon: const Icon(Icons.add, size: 18),
+      label: const Text('새 방향'),
+    );
+
 class _Now extends StatelessWidget {
-  const _Now({required this.ctrl, required this.flow, required this.onOpen, required this.header, required this.onReport, this.onReview, this.onJudge});
+  const _Now({required this.ctrl, required this.flow, required this.onOpen, required this.header, required this.onReport, required this.onLastRun, this.onJudge});
 
   final AutomationController ctrl;
   final Animation<double> flow;
   final void Function(Map<String, dynamic>) onOpen;
   final HeaderBuilder header;
   final ValueChanged<String> onReport;
-  final VoidCallback? onReview;
+  /// 도는 실행이 없을 때 «마지막 실행 보기»: 기록 탭에서 그 실행의 끝난 뒤 화면을 연다
+  final ValueChanged<String> onLastRun;
   final ValueChanged<int>? onJudge;
 
   @override
@@ -249,7 +250,8 @@ class _Now extends StatelessWidget {
     final issues = ((run?['issues'] as List?) ?? const []).cast<Map<String, dynamic>>();
     final alive = run?['alive'] == true;
     final dead = run?['status'] == 'running' && !alive;
-    final hasRun = run != null;
+    final hasRun = run != null && run['status'] == 'running';     // 멈춘 실행(프로세스 사라짐)은 띠와 함께 그대로 보인다
+    final lastRun = run?['id'] as String?;
     return LayoutBuilder(
       builder: (context, size) {
         final wide = size.maxWidth >= 1100;
@@ -257,14 +259,7 @@ class _Now extends StatelessWidget {
         final board = _BoardView(key: const Key('automation-board'), issues: issues, alive: alive, flow: flow, onOpen: onOpen);
         final top = <Widget>[
             header(hasRun ? '${run['repo'] ?? ''} · ${_runWord(run['status'] as String?, alive)}' : null, [
-              FilledButton.icon(
-                key: const Key('new-direction'),
-                onPressed: () => unawaited(DirectionStart.open(context, ctrl)),
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('새 방향'),
-              ),
-              if (onReview != null) TextButton(onPressed: onReview, child: const Text('끝난 뒤 화면')),
-              if (run?['has_report'] == true) TextButton(onPressed: () => onReport(run!['id'] as String), child: const Text('실행 보고서')),
+              if (hasRun && run['has_report'] == true) TextButton(onPressed: () => onReport(run['id'] as String), child: const Text('실행 보고서')),
               SegmentedButton<String>(
                 showSelectedIcon: false,
                 segments: const [
@@ -277,15 +272,15 @@ class _Now extends StatelessWidget {
               ),
             ]),
             if (ctrl.direction != null) DirectionBar(ctrl: ctrl, onJudge: onJudge),
-            if (run?['integration'] is Map)
-              _IntegrationLine(data: (run!['integration'] as Map).cast<String, dynamic>()),
+            if (hasRun && run['integration'] is Map)
+              _IntegrationLine(data: (run['integration'] as Map).cast<String, dynamic>()),
             if (ctrl.disconnected)
               _Banner(color: c.danger, text: _hostLost),
             if (dead)
               _Banner(color: c.danger, text: '실행이 멈췄어요. 프로세스가 사라졌어요. 다음 실행을 시작하면 하던 작업을 이어 갑니다.'),
         ];
         final Widget content = !hasRun
-            ? _Empty(ctrl: ctrl)
+            ? _NoLive(lastRun: lastRun, onLastRun: onLastRun)
             : switch (ctrl.view) {
                       'b' => board,
                       'ab' when wide => Row(
@@ -336,27 +331,29 @@ class _Banner extends StatelessWidget {
   }
 }
 
-class _Empty extends StatelessWidget {
-  const _Empty({required this.ctrl});
+/// 진행 탭에 도는 실행이 없을 때(11/11 설계 2-1). 끝난 뒤 화면으로 저절로 바꾸지 않고, 마지막 실행으로 가는 단추만 둔다
+class _NoLive extends StatelessWidget {
+  const _NoLive({required this.lastRun, required this.onLastRun});
 
-  final AutomationController ctrl;
+  final String? lastRun;
+  final ValueChanged<String> onLastRun;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final last = lastRun;
     return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 620),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('아직 자동화 실행 기록이 없어요', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: c.text)),
-            const SizedBox(height: 10),
-            Text('위의 «새 방향»으로 앱에서 시작하거나, 이슈에 ai:승인 라벨을 붙인 뒤 터미널에서 시작해요.', textAlign: TextAlign.center, style: TextStyle(color: c.muted)),
-            const SizedBox(height: 12),
-            SelectableText(startCommand, textAlign: TextAlign.center, style: TextStyle(fontFamily: 'Consolas', fontSize: 13, color: c.text)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('지금 도는 실행이 없어요', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: c.text)),
+          const SizedBox(height: 8),
+          Text('홈의 «이슈 맡기기» 나 «새 방향» 으로 시작해요.', textAlign: TextAlign.center, style: TextStyle(color: c.muted)),
+          if (last != null) ...[
+            const SizedBox(height: 14),
+            OutlinedButton(style: lineButton(context, height: 36), onPressed: () => onLastRun(last), child: const Text('마지막 실행 보기')),
           ],
-        ),
+        ],
       ),
     );
   }

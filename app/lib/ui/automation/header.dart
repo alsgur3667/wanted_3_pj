@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import '../glass.dart';
 import '../theme.dart';
 
-/// 자동화 작업 화면 머리: 제목 · «지금 | 기록 | 사무실» 탭 · 한 줄 설명 · 오른쪽 조작(시안 «기록 탭» · «끝난 뒤»)
-/// «사무실» 탭은 사무실을 넘겼을 때만 보인다(11/10).
+/// 자동화 작업 화면 머리: 제목 · «홈 | 진행 | 기록 | 사무실» 탭 · 한 줄 설명 · 오른쪽 조작
+/// «사무실» 탭은 사무실을 넘겼을 때만 보인다(11/10). 탭은 상황에 따라 저절로 바뀌지 않는다(11/11 설계 2-1).
 typedef HeaderBuilder = Widget Function(String? subtitle, List<Widget> trailing);
 
 class AutomationHeader extends StatelessWidget {
@@ -81,7 +81,9 @@ class _Tabs extends StatelessWidget {
       padding: const EdgeInsets.all(3),
       decoration: glass(context, radius: 9, shadow: false),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        one('now', '지금'),
+        one('home', '홈'),
+        const SizedBox(width: 2),
+        one('progress', '진행'),
         const SizedBox(width: 2),
         one('history', '기록'),
         if (office) ...[const SizedBox(width: 2), one('office', '사무실')],

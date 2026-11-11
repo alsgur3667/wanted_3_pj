@@ -91,6 +91,14 @@ Future<AutomationController> open(WidgetTester tester, FakeAutomation f, {Size s
     home: MediaQuery(data: MediaQueryData(size: size, disableAnimations: true), child: Scaffold(body: AutomationPage(ctrl: c))),
   ));
   await settle(tester);
+  // 11/11: 처음 화면이 홈이다. 진행 탭으로 가고, 끝난 실행이면 사람이 «마지막 실행 보기» 를 눌러 끝난 뒤 화면을 연다
+  await tester.tap(find.byKey(const Key('tab-progress')));
+  await settle(tester);
+  final last = find.text('마지막 실행 보기');
+  if (last.evaluate().isNotEmpty) {
+    await tester.tap(last);
+    await settle(tester);
+  }
   return c;
 }
 
@@ -161,12 +169,13 @@ void main() {
       expect(find.textContaining('맡긴 이슈 3개를 모두 시도하고 끝났습니다'), findsOneWidget);
     });
 
-    testWidgets('진행 화면 단추로 칸반을 볼 수 있다', (tester) async {
+    testWidgets('끝난 뒤 화면에서 진행 탭을 눌러도 끝난 실행을 진행 화면으로 그리지 않는다(11/11)', (tester) async {
       await open(tester, finished());
-      await tester.tap(find.text('진행 화면 보기'));
+      await tester.tap(find.byKey(const Key('tab-progress')));
       await settle(tester);
       expect(find.byKey(const Key('review-view')), findsNothing);
-      expect(find.byKey(const Key('automation-list')), findsOneWidget);
+      expect(find.byKey(const Key('automation-list')), findsNothing);
+      expect(find.text('지금 도는 실행이 없어요'), findsOneWidget);
     });
 
     testWidgets('승인하고 병합은 고른 방식과 본 커밋을 보낸다', (tester) async {
@@ -269,7 +278,7 @@ void main() {
       ));
       await settle(tester);
       expect(find.byType(JobDetail), findsNothing);
-      expect(find.byKey(const Key('review-view')), findsOneWidget);
+      expect(find.byKey(const Key('automation-home')), findsOneWidget);     // 11/11: 맨 위 화면은 홈이다
       expect(tester.takeException(), isNull);
     });
 
@@ -547,11 +556,11 @@ void main() {
       expect(find.text('8 / 8').hitTestable(), findsNothing);               // 요약은 위로 지나갔다
     });
 
-    testWidgets('접은 상태는 지금 탭에 다녀와도 남는다', (tester) async {
+    testWidgets('접은 상태는 진행 탭에 다녀와도 남는다', (tester) async {
       await openHistory(tester);
       await tester.tap(find.byKey(const Key('history-panels-toggle')));
       await settle(tester);
-      await tester.tap(find.byKey(const Key('tab-now')));
+      await tester.tap(find.byKey(const Key('tab-progress')));
       await settle(tester);
       await tester.tap(find.byKey(const Key('tab-history')));
       await settle(tester);

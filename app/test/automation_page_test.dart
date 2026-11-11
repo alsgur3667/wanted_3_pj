@@ -40,7 +40,9 @@ FakeAutomation world({bool alive = true, List<Map<String, dynamic>>? issues}) =>
         ],
   };
 
-Future<AutomationController> pump(WidgetTester tester, FakeAutomation f, {Brightness brightness = Brightness.light, bool still = false, bool office = false}) async {
+/// 기본은 «진행» 탭까지 들어간다(11/11 처음 화면이 홈으로 바뀌었다). tab: 'home' 이면 홈에 둔다
+Future<AutomationController> pump(WidgetTester tester, FakeAutomation f,
+    {Brightness brightness = Brightness.light, bool still = false, bool office = false, String tab = 'progress', int reopened = 0}) async {
   tester.view.physicalSize = const Size(1400, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -52,13 +54,17 @@ Future<AutomationController> pump(WidgetTester tester, FakeAutomation f, {Bright
     theme: buildTheme(brightness),
     home: MediaQuery(
       data: MediaQueryData(size: const Size(1400, 900), disableAnimations: still),
-      child: Scaffold(body: AutomationPage(ctrl: c, office: o)),
+      child: Scaffold(body: AutomationPage(ctrl: c, office: o, reopened: reopened)),
     ),
   ));
   await tester.runAsync(() async {
     await Future<void>.delayed(const Duration(milliseconds: 20));
   });
   await tester.pump();
+  if (tab != 'home') {
+    await tester.tap(find.byKey(Key('tab-$tab')));
+    await tester.pump();
+  }
   return c;
 }
 
@@ -165,11 +171,54 @@ void main() {
     }
   });
 
-  testWidgets('실행이 없으면 시작 명령을 안내한다', (tester) async {
+  testWidgets('실행이 없으면 진행 탭에 도는 실행이 없다고 보이고 터미널 명령 안내가 없다', (tester) async {
     final f = FakeAutomation()..summary = {'running': 0, 'waiting': 0, 'latest': null};
     await pump(tester, f);
-    expect(find.textContaining('아직 자동화 실행 기록이 없어요'), findsOneWidget);
-    expect(find.textContaining('agent_host.jobs auto'), findsOneWidget);
+    expect(find.text('지금 도는 실행이 없어요'), findsOneWidget);
+    expect(find.text('마지막 실행 보기'), findsNothing);
+    expect(find.textContaining('agent_host.jobs'), findsNothing);
+  });
+
+  group('탭 넷(11/11)', () {
+    testWidgets('처음 열면 홈 탭이다', (tester) async {
+      await pump(tester, world(), tab: 'home');
+      expect(find.byKey(const Key('automation-home')), findsOneWidget);
+      expect(find.byKey(const Key('automation-list')), findsNothing);
+      for (final t in ['홈', '진행', '기록']) {
+        expect(find.descendant(of: find.byKey(Key('tab-${{'홈': 'home', '진행': 'progress', '기록': 'history'}[t]}')), matching: find.text(t)), findsOneWidget);
+      }
+      expect(find.byKey(const Key('new-direction')), findsOneWidget);
+    });
+
+    testWidgets('끝난 실행이 있어도 진행 탭은 끝난 뒤 화면으로 바뀌지 않는다', (tester) async {
+      final f = world(alive: false)..run = {...world(alive: false).run, 'status': 'done'};
+      await pump(tester, f);
+      expect(find.text('지금 도는 실행이 없어요'), findsOneWidget);
+      expect(find.byKey(const Key('review-view')), findsNothing);
+      expect(find.text('진행 화면 보기'), findsNothing);
+      expect(find.text('끝난 뒤 화면'), findsNothing);
+      await tester.tap(find.text('마지막 실행 보기'));
+      await tester.pump();
+      expect(find.byKey(const Key('review-view')), findsOneWidget);
+    });
+
+    testWidgets('왼쪽 메뉴를 다시 누르면 홈으로 돌아간다', (tester) async {
+      final f = world();
+      final c = AutomationController(f.client);
+      addTearDown(c.dispose);
+      Widget page(int n) => MaterialApp(theme: buildTheme(Brightness.light), home: Scaffold(body: AutomationPage(ctrl: c, reopened: n)));
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(page(0));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('tab-progress')));
+      await tester.pump();
+      expect(find.byKey(const Key('automation-home')), findsNothing);
+      await tester.pumpWidget(page(1));
+      await tester.pump();
+      expect(find.byKey(const Key('automation-home')), findsOneWidget);
+    });
   });
 
   testWidgets('끊기면 띠를 보이고 값을 둔다', (tester) async {

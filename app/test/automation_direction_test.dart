@@ -100,6 +100,8 @@ Future<AutomationController> pump(WidgetTester tester, FakeDirections f, {Size s
   ));
   await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
   await tester.pump();
+  await tester.tap(find.byKey(const Key('tab-progress')));     // 11/11: 방향 띠는 진행 탭에 있다
+  await tester.pump();
   return c;
 }
 
