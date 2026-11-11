@@ -206,6 +206,41 @@ void main() {
       expect(f.asked.where((a) => a.startsWith('/automation/directions')).last, '/automation/directions/d9');
     });
 
+    test('읽는 중에 맡겨도 맡긴 뒤의 홈을 다시 읽는다(11/11 사용자 확인 1)', () async {
+      final f = FakeAutomation()..postReply = {'started': false, 'entry': 'e1', 'ahead': []};
+      final c = AutomationController(f.client);
+      await c.open();
+      final hold = Completer<void>();
+      f.holds['/automation/runs/r1'] = hold; // 주기 읽기가 홈을 이미 읽고 실행을 읽는 중이다
+      final ticking = c.refresh();
+      await Future<void>.delayed(Duration.zero);
+      f.homeData = {'todo': [], 'running': [], 'queue': [{'entry': 'e1', 'state': 'waiting'}], 'recent': []};
+      final assigning = c.assign('C:/repo', [69], {}, 1);
+      await Future<void>.delayed(Duration.zero);
+      hold.complete();
+      await Future.wait([ticking, assigning]);
+      expect(c.home?['queue'], hasLength(1), reason: '맡긴 뒤 홈에 새 대기 항목이 보인다');
+    });
+
+    test('방향을 결정하면 홈을 다시 읽는다', () async {
+      final f = FakeAutomation()..direction = {'id': 'd1', 'status': 'waiting'};
+      final c = AutomationController(f.client);
+      await c.open();
+      await c.showDirection('d1');
+      final before = f.asked.where((a) => a == '/automation/home').length;
+      await c.replan('더 잘게');
+      expect(f.asked.where((a) => a == '/automation/home').length, before + 1);
+    });
+
+    test('포기한 작업을 판단하면 홈을 다시 읽는다', () async {
+      final f = FakeAutomation();
+      final c = AutomationController(f.client);
+      await c.open();
+      final before = f.asked.where((a) => a == '/automation/home').length;
+      await c.judgeDecide('job-8', 'drop');
+      expect(f.asked.where((a) => a == '/automation/home').length, before + 1);
+    });
+
     test('대기열에서 빼면 저장소 이름을 바꿔 부른다', () async {
       final f = FakeAutomation();
       final c = AutomationController(f.client);
@@ -374,16 +409,19 @@ void main() {
     c.dispose();
   });
 
-  test('겹쳐 읽지 않는다', () async {
+  test('겹쳐 읽지 않고, 읽는 중에 온 요청은 하나로 모아 끝난 뒤 한 번 더 읽는다', () async {
     final f = FakeAutomation();
     final c = AutomationController(f.client);
     final hold = Completer<void>();
     f.holds['/automation/summary'] = hold;
     final a = c.refresh();
     final b = c.refresh();
+    final d = c.refresh();
+    await Future<void>.delayed(Duration.zero);
+    expect(f.asked.where((e) => e == '/automation/summary').length, 1, reason: '읽는 동안은 새로 읽지 않는다');
     hold.complete();
-    await Future.wait([a, b]);
-    expect(f.asked.where((e) => e == '/automation/summary').length, 1);
+    await Future.wait([a, b, d]);
+    expect(f.asked.where((e) => e == '/automation/summary').length, 2);
     c.dispose();
   });
 

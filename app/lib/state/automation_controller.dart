@@ -46,7 +46,8 @@ class AutomationController extends ChangeNotifier {
   String? _jobId;
   int _toolsNext = 0;
   int _jobToken = 0;
-  bool _busy = false;
+  Future<void>? _reading; // 지금 도는 읽기
+  bool _again = false; // 읽는 중에 다시 읽어 달라는 요청이 왔다
   bool _disposed = false;
   Timer? _timer;
 
@@ -89,9 +90,26 @@ class AutomationController extends ChangeNotifier {
     if (_watching == 0) closeJob();
   }
 
-  Future<void> refresh() async {
-    if (_busy || _disposed) return;
-    _busy = true;
+  /// 호스트 기록을 다시 읽는다. 이미 읽는 중이면 버리지 않고, 그 읽기가 끝난 뒤 한 번 더 읽는다.
+  /// 11/11 사용자 확인: 2초마다 도는 읽기와 겹쳐 «맡기기» 뒤의 다시 읽기가 버려져, 대기열이 바로 보이지 않았다
+  Future<void> refresh() {
+    if (_disposed) return Future.value();
+    final now = _reading;
+    if (now != null) {
+      _again = true;
+      return now;
+    }
+    return _reading = _readUntilFresh().whenComplete(() => _reading = null);
+  }
+
+  Future<void> _readUntilFresh() async {
+    do {
+      _again = false;
+      await _readOnce();
+    } while (_again && !_disposed);
+  }
+
+  Future<void> _readOnce() async {
     try {
       summary = await client.automationSummary();
       available = true;
@@ -119,7 +137,6 @@ class AutomationController extends ChangeNotifier {
     } on Object {
       disconnected = true;
     } finally {
-      _busy = false;
       _notify();
     }
   }
@@ -216,6 +233,7 @@ class AutomationController extends ChangeNotifier {
   Future<void> _act(Future<Map<String, dynamic>> Function() call) async {
     direction = await call();
     _notify();
+    await refresh(); // 방향을 시작 · 결정하면 홈의 대기열 · 할 일이 바뀐다
   }
 
   Future<void> startDirection(Map<String, dynamic> body) => _act(() => client.startDirection(body));
@@ -332,7 +350,12 @@ class AutomationController extends ChangeNotifier {
 
   Future<Map<String, dynamic>> judge(String jobId) => client.automationJudge(jobId);
 
-  Future<Map<String, dynamic>> judgeDecide(String jobId, String decision) => client.automationJudgeDecide(jobId, decision);
+  /// 판단하면 홈의 «포기한 작업 판단» 이 빠진다. 바로 다시 읽는다(11/11 사용자 확인 1)
+  Future<Map<String, dynamic>> judgeDecide(String jobId, String decision) async {
+    final got = await client.automationJudgeDecide(jobId, decision);
+    await refresh();
+    return got;
+  }
 
   Future<List<int>> jobImage(String jobId, String kind, String name) => client.automationJobImage(jobId, kind, name);
 
