@@ -312,15 +312,8 @@ class _RoomView extends StatelessWidget {
                       scene,
                       ctrl.seats.roleByDesk,
                     );
-                    // 사람 몸 영역(누르기 · 화면 읽기 도구). 사람이 움직이므로 시계가 갈 때마다 다시 잡는다(11/11)
-                    return ListenableBuilder(
-                      listenable: clock,
-                      builder: (context, _) => Stack(
-                        children: [
-                          for (final (a, rect) in painter.actorRects(box.biggest)) _actorTarget(a, rect),
-                        ],
-                      ),
-                    );
+                    // 사람 몸 영역(누르기 · 화면 읽기 도구). 영역이 정수 픽셀만큼이라도 바뀔 때만 다시 만든다(최종 검토 4)
+                    return _ActorTargets(painter: painter, size: box.biggest, clock: clock, itemBuilder: _actorTarget);
                   },
                 ),
               ),
@@ -383,6 +376,7 @@ class _RoomView extends StatelessWidget {
     final seat = a.seat;
     final issue = seat.number != null ? '#${seat.number}' : '없음';
     return Positioned.fromRect(
+      key: ValueKey('office-target-${a.key}'), // 사람이 빠져도 다른 사람 영역이 자리를 물려받지 않게
       rect: rect,
       child: Semantics(
         container: true,
@@ -458,5 +452,71 @@ class _RoomView extends StatelessWidget {
     final key = painter.hitActorKey(pos, size);
     final Seat? seat = key == null ? null : stage.actors.where((a) => a.key == key).firstOrNull?.seat;
     _selectSeat(seat);
+  }
+}
+
+
+/// 시험용: 사람 영역 층을 다시 만든 횟수.
+int debugActorTargetBuilds = 0;
+
+/// 사람 몸 영역 층(11/11 최종 검토 4). 시계가 갈 때마다 영역을 계산하되, 정수 픽셀로 맞춘 영역 · 상태가 바뀔 때만 다시 만든다.
+/// 아무도 걷지 않고 타자만 칠 때는 위젯 · 화면 읽기 정보를 다시 보내지 않는다.
+class _ActorTargets extends StatefulWidget {
+  const _ActorTargets({required this.painter, required this.size, required this.clock, required this.itemBuilder});
+
+  final OfficeRoomPainter painter;
+  final Size size;
+  final OfficeClock clock;
+  final Widget Function(ActorView a, Rect rect) itemBuilder;
+
+  @override
+  State<_ActorTargets> createState() => _ActorTargetsState();
+}
+
+class _ActorTargetsState extends State<_ActorTargets> {
+  List<(ActorView, Rect)> _items = const [];
+  String _sig = '';
+
+  @override
+  void initState() {
+    super.initState();
+    widget.clock.addListener(_check);
+    _compute();
+  }
+
+  @override
+  void didUpdateWidget(_ActorTargets old) {
+    super.didUpdateWidget(old);
+    if (old.clock != widget.clock) {
+      old.clock.removeListener(_check);
+      widget.clock.addListener(_check);
+    }
+    _compute();
+  }
+
+  bool _compute() {
+    Rect px(Rect r) => Rect.fromLTRB(r.left.roundToDouble(), r.top.roundToDouble(), r.right.roundToDouble(), r.bottom.roundToDouble());
+    final items = [for (final (a, r) in widget.painter.actorRects(widget.size)) (a, px(r))];
+    final sig = [for (final (a, r) in items) '${a.key}:${a.status.index}:${r.left},${r.top},${r.right},${r.bottom}'].join('|');
+    if (sig == _sig) return false;
+    _items = items;
+    _sig = sig;
+    return true;
+  }
+
+  void _check() {
+    if (_compute() && mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    widget.clock.removeListener(_check);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    debugActorTargetBuilds++;
+    return Stack(children: [for (final (a, rect) in _items) widget.itemBuilder(a, rect)]);
   }
 }

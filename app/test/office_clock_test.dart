@@ -90,6 +90,26 @@ void main() {
 
 /// 최종 검토 2: 처음 열 때(시계가 도는 중) 일하는 사람은 걷지 않고 자리에 놓인다(설계 2단계 2)
 void firstOpenTests() {
+  testWidgets('누르기 영역은 사람 키로 이름 붙고, 아무도 움직이지 않으면 다시 만들지 않는다(최종 검토 4)', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final ctrl = OfficeController(AutomationController(_twoWorkers()));
+    await tester.pumpWidget(MaterialApp(theme: buildTheme(Brightness.dark), home: Scaffold(body: OfficePage(ctrl: ctrl, active: true))));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    final painter = tester.widget<CustomPaint>(find.byKey(const Key('office-room-paint'))).painter! as OfficeRoomPainter;
+    for (final a in painter.stage!.actors) {
+      expect(find.byKey(ValueKey('office-target-${a.key}')), findsOneWidget);
+    }
+    final before = debugActorTargetBuilds;
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(debugActorTargetBuilds - before, 0, reason: '타자만 치는 동안은 영역이 그대로다');
+  });
+
   testWidgets('처음 열면 일하는 사람은 문에서 걷지 않고 바로 자리에 있다', (tester) async {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1;
@@ -128,3 +148,25 @@ void firstOpenTests() {
     }
   });
 }
+
+
+HostClient _twoWorkers() => HostClient(client: MockClient((req) async {
+      final p = req.url.path;
+      Object body = {'layout': 'a'};
+      if (p == '/automation/summary') {
+        body = {'running': 1, 'waiting': 0, 'latest': 'r1'};
+      } else if (p == '/automation/runs/r1') {
+        body = {
+          'id': 'r1',
+          'alive': true,
+          'status': 'running',
+          'issues': [
+            {'number': 2, 'job': 'job-2', 'title': '가', 'state': 'running', 'current': {'step': 'work'}},
+            {'number': 3, 'job': 'job-3', 'title': '나', 'state': 'running', 'current': {'step': 'design'}},
+          ],
+        };
+      } else if (p == '/automation/directions') {
+        body = [];
+      }
+      return http.Response.bytes(utf8.encode(jsonEncode(body)), 200, headers: {'content-type': 'application/json'});
+    }));
