@@ -19,6 +19,9 @@ class AutomationController extends ChangeNotifier {
   final int keepTools;
 
   Map<String, dynamic>? summary;
+
+  /// 홈 네 칸(내가 할 일 · 지금 도는 것 · 대기열 · 최근 끝난 것). 화면을 볼 때만 읽는다(11/11)
+  Map<String, dynamic>? home;
   Map<String, dynamic>? run;
   Map<String, dynamic>? job;
   List<Map<String, dynamic>> tools = [];
@@ -49,6 +52,7 @@ class AutomationController extends ChangeNotifier {
 
   int get running => (summary?['running'] as num?)?.toInt() ?? 0;
   int get waiting => (summary?['waiting'] as num?)?.toInt() ?? 0;
+  int get todoCount => ((home?['todo'] as List?) ?? const []).length;
   // 끊겼을 때도 짧게 읽는다. 호스트가 켜지면 메뉴가 바로 나오게 하려는 것이다
   Duration get nextDelay => running > 0 || disconnected || directionActive ? fast : slow;
 
@@ -94,6 +98,12 @@ class AutomationController extends ChangeNotifier {
       disconnected = false;
       lastSeen = DateTime.now();
       if (_watching > 0) {
+        try {
+          home = await client.automationHome();
+        } on HostException catch (e) {
+          if (e.status != 404) rethrow; // 홈 경로가 없는 옛 호스트다. 나머지 화면은 그대로 그린다
+          home = null;
+        }
         final latest = summary?['latest'] as String?;
         run = latest == null ? null : await client.automationRun(latest);
         final id = _jobId;
@@ -195,6 +205,23 @@ class AutomationController extends ChangeNotifier {
   }
 
   Future<void> startDirection(Map<String, dynamic> body) => _act(() => client.startDirection(body));
+
+  // 이슈 맡기기 · 대기열(11/11)
+  Future<List<Map<String, dynamic>>> issuesOf(String repo) => client.automationIssues(repo);
+
+  Future<Map<String, dynamic>> createIssue(String repo, String title, String body) => client.createIssue(repo, title, body);
+
+  /// 고른 이슈를 묶음 하나로 맡긴다. 저장소가 바쁘면 호스트가 대기열에 넣는다. 끝나면 홈을 다시 읽는다
+  Future<Map<String, dynamic>> assign(String repo, List<int> issues, Map<String, String> models, int parallel) async {
+    final got = await client.assignIssues(repo, issues, models, parallel);
+    await refresh();
+    return got;
+  }
+
+  Future<void> removeQueued(String slug, String entry) async {
+    await client.removeQueued(slug, entry);
+    await refresh();
+  }
   Future<void> approveChunk(int chunk, List<Map<String, dynamic>> issues) => _act(() => client.approveChunk(_dir, chunk, issues));
   Future<void> replan(String note) => _act(() => client.replanDirection(_dir, note));
   Future<void> chooseSwitch(String choice, String note) => _act(() => client.chooseSwitch(_dir, choice, note));

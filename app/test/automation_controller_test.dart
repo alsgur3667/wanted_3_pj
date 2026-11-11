@@ -52,6 +52,9 @@ class FakeAutomation {
   int postStatus = 200;
   String postDetail = '';
   Map<String, dynamic> postReply = {};
+  // 자동화 홈 · 이슈 맡기기(11/11)
+  Map<String, dynamic> homeData = {'todo': [], 'running': [], 'queue': [], 'recent': []};
+  List<Map<String, dynamic>> issueRows = [];
 
   late final client = HostClient(client: MockClient(_handle), readTimeout: readTimeout);
 
@@ -103,6 +106,17 @@ class FakeAutomation {
       final found = path.endsWith('/review') ? reviews[id] : prs[id];
       return found == null ? _reply({'detail': 'PR 상태를 읽지 못했다'}, path.endsWith('/pr') ? 502 : 404) : _reply(found);
     }
+    if (path == '/automation/home') return _reply(homeData);
+    if (path == '/automation/issues' && r.method == 'GET') return _reply(issueRows);
+    if ((path == '/automation/issues' || path == '/automation/assign') && r.method == 'POST') {
+      posted.add({'path': path, 'body': jsonDecode(r.body)});
+      if (postStatus != 200) return _reply({'detail': postDetail}, postStatus);
+      return _reply(postReply);
+    }
+    if (path.startsWith('/automation/queue/') && r.method == 'DELETE') {
+      posted.add({'path': path, 'method': 'DELETE'});
+      return _reply({'id': path.split('/').last});
+    }
     Object? body;
     if (path == '/automation/summary') {
       body = summary;
@@ -134,6 +148,52 @@ class FakeAutomation {
 }
 
 void main() {
+  group('자동화 홈 · 이슈 맡기기(11/11)', () {
+    test('화면을 열면 홈을 읽는다', () async {
+      final f = FakeAutomation()..homeData = {'todo': [{'kind': 'merge'}], 'running': [], 'queue': [], 'recent': []};
+      final c = AutomationController(f.client);
+      await c.open();
+      expect(c.home?['todo'], hasLength(1));
+      expect(c.todoCount, 1);
+    });
+
+    test('화면을 보고 있지 않으면 홈을 읽지 않는다', () async {
+      final f = FakeAutomation();
+      final c = AutomationController(f.client);
+      await c.refresh();
+      expect(f.asked.where((a) => a == '/automation/home'), isEmpty);
+    });
+
+    test('맡기면 고른 값을 보내고 홈을 다시 읽는다', () async {
+      final f = FakeAutomation()..postReply = {'started': false, 'entry': 'e1', 'ahead': []};
+      final c = AutomationController(f.client);
+      await c.open();
+      final before = f.asked.where((a) => a == '/automation/home').length;
+      final got = await c.assign('C:/repo', [68, 69], {'worker': 'sonnet'}, 2);
+      expect(got['entry'], 'e1');
+      expect(f.posted.last, {'path': '/automation/assign', 'body': {'repo': 'C:/repo', 'issues': [68, 69], 'models': {'worker': 'sonnet'}, 'parallel': 2}});
+      expect(f.asked.where((a) => a == '/automation/home').length, before + 1);
+    });
+
+    test('이슈 목록과 새 이슈', () async {
+      final f = FakeAutomation()
+        ..issueRows = [{'number': 68, 'title': '가', 'tags': []}]
+        ..postReply = {'number': 71, 'title': '나'};
+      final c = AutomationController(f.client);
+      expect((await c.issuesOf('C:/repo')).single['number'], 68);
+      expect(f.asked.last, '/automation/issues?repo=C%3A%2Frepo');
+      expect((await c.createIssue('C:/repo', '나', '본문'))['number'], 71);
+      expect(f.posted.last['body'], {'repo': 'C:/repo', 'title': '나', 'body': '본문'});
+    });
+
+    test('대기열에서 빼면 저장소 이름을 바꿔 부른다', () async {
+      final f = FakeAutomation();
+      final c = AutomationController(f.client);
+      await c.removeQueued('me/repo', 'e1');
+      expect(f.posted.last, {'path': '/automation/queue/me--repo/e1', 'method': 'DELETE'});
+    });
+  });
+
   test('호스트가 답을 안 하면 끊김을 보이고 다음 읽기가 돈다', () async {
     final f = FakeAutomation()
       ..readTimeout = const Duration(milliseconds: 30)

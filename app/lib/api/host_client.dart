@@ -158,6 +158,24 @@ class HostClient {
 
   Future<Map<String, dynamic>> addAutomationRepo(String path) => _post('/automation/repos', {'path': path});
 
+  // 자동화 홈 · 이슈 맡기기 · 대기열(11/11)
+  Future<Map<String, dynamic>> automationHome() async =>
+      await _json(_http.get(_u('/automation/home'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+
+  Future<List<Map<String, dynamic>>> automationIssues(String repo) async =>
+      ((await _json(_http.get(_u('/automation/issues', {'repo': repo}), headers: _headers).timeout(readTimeout))) as List)
+          .cast<Map<String, dynamic>>();
+
+  Future<Map<String, dynamic>> createIssue(String repo, String title, String body) =>
+      _post('/automation/issues', {'repo': repo, 'title': title, 'body': body});
+
+  Future<Map<String, dynamic>> assignIssues(String repo, List<int> issues, Map<String, String> models, int parallel) =>
+      _post('/automation/assign', {'repo': repo, 'issues': issues, 'models': models, 'parallel': parallel});
+
+  /// 아직 시작하지 않은 맡긴 묶음을 대기열에서 뺀다. 저장소 이름의 «/» 는 «--» 로 보낸다
+  Future<Map<String, dynamic>> removeQueued(String slug, String entry) async => await _json(
+      _http.delete(_u('/automation/queue/${slug.replaceFirst('/', '--')}/$entry'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+
   Future<Map<String, dynamic>> startDirection(Map<String, dynamic> body) => _post('/automation/directions', body);
 
   Future<List<Map<String, dynamic>>> directions({int limit = 20}) async =>

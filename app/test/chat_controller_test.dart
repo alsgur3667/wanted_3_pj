@@ -22,6 +22,7 @@ class FakeHost {
   // 선택: 실행(runs/<id>) · 방향 목록 · 작업(jobs/<id>) 읽기 답. 비어 있으면 예전처럼 답하지 않는다
   final Map<String, Map<String, dynamic>> automationRuns = {};
   List<Map<String, dynamic>>? automationDirections;
+  Map<String, dynamic> automationHome = {'todo': [], 'running': [], 'queue': [], 'recent': []};
   final Map<String, Map<String, dynamic>> automationJobs = {};
   final accounts = [
     {'id': 'jisoo', 'name': '지수', 'role': 'non_dev', 'title': '기획'},
@@ -177,6 +178,7 @@ class FakeHost {
             return json(automationRuns[seg[1]]!);
           }
           if (seg[0] == 'view') return json({'view': 'a'});
+          if (seg[0] == 'home') return json(automationHome); // 11/11 자동화 홈
           if (seg[0] == 'directions' && automationDirections != null) {
             return json(seg.length == 1 ? automationDirections! : <String, dynamic>{});
           }
