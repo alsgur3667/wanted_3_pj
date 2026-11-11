@@ -8,10 +8,12 @@ import 'package:agent_desktop/state/seat_assignment.dart';
 import 'package:agent_desktop/ui/office/character_painter.dart';
 import 'package:agent_desktop/ui/office/office_actor_card.dart';
 import 'package:agent_desktop/ui/office/office_actor_paint.dart';
+import 'package:agent_desktop/ui/office/office_clock.dart';
 import 'package:agent_desktop/ui/office/office_painter.dart';
 import 'package:agent_desktop/ui/office/office_palette.dart';
 import 'package:agent_desktop/ui/office/office_plan.dart';
 import 'package:agent_desktop/ui/office/office_stage.dart';
+import 'package:agent_desktop/ui/office/office_text.dart';
 
 /// 그림이 연출 상태를 그린다(11/11 사무실 움직임 2단계 4)
 class _Rec implements Canvas {
@@ -111,20 +113,55 @@ void main() {
     expect(find.textContaining('쉬는 중 · 끝난 이슈 #68'), findsOneWidget);
   });
 
-  test('사람 19명이어도 한 장면 그리기가 50ms 안이다', () {
+  test('사람 19명이 움직이는 중에도 한 장면 그리기가 16ms 안이다(최종 검토 3)', () {
     final stage = OfficeStage(scene, seed: 2);
     stage.update(snap(), desks({}), 0);
-    stage.update(snap(idle: [for (var i = 0; i < 7; i++) resting('r$i', i)]), desks({for (var k = 0; k < 8; k++) k: working('w$k', 10 + k)}), 0);
-    for (var t = 0.05; t < 3; t += 0.05) {
+    final byDesk = {for (var k = 0; k < 8; k++) k: working('w$k', 10 + k)};
+    final standing = {for (var k = 0; k < 4; k++) k: StandingSeat(working('s$k', 30 + k), OfficeRole.worker)};
+    stage.update(snap(idle: [for (var i = 0; i < 7; i++) resting('r$i', i)]),
+        SeatAssignment(byDesk, {for (final e in byDesk.entries) e.value.sessionKey: e.key}, const [], standing), 0);
+    var t = 0.0;
+    for (var i = 0; i < 20; i++) {
+      t += 0.05;
       stage.step(0.05, t);
     }
-    final p = OfficeRoomPainter(stage: stage, time: 3);
-    p.paint(_Rec(), const Size(1400, 900)); // 처음 한 번은 글자 배치를 데운다
+    final clock = OfficeClock();
+    final p = OfficeRoomPainter(stage: stage, clock: clock);
+    for (var i = 0; i < 5; i++) {
+      p.paint(_Rec(), const Size(1400, 900)); // 처음 몇 번은 글자 배치를 데운다
+    }
     final sw = Stopwatch()..start();
-    for (var i = 0; i < 10; i++) {
+    for (var i = 0; i < 30; i++) {
+      t += 1 / 60;
+      stage.step(1 / 60, t); // 사람이 걷는 중이다
+      clock.advance(1 / 60);
       p.paint(_Rec(), const Size(1400, 900));
     }
-    expect(sw.elapsedMilliseconds / 10, lessThan(50));
+    expect(sw.elapsedMicroseconds / 30 / 1000, lessThan(16));
+  });
+
+  test('사람이 걷는 중에도 장면마다 글자를 새로 배치하지 않는다(최종 검토 3)', () {
+    final stage = OfficeStage(scene, seed: 2);
+    stage.update(snap(), desks({}), 0);
+    final byDesk = {for (var k = 0; k < 8; k++) k: working('w$k', 10 + k)};
+    stage.update(snap(idle: [for (var i = 0; i < 7; i++) resting('r$i', i)]),
+        SeatAssignment(byDesk, {for (final e in byDesk.entries) e.value.sessionKey: e.key}, const []), 0);
+    var t = 0.0;
+    final clock = OfficeClock();
+    final p = OfficeRoomPainter(stage: stage, clock: clock);
+    for (var i = 0; i < 20; i++) {
+      t += 0.05;
+      stage.step(0.05, t);
+      p.paint(_Rec(), const Size(1400, 900));
+    }
+    final before = debugOfficeTextLayouts;
+    for (var i = 0; i < 60; i++) {
+      t += 1 / 60;
+      stage.step(1 / 60, t);
+      clock.advance(1 / 60);
+      p.paint(_Rec(), const Size(1400, 900));
+    }
+    expect((debugOfficeTextLayouts - before) / 60, lessThan(2), reason: '장면당 새 글자 배치 수');
   });
 }
 

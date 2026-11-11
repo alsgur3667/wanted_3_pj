@@ -76,16 +76,19 @@ void paintIdleBubble(Canvas canvas, Offset top, ActorView a, double t, DateTime 
   if (g == 'z') {
     for (var i = 0; i < 3; i++) {
       final k = (t * 0.6 + i / 3) % 1;
-      final tp = officeTextPainter('z', 10, FontWeight.w700, Color.fromRGBO(139, 148, 158, 1 - k));
+      final tp = officeTextPainter('z', 10, FontWeight.w700, Color.fromRGBO(139, 148, 158, _step(1 - k)));
       tp.paint(canvas, top + Offset(6 + k * 10, -4 - k * 18));
     }
     return;
   }
   final cycle = (t + a.phase * 3) % 9;
   final alpha = math.max(0.0, math.min(1.0, math.min(cycle * 3, (2.2 - cycle) * 3)));
-  final tp = officeTextPainter(g, 13, FontWeight.w400, Color.fromRGBO(255, 255, 255, alpha));
+  final tp = officeTextPainter(g, 13, FontWeight.w400, Color.fromRGBO(255, 255, 255, _step(alpha)));
   tp.paint(canvas, top - Offset(tp.width / 2, 10 + tp.height / 2));
 }
+
+/// 투명도를 10단계로 맞춘다. 같은 글자 배치를 다시 쓰게 한다(장면마다 새로 배치하지 않음).
+double _step(double a) => (a.clamp(0.0, 1.0) * 10).round() / 10;
 
 /// 깊이 정렬에 들어가는 고양이.
 class MovingCat implements Depthed {
