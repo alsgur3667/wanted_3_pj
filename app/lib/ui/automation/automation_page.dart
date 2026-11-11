@@ -11,6 +11,7 @@ import '../office/office_page.dart';
 import 'direction_bar.dart';
 import 'direction_start.dart';
 import 'header.dart';
+import 'home_view.dart';
 import 'history_view.dart';
 import 'job_detail.dart';
 import 'judge_view.dart';
@@ -201,9 +202,23 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _header(null, [_newDirection(context, ctrl)]),
-              if (ctrl.disconnected) _Banner(color: context.colors.danger, text: _hostLost),
-              const Expanded(child: SizedBox(key: Key('automation-home'))),
+              Expanded(
+                child: AutomationHome(
+                  ctrl: ctrl,
+                  header: (subtitle, trailing) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    _header(subtitle, trailing),
+                    if (ctrl.disconnected) _Banner(color: context.colors.danger, text: _hostLost),
+                  ]),
+                  onOpenRun: (id) => setState(() {
+                    _tab = 'history';
+                    _historyRun = id;
+                  }),
+                  onJudge: (job) => setState(() => _judge = job),
+                  onProgress: () => _pickTab('progress'),
+                  onAssign: () {},
+                  onNewDirection: () => unawaited(DirectionStart.open(context, ctrl)),
+                ),
+              ),
             ],
           );
         }
@@ -223,13 +238,6 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
     );
   }
 }
-
-Widget _newDirection(BuildContext context, AutomationController ctrl) => FilledButton.icon(
-      key: const Key('new-direction'),
-      onPressed: () => unawaited(DirectionStart.open(context, ctrl)),
-      icon: const Icon(Icons.add, size: 18),
-      label: const Text('새 방향'),
-    );
 
 class _Now extends StatelessWidget {
   const _Now({required this.ctrl, required this.flow, required this.onOpen, required this.header, required this.onReport, required this.onLastRun, this.onJudge});
