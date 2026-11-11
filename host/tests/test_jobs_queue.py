@@ -754,6 +754,14 @@ def test_chosen_skips_label_selection(tmp_path):
     assert run.calls[0]["approved_at"] == "dir-1"
 
 
+def test_맡긴_이슈는_시작할_때_승인_라벨을_떼고_진행중을_붙인다(tmp_path):
+    gh = FakeGitHub([issue(68), issue(69)])
+    run = runner()
+    run_night(gh, "o/r", ME, run, tmp_path, chosen=chosen(gh, 68), chosen_label=APPROVED)
+    assert [c["number"] for c in run.calls] == [68]
+    assert (68, (RUNNING,), (APPROVED,)) in gh.labels
+
+
 def test_chosen_body_change_skips_only_that_issue(tmp_path):
     gh = FakeGitHub([chosen_issue(1), chosen_issue(2)])
     picks = chosen(gh, 1, 2)

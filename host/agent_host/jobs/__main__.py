@@ -32,7 +32,7 @@ from agent_host.jobs.graph import build_graph, decide, job_status, resume_job, r
 from agent_host.jobs.integration import Integration, IntegrationDiverged, RunLocked, finish_integration, open_integration, run_lock, state_path as integration_state_path
 from agent_host.jobs.proc import run_cmd
 from agent_host.jobs.progress import ProgressLog
-from agent_host.jobs.queue import NIGHT_LIMIT, GhCli, parse_after, run_night
+from agent_host.jobs.queue import APPROVED, NIGHT_LIMIT, GhCli, parse_after, run_night
 from agent_host.jobs.sealing import checkpoint_serde, load_sealer
 from agent_host.jobs.records import SUMMARY_LIMIT, JobRecords, RunRecords, crash_kind, default_masker, jobs_home, mark_dead_runs, private_dir_for
 from agent_host.jobs.report import write_report
@@ -239,13 +239,15 @@ def night(a, models: Models) -> int:
         return 2
     try:
         with run_lock(home, slug):
-            return _night_locked(a, models, gh, home, slug, after)
+            return _night_locked(a, models, gh, home, slug, after)[0]
     except RunLocked as e:
         print(e)
         return 2
 
 
-def _night_locked(a, models: Models, gh, home: Path, slug: str, after: dict[int, set[int]]) -> int:
+def _night_locked(a, models: Models, gh, home: Path, slug: str, after: dict[int, set[int]], chosen: list[dict] | None = None,
+                  owner: str | None = None) -> tuple[int, dict]:
+    """(종료 코드, run_night 보고). chosen 을 주면 라벨 대신 그 이슈만 돌린다(앱의 «이슈 맡기기», 11/11). owner 는 통합 상태의 주인이다."""
     for dead in mark_dead_runs(home):
         write_report(home / "runs" / dead, home)
     run = RunRecords(home, new_run_id(), default_masker(extra=[str(a.repo.resolve())]))
@@ -267,13 +269,13 @@ def _night_locked(a, models: Models, gh, home: Path, slug: str, after: dict[int,
     finisher = run_steps(a.repo, home, models, run.id, test_cmd)
     try:
         try:
-            integration = open_integration(a.repo, home, slug, run.id)
+            integration = open_integration(a.repo, home, slug, run.id, owner=owner)
         except IntegrationDiverged as e:     # 무인 실행이 traceback 으로 끝나지 않게 무엇을 할지 알린다
-            print(f"{e}\n사람이 고친 것이면 확인한 뒤 {integration_state_path(home, slug)} 를 지우고 다시 실행한다. 그러면 지금 main 에서 새 통합 브랜치로 시작한다.")
+            print(f"{e}\n사람이 고친 것이면 확인한 뒤 {integration_state_path(home, slug, owner)} 를 지우고 다시 실행한다. 그러면 지금 main 에서 새 통합 브랜치로 시작한다.")
             stop_beating()
             run.event("integration_diverged", note=str(e)[:300])
             run.finish("stopped")
-            return 2
+            return 2, {}
         def show_merge(number: int | None) -> None:
             run.set_integration(merging=number, merged=[m["number"] for m in integration.merged], rows=list(integration.merged))
         integration.on_merge = show_merge
@@ -281,7 +283,8 @@ def _night_locked(a, models: Models, gh, home: Path, slug: str, after: dict[int,
         runner = make_night_runner(a.repo, models, home, None, test_cmd=test_cmd, ready=gh_ready(a.repo), slug=slug, run_records=run, integration=integration)
 
         report = run_night(gh, a.github, gh.me(), runner, home, limit=a.limit, until=time.time() + a.until_hours * 3600, on_event=run.event,
-                           parallel=a.parallel, after=after, merged={m["number"] for m in integration.merged}, on_plan=run.set_plan)
+                           parallel=a.parallel, after=after, merged={m["number"] for m in integration.merged}, on_plan=run.set_plan,
+                           chosen=chosen, chosen_label=APPROVED)
         if end_status(report) == "done":
             close_integration(a, gh, run, integration, report, finisher, home)
     except BaseException:
@@ -296,7 +299,7 @@ def _night_locked(a, models: Models, gh, home: Path, slug: str, after: dict[int,
         print(f"실행 보고서를 쓰지 못했다. 나중에 report {run.id} 로 다시 만든다")
     print(f"자동화 작업 끝: 완료 {len(report['done'])} · 포기 {len(report['gave_up'])} · 막힘 {len(report['blocked'])} · 실패 {len(report['failed'])} · "
           f"건너뜀 {len(report['skipped'])} · 보고 {report['path'] if Path(report['path']).exists() else '없음(처리할 이슈 없음)'}")
-    return EXIT_LIMIT if report["limit_reset_at"] else 0
+    return (EXIT_LIMIT if report["limit_reset_at"] else 0), report
 
 
 def main(argv: list[str] | None = None) -> int:

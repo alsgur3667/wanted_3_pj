@@ -298,6 +298,20 @@ def test_auto가_통합_브랜치로_돌고_이슈별_PR을_열지_않는다(aut
     assert "ai:확인대기" in auto["gh"].issues[1]["labels"]
 
 
+def test_고른_이슈만_돌고_승인_라벨_이슈는_돌지_않는다(auto):
+    from types import SimpleNamespace
+    from agent_host.jobs.direction import body_hash
+    from agent_host.jobs.integration import state_path
+    cli, gh = auto["cli"], auto["gh"]
+    a = SimpleNamespace(repo=auto["repo"], github="o/r", publish=True, limit=10, until_hours=1, test_cmd=None, parallel=1)
+    pick = [{"number": 1, "title": "이슈 1", "body_hash": body_hash(gh.issues[1]["body"]), "approved_at": "q-1"}]
+    models = cli.Models("haiku", "haiku", "haiku", "haiku")
+    code, report = cli._night_locked(a, models, gh, auto["home"], "o/r", {}, chosen=pick, owner="q-1")
+    assert code == 0 and [d["number"] for d in report["done"]] == [1]
+    assert "ai:승인" in gh.issues[2]["labels"] and "ai:승인" not in gh.issues[1]["labels"]
+    assert state_path(auto["home"], "o/r", "q-1").exists() and not state_path(auto["home"], "o/r").exists()
+
+
 def test_실행_기록에_통합_진행이_남는다(auto):
     auto["cli"].main(auto["args"])
     runs = list((auto["home"] / "runs").glob("*/run.json"))

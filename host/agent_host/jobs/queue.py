@@ -129,13 +129,14 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
               until: float | None = None, clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep,
               on_event: Callable[..., None] | None = None, parallel: int = 1, after: dict[int, set[int]] | None = None,
               merged: set[int] | None = None, on_plan: Callable[[list[dict]], None] | None = None,
-              chosen: list[dict] | None = None, should_stop: Callable[[], bool] | None = None) -> dict:
+              chosen: list[dict] | None = None, should_stop: Callable[[], bool] | None = None, chosen_label: str = DIRECTION) -> dict:
     """runner(이슈) 는 끝 상태(문자열이나 status · detail · url 사전)를 돌려준다. 사용 한도면 LimitReached 를 낸다.
     until(유닉스 초) 전에 한도가 풀리면 기다렸다 이어 가고, 아니면 멈춘다.
     parallel 개까지 함께 돌린다. runner 만 작업 스레드에서 돌고, GitHub · 보고 · running.json 은 이 스레드만 고친다.
     after 는 {이슈: 앞 이슈들}, merged 는 지난 실행에서 이미 합친 이슈다.
     chosen 은 방향 기록에서 고른 이슈({number, title, body_hash, approved_at})다. 주면 승인 라벨 대신 본문 해시로 바뀌었는지 본다(11/08).
-    should_stop 이 참이면 새 이슈를 시작하지 않는다(사람의 멈춤 요청)."""
+    should_stop 이 참이면 새 이슈를 시작하지 않는다(사람의 멈춤 요청).
+    chosen_label 은 고른 이슈를 시작할 때 떼는 라벨이다. 방향은 ai:방향, 앱에서 맡긴 묶음은 ai:승인(11/11)."""
     state_dir = Path(state_dir)
     (state_dir / "reports").mkdir(parents=True, exist_ok=True)
     report_path = state_dir / "reports" / f"{datetime.now():%Y-%m-%d-%H%M%S}.md"
@@ -232,7 +233,7 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
             job = {"number": number, "title": now["title"], "text": f"{now['title']}\n\n{now.get('body') or ''}", "approved_at": item["approved_at"]}
             running[str(number)] = job
             save_running()
-            safely(lambda: gh.set_labels(repo, number, add=[RUNNING], remove=[DIRECTION]), f"#{number} 라벨")
+            safely(lambda: gh.set_labels(repo, number, add=[RUNNING], remove=[chosen_label]), f"#{number} 라벨")
             return job
         if APPROVED not in now.get("labels", []):
             report["skipped"].append({"number": number, "title": item["title"], "reason": "밤 중에 승인이 취소됐다"})
