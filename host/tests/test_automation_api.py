@@ -392,3 +392,11 @@ def test_시험은_실제_작업_기록_폴더를_쓰지_않는다():
     from agent_host.jobs.records import jobs_home
     real = os.path.join(os.environ.get("LOCALAPPDATA", ""), "AgentHost")
     assert not str(jobs_home()).startswith(real)
+
+
+def test_연출_설정을_기억한다(tmp_path, home):
+    c = _client(tmp_path)
+    assert c.get("/automation/office-motion", headers=H).json() == {"motion": "on"}
+    assert c.put("/automation/office-motion", json={"motion": "off"}, headers=H).json() == {"motion": "off"}
+    assert c.get("/automation/office-motion", headers=H).json() == {"motion": "off"}
+    assert c.put("/automation/office-motion", json={"motion": "maybe"}, headers=H).status_code == 422

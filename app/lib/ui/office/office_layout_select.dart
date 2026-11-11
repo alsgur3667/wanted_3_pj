@@ -28,6 +28,12 @@ class OfficeLayoutSelect extends StatelessWidget {
           key: const Key('office-select-bar'),
           mainAxisSize: MainAxisSize.min,
           children: [
+            TextButton(
+              key: const Key('office-motion'),
+              onPressed: () => ctrl.setMotion(!ctrl.motion),
+              child: Text(ctrl.motion ? '연출 일시정지' : '연출 재생', style: const TextStyle(fontSize: 13)),
+            ),
+            const SizedBox(width: 6),
             Text('배치', style: TextStyle(fontSize: 12, color: c.muted)),
             const SizedBox(width: 10),
             ConstrainedBox(

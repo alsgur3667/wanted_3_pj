@@ -32,6 +32,9 @@ class OfficeController extends ChangeNotifier {
   HostClient get client => auto.client;
 
   String layout = 'a';
+
+  /// 사무실 연출을 재생하나(일시정지면 거짓). 호스트에 기억한다(11/11)
+  bool motion = true;
   String? selectedJob;
 
   /// 선택한 세션의 키(작업이 없는 자리도 고를 수 있다).
@@ -240,6 +243,11 @@ class OfficeController extends ChangeNotifier {
     } on Object {
       layout = 'a';
     }
+    try {
+      motion = await client.officeMotion() != 'off';
+    } on Object {
+      motion = true;
+    }
     await _loadDirections();
     _reassign();
     _notify();
@@ -278,6 +286,18 @@ class OfficeController extends ChangeNotifier {
       // 옛 호스트에는 방향 API 가 없다. 앞 값을 둔다
     } finally {
       _busy = false;
+    }
+  }
+
+  Future<void> setMotion(bool next) async {
+    final prev = motion;
+    motion = next;
+    _notify();
+    try {
+      await client.setOfficeMotion(next ? 'on' : 'off');
+    } on Object {
+      motion = prev;
+      _notify();
     }
   }
 

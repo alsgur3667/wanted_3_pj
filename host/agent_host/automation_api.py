@@ -27,6 +27,7 @@ METHOD_KEY = "automation_merge_method:"     # 저장소마다 마지막 병합 �
 DEFAULT_METHOD = "merge"
 LAYOUT_KEY = "office_layout"
 DEFAULT_LAYOUT = "a"
+MOTION_KEY = "office_motion"     # 사무실 연출 재생 · 일시정지(11/11)
 
 
 class ViewBody(BaseModel):
@@ -54,6 +55,10 @@ class MisjudgedBody(BaseModel):
 
 class LayoutBody(BaseModel):
     layout: Literal["a", "b"]
+
+
+class MotionBody(BaseModel):
+    motion: Literal["on", "off"]
 
 
 def _found(value):
@@ -203,5 +208,14 @@ def create_automation_router(home: Callable[[], Path], store, launch=None, alive
     async def put_layout(body: LayoutBody):
         store.set_config(LAYOUT_KEY, body.layout)
         return {"layout": body.layout}
+
+    @router.get("/office-motion")
+    async def get_motion():
+        return {"motion": store.get_config(MOTION_KEY) or "on"}
+
+    @router.put("/office-motion")
+    async def put_motion(body: MotionBody):
+        store.set_config(MOTION_KEY, body.motion)
+        return {"motion": body.motion}
 
     return router

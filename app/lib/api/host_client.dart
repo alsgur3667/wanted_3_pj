@@ -145,6 +145,13 @@ class HostClient {
   Future<String> officeLayout() async =>
       (await _json(_http.get(_u('/automation/office-layout'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>)['layout'] as String;
 
+  /// 사무실 연출 재생('on') · 일시정지('off')(11/11)
+  Future<String> officeMotion() async =>
+      (await _json(_http.get(_u('/automation/office-motion'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>)['motion'] as String;
+
+  Future<void> setOfficeMotion(String motion) async => await _json(
+      _http.put(_u('/automation/office-motion'), headers: _headers, body: jsonEncode({'motion': motion})).timeout(readTimeout));
+
   Future<void> setOfficeLayout(String layout) async => await _json(
       _http.put(_u('/automation/office-layout'), headers: _headers, body: jsonEncode({'layout': layout})).timeout(readTimeout));
 

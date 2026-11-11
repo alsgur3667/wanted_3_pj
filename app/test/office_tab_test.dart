@@ -50,6 +50,26 @@ void main() {
     expect(find.byKey(const Key('office-stat-cards')), findsOneWidget);
   });
 
+  testWidgets('연출 단추를 누르면 바뀌고 호스트에 저장한다(11/11)', (tester) async {
+    final host = FakeHost()..automationSummary = summary;
+    await openOffice(tester, host);
+    expect(find.descendant(of: find.byKey(const Key('office-motion')), matching: find.text('연출 일시정지')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('office-motion')));
+    await tester.pumpAndSettle();
+    expect(host.officeMotionPuts, [
+      {'motion': 'off'}
+    ]);
+    expect(find.descendant(of: find.byKey(const Key('office-motion')), matching: find.text('연출 재생')), findsOneWidget);
+  });
+
+  testWidgets('저장된 연출 설정을 읽어 그린다', (tester) async {
+    final host = FakeHost()
+      ..automationSummary = summary
+      ..officeMotion = 'off';
+    await openOffice(tester, host);
+    expect(find.text('연출 재생'), findsOneWidget);
+  });
+
   testWidgets('아이콘 위젯이 없고 화살표는 CustomPaint 다', (tester) async {
     final host = FakeHost()..automationSummary = summary;
     await openOffice(tester, host);

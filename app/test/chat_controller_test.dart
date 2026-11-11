@@ -61,6 +61,8 @@ class FakeHost {
   String officeLayout = 'a';
   bool automationDown = false;
   final List<Map<String, dynamic>> officeLayoutPuts = [];
+  String officeMotion = 'on';
+  final List<Map<String, dynamic>> officeMotionPuts = [];
   int pickCount = 0;
   String? rejectMessage; // 있으면 메시지 보내기에 422 와 이 안내로 답한다
   String? sseError; // 있으면 메시지 보내기에 이 오류(retryable) 이벤트로 답한다
@@ -163,6 +165,14 @@ class FakeHost {
         if (path == '/reports/local-summary') {
           bodies.add(jsonDecode(req.body) as Map<String, dynamic>);
           return json({'ok': true}, 201);
+        }
+        if (path == '/automation/office-motion' && automationSummary != null) {
+          if (req.method == 'PUT') {
+            final b = jsonDecode(req.body) as Map<String, dynamic>;
+            officeMotionPuts.add(b);
+            officeMotion = b['motion'] as String;
+          }
+          return json({'motion': officeMotion});
         }
         if (path == '/automation/office-layout' && automationSummary != null) {
           if (req.method == 'PUT') {
