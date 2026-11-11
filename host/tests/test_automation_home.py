@@ -123,3 +123,9 @@ def test_같은_이슈의_포기_판단은_가장_최근_것_하나만(home):
     _job(home, "job-8b", "gave_up", attempts=3)
     judges = [t for t in home_view(home, PrState())["todo"] if t["kind"] == "judge"]
     assert [(t["title"], t["job"]) for t in judges] == [("#8 별", "job-8b")]
+
+
+def test_멈춘_방향은_할_일에서_빠진다(home, tmp_path):
+    d = waiting_direction(home, tmp_path)
+    d.set_status("stopped", "사람이 멈췄다")
+    assert "direction" not in [t["kind"] for t in home_view(home, PrState())["todo"]]

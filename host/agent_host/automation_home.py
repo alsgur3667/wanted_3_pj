@@ -79,7 +79,7 @@ def _todo(home: Path, runs: list[dict], directions: list[Direction], pr_state, n
                          "run": rid, "job": job, "main_conflict": False})
     for d in directions:
         wait = d.data.get("wait")
-        if not wait:
+        if not wait or d.data.get("status") in ("stopped", "failed", "done"):     # 멈춘 방향은 결정할 일이 아니다(최종 검토 5)
             continue
         todo.append({"kind": "direction", "repo": d.data.get("slug"), "at": d.data.get("created_at"), "title": (d.data.get("text") or "")[:60],
                      "reason": str(wait.get("reason") or WAIT_WORDS.get(wait.get("kind"), "결정을 기다려요")), "direction": d.id, "main_conflict": False})
