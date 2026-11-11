@@ -375,14 +375,14 @@ class _RoomView extends StatelessWidget {
   Widget _actorTarget(ActorView a, Rect rect) {
     final seat = a.seat;
     final issue = seat.number != null ? '#${seat.number}' : '없음';
-    final idle = a.status == SeatStatus.idle; // 쉬는 직원은 역할만 · «마지막 이슈»(11/11 상주 직원)
+    final idle = a.status == SeatStatus.idle && a.key.startsWith('staff:'); // 쉬는 직원은 역할만 · «마지막 이슈»(11/11 상주 직원)
     return Positioned.fromRect(
       key: ValueKey('office-target-${a.key}'), // 사람이 빠져도 다른 사람 영역이 자리를 물려받지 않게
       rect: rect,
       child: Semantics(
         container: true,
         button: true,
-        label: '${seatActorName(a.status, a.role, seat.number)}, ${idle ? '마지막 이슈' : '이슈'} $issue, ${a.status.label}',
+        label: '${seatActorName(a.status, a.role, seat.number, a.key)}, ${idle ? '마지막 이슈' : '이슈'} $issue, ${a.status.label}',
         onTap: () => _selectSeat(seat),
         excludeSemantics: true,
         child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _selectSeat(seat)),

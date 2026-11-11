@@ -220,7 +220,8 @@ class OfficeController extends ChangeNotifier {
     return null;
   }
 
-  OfficeSnapshot get snapshot => OfficeSnapshot.from(auto.run, directions);
+  /// 앞 명단의 직원 배정을 이어받는다(직원이 맡던 이슈를 바꾸지 않게, 최종 검토 I2).
+  OfficeSnapshot get snapshot => OfficeSnapshot.from(auto.run, directions, previousStaff: lastSnapshot.staffJobs);
 
   OfficeCounts get counts => snapshot.counts;
   List<BlockedIssue> get blockedIssues => snapshot.blockedIssues;

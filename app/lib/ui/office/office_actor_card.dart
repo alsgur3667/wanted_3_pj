@@ -30,7 +30,7 @@ class OfficeActorCard extends StatelessWidget {
     final number = seat.number;
     final job = seat.job;
     final idle = seat.status == SeatStatus.idle;
-    final name = seatActorName(seat.status, role, number, unknown: _unknown);
+    final name = seatActorName(seat.status, role, number, seat.sessionKey, unknown: _unknown);
     final now = seat.now.isEmpty ? _unknown : seat.now;
     final title = seat.title.isEmpty ? _unknown : seat.title;
     final canOpen = number != null && job != null && onOpenHistory != null;

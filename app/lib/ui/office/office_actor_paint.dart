@@ -50,7 +50,7 @@ void drawActor(Canvas canvas, ActorView a, OfficePalette pal, double t) {
 }
 
 /// 연출 상태 사람의 이름표 글. 쉬는 직원은 «쉬는 중 · 설계자» 처럼 번호 없이(11/11 상주 직원).
-String actorTagText(ActorView a) => '${a.status.label} · ${seatActorName(a.status, a.role, a.seat.number)}';
+String actorTagText(ActorView a) => '${a.status.label} · ${seatActorName(a.status, a.role, a.seat.number, a.key)}';
 
 /// 사람의 머리 · 몸 사각형(장면 좌표).
 Rect actorRect(ActorView a) => a.pose == ActorPose.sit ? seatedCharacterRect(a.at) : standingCharacterRect(a.at);

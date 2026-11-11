@@ -115,6 +115,14 @@ void main() {
     expect(tags, ['쉬는 중 · 설계자']);
   });
 
+  test('나가는 지원 인원 이름표는 번호를 지킨다(최종 검토 I4)', () {
+    final stage = OfficeStage(scene, seed: 1)..update(snap(), desks({0: working('j2:implement', 2)}), 0);
+    stage.update(snap(), desks({}), 1); // 단계를 마치고 문으로 나간다
+    final tags = <String>[];
+    OfficeRoomPainter(stage: stage, onTagText: (t, _) => tags.add(t)).paint(_Rec(), const Size(1400, 900));
+    expect(tags.single, contains('#2'));
+  });
+
   testWidgets('쉬는 직원 카드는 역할과 마지막 이슈를 보인다', (tester) async {
     final seat = Seat(job: 'j68', number: 68, title: '이슈 68', status: SeatStatus.idle, sessionKey: staffKey(OfficeRole.reviewer));
     var opened = -1;

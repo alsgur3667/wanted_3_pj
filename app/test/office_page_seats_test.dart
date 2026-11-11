@@ -119,6 +119,22 @@ void main() {
     h.dispose();
   });
 
+  testWidgets('나중에 온 번호 작은 이슈가 직원의 이슈를 빼앗지 않는다(최종 검토 I2)', (tester) async {
+    issues = [issue(69, 'running', 'work')];
+    final ctrl = await boot(tester);
+    expect(ctrl.lastSnapshot.seats[OfficeRole.worker]!.first.number, 69);
+    issues = [issue(68, 'running', 'work'), issue(69, 'running', 'work')];
+    await ctrl.auto.refresh();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 200));
+    final w = ctrl.lastSnapshot.seats[OfficeRole.worker]!;
+    expect(w.first.sessionKey, staffKey(OfficeRole.worker));
+    expect(w.first.number, 69, reason: '작업자 직원은 하던 #69 를 계속하고 #68 은 지원 인원이 맡는다');
+    expect(ctrl.snapshot.seats[OfficeRole.worker]!.first.number, 69, reason: '다른 화면이 읽는 명단도 같다');
+    await tester.pumpWidget(const SizedBox());
+    ctrl.close();
+  });
+
   testWidgets('자료가 없으면 캐릭터가 없다', (tester) async {
     issues = [];
     final ctrl = await boot(tester);

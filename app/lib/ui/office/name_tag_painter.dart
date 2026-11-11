@@ -11,9 +11,10 @@ import 'office_text.dart';
 String nameTagText(SeatStatus s, OfficeRole r, int? number) =>
     '${s.label} · ${actorName(r, number)}';
 
-/// 사람 이름 부분. 쉬는 직원은 이슈를 맡고 있지 않으므로 번호 없이 역할만 적는다(11/11 상주 직원).
-String seatActorName(SeatStatus s, OfficeRole r, int? number, {String? unknown}) =>
-    s == SeatStatus.idle ? r.label : actorName(r, number, unknown: unknown);
+/// 사람 이름 부분. 쉬는 직원([key] 가 staff:역할)은 이슈를 맡고 있지 않으므로 번호 없이 역할만 적는다(11/11 상주 직원).
+/// 일을 마치고 문으로 나가는 지원 인원은 번호를 지킨다. 아니면 직원과 이름표가 같아진다(최종 검토 I4).
+String seatActorName(SeatStatus s, OfficeRole r, int? number, String key, {String? unknown}) =>
+    s == SeatStatus.idle && key.startsWith('staff:') ? r.label : actorName(r, number, unknown: unknown);
 
 /// 이름 부분(카드 제목 · 이름표 공통). 총괄은 번호 없이 «총괄».
 String actorName(OfficeRole r, int? number, {String? unknown}) {

@@ -120,8 +120,8 @@ void main() {
       {'alive': 'running', 'waiting': null, 'text': '가'},
       {'alive': 'running', 'waiting': 'approval', 'text': '나'},
     ]);
-    // 11/11 상주 직원: 결정을 기다리는 방향도 총괄이 책상에 있다. 둘이면 하나는 총괄 직원, 하나는 지원 인원
-    expect(s.seats[OfficeRole.chief]!.map((e) => e.title), ['가', '나']);
+    // 11/11 상주 직원: 총괄 이름은 번호가 없어 둘이면 구별되지 않는다. 첫 방향 하나만 총괄이 맡는다(최종 검토 C1)
+    expect(s.seats[OfficeRole.chief]!.map((e) => e.title), ['가']);
     expect(s.seats[OfficeRole.chief]!.first.sessionKey, staffKey(OfficeRole.chief));
   });
 
@@ -203,6 +203,55 @@ void idleTests() {
     expect(reviewer.observedAt, '2026-11-11T10:00:00');
     expect(s.idle.firstWhere((e) => e.role == OfficeRole.designer).seat.number, 69, reason: '더 늦게 끝난 이슈');
     expect(s.idle.firstWhere((e) => e.role == OfficeRole.arbiter).seat.number, isNull);
+  });
+
+  test('멈춘 방향은 결정을 기다리던 채여도 총괄을 책상에 두지 않는다(최종 검토 C1)', () {
+    final s = OfficeSnapshot.from(null, const [
+      {'id': 'd1', 'alive': 'dead', 'waiting': 'approval', 'status': 'stopped'},
+      {'id': 'd2', 'alive': 'dead', 'waiting': 'failed', 'status': 'failed'},
+    ]);
+    expect(s.seats[OfficeRole.chief], isEmpty);
+    expect(s.idle.map((e) => e.role), contains(OfficeRole.chief));
+  });
+
+  test('살아 있는 방향이 둘이어도 총괄은 한 명이다(최종 검토 C1)', () {
+    final s = OfficeSnapshot.from(null, const [
+      {'id': 'd1', 'alive': 'alive', 'text': '가'},
+      {'id': 'd2', 'alive': 'dead', 'waiting': 'approval', 'status': 'waiting', 'text': '나'},
+    ]);
+    expect(s.seats[OfficeRole.chief]!.map((e) => e.sessionKey).toList(), [staffKey(OfficeRole.chief)]);
+  });
+
+  test('확인 대기 이슈보다 도는 이슈를 직원이 맡는다(최종 검토 I1)', () {
+    final s = OfficeSnapshot.from({...base, 'issues': [at(60, 'implement', state: 'waiting'), at(69, 'implement')]}, const []);
+    final w = s.seats[OfficeRole.worker]!;
+    expect(w.first.sessionKey, staffKey(OfficeRole.worker));
+    expect(w.first.number, 69);
+    expect(s.roleLead[OfficeRole.worker], 69, reason: '상황판과 같은 이슈');
+  });
+
+  test('직원은 맡던 이슈가 그 역할에 남아 있으면 계속 맡는다(최종 검토 I2)', () {
+    final s1 = OfficeSnapshot.from({...base, 'issues': [at(69, 'implement')]}, const []);
+    expect(s1.staffJobs[OfficeRole.worker], 'j69');
+    final s2 = OfficeSnapshot.from({...base, 'issues': [at(68, 'implement'), at(69, 'implement')]}, const [], previousStaff: s1.staffJobs);
+    final w = s2.seats[OfficeRole.worker]!;
+    expect(w.first.sessionKey, staffKey(OfficeRole.worker));
+    expect(w.first.number, 69, reason: '먼저 맡은 #69 를 계속 맡고, 나중에 온 #68 은 지원 인원');
+    expect(w[1].number, 68);
+  });
+
+  test('쉬는 직원의 마지막 이슈와 시각은 그 역할이 단계를 마친 때로 정한다(최종 검토 I3)', () {
+    final issues = [
+      {...at(68, 'review', state: 'done'), 'current': null, 'done_steps': ['design', 'acceptance', 'implement', 'review', 'integrate'], 'ended_at': '2026-11-11T10:00:00'},
+      {...at(70, 'acceptance'), 'current': {'step': 'acceptance', 'at': '2026-11-11T11:00:00'}, 'done_steps': ['design']},
+    ];
+    final s = OfficeSnapshot.from({...base, 'issues': issues}, const []);
+    final designer = s.idle.firstWhere((e) => e.role == OfficeRole.designer).seat;
+    expect(designer.number, 70, reason: '설계를 가장 늦게 마친 이슈');
+    expect(designer.observedAt, '2026-11-11T11:00:00', reason: '설계를 마친 때 = 다음 단계가 시작된 때');
+    final reviewer = s.idle.firstWhere((e) => e.role == OfficeRole.reviewer).seat;
+    expect(reviewer.number, 68);
+    expect(reviewer.observedAt, isNull, reason: '리뷰를 마친 시각은 기록에 없다(이슈가 끝난 시각이 아니다)');
   });
 
   test('숫자는 그대로다', () {
