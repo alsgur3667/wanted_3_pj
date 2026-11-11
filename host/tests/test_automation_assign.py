@@ -34,6 +34,12 @@ class Gh:
     def issue(self, repo, number):
         return self.issues[number]
 
+    def issue_preview(self, repo, number):
+        if number not in self.issues:
+            raise RuntimeError(f"no issue {number}")
+        i = self.issues[number]
+        return {**i, "author": "me", "url": f"https://github.com/{repo}/issues/{number}", "comments": 2}
+
     def create_issue(self, repo, title, body, labels):
         n = max(self.issues) + 1
         self.issues[n] = {"number": n, "title": title, "body": body, "labels": list(labels), "updatedAt": "2026-11-11T00:00:00Z"}
@@ -160,3 +166,25 @@ def test_병합하지_않은_통합_PR에_있는_이슈를_표시한다(world):
                                               "integration": {"pr": "https://github.com/me/repo/pull/86", "merged": [70]}}), encoding="utf-8")
     by = {r["number"]: r for r in world["c"].get("/automation/issues", params={"repo": world["repo"]}, headers=H).json()}
     assert by[70]["tags"] == ["in_pr:86"]
+
+
+
+# ---------- 이슈 미리보기(11/11: 제목만으로 내용을 알기 어려운 이슈를 맡기기 전에 본다) ----------
+
+def test_이슈_하나의_본문을_미리_본다(world):
+    r = world["c"].get("/automation/issues/68", params={"repo": world["repo"]}, headers=H)
+    assert r.status_code == 200
+    got = r.json()
+    assert got["number"] == 68 and got["title"] == "이슈 68" and got["body"] == "본문 68"
+    assert got["url"] == "https://github.com/me/repo/issues/68" and got["comments"] == 2 and got["author"] == "me"
+    assert got["updated_at"] == "2026-11-18T00:00:00Z"
+
+
+def test_없는_이슈는_이유를_보인다(world):
+    r = world["c"].get("/automation/issues/999", params={"repo": world["repo"]}, headers=H)
+    assert r.status_code == 502 and "999" in r.json()["detail"]
+
+
+def test_등록하지_않은_저장소의_이슈는_읽지_않는다(world, tmp_path):
+    r = world["c"].get("/automation/issues/68", params={"repo": str(tmp_path / "other")}, headers=H)
+    assert r.status_code == 422

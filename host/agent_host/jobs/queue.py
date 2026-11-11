@@ -428,6 +428,11 @@ class GhCli:
         r = json.loads(self._run("issue", "view", str(number), "-R", repo, "--json", "number,title,body,labels,author"))
         return {**r, "labels": [x["name"] for x in r["labels"]], "author": (r.get("author") or {}).get("login")}
 
+    def issue_preview(self, repo: str, number: int) -> dict:
+        """앱의 «이슈 맡기기» 미리보기: 본문과 라벨 · 작성자 · 갱신 시각 · 주소 · 댓글 수(11/11)."""
+        r = json.loads(self._run("issue", "view", str(number), "-R", repo, "--json", "number,title,body,labels,author,updatedAt,url,comments"))
+        return {**r, "labels": [x["name"] for x in r["labels"]], "author": (r.get("author") or {}).get("login"), "comments": len(r.get("comments") or [])}
+
     def open_issues(self, repo: str) -> list[dict]:
         return json.loads(self._run("issue", "list", "-R", repo, "--state", "open", "--limit", "200", "--json", "number,title"))
 

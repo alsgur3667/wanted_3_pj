@@ -135,6 +135,16 @@ def attach_assign(router: APIRouter, home: Callable[[], Path], store, gh=None, s
                 pass     # 라벨은 기록용이다. 못 떼도 대기열에서는 빠졌다
         return row
 
+    def preview(repo: str, number: int) -> dict:
+        """맡기기 전에 이슈 하나의 본문을 본다. 제목만으로 내용을 알기 어려운 이슈가 있다(11/11 사용자 요청)."""
+        r = _gh_call(gh.issue_preview, slug_of(repo), number)
+        return {"number": r.get("number"), "title": r.get("title") or "", "body": r.get("body") or "", "labels": r.get("labels") or [],
+                "author": r.get("author"), "updated_at": r.get("updatedAt"), "url": r.get("url"), "comments": r.get("comments") or 0}
+
+    @router.get("/issues/{number}")
+    async def get_issue(number: int, repo: str):
+        return await run_in_threadpool(preview, repo, number)
+
     @router.get("/issues")
     async def get_issues(repo: str):
         return await run_in_threadpool(issues, repo)
