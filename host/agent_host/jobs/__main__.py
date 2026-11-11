@@ -13,6 +13,9 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
+from types import SimpleNamespace
 import hashlib
 import json
 import os
@@ -29,12 +32,15 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 
 from agent_host.jobs.cli_worker import CliWorker, LimitReached
 from agent_host.jobs.graph import build_graph, decide, job_status, resume_job, run_job
-from agent_host.jobs.integration import Integration, IntegrationDiverged, RunLocked, finish_integration, open_integration, run_lock, state_path as integration_state_path
+from agent_host.jobs.integration import (Integration, IntegrationDiverged, RunLocked, finish_integration, hold_lock, open_integration, run_lock,
+                                         state_path as integration_state_path)
 from agent_host.jobs.proc import run_cmd
 from agent_host.jobs.progress import ProgressLog
 from agent_host.jobs.queue import APPROVED, NIGHT_LIMIT, GhCli, parse_after, run_night
 from agent_host.jobs.sealing import checkpoint_serde, load_sealer
-from agent_host.jobs.records import SUMMARY_LIMIT, JobRecords, RunRecords, crash_kind, default_masker, jobs_home, mark_dead_runs, private_dir_for
+from agent_host.jobs.records import (SUMMARY_LIMIT, JobRecords, RunRecords, _process_started, crash_kind, default_masker, jobs_home, mark_dead_runs,
+                                     private_dir_for, replace_file)
+from agent_host.jobs.repo_queue import finish, pause_direction, put_back, runner_lock_path, runner_path, take_next
 from agent_host.jobs.report import write_report
 from agent_host.jobs.safety import deny_rules
 from agent_host.jobs.steps import JobSteps, Models, place_refs
@@ -306,7 +312,10 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="agent_host.jobs")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("report").add_argument("run_id")
-    sub.add_parser("direction", help="방향 하나를 기록대로 이어 간다(앱이 띄운다)").add_argument("direction_id")
+    sub.add_parser("direction", help="방향 하나를 기록대로 이어 간다").add_argument("direction_id")
+    q = sub.add_parser("queue", help="저장소의 작업 묶음 대기열을 차례대로 돌린다(앱이 띄운다)")
+    q.add_argument("--repo", required=True, type=Path)
+    q.add_argument("--github", required=True)
     for name in ("run", "resume", "status", "decide", "night", "auto"):     # auto 가 새 이름이고 night 은 호환을 위해 남긴다
         p = sub.add_parser(name)
         p.add_argument("--repo", required=True, type=Path)
@@ -332,6 +341,8 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     if a.cmd == "direction":
         return direction_cmd(a.direction_id)
+    if a.cmd == "queue":
+        return queue_cmd(a.repo, a.github)
     if a.cmd == "report":
         run_dir = jobs_home() / "runs" / a.run_id
         if not (run_dir / "run.json").exists() or not write_report(run_dir, jobs_home()):
@@ -558,7 +569,7 @@ def direction_cmd(direction_id: str) -> int:
         return 2
 
 
-def _direction_locked(d: Direction, home: Path) -> int:
+def _prepare_direction(d: Direction) -> None:
     from agent_host.jobs.launcher import read_launch
     info = read_launch(d)     # 호스트가 고정 사본으로 띄웠으면 그 커밋이 있다. 사본 안에서는 git 을 읽지 못한다
     d.data["runner_commit"] = (info.get("runner_commit") or d.data.get("runner_commit")
@@ -568,6 +579,11 @@ def _direction_locked(d: Direction, home: Path) -> int:
     d.save()
     if info.get("dirty") and not info.get("noticed"):
         d.notice("호스트 코드에 커밋하지 않은 변경이 있어 고정 사본 대신 호스트 폴더에서 실행기를 띄웠다")
+
+
+@contextmanager
+def _beating(d: Direction) -> Iterator[None]:
+    """방향 기록에 살아 있음 표시를 남긴다. 호스트의 launcher.alive 가 이것을 본다."""
     stop_beat = threading.Event()
 
     def beat() -> None:
@@ -581,50 +597,189 @@ def _direction_locked(d: Direction, home: Path) -> int:
     beater = threading.Thread(target=beat, daemon=True)
     beater.start()
     try:
-        with keep_awake():
-            return _direction_loop(d, home)
-    except Exception as e:  # noqa: BLE001 — 무인 실행이 traceback 으로만 끝나지 않게 기록에 남긴다
-        d.notice(f"실행기가 멈췄다: {str(e)[:300]}")
-        d.set_status("failed", str(e)[:200])
-        return 1
+        yield
     finally:
         stop_beat.set()
         beater.join(timeout=5)
 
 
+def _direction_locked(d: Direction, home: Path) -> int:
+    _prepare_direction(d)
+    try:
+        with _beating(d), keep_awake():
+            return _direction_loop(d, home)
+    except Exception as e:  # noqa: BLE001 — 무인 실행이 traceback 으로만 끝나지 않게 기록에 남긴다
+        d.notice(f"실행기가 멈췄다: {str(e)[:300]}")
+        d.set_status("failed", str(e)[:200])
+        return 1
+
+
+def _direction_steps(d: Direction, home: Path) -> str:
+    """방향을 기다림 · 끝 · 멈춤까지 돌린다. 저장소 실행 잠금은 부르는 쪽이 쥔다. 마지막 걸음 결과를 돌려준다."""
+    deps = make_direction_deps(d, home, GhCli(), direction_models(d))
+    while True:
+        try:
+            outcome = step(d, deps)
+        except LimitReached as e:     # 총괄 호출이 한도에 닿았다. 실패가 아니라 대기다
+            reset = e.reset_at or int(time.time()) + UNKNOWN_LIMIT_WAIT_SEC
+            d.data["limit_reset_at"] = reset
+            d.save()
+            d.set_status("limit", f"총괄 호출이 한도에 닿았다. 풀리는 시각 {reset}")
+            _sleep_until(d, reset)
+            if (d.dir / STOP_FILE).exists():
+                (d.dir / STOP_FILE).unlink(missing_ok=True)
+                d.set_status("stopped", "사람이 멈췄다")
+                return "stopped"
+            continue
+        if outcome == "continue":
+            continue
+        if outcome == "limit":
+            _sleep_until(d, d.data.get("limit_reset_at") or time.time())
+            continue
+        return outcome
+
+
 def _direction_loop(d: Direction, home: Path) -> int:
-    gh = GhCli()
     slug = d.data["slug"]
     while True:
         try:
             with run_lock(home, slug):
-                deps = make_direction_deps(d, home, gh, direction_models(d))
-                while True:
-                    try:
-                        outcome = step(d, deps)
-                    except LimitReached as e:     # 총괄 호출이 한도에 닿았다. 실패가 아니라 대기다
-                        reset = e.reset_at or int(time.time()) + UNKNOWN_LIMIT_WAIT_SEC
-                        d.data["limit_reset_at"] = reset
-                        d.save()
-                        d.set_status("limit", f"총괄 호출이 한도에 닿았다. 풀리는 시각 {reset}")
-                        _sleep_until(d, reset)
-                        if (d.dir / STOP_FILE).exists():
-                            (d.dir / STOP_FILE).unlink(missing_ok=True)
-                            d.set_status("stopped", "사람이 멈췄다")
-                            return 0
-                        continue
-                    if outcome == "continue":
-                        continue
-                    if outcome == "limit":
-                        _sleep_until(d, d.data.get("limit_reset_at") or time.time())
-                        continue
-                    return 0
+                _direction_steps(d, home)
+                return 0
+        except DirectionLocked:
+            raise
         except RunLocked:
             if (d.dir / STOP_FILE).exists():
                 return 0
             d.data["status"] = "queued"
             d.save()
             time.sleep(LOCK_WAIT_SEC)
+
+
+def run_direction_until_pause(d: Direction, home: Path) -> str:
+    """대기열 실행기가 저장소 잠금을 쥔 채 방향 하나를 돌린다(11/11). wait · done · stopped · failed.
+    끝나면 pid 를 비운다. 실행기 프로세스는 다음 묶음을 돌며 살아 있으므로, 비우지 않으면 호스트가 이 방향을 «살아 있음»으로 보고 결정을 받지 않는다."""
+    with d.lock():
+        _prepare_direction(d)
+        try:
+            with _beating(d):
+                outcome = _direction_steps(d, home)
+        except Exception as e:  # noqa: BLE001
+            d.notice(f"실행기가 멈췄다: {str(e)[:300]}")
+            d.set_status("failed", str(e)[:200])
+            outcome = "failed"
+        finally:
+            d.reload()
+            d.data["pid"] = None
+            d.data["pid_started"] = None
+            d.save()
+    return outcome
+
+
+# ---------- 작업 묶음 대기열(11/11 설계 2-4) ----------
+
+def _write_runner(home: Path, slug: str, info: dict) -> None:
+    path = runner_path(home, slug)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(f"{path.name}.{secrets.token_hex(4)}.tmp")
+    temp.write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
+    replace_file(temp, path)
+
+
+def _numbers(rows) -> set[int]:
+    return {r["number"] if isinstance(r, dict) else int(r) for r in rows or ()}
+
+
+def _run_bundle(entry: dict, repo: Path, github: str, home: Path, slug: str, gh) -> None:
+    a = SimpleNamespace(repo=Path(entry.get("repo") or repo), github=github, publish=True, limit=NIGHT_LIMIT, until_hours=10, test_cmd=None,
+                        parallel=int(entry.get("parallel") or 1))
+    m = entry.get("models") or {}
+    designer = m.get("designer") or "opus"
+    models = Models(designer, m.get("worker") or "sonnet", m.get("judge") or designer, m.get("acceptance") or designer)
+    owner = f"q-{entry['id']}"
+    chosen = [{"number": i["number"], "title": i["title"], "body_hash": i["body_hash"], "approved_at": owner} for i in entry["issues"]]
+    code, report = _night_locked(a, models, gh, home, slug, {}, chosen=chosen, owner=owner)
+    if code != EXIT_LIMIT:
+        finish(home, slug, entry["id"])
+        return
+    ended = set().union(*(_numbers(report.get(k)) for k in ("done", "gave_up", "blocked", "failed", "skipped")))
+    put_back(home, slug, entry["id"], [i for i in entry["issues"] if i["number"] not in ended])
+    until = report.get("limit_reset_at") or time.time() + UNKNOWN_LIMIT_WAIT_SEC
+    while time.time() < until:     # 같은 계정이라 다음 묶음도 같은 한도에 걸린다
+        time.sleep(min(30.0, max(until - time.time(), 0.0)))
+
+
+def _run_entry(entry: dict, repo: Path, github: str, home: Path, slug: str, gh) -> None:
+    if entry["kind"] == "bundle":
+        _run_bundle(entry, repo, github, home, slug, gh)
+        return
+    d = Direction.load(home, entry["direction"])
+    if run_direction_until_pause(d, home) == "wait":
+        pause_direction(home, slug, d.id)
+    else:
+        finish(home, slug, entry["id"])
+
+
+def _queue_loop(repo: Path, github: str, home: Path, slug: str, status: dict) -> int:
+    gh = GhCli()
+    while True:
+        entry = take_next(home, slug)
+        if entry is None:
+            return 0
+        status["entry"] = entry["id"]
+        try:
+            with ExitStack() as held:
+                while True:
+                    try:
+                        held.enter_context(run_lock(home, slug))
+                        break
+                    except RunLocked:     # 터미널 auto · 옛 방향 실행기가 돌고 있다. 항목을 버리지 않고 기다린다
+                        status["waiting_for"] = "다른 실행"
+                        _write_runner(home, slug, {**status, "beat_at": time.time()})
+                        time.sleep(LOCK_WAIT_SEC)
+                status["waiting_for"] = None
+                _run_entry(entry, repo, github, home, slug, gh)
+        except Exception as e:  # noqa: BLE001 — 항목을 되돌리고 끝낸다. 호스트가 다시 띄운다
+            put_back(home, slug, entry["id"])
+            print(f"대기열 항목 {entry['id']} 을 돌리다 멈췄다: {str(e)[:300]}")
+            return 1
+        finally:
+            status["entry"] = None
+
+
+def queue_cmd(repo: Path, github: str) -> int:
+    home = jobs_home()
+    slug = repo_slug(repo)
+    if slug is None or slug.lower() != github.lower():
+        print(f"--repo 의 원격({slug})과 --github({github})이 다르다")
+        return 2
+    lock = hold_lock(runner_lock_path(home, github), "이 저장소의 대기열 실행기가 이미 돌고 있다")
+    try:
+        lock.__enter__()
+    except RunLocked as e:
+        print(e)
+        return 0
+    pid = os.getpid()
+    status = {"pid": pid, "pid_started": _process_started(pid), "waiting_for": None, "entry": None}
+    stop_beat = threading.Event()
+
+    def beat() -> None:
+        while True:
+            try:
+                _write_runner(home, github, {**status, "beat_at": time.time()})
+            except OSError:
+                pass
+            if stop_beat.wait(HEARTBEAT_SEC):
+                return
+    beater = threading.Thread(target=beat, daemon=True)
+    beater.start()
+    try:
+        with keep_awake():
+            return _queue_loop(repo, github, home, github, status)
+    finally:
+        stop_beat.set()
+        beater.join(timeout=5)
+        lock.__exit__(None, None, None)
 
 
 if __name__ == "__main__":

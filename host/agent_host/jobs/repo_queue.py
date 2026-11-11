@@ -30,6 +30,24 @@ def queue_path(home: Path, slug: str) -> Path:
     return Path(home) / QUEUE_FOLDER / f"{_name(slug)}.json"
 
 
+def runner_path(home: Path, slug: str) -> Path:
+    """실행기가 쓰는 살아 있음 기록(pid · beat_at · waiting_for)."""
+    return Path(home) / QUEUE_FOLDER / f"{_name(slug)}.runner.json"
+
+
+def runner_launch_path(home: Path, slug: str) -> Path:
+    """호스트가 띄울 때 쓰는 기록(pid · launched_at). 실행기 기록과 파일을 나눠 서로 덮어쓰지 않는다."""
+    return Path(home) / QUEUE_FOLDER / f"{_name(slug)}.runner-launch.json"
+
+
+def runner_lock_path(home: Path, slug: str) -> Path:
+    return Path(home) / QUEUE_FOLDER / f"{_name(slug)}.runner.lock"
+
+
+def runner_log_path(home: Path, slug: str) -> Path:
+    return Path(home) / QUEUE_FOLDER / f"{_name(slug)}.log"
+
+
 def _load(path: Path) -> list[dict]:
     try:
         return json.loads(path.read_text(encoding="utf-8")).get("entries") or []
@@ -48,14 +66,12 @@ def all_queues(home: Path) -> dict[str, list[dict]]:
     if not folder.is_dir():
         return found
     for path in sorted(folder.glob("*.json")):
-        if path.name.count(".") != 1:     # 실행기 기록(<이름>.runner.json 등)은 대기열이 아니다
-            continue
         try:
-            slug = json.loads(path.read_text(encoding="utf-8")).get("slug")
+            data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if slug:
-            found[slug] = _load(path)
+        if isinstance(data, dict) and data.get("slug") and "entries" in data:     # 실행기 기록(*.runner.json)은 대기열이 아니다
+            found[data["slug"]] = data["entries"] or []
     return found
 
 
