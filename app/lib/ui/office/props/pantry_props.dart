@@ -117,6 +117,9 @@ const double _coolerR = 0.15, _coolerCylH = 0.28;
 Offset _coolerCenter(OfficeProp p) => iso(p.x + 0.2, p.y + 0.2, 0.95);
 
 /// 정수기 돔 물통: 아래는 원기둥, 위는 반구.
+/// 정수기 물통이 차지하는 화면 사각형(거품 움직임에 쓴다, 11/11).
+Rect coolerBottleBounds(OfficeProp p) => coolerBottlePath(p).getBounds();
+
 @visibleForTesting
 Path coolerBottlePath(OfficeProp p) {
   final o = _coolerCenter(p);

@@ -60,7 +60,7 @@ void _coffeeLight(Canvas c, OfficeProp p, double t) {
 
 /// 정수기 물통 안에서 거품 하나가 올라간다(office.js:905-907).
 void _coolerBubble(Canvas c, OfficeProp p, double t) {
-  final b = coolerBottlePath(p).getBounds();
+  final b = coolerBottleBounds(p);
   final k = (t * 1000 / 1800) % 1;
   c.drawCircle(Offset(b.center.dx + 2, b.bottom - 2 - k * (b.height - 4)), 1.2, _fill(const Color(0xD9FFFFFF)));
 }

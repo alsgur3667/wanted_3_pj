@@ -9,9 +9,12 @@ class OfficeClock extends ChangeNotifier {
 
   double get seconds => _seconds;
 
-  void advance(double dt) {
-    if (dt <= 0) return;
-    _seconds += dt > maxStep ? maxStep : dt;
+  /// 실제로 나아간 시간(0.05 로 자른 값)을 돌려준다.
+  double advance(double dt) {
+    if (dt <= 0) return 0;
+    final step = dt > maxStep ? maxStep : dt;
+    _seconds += step;
     notifyListeners();
+    return step;
   }
 }

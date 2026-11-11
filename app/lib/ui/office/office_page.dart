@@ -1,6 +1,7 @@
 import 'package:flutter/scheduler.dart';
 
 import 'office_clock.dart';
+import 'office_stage.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -187,6 +188,9 @@ class _Room extends StatefulWidget {
 
 class _RoomState extends State<_Room> with SingleTickerProviderStateMixin {
   final _clock = OfficeClock();
+
+  /// 사람이 어디서 무엇을 하는지(11/11). 명단은 컨트롤러가 정하고, 이 상태는 시계에 맞춰 움직인다.
+  late final OfficeStage _stage = OfficeStage(widget.ctrl.scene);
   late final Ticker _ticker = createTicker(_onTick);
   Duration _last = Duration.zero;
 
@@ -216,6 +220,7 @@ class _RoomState extends State<_Room> with SingleTickerProviderStateMixin {
 
   void _sync() {
     if (!mounted) return;
+    _stage.update(widget.ctrl.lastSnapshot, widget.ctrl.seats, _clock.seconds);
     if (_shouldRun) {
       if (!_ticker.isActive) {
         _last = Duration.zero;
@@ -224,12 +229,14 @@ class _RoomState extends State<_Room> with SingleTickerProviderStateMixin {
     } else if (_ticker.isActive) {
       _ticker.stop();
     }
+    if (!_ticker.isActive) _stage.settle(_clock.seconds); // 움직이지 않을 때는 걷지 않고 바로 자리에 둔다
   }
 
   void _onTick(Duration elapsed) {
     final dt = (elapsed - _last).inMicroseconds / 1e6;
     _last = elapsed;
-    _clock.advance(dt);
+    final step = _clock.advance(dt);
+    if (step > 0) _stage.step(step, _clock.seconds);
   }
 
   @override
@@ -241,15 +248,16 @@ class _RoomState extends State<_Room> with SingleTickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => _RoomView(ctrl: widget.ctrl, onOpenIssue: widget.onOpenIssue, clock: _clock);
+  Widget build(BuildContext context) => _RoomView(ctrl: widget.ctrl, onOpenIssue: widget.onOpenIssue, clock: _clock, stage: _stage);
 }
 
 class _RoomView extends StatelessWidget {
-  const _RoomView({required this.ctrl, this.onOpenIssue, required this.clock});
+  const _RoomView({required this.ctrl, this.onOpenIssue, required this.clock, required this.stage});
 
   final OfficeController ctrl;
   final void Function(int number, String job, String title)? onOpenIssue;
   final OfficeClock clock;
+  final OfficeStage stage;
 
   static const _bg = Color(0xFF121318);
   static const _titleInset = 72.0;
@@ -304,14 +312,14 @@ class _RoomView extends StatelessWidget {
                       scene,
                       ctrl.seats.roleByDesk,
                     );
-                    return Stack(
-                      children: [
-                        for (final t in painter.actorTargets(box.biggest))
-                          if (t.standing
-                              ? standing[t.index] != null
-                              : byDesk[t.index] != null)
-                            _target(t, byDesk, standing, scene),
-                      ],
+                    // 사람 몸 영역(누르기 · 화면 읽기 도구). 사람이 움직이므로 시계가 갈 때마다 다시 잡는다(11/11)
+                    return ListenableBuilder(
+                      listenable: clock,
+                      builder: (context, _) => Stack(
+                        children: [
+                          for (final (a, rect) in painter.actorRects(box.biggest)) _actorTarget(a, rect),
+                        ],
+                      ),
                     );
                   },
                 ),
@@ -371,36 +379,18 @@ class _RoomView extends StatelessWidget {
     );
   }
 
-  Widget _target(
-    ({bool standing, int index, Rect rect}) t,
-    Map<int, Seat> byDesk,
-    Map<int, StandingSeat> standing,
-    OfficeScene scene,
-  ) {
-    final Seat seat;
-    final OfficeRole role;
-    if (t.standing) {
-      seat = standing[t.index]!.seat;
-      role = standing[t.index]!.role;
-    } else {
-      seat = byDesk[t.index]!;
-      role = ctrl.seats.roleByDesk[t.index] ?? scene.desks[t.index].role;
-    }
+  Widget _actorTarget(ActorView a, Rect rect) {
+    final seat = a.seat;
     final issue = seat.number != null ? '#${seat.number}' : '없음';
-    final label =
-        '${actorName(role, seat.number)}, 이슈 $issue, ${seat.status.label}';
     return Positioned.fromRect(
-      rect: t.rect,
+      rect: rect,
       child: Semantics(
         container: true,
         button: true,
-        label: label,
+        label: '${actorName(a.role, seat.number)}, 이슈 $issue, ${a.status.label}',
         onTap: () => _selectSeat(seat),
         excludeSemantics: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => _selectSeat(seat),
-        ),
+        child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _selectSeat(seat)),
       ),
     );
   }
@@ -423,6 +413,7 @@ class _RoomView extends StatelessWidget {
   ) {
     return OfficeRoomPainter(
       clock: clock,
+      stage: stage,
       topInset: _titleInset,
       scene: scene,
       occupants: {
@@ -464,12 +455,8 @@ class _RoomView extends StatelessWidget {
     Map<int, Seat> byDesk,
     Map<int, StandingSeat> standing,
   ) {
-    final hit = painter.hitActor(pos, size);
-    final Seat? seat = hit == null
-        ? null
-        : hit.standing
-        ? standing[hit.index]?.seat
-        : byDesk[hit.index];
+    final key = painter.hitActorKey(pos, size);
+    final Seat? seat = key == null ? null : stage.actors.where((a) => a.key == key).firstOrNull?.seat;
     _selectSeat(seat);
   }
 }

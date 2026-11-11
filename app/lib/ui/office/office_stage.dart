@@ -289,6 +289,30 @@ class OfficeStage {
     }
   }
 
+  /// 시계가 멈춰 있을 때(움직임 줄이기 · 연출 일시정지) 부른다. 걷던 사람은 바로 도착하고, 쉬는 사람은 쉬는 곳에 놓이고,
+  /// 빠진 사람은 바로 사라진다.
+  void settle(double now) {
+    for (var round = 0; round < 2; round++) {
+      final gone = <String>[];
+      for (final p in _people.values) {
+        if (p.mode == ActorMode.wander && p.path.isEmpty && p.poi == null && p.napDesk == null) _wander(p, now);
+        if (p.path.isNotEmpty) {
+          p.pos = p.path.last;
+          p.path = [];
+          if (p.mode == ActorMode.wander && (p.poi != null || p.napDesk != null)) {
+            p.arrivedAtPoi = true;
+            p.until = now + p.stay;
+          }
+        }
+        if (p.mode == ActorMode.leave) gone.add(p.key);
+      }
+      for (final k in gone) {
+        final p = _people.remove(k);
+        if (p != null) _release(p);
+      }
+    }
+  }
+
   List<ActorView> get actors => [for (final p in _people.values) _view(p)];
 
   ActorView _view(_Person p) {

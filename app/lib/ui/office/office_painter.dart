@@ -1,4 +1,7 @@
 // 원본 office.js(MIT, Copyright (c) 2026 cheoyu)를 참조해 새로 짰다. 라이선스 전문: assets/licenses/office_js_LICENSE.txt
+import 'office_actor_paint.dart';
+import 'office_stage.dart';
+import 'office_text.dart';
 import 'office_clock.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -10,7 +13,6 @@ import 'iso.dart';
 import 'name_tag_painter.dart';
 import 'wall_decor_shapes.dart' as wd;
 import 'office_palette.dart';
-import 'office_text.dart';
 import 'package:agent_desktop/state/office_model.dart' show SeatStatus;
 import 'office_plan.dart';
 import 'props/lounge_props.dart' show drawLampGlow;
@@ -65,6 +67,12 @@ class OfficeRoomPainter extends CustomPainter {
   /// 시계가 없을 때 쓰는 시각(시험 · 멈춘 그림).
   final double time;
 
+  /// 연출 상태(11/11). 있으면 [occupants] 대신 이 상태의 사람(일하는 · 쉬는 · 걷는)을 그리고, 이름표 · 누르기도 사람 키로 찾는다.
+  final OfficeStage? stage;
+
+  /// 쉬는 사람의 «끝난 지 3분» ✓ 를 가릴 지금 시각. 없으면 DateTime.now().
+  final DateTime? wall;
+
   /// 지금 그리는 시각(초).
   double get now => clock?.seconds ?? time;
 
@@ -79,7 +87,9 @@ class OfficeRoomPainter extends CustomPainter {
       this.onTagText,
       this.topInset = 0,
       this.clock,
-      this.time = 0})
+      this.time = 0,
+      this.stage,
+      this.wall})
       : scene = scene ?? OfficeScene.standard(),
         palette = palette ?? OfficePalette.dark,
         super(repaint: clock);
@@ -89,6 +99,13 @@ class OfficeRoomPainter extends CustomPainter {
   /// 시험용: 그려진 세션 키(책상 번호 순).
   @visibleForTesting
   List<String> get drawnSessionKeys {
+    final actors = stage?.actors;
+    if (actors != null) {
+      // 연출 상태로 그릴 때는 실제로 책상 · 선 자리에서 일하는 사람(11/11)
+      final seated = actors.where((a) => a.desk != null).toList()..sort((a, b) => a.desk!.compareTo(b.desk!));
+      final standing = actors.where((a) => a.stand != null).toList()..sort((a, b) => a.stand!.compareTo(b.stand!));
+      return [for (final a in seated) a.key, for (final a in standing) a.key];
+    }
     final ks = occupants.keys.where((k) => k >= 0 && k < scene.desks.length).toList()..sort();
     final ss = standOccupants.keys
         .where((k) => k >= 0 && k < scene.standSpots.length)
@@ -175,6 +192,69 @@ class OfficeRoomPainter extends CustomPainter {
         return layoutNameTags(inputs, scale: scale, dots: clock != null);
       });
 
+  final Map<String, List<NameTagPlacement>> _actorLayouts = {};
+
+  /// 연출 상태 사람들의 이름표 자리(장면 좌표). 사람 위치가 바뀔 때만 다시 계산한다(배율 · 위치 · 상태를 열쇠로 기억).
+  List<NameTagPlacement> actorTagLayout(List<ActorView> actors, double scale) {
+    final key = StringBuffer('$scale');
+    for (final a in actors) {
+      key.write('|${a.key}:${(a.at.dx * 20).round()},${(a.at.dy * 20).round()},${a.pose.index},${a.status.index}');
+    }
+    if (_actorLayouts.length > 64) _actorLayouts.clear();
+    return _actorLayouts.putIfAbsent(key.toString(), () {
+      final inputs = [
+        for (final a in actors)
+          NameTagInput(nameTagText(a.status, a.role, a.seat.number), a.status, a.at.dx + a.at.dy + 0.01, actorRect(a)),
+      ];
+      return layoutNameTags(inputs, scale: scale, dots: clock != null);
+    });
+  }
+
+  void _paintActorTags(Canvas canvas, ({double scale, Offset translate}) f, List<ActorView> actors, double t) {
+    final lay = actorTagLayout(actors, f.scale);
+    final idx = List<int>.generate(actors.length, (i) => i)
+      ..sort((a, b) => (actors[a].at.dx + actors[a].at.dy).compareTo(actors[b].at.dx + actors[b].at.dy));
+    final moving = clock != null;
+    final now = wall ?? DateTime.now();
+    for (final i in idx) {
+      final a = actors[i];
+      final p = lay[i].toScreen(f.translate, f.scale);
+      final text = nameTagText(a.status, a.role, a.seat.number);
+      paintStatusCircle(canvas, p.circle, a.status, t: t);
+      paintNameTag(canvas, p, text, a.status, dots: moving);
+      if (moving && hasWorkDots(a.status)) paintWorkDots(canvas, p.tag, t, a.phase);
+      paintIdleBubble(canvas, Offset(p.group.center.dx, p.group.top - 2), a, t, now);
+      onTagText?.call(withStatusLabel(a.status, text), nameTagFontPx);
+    }
+  }
+
+  /// 연출 상태에서 누른 자리의 사람 키. 이름표나 몸 어디든 맞는다. 없으면 null.
+  String? hitActorKey(Offset local, Size size) {
+    final actors = stage?.actors;
+    if (actors == null) return null;
+    final f = fit(size);
+    final p = (local - f.translate) / f.scale;
+    final lay = actorTagLayout(actors, f.scale);
+    for (var i = 0; i < actors.length; i++) {
+      if (lay[i].tag.contains(p)) return actors[i].key;
+    }
+    final order = [...actors]..sort((a, b) => (b.at.dx + b.at.dy).compareTo(a.at.dx + a.at.dy));
+    for (final a in order) {
+      if (actorRect(a).contains(p)) return a.key;
+    }
+    return null;
+  }
+
+  /// 연출 상태 사람들의 몸 영역(화면 좌표). 화면 읽기 도구용.
+  List<(ActorView, Rect)> actorRects(Size size) {
+    final actors = stage?.actors ?? const <ActorView>[];
+    final f = fit(size);
+    Rect toScreen(Rect r) => Rect.fromLTRB(f.translate.dx + r.left * f.scale, f.translate.dy + r.top * f.scale,
+        f.translate.dx + r.right * f.scale, f.translate.dy + r.bottom * f.scale);
+    final rects = separateRects([for (final a in actors) toScreen(actorRect(a))]);
+    return [for (var i = 0; i < actors.length; i++) (actors[i], rects[i])];
+  }
+
   /// 장면 좌표 p 는 화면의 `translate + p * scale` 에 그려진다.
   ({double scale, Offset translate}) fit(Size size) {
     final left = iso(0, plan.d).dx;
@@ -245,32 +325,7 @@ class OfficeRoomPainter extends CustomPainter {
         ));
       }
     }
-    final rects = [for (final e in out) e.rect];
-    for (var i = 0; i < rects.length; i++) {
-      for (var j = i + 1; j < rects.length; j++) {
-        final o = rects[i].intersect(rects[j]);
-        if (o.width <= 0 || o.height <= 0) continue;
-        if (o.width <= o.height) {
-          final h = o.width / 2 + 0.01;
-          if (rects[i].center.dx <= rects[j].center.dx) {
-            rects[i] = Rect.fromLTRB(rects[i].left, rects[i].top, rects[i].right - h, rects[i].bottom);
-            rects[j] = Rect.fromLTRB(rects[j].left + h, rects[j].top, rects[j].right, rects[j].bottom);
-          } else {
-            rects[j] = Rect.fromLTRB(rects[j].left, rects[j].top, rects[j].right - h, rects[j].bottom);
-            rects[i] = Rect.fromLTRB(rects[i].left + h, rects[i].top, rects[i].right, rects[i].bottom);
-          }
-        } else {
-          final h = o.height / 2 + 0.01;
-          if (rects[i].center.dy <= rects[j].center.dy) {
-            rects[i] = Rect.fromLTRB(rects[i].left, rects[i].top, rects[i].right, rects[i].bottom - h);
-            rects[j] = Rect.fromLTRB(rects[j].left, rects[j].top + h, rects[j].right, rects[j].bottom);
-          } else {
-            rects[j] = Rect.fromLTRB(rects[j].left, rects[j].top, rects[j].right, rects[j].bottom - h);
-            rects[i] = Rect.fromLTRB(rects[i].left, rects[i].top + h, rects[i].right, rects[i].bottom);
-          }
-        }
-      }
-    }
+    final rects = separateRects([for (final e in out) e.rect]);
     return [
       for (var i = 0; i < out.length; i++)
         (standing: out[i].standing, index: out[i].index, rect: rects[i]),
@@ -300,9 +355,20 @@ class OfficeRoomPainter extends CustomPainter {
     _walls(canvas);
     _rightWall(canvas);
     _leftWall(canvas);
-    for (final p in paintOrder) {
-      if (p is OfficeProp) {
-        drawProp(canvas, p, palette, t: t, busy: _busy, working: p.kind == 'deskPod' && _workingDesks.contains('${p.x},${p.y}'));
+    final actors = stage?.actors;
+    final order = actors == null ? paintOrder : depthSorted<Depthed>([...scene.props, for (final a in actors) MovingCharacter(a)]);
+    final busy = actors == null ? _busy : actors.where((a) => a.desk != null || a.stand != null).length;
+    final working = actors == null
+        ? _workingDesks
+        : {
+            for (final a in actors)
+              if (a.desk != null && a.status == SeatStatus.working && a.pose == ActorPose.sit) '${scene.desks[a.desk!].x},${scene.desks[a.desk!].y}'
+          };
+    for (final p in order) {
+      if (p is MovingCharacter) {
+        drawActor(canvas, p.actor, palette, t);
+      } else if (p is OfficeProp) {
+        drawProp(canvas, p, palette, t: t, busy: busy, working: p.kind == 'deskPod' && working.contains('${p.x},${p.y}'));
       } else if (p is SeatedCharacter) {
         drawSeatedCharacter(canvas, p.desk.seat, p.appearance, palette,
             side: p.desk.side, status: p.status, t: t, phase: p.phase);
@@ -312,7 +378,17 @@ class OfficeRoomPainter extends CustomPainter {
     }
     onLayer?.call('furniture');
     canvas.restore();
+    if (stage != null && stage!.offDuty > 0) {
+      onLayer?.call('offDuty');
+      final d = f.translate + iso(0.2, scene.door.dy + 0.9) * f.scale;
+      final tp = officeTextPainter(offDutyLabel(stage!.offDuty), 10, FontWeight.w600, const Color(0xA6E6EDF3));
+      tp.paint(canvas, Offset(offDutyLabelLeft(doorX: d.dx, width: tp.width), d.dy + 14));
+    }
     onLayer?.call('nameTags');
+    if (actors != null) {
+      _paintActorTags(canvas, f, actors, t);
+      return;
+    }
     final lay = nameTagLayoutAt(f.scale);
     _lastScale = f.scale;
     final idx = List<int>.generate(lay.length, (i) => i)
@@ -524,5 +600,37 @@ class OfficeRoomPainter extends CustomPainter {
       !mapEquals(old.standTags, standTags) ||
       !mapEquals(old.standKeys, standKeys) ||
       old.clock != clock ||
-      old.time != time;
+      old.time != time ||
+      old.stage != stage;
+}
+
+/// 겹친 사각형을 겹친 너비(높이)의 절반씩 줄여 서로 겹치지 않게 한다(화면 읽기 · 누르기 영역).
+List<Rect> separateRects(List<Rect> input) {
+  final rects = [...input];
+  for (var i = 0; i < rects.length; i++) {
+    for (var j = i + 1; j < rects.length; j++) {
+      final o = rects[i].intersect(rects[j]);
+      if (o.width <= 0 || o.height <= 0) continue;
+      if (o.width <= o.height) {
+        final h = o.width / 2 + 0.01;
+        if (rects[i].center.dx <= rects[j].center.dx) {
+          rects[i] = Rect.fromLTRB(rects[i].left, rects[i].top, rects[i].right - h, rects[i].bottom);
+          rects[j] = Rect.fromLTRB(rects[j].left + h, rects[j].top, rects[j].right, rects[j].bottom);
+        } else {
+          rects[j] = Rect.fromLTRB(rects[j].left, rects[j].top, rects[j].right - h, rects[j].bottom);
+          rects[i] = Rect.fromLTRB(rects[i].left + h, rects[i].top, rects[i].right, rects[i].bottom);
+        }
+      } else {
+        final h = o.height / 2 + 0.01;
+        if (rects[i].center.dy <= rects[j].center.dy) {
+          rects[i] = Rect.fromLTRB(rects[i].left, rects[i].top, rects[i].right, rects[i].bottom - h);
+          rects[j] = Rect.fromLTRB(rects[j].left, rects[j].top + h, rects[j].right, rects[j].bottom);
+        } else {
+          rects[j] = Rect.fromLTRB(rects[j].left, rects[j].top, rects[j].right, rects[j].bottom - h);
+          rects[i] = Rect.fromLTRB(rects[i].left, rects[i].top + h, rects[i].right, rects[i].bottom);
+        }
+      }
+    }
+  }
+  return rects;
 }

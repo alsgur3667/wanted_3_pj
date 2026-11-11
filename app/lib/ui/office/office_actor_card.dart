@@ -68,7 +68,9 @@ class OfficeActorCard extends StatelessWidget {
                   Container(width: 3, color: _blue),
                   const SizedBox(width: 8),
                   Text(
-                    '현재 상태 ${seat.status.label}',
+                    seat.status == SeatStatus.idle
+                        ? '쉬는 중 · 끝난 이슈 ${seat.number == null ? '' : '#${seat.number}'}'.trim() // 11/11 쉬는 사람
+                        : '현재 상태 ${seat.status.label}',
                     style: const TextStyle(fontSize: 12, color: _blue),
                   ),
                 ],

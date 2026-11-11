@@ -28,6 +28,7 @@ void run(OfficeStage s, double seconds, {double from = 0}) {
 }
 
 void main() {
+  settleTests();
   test('첫 명단은 걷지 않고 제자리에 둔다', () {
     final s = OfficeStage(scene);
     s.update(snap(), desks({0: working('a', 1)}), 0);
@@ -105,5 +106,21 @@ void main() {
     final s = OfficeStage(scene);
     s.update(snap(offDuty: 2), SeatAssignment(const {}, const {}, [working('x', 9)]), 0);
     expect(s.offDuty, 3);
+  });
+}
+
+void settleTests() {
+  test('멈춘 그림이면 걷지 않고 바로 자리 · 쉬는 곳에 둔다', () {
+    final s = OfficeStage(scene, seed: 4);
+    s.update(snap(), desks({}), 0);
+    s.update(snap(idle: [resting('r', 3)]), desks({1: working('b', 2)}), 0);
+    s.settle(0);
+    expect(actor(s, 'b').at, scene.desks[1].seat);
+    expect(actor(s, 'b').pose, ActorPose.sit);
+    expect(actor(s, 'r').pose, isNot(ActorPose.walk));
+    expect(actor(s, 'r').act, isNotNull);
+    s.update(snap(), desks({}), 0);
+    s.settle(0);
+    expect(s.actors, isEmpty, reason: '빠진 사람은 바로 사라진다');
   });
 }

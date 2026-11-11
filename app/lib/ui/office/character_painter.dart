@@ -40,9 +40,10 @@ int _sway(double t, double phase, double speed, double amp) => t > 0 ? (math.sin
 /// 의자에 앉은 작은 픽셀 사람. [seat] 는 앉는 자리 바닥 칸 가운데.
 /// side 'n' 은 책상 앞(남쪽)을 보고, 's' 는 책상(북쪽)을 보므로 뒤통수가 보인다.
 void drawSeatedCharacter(Canvas canvas, Offset seat, int appearance, OfficePalette pal,
-    {String side = 's', SeatStatus? status, double t = 0, double phase = 0}) {
+    {String side = 's', SeatStatus? status, double t = 0, double phase = 0, bool nap = false, bool smile = false}) {
   final (skin, hairStyle, hair, shirt) = _look(appearance);
   final b = iso(seat.dx, seat.dy, 0.34);
+  final ho = nap ? 4.0 : 0.0; // 낮잠이면 고개를 떨군다(원본 office.js:1273)
   final floor = iso(seat.dx, seat.dy);
   final cx = b.dx.roundToDouble();
   final by = b.dy.roundToDouble();
@@ -75,29 +76,32 @@ void drawSeatedCharacter(Canvas canvas, Offset seat, int appearance, OfficePalet
     r(6, -12 - k2, 3, 2, skin);
   }
   // 머리
-  r(-6, -36, 12, 12, skin);
+  r(-6, -36 + ho, 12, 12, skin);
   if (side == 'n') {
-    r(-6, -36, 12, 4, hair);
+    r(-6, -36 + ho, 12, 4, hair);
     if (hairStyle == 1 || hairStyle == 2) {
-      r(-7, -36, 2, 8, hair);
-      r(5, -36, 2, 8, hair);
+      r(-7, -36 + ho, 2, 8, hair);
+      r(5, -36 + ho, 2, 8, hair);
     }
-    if (hairStyle == 2) r(-4, -38, 8, 2, hair);
-    final eye = _on(t, phase * 3, 0.7, 0.985) ? 1.0 : 2.0; // 가끔 깜빡임(원본 office.js:1284)
-    r(-4, -30, 2, eye, _eye);
-    r(2, -30, 2, eye, _eye);
+    if (hairStyle == 2) r(-4, -38 + ho, 8, 2, hair);
+    final eye = nap || _on(t, phase * 3, 0.7, 0.985) ? 1.0 : 2.0; // 가끔 깜빡임(원본 office.js:1284), 낮잠이면 감음
+    r(-4, -30 + ho, 2, eye, _eye);
+    r(2, -30 + ho, 2, eye, _eye);
+    if (smile && !nap) r(-2, -27 + ho, 4, 1, _eye); // 쉬는 사람은 웃는다(office.js:1288)
   } else {
-    r(-6, -36, 12, 12, hair);
-    if (hairStyle == 2) r(-4, -38, 8, 2, hair);
+    r(-6, -36 + ho, 12, 12, hair);
+    if (hairStyle == 2) r(-4, -38 + ho, 8, 2, hair);
   }
 }
 
 /// 통로에 선 사람. [spot] 은 서 있는 바닥 칸 가운데이고 발끝이 그 점에 닿는다.
 /// 머리 크기는 앉은 사람과 같고(12px), 다리 길이만큼 키가 크다. 의자는 그리지 않는다.
 void paintStandingCharacter(Canvas canvas, Offset spot, int appearance, OfficePalette pal,
-    {String side = 'n', SeatStatus? status, double t = 0, double phase = 0}) {
+    {String side = 'n', SeatStatus? status, double t = 0, double phase = 0, bool walk = false, bool smile = false}) {
   final (skin, hairStyle, hair, shirt) = _look(appearance);
   final f = iso(spot.dx, spot.dy);
+  // 걸을 때 두 다리가 번갈아 들린다(원본 office.js:1166-1196)
+  final lift = walk && t > 0 ? (math.sin(t * 12 + phase) * 2).roundToDouble() : 0.0;
   final cx = f.dx.roundToDouble();
   final fy = f.dy.roundToDouble();
 
@@ -118,6 +122,7 @@ void paintStandingCharacter(Canvas canvas, Offset spot, int appearance, OfficePa
     final eye = _on(t, phase * 3, 0.7, 0.985) ? 1.0 : 2.0;
     r(-4, -40, 2, eye, _eye);
     r(2, -40, 2, eye, _eye);
+    if (smile) r(-2, -37, 4, 1, _eye);
   } else {
     r(-6, -46, 12, 12, hair);
     if (hairStyle == 2) r(-4, -48, 8, 2, hair);
@@ -135,11 +140,11 @@ void paintStandingCharacter(Canvas canvas, Offset spot, int appearance, OfficePa
     r(6, -31, 3, 10, arm);
     r(6, -21, 3, 2, skin);
   }
-  r(-6, -18, 5, 14, _pants);
-  r(1, -18, 5, 14, _pants);
+  r(-6, -18 - lift, 5, 14, _pants);
+  r(1, -18 + lift, 5, 14, _pants);
   final shoe = shade(_pants, -20);
-  r(-7, -4, 6, 4, shoe);
-  r(1, -4, 6, 4, shoe);
+  r(-7, -4 - lift, 6, 4, shoe);
+  r(1, -4 + lift, 6, 4, shoe);
 }
 
 /// 깊이 정렬에 들어가는 앉은 사람. 자기 의자보다 늦게 그려진다.

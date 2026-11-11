@@ -186,8 +186,12 @@ class OfficeController extends ChangeNotifier {
 
   List<Seat> get chipSeats => chipEntries.map((e) => e.seat).toList();
 
+  /// 마지막으로 자리를 배정한 명단(쉬는 사람 포함). 사무실 연출 상태가 읽는다(11/11).
+  OfficeSnapshot lastSnapshot = OfficeSnapshot({for (final r in OfficeRole.values) r: <Seat>[]}, const OfficeCounts());
+
   void _reassign() {
-    _seats = assignSeats(snapshot, scene, previous: _seats.keyToDesk);
+    lastSnapshot = snapshot;
+    _seats = assignSeats(lastSnapshot, scene, previous: _seats.keyToDesk);
     if (selectedKey != null && selectedSeat == null) {
       selectedKey = null;
       selectedJob = null;
@@ -209,6 +213,9 @@ class OfficeController extends ChangeNotifier {
     if (k == null) return null;
     for (final p in _placed) {
       if (p.seat.sessionKey == k) return p;
+    }
+    for (final i in lastSnapshot.idle) {
+      if (i.seat.sessionKey == k) return (seat: i.seat, role: i.role); // 쉬는 사람도 고를 수 있다(11/11)
     }
     return null;
   }
@@ -317,7 +324,7 @@ class OfficeController extends ChangeNotifier {
     selectedJob = jobId;
     selectedKey = null;
     if (jobId != null) {
-      for (final p in _placed) {
+      for (final p in [..._placed, for (final i in lastSnapshot.idle) (seat: i.seat, role: i.role)]) {
         if (p.seat.job == jobId) {
           selectedKey = p.seat.sessionKey;
           break;
