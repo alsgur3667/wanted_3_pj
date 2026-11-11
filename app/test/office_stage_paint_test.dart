@@ -135,6 +135,15 @@ void main() {
     expect(opened, 68);
   });
 
+  testWidgets('작업자 카드는 상세 자리라 지금 하는 일 · 이슈 제목을 다 보인다(11/11)', (tester) async {
+    const now = '파일 세 개를 고치고 시험을 돌리는 중이다. 실패한 시험 두 개의 원인을 찾아 고친 뒤 다시 돌려 통과를 확인한다';
+    const title = '이슈 제목이 아주 길어서 카드 한 줄에 다 들어가지 않는 경우에도 상세 카드에서는 끝까지 보여야 한다';
+    final seat = Seat(job: 'j1', number: 1, title: title, now: now, status: SeatStatus.working, sessionKey: 'a');
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: OfficeActorCard(seat: seat, role: OfficeRole.worker))));
+    expect(tester.widget<Text>(find.text(now)).maxLines, isNull);
+    expect(tester.widget<Text>(find.text(title)).maxLines, isNull);
+  });
+
   testWidgets('맡은 이슈가 없는 쉬는 직원 카드는 마지막 이슈 없음', (tester) async {
     final seat = Seat(title: '', status: SeatStatus.idle, sessionKey: staffKey(OfficeRole.arbiter));
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: OfficeActorCard(seat: seat, role: OfficeRole.arbiter))));

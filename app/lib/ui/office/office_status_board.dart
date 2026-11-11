@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../fit_text.dart';
 
 import '../../state/office_controller.dart';
 import '../../state/office_model.dart';
@@ -120,11 +121,9 @@ class OfficeStatusBoard extends StatelessWidget {
                               color: c.muted)),
                     ),
                     Expanded(
-                      child: Text(ctrl.roleActivity[r] ?? idleText,
-                          key: Key('office-board-value-${r.name}'),
-                          softWrap: false,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                      // 상황판은 요약 자리라 한 줄로 줄이고, 잘리면 마우스를 올려 전체를 본다(11/11)
+                      child: FitText(ctrl.roleActivity[r] ?? idleText,
+                          textKey: Key('office-board-value-${r.name}'),
                           style: const TextStyle(fontSize: 12)),
                     ),
                   ],

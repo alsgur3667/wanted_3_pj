@@ -174,8 +174,9 @@ class _ProblemLogsState extends State<ProblemLogs> {
         title: Text('오판으로 표시 · ${problemWord(problem['kind'] as String?)}'),
         content: SizedBox(
           width: 480,
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('${problem['summary'] ?? ''}', maxLines: 4, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: softText(context))),
+          child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            // 오판인지 정하려면 문제를 다 읽어야 한다. 길면 창 안에서 스크롤한다(11/11)
+            Text('${problem['summary'] ?? ''}', style: TextStyle(fontSize: 13, color: softText(context))),
             const SizedBox(height: 10),
             TextField(
               key: const Key('misjudge-note'),
@@ -186,7 +187,7 @@ class _ProblemLogsState extends State<ProblemLogs> {
             ),
             const SizedBox(height: 8),
             Text('기록은 고치지 않고 표시를 덧붙여요. 기록 탭의 역할 · 모델 표에서 셉니다.', style: TextStyle(fontSize: 12.5, color: softText(context))),
-          ]),
+          ])),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('취소')),

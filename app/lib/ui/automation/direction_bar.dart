@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../fit_text.dart';
 
 import '../../state/automation_controller.dart';
 import '../glass.dart';
@@ -65,8 +66,8 @@ class DirectionBar extends StatelessWidget {
             children: [
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
-                child: Text(d['text'] as String? ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontWeight: FontWeight.w700, color: c.text)),
+                // 띠는 요약 자리라 한 줄로 줄이고, 잘리면 마우스를 올려 전체를 본다(11/11)
+                child: FitText(d['text'] as String? ?? '', style: TextStyle(fontWeight: FontWeight.w700, color: c.text)),
               ),
               _chip(context, chunks.isEmpty ? '계획 전' : '덩어리 $done/${chunks.length}'),
               _chip(context, '합친 이슈 $merged'),

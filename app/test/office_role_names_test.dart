@@ -129,6 +129,21 @@ void main() {
     ctrl.close();
   });
 
+  testWidgets('상황판의 긴 방향 제목은 한 줄로 줄이고 마우스를 올리면 전체가 보인다(11/11)', (tester) async {
+    layout = 'a';
+    const long = '사무실 화면을 이 앱의 새 도구 화면으로 옮기고, 앞선 시도의 평면 상자 칸 대신 참고 그림과 같은 입체 사무실로 다시 그린다';
+    directions = [
+      {'id': 'd1', 'alive': 'alive', 'text': long}
+    ];
+    final ctrl = await boot(tester);
+    final v = tester.widget<Text>(chiefValue());
+    expect(v.maxLines, 1, reason: '요약 자리는 한 줄');
+    expect(find.byWidgetPredicate((w) => w is Tooltip && (w.message ?? '').contains('참고 그림과 같은 입체 사무실')), findsOneWidget,
+        reason: '잘린 글은 말풍선으로 볼 수 있다');
+    ctrl.close();
+    directions = [];
+  });
+
   testWidgets('상황판 총괄 줄에 방향 제목이 보이고 «가» 한 글자가 없다', (tester) async {
     layout = 'a';
     directions = [

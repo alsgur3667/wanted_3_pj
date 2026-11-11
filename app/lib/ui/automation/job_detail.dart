@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../fit_text.dart';
 
 import '../../state/automation_controller.dart';
 import '../glass.dart';
@@ -291,7 +292,8 @@ class _ToolsTab extends StatelessWidget {
             SizedBox(width: 70, child: Text(_clock(r['at']), style: TextStyle(fontSize: 12.5, color: c.muted, fontFamily: _mono, fontFamilyFallback: monoFallback))),
             SizedBox(width: 80, child: Text(stageLabel(r['step'] as String?), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.muted))),
             SizedBox(width: 90, child: Text(r['tool'] as String? ?? '', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: ok == false ? c.danger : c.text))),
-            Expanded(child: Text(r['target'] as String? ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.text, fontFamily: _mono, fontFamilyFallback: monoFallback))),
+            // 도구 대상(파일 경로 · 명령)은 표 한 줄로 줄이고, 잘리면 마우스를 올려 전체를 본다(11/11)
+            Expanded(child: FitText(r['target'] as String? ?? '', style: TextStyle(fontSize: 13, color: c.text, fontFamily: _mono, fontFamilyFallback: monoFallback))),
             SizedBox(width: 70, child: Text(r['sec'] == null ? (r['ended'] == true ? '' : '도는 중') : '${r['sec']}초', textAlign: TextAlign.right, style: TextStyle(fontSize: 12.5, color: c.muted))),
           ],
         );

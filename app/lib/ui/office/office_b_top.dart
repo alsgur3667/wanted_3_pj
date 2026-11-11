@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../fit_text.dart';
 
 import '../glass.dart';
 import '../../state/office_controller.dart';
@@ -30,10 +31,8 @@ class OfficeBTitle extends StatelessWidget {
             children: [
               Text('작업 공간 / 관측한 세션', style: officeKickerStyle(c.muted)),
               const SizedBox(height: 4),
-              Text(
-                ctrl.directionTitle ?? '자동화 사무실',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              FitText(
+                ctrl.directionTitle ?? '자동화 사무실', // 머리 제목은 한 줄, 잘리면 말풍선(11/11)
                 style: TextStyle(
                   fontSize: 26,
                   fontWeight: FontWeight.w800,
