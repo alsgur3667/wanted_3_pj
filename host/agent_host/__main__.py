@@ -67,7 +67,8 @@ def main() -> None:
     turns = turn_log_from_env(os.environ, s["db"])
     # 핵심 흐름(의도 분류 → 노드)을 기본으로 켠다. AGENT_HOST_FLOW=0이면 예전처럼 모델이 도구를 고른다
     flow = os.getenv("AGENT_HOST_FLOW", "1") != "0"
-    app = create_app(HOST_DIR, llm, s["db"], flow=flow, call_log=call_log, turn_sink=turns.submit if turns else None)
+    app = create_app(HOST_DIR, llm, s["db"], flow=flow, call_log=call_log, turn_sink=turns.submit if turns else None,
+                     automation_revive=True)     # 대기열 되살리기는 실제 호스트만 한다(11/11)
     for out in (sender, turns):
         if out:
             start_background(app, out)

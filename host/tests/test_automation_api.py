@@ -303,7 +303,7 @@ def test_호스트가_켜지면_죽은_실행기의_대기열을_되살린다(tm
     add_bundle(home, "me/repo", "C:/repo", [{"number": 68, "title": "t", "body_hash": "h"}], {}, 1)
     take_next(home, "me/repo")
     spawn = Spawn()
-    _client(tmp_path, automation_spawn_queue=spawn)
+    _client(tmp_path, automation_spawn_queue=spawn, automation_revive=True)
     assert spawn.calls == [("me/repo", "C:/repo")] and read_queue(home, "me/repo")[0]["state"] == "waiting"
 
 
@@ -318,7 +318,7 @@ def _alive_runner(home, slug):
 
 
 def _qclient(tmp_path, spawn):
-    return _client(tmp_path, automation_spawn_queue=spawn, automation_me=lambda: "me")
+    return _client(tmp_path, automation_spawn_queue=spawn, automation_me=lambda: "me", automation_revive=True)
 
 
 def test_방향을_시작하면_대기열에_넣고_실행기를_띄운다(tmp_path, home, gitrepo):
@@ -373,3 +373,22 @@ def test_결정_대기_방향을_멈추면_대기열에서_빠진다(tmp_path, h
     c = _qclient(tmp_path, Spawn())
     assert c.post(f"/automation/directions/{d.id}/stop", json={"when": "after_step"}, headers=H).status_code == 200
     assert read_queue(home, "me/repo") == [] and Direction.load(home, d.id).data["status"] == "stopped"
+
+
+def test_시험용_앱은_켜질_때_대기열을_되살리지_않는다(tmp_path, home, gitrepo):
+    """최종 검토 1: 시험이 create_app 을 만들 때 실제 실행기를 띄우지 않게 한다. 되살리기는 실제 호스트 진입점만 켠다."""
+    from agent_host.jobs.repo_queue import add_bundle, read_queue, take_next
+    add_bundle(home, "me/repo", "C:/repo", [{"number": 68, "title": "t", "body_hash": "h"}], {}, 1)
+    take_next(home, "me/repo")
+    d = Direction.create(home, gitrepo, "me/repo", "방향", SETTINGS, [], "me")
+    spawn = Spawn()
+    _client(tmp_path, automation_spawn_queue=spawn)
+    assert spawn.calls == [] and read_queue(home, "me/repo")[0]["state"] == "running"
+    assert all(r["kind"] != "direction" for r in read_queue(home, "me/repo")), d.id
+
+
+def test_시험은_실제_작업_기록_폴더를_쓰지_않는다():
+    import os
+    from agent_host.jobs.records import jobs_home
+    real = os.path.join(os.environ.get("LOCALAPPDATA", ""), "AgentHost")
+    assert not str(jobs_home()).startswith(real)

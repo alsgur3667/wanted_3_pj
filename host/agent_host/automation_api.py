@@ -70,16 +70,18 @@ async def _act(fn, *args):
 
 
 def create_automation_router(home: Callable[[], Path], store, launch=None, alive=None, me=None, gh=None, spawn_queue=None,
-                             issue_gh=None) -> APIRouter:
+                             issue_gh=None, revive_on_start: bool = False) -> APIRouter:
+    """revive_on_start 는 실제 호스트 진입점만 켠다. 시험이 앱을 만들 때 실제 실행기를 띄우지 않게 한다(11/11 최종 검토)."""
     router = APIRouter(prefix="/automation")
     change = directions.attach(router, home, store, launch, alive, me, spawn_queue)
     assign.attach_assign(router, home, store, issue_gh, spawn_queue)
-    try:     # 앱 · 호스트를 꺼 둔 사이 죽은 대기열 실행기를 다시 띄운다(11/11 설계 2-4)
-        if launch is None:
-            directions.migrate_directions(home())
-        queue_launcher.revive_all(home(), spawn_queue)
-    except OSError:
-        pass
+    if revive_on_start:
+        try:     # 앱 · 호스트를 꺼 둔 사이 죽은 대기열 실행기를 다시 띄운다(11/11 설계 2-4)
+            if launch is None:
+                directions.migrate_directions(home())
+            queue_launcher.revive_all(home(), spawn_queue)
+        except OSError:
+            pass
     gh = gh or actions.GhPr()
 
     def method_of(repo: str) -> str:
