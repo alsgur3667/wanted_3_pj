@@ -17,7 +17,7 @@ from starlette.concurrency import run_in_threadpool
 from agent_host import automation_actions as actions
 from agent_host import automation_directions as directions
 from agent_host import automation_view as view
-from agent_host.jobs import reading
+from agent_host.jobs import queue_launcher, reading
 
 VIEW_KEY = "automation_view"
 DEFAULT_VIEW = "a"
@@ -67,9 +67,13 @@ async def _act(fn, *args):
         raise HTTPException(e.status, e.detail) from None
 
 
-def create_automation_router(home: Callable[[], Path], store, launch=None, alive=None, me=None, gh=None) -> APIRouter:
+def create_automation_router(home: Callable[[], Path], store, launch=None, alive=None, me=None, gh=None, spawn_queue=None) -> APIRouter:
     router = APIRouter(prefix="/automation")
     change = directions.attach(router, home, store, launch, alive, me)
+    try:     # 앱 · 호스트를 꺼 둔 사이 죽은 대기열 실행기를 다시 띄운다(11/11 설계 2-4)
+        queue_launcher.revive_all(home(), spawn_queue)
+    except OSError:
+        pass
     gh = gh or actions.GhPr()
 
     def method_of(repo: str) -> str:

@@ -285,3 +285,23 @@ def test_concurrent_resume_launches_once(tmp_path, home, gitrepo):
     for t in threads:
         t.join()
     assert sorted(codes) == [200, 409] and len(launch.calls) == 1
+
+
+# ---------- 11/11 작업 묶음 대기열 ----------
+
+class Spawn:
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, home, slug, repo):
+        self.calls.append((slug, repo))
+        return 4242
+
+
+def test_호스트가_켜지면_죽은_실행기의_대기열을_되살린다(tmp_path, home):
+    from agent_host.jobs.repo_queue import add_bundle, read_queue, take_next
+    add_bundle(home, "me/repo", "C:/repo", [{"number": 68, "title": "t", "body_hash": "h"}], {}, 1)
+    take_next(home, "me/repo")
+    spawn = Spawn()
+    _client(tmp_path, automation_spawn_queue=spawn)
+    assert spawn.calls == [("me/repo", "C:/repo")] and read_queue(home, "me/repo")[0]["state"] == "waiting"
