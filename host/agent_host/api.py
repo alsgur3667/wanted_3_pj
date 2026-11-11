@@ -184,7 +184,7 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
                tracker_http=urllib_http, model_probe=None, gpu_probe=None, ocr=None, picker=pick,
                flow: bool = False, require_token: bool | None = None, stt=None, credential_ring=_AUTO,
                call_log=None, turn_sink=None, automation_launch=None, automation_alive=None, automation_me=None,
-               automation_gh=None, automation_spawn_queue=None) -> FastAPI:
+               automation_gh=None, automation_spawn_queue=None, automation_issue_gh=None) -> FastAPI:
     host_dir = Path(host_dir)
     if str(host_dir) not in sys.path:
         sys.path.insert(0, str(host_dir))  # 에이전트가 fileflow·agent_host를 import한다
@@ -296,13 +296,13 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     app.add_middleware(
         CORSMiddleware,
         allow_origin_regex=LOCAL_ORIGIN,
-        allow_methods=["GET", "POST", "PUT"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],     # DELETE: 대기열에서 빼기(11/11)
         allow_headers=[HEADER, ACCOUNT, "Authorization", "Content-Type"],
     )
 
     if not require_token:   # 자동화 기록은 이 PC 의 것이다. 서버 호스트에는 경로를 만들지 않는다
         app.include_router(create_automation_router(jobs_home, store, launch=automation_launch, alive=automation_alive, me=automation_me,
-                                                gh=automation_gh, spawn_queue=automation_spawn_queue))
+                                                gh=automation_gh, spawn_queue=automation_spawn_queue, issue_gh=automation_issue_gh))
 
     def agent_view(agent: Agent, preset_id: str) -> dict:
         preset = presets.get(preset_id) or presets[DEFAULT_PRESET]

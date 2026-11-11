@@ -426,6 +426,11 @@ class GhCli:
     def open_issues(self, repo: str) -> list[dict]:
         return json.loads(self._run("issue", "list", "-R", repo, "--state", "open", "--limit", "200", "--json", "number,title"))
 
+    def list_issues(self, repo: str) -> list[dict]:
+        """앱의 «이슈 맡기기» 목록: 열린 이슈 100개까지, 라벨 이름과 갱신 시각을 함께(11/11)."""
+        rows = json.loads(self._run("issue", "list", "-R", repo, "--state", "open", "--limit", "100", "--json", "number,title,labels,updatedAt"))
+        return [{**r, "labels": [x["name"] for x in r["labels"]]} for r in rows]
+
     def close_issue(self, repo: str, number: int) -> None:
         self._run("issue", "close", str(number), "-R", repo)
 

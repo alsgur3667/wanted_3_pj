@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from agent_host import automation_actions as actions
+from agent_host import automation_assign as assign
 from agent_host import automation_directions as directions
 from agent_host import automation_view as view
 from agent_host.jobs import queue_launcher, reading
@@ -67,9 +68,11 @@ async def _act(fn, *args):
         raise HTTPException(e.status, e.detail) from None
 
 
-def create_automation_router(home: Callable[[], Path], store, launch=None, alive=None, me=None, gh=None, spawn_queue=None) -> APIRouter:
+def create_automation_router(home: Callable[[], Path], store, launch=None, alive=None, me=None, gh=None, spawn_queue=None,
+                             issue_gh=None) -> APIRouter:
     router = APIRouter(prefix="/automation")
     change = directions.attach(router, home, store, launch, alive, me, spawn_queue)
+    assign.attach_assign(router, home, store, issue_gh, spawn_queue)
     try:     # 앱 · 호스트를 꺼 둔 사이 죽은 대기열 실행기를 다시 띄운다(11/11 설계 2-4)
         if launch is None:
             directions.migrate_directions(home())
