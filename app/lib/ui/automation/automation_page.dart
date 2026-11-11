@@ -176,6 +176,7 @@ class _AutomationPageState extends State<AutomationPage> with SingleTickerProvid
               if (ctrl.disconnected) _Banner(color: context.colors.danger, text: _hostLost),
               Expanded(
                 child: OfficePage(
+                  active: true,
                   ctrl: office,
                   onOpenIssue: (n, job, t) => _openJob({'number': n, 'job': job, 'title': t}, backLabel: '사무실로 돌아가기'),
                 ),

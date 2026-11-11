@@ -1,4 +1,5 @@
 // 원본 office.js(MIT, Copyright (c) 2026 cheoyu)를 참조해 새로 짰다. 라이선스 전문: assets/licenses/office_js_LICENSE.txt
+import 'office_clock.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show mapEquals;
@@ -58,6 +59,15 @@ class OfficeRoomPainter extends CustomPainter {
   /// 방 그림 위쪽에 비워 두는 높이(장면 제목 자리).
   final double topInset;
 
+  /// 연출 시계(11/11). 있으면 시계가 갈 때마다 다시 그리고, 그 시각으로 동작을 그린다.
+  final OfficeClock? clock;
+
+  /// 시계가 없을 때 쓰는 시각(시험 · 멈춘 그림).
+  final double time;
+
+  /// 지금 그리는 시각(초).
+  double get now => clock?.seconds ?? time;
+
   OfficeRoomPainter(
       {OfficeScene? scene, OfficePalette? palette, this.occupants = const <int, int>{},
       this.tags = const <int, OfficeNameTag>{},
@@ -67,9 +77,12 @@ class OfficeRoomPainter extends CustomPainter {
       this.standKeys = const <int, String>{},
       this.onLayer,
       this.onTagText,
-      this.topInset = 0})
+      this.topInset = 0,
+      this.clock,
+      this.time = 0})
       : scene = scene ?? OfficeScene.standard(),
-        palette = palette ?? OfficePalette.dark;
+        palette = palette ?? OfficePalette.dark,
+        super(repaint: clock);
 
   OfficeRoomPlan get plan => scene.room;
 
@@ -486,5 +499,7 @@ class OfficeRoomPainter extends CustomPainter {
       !mapEquals(old.sessionKeys, sessionKeys) ||
       !mapEquals(old.standOccupants, standOccupants) ||
       !mapEquals(old.standTags, standTags) ||
-      !mapEquals(old.standKeys, standKeys);
+      !mapEquals(old.standKeys, standKeys) ||
+      old.clock != clock ||
+      old.time != time;
 }

@@ -1,3 +1,6 @@
+import 'package:flutter/scheduler.dart';
+
+import 'office_clock.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -23,9 +26,13 @@ class OfficePage extends StatefulWidget {
     super.key,
     required this.ctrl,
     this.onOpenIssue,
+    this.active = false,
   });
 
   final OfficeController ctrl;
+
+  /// 사무실이 화면에 보이는 탭인가. 참일 때만 연출 시계가 돈다(11/11). 다른 곳에 끼워 쓰면 기본은 멈춘 그림이다
+  final bool active;
 
   /// «작업 이력 · 상세» 를 눌렀을 때 그 이슈의 기록 화면을 여는 콜백.
   final void Function(int number, String job, String title)? onOpenIssue;
@@ -89,6 +96,7 @@ class _OfficePageState extends State<OfficePage> {
                                         child: _Room(
                                           ctrl: ctrl,
                                           onOpenIssue: widget.onOpenIssue,
+                                          active: widget.active,
                                         ),
                                       ),
                                       const SizedBox(height: 12),
@@ -115,6 +123,7 @@ class _OfficePageState extends State<OfficePage> {
                                         child: _Room(
                                           ctrl: ctrl,
                                           onOpenIssue: widget.onOpenIssue,
+                                          active: widget.active,
                                         ),
                                       ),
                                       const SizedBox(height: 12),
@@ -135,6 +144,7 @@ class _OfficePageState extends State<OfficePage> {
                                       child: _Room(
                                         ctrl: ctrl,
                                         onOpenIssue: widget.onOpenIssue,
+                                        active: widget.active,
                                       ),
                                     ),
                                     const SizedBox(width: 12),
@@ -163,11 +173,83 @@ class _OfficePageState extends State<OfficePage> {
   Decoration _panel(BuildContext context) => glass(context, radius: 10);
 }
 
-class _Room extends StatelessWidget {
-  const _Room({required this.ctrl, this.onOpenIssue});
+/// 방 그림과 연출 시계. 사무실 탭이 보이고(active), «움직임 줄이기» 가 꺼져 있고, «연출 재생» 일 때만 시계가 돈다(11/11)
+class _Room extends StatefulWidget {
+  const _Room({required this.ctrl, this.onOpenIssue, this.active = false});
 
   final OfficeController ctrl;
   final void Function(int number, String job, String title)? onOpenIssue;
+  final bool active;
+
+  @override
+  State<_Room> createState() => _RoomState();
+}
+
+class _RoomState extends State<_Room> with SingleTickerProviderStateMixin {
+  final _clock = OfficeClock();
+  late final Ticker _ticker = createTicker(_onTick);
+  Duration _last = Duration.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.ctrl.addListener(_sync);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_Room old) {
+    super.didUpdateWidget(old);
+    if (old.ctrl != widget.ctrl) {
+      old.ctrl.removeListener(_sync);
+      widget.ctrl.addListener(_sync);
+    }
+    _sync();
+  }
+
+  bool get _shouldRun => widget.active && widget.ctrl.motion && !(MediaQuery.maybeOf(context)?.disableAnimations ?? false);
+
+  void _sync() {
+    if (!mounted) return;
+    if (_shouldRun) {
+      if (!_ticker.isActive) {
+        _last = Duration.zero;
+        _ticker.start();
+      }
+    } else if (_ticker.isActive) {
+      _ticker.stop();
+    }
+  }
+
+  void _onTick(Duration elapsed) {
+    final dt = (elapsed - _last).inMicroseconds / 1e6;
+    _last = elapsed;
+    _clock.advance(dt);
+  }
+
+  @override
+  void dispose() {
+    widget.ctrl.removeListener(_sync);
+    _ticker.dispose();
+    _clock.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _RoomView(ctrl: widget.ctrl, onOpenIssue: widget.onOpenIssue, clock: _clock);
+}
+
+class _RoomView extends StatelessWidget {
+  const _RoomView({required this.ctrl, this.onOpenIssue, required this.clock});
+
+  final OfficeController ctrl;
+  final void Function(int number, String job, String title)? onOpenIssue;
+  final OfficeClock clock;
 
   static const _bg = Color(0xFF121318);
   static const _titleInset = 72.0;
@@ -340,6 +422,7 @@ class _Room extends StatelessWidget {
     Map<int, OfficeRole> roleByDesk,
   ) {
     return OfficeRoomPainter(
+      clock: clock,
       topInset: _titleInset,
       scene: scene,
       occupants: {

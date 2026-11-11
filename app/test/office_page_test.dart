@@ -17,6 +17,8 @@ Future<ChatController> openHome(WidgetTester tester, FakeHost host) async {
   final ctrl = ChatController(HostClient(client: host.client), pollEvery: null);
   await tester.pumpWidget(MaterialApp(
     theme: buildTheme(Brightness.dark),
+    // 사무실 연출 시계가 돌면 pumpAndSettle 이 끝나지 않는다. 움직임은 office_clock_test 에서 따로 본다(11/11)
+    builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: true), child: child!),
     home: HomePage(controller: ctrl, openSettings: (_) async {}),
   ));
   await tester.pumpAndSettle();
