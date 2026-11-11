@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/scheduler.dart';
 
 import 'office_clock.dart';
@@ -28,9 +29,13 @@ class OfficePage extends StatefulWidget {
     required this.ctrl,
     this.onOpenIssue,
     this.active = false,
+    this.seed,
   });
 
   final OfficeController ctrl;
+
+  /// 연출 난수의 씨앗. 없으면 열 때마다 새로 뽑아 쉬는 직원의 첫 자리가 매번 달라진다(11/11). 시험은 값을 넣어 고정한다
+  final int? seed;
 
   /// 사무실이 화면에 보이는 탭인가. 참일 때만 연출 시계가 돈다(11/11). 다른 곳에 끼워 쓰면 기본은 멈춘 그림이다
   final bool active;
@@ -98,6 +103,7 @@ class _OfficePageState extends State<OfficePage> {
                                           ctrl: ctrl,
                                           onOpenIssue: widget.onOpenIssue,
                                           active: widget.active,
+                                          seed: widget.seed,
                                         ),
                                       ),
                                       const SizedBox(height: 12),
@@ -125,6 +131,7 @@ class _OfficePageState extends State<OfficePage> {
                                           ctrl: ctrl,
                                           onOpenIssue: widget.onOpenIssue,
                                           active: widget.active,
+                                          seed: widget.seed,
                                         ),
                                       ),
                                       const SizedBox(height: 12),
@@ -146,6 +153,7 @@ class _OfficePageState extends State<OfficePage> {
                                         ctrl: ctrl,
                                         onOpenIssue: widget.onOpenIssue,
                                         active: widget.active,
+                                        seed: widget.seed,
                                       ),
                                     ),
                                     const SizedBox(width: 12),
@@ -176,11 +184,12 @@ class _OfficePageState extends State<OfficePage> {
 
 /// 방 그림과 연출 시계. 사무실 탭이 보이고(active), «움직임 줄이기» 가 꺼져 있고, «연출 재생» 일 때만 시계가 돈다(11/11)
 class _Room extends StatefulWidget {
-  const _Room({required this.ctrl, this.onOpenIssue, this.active = false});
+  const _Room({required this.ctrl, this.onOpenIssue, this.active = false, this.seed});
 
   final OfficeController ctrl;
   final void Function(int number, String job, String title)? onOpenIssue;
   final bool active;
+  final int? seed;
 
   @override
   State<_Room> createState() => _RoomState();
@@ -190,7 +199,7 @@ class _RoomState extends State<_Room> with SingleTickerProviderStateMixin {
   final _clock = OfficeClock();
 
   /// 사람이 어디서 무엇을 하는지(11/11). 명단은 컨트롤러가 정하고, 이 상태는 시계에 맞춰 움직인다.
-  late final OfficeStage _stage = OfficeStage(widget.ctrl.scene);
+  late final OfficeStage _stage = OfficeStage(widget.ctrl.scene, seed: widget.seed ?? math.Random().nextInt(1 << 31));
   late final Ticker _ticker = createTicker(_onTick);
   Duration _last = Duration.zero;
 

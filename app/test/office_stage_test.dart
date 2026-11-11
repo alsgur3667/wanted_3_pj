@@ -49,6 +49,22 @@ void main() {
     }
   });
 
+  test('씨앗이 달라도 첫 명단의 쉬는 직원은 서로 겹치지 않는다(11/11 첫 자리 무작위)', () {
+    final idle = [for (final r in OfficeRole.values) IdleSeat(r, Seat(title: '', status: SeatStatus.idle, sessionKey: staffKey(r)))];
+    final layouts = <String>{};
+    for (var seed = 0; seed < 50; seed++) {
+      final s = OfficeStage(scene, seed: seed)..update(snap(idle: idle), desks({}), 0);
+      final at = [for (final a in s.actors) a.at];
+      for (var i = 0; i < at.length; i++) {
+        for (var j = i + 1; j < at.length; j++) {
+          expect((at[i] - at[j]).distance, greaterThan(0.5), reason: 'seed $seed 에서 둘이 겹친다');
+        }
+      }
+      layouts.add(at.map((o) => '${o.dx.toStringAsFixed(1)},${o.dy.toStringAsFixed(1)}').join('|'));
+    }
+    expect(layouts.length, greaterThan(40), reason: '씨앗마다 첫 자리가 달라야 한다');
+  });
+
   test('새로 온 사람은 문에서 걸어 들어와 자리에 앉는다', () {
     final s = OfficeStage(scene);
     s.update(snap(), desks({}), 0);

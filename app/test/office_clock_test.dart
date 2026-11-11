@@ -149,6 +149,13 @@ void firstOpenTests() {
     }
   });
 
+  testWidgets('사무실을 열 때마다 쉬는 직원의 첫 자리가 달라진다(11/11)', (tester) async {
+    final first = await _openIdle(tester);
+    final second = await _openIdle(tester);
+    expect(first, hasLength(7));
+    expect(second, isNot(equals(first)), reason: '같은 자리에서만 시작하지 않는다');
+  });
+
   testWidgets('처음 열면 직원은 걷지 않는다(실행 없음, 11/11 상주 직원)', (tester) async {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1;
@@ -179,6 +186,31 @@ void firstOpenTests() {
   });
 }
 
+
+Future<List<Offset>> _openIdle(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(1400, 900);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final client = HostClient(client: MockClient((req) async {
+    final p = req.url.path;
+    Object body = {'layout': 'a'};
+    if (p == '/automation/summary') {
+      body = {'running': 0, 'waiting': 0, 'latest': null};
+    } else if (p == '/automation/directions') {
+      body = [];
+    }
+    return http.Response.bytes(utf8.encode(jsonEncode(body)), 200, headers: {'content-type': 'application/json'});
+  }));
+  final ctrl = OfficeController(AutomationController(client));
+  await tester.pumpWidget(MaterialApp(theme: buildTheme(Brightness.dark), home: Scaffold(body: OfficePage(key: UniqueKey(), ctrl: ctrl))));
+  await tester.pump(const Duration(milliseconds: 200));
+  await tester.pump(const Duration(milliseconds: 200));
+  final painter = tester.widget<CustomPaint>(find.byKey(const Key('office-room-paint'))).painter! as OfficeRoomPainter;
+  final at = [for (final a in painter.stage!.actors) a.at];
+  await tester.pumpWidget(const SizedBox());
+  ctrl.close();
+  return at;
+}
 
 HostClient _twoWorkers() => HostClient(client: MockClient((req) async {
       final p = req.url.path;
