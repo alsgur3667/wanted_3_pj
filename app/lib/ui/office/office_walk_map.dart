@@ -123,12 +123,13 @@ class OfficeWalkMap {
     for (var j = 0; j < ch; j++) {
       for (var i = 0; i < cw; i++) {
         final c = WalkCell(i, j).center;
-        if (c.dx > scene.room.w || c.dy > scene.room.d) b[j * cw + i] = 1;
+        if (c.dx > scene.room.w || c.dy > scene.room.d) b[j * cw + i] = _outside;
       }
     }
     for (final p in scene.props) {
+      if (p.kind == 'cat') continue; // 고양이는 돌아다니는 동물이다. 길을 막지 않는다(11/11)
       for (final c in footprintCells(p)) {
-        if (c.i >= 0 && c.j >= 0 && c.i < cw && c.j < ch) b[c.j * cw + c.i] = 1;
+        if (c.i >= 0 && c.j >= 0 && c.i < cw && c.j < ch && b[c.j * cw + c.i] == 0) b[c.j * cw + c.i] = 1;
       }
     }
     for (var k = 0; k < scene.desks.length; k++) {
@@ -150,10 +151,17 @@ class OfficeWalkMap {
   WalkCell seatTile(int deskIndex) => cellOf(scene.desks[deskIndex].seat);
   WalkCell standTile(int i) => cellOf(scene.standSpots[i]);
 
-  /// 4방향 A*. 의자 칸은 도착 칸일 때만 들어간다. 길이 없으면 null.
+  static const _outside = 2;
+
+  /// 가구 · 의자 칸을 지나는 값. 원본처럼 막힌 칸도 아주 비싸게 지나갈 수 있어 늘 길이 있다(office.js:100-190, 11/11).
+  /// 그래서 앉은 자리 · 소파 가운데에서 출발하거나 도착해도 길이 나온다. 방 밖 칸은 지나가지 않는다.
+  static const blockedCost = 25;
+
+  /// 4방향 A*. 가구 칸은 [blockedCost] 로 지나간다. 방 밖이면 null.
   List<WalkCell>? findPath(WalkCell from, WalkCell to) {
-    bool enter(WalkCell c) => c == to ? _inside(c) : walkable(c);
-    if (!enter(to) || !(walkable(from) || from == to)) return null;
+    bool enter(WalkCell c) => _inside(c) && _blocked[c.j * cw + c.i] != _outside;
+    int cost(WalkCell c) => _blocked[c.j * cw + c.i] == 0 ? 1 : blockedCost;
+    if (!enter(to) || !_inside(from)) return null;
     int h(WalkCell c) => (c.i - to.i).abs() + (c.j - to.j).abs();
     final g = <WalkCell, int>{from: 0};
     final prev = <WalkCell, WalkCell>{};
@@ -179,7 +187,7 @@ class OfficeWalkMap {
       for (final (di, dj) in dirs) {
         final nb = WalkCell(cur.i + di, cur.j + dj);
         if (!enter(nb) || closed.contains(nb)) continue;
-        final ng = g[cur]! + 1;
+        final ng = g[cur]! + cost(nb);
         if (ng < (g[nb] ?? 1 << 30)) {
           g[nb] = ng;
           prev[nb] = cur;

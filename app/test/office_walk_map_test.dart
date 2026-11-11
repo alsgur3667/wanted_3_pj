@@ -1,8 +1,46 @@
+import 'dart:ui';
+
 import 'package:agent_desktop/ui/office/office_plan.dart';
 import 'package:agent_desktop/ui/office/office_walk_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  group('쉬는 곳과 길찾기(11/11)', () {
+    final scene = OfficeScene.standard();
+    final map = OfficeWalkMap.fromScene(scene);
+
+    test('쉬는 곳은 원본(office.js:317-447)과 같은 종류 · 수다', () {
+      var windows = 0;
+      for (var x = 1.0; x < scene.room.ow - 2.6; x += 2.4) {
+        windows++;
+      }
+      expect(scene.pois.length, 31 + windows);
+      final kinds = {for (final q in scene.pois) q.act};
+      expect(kinds, {'window', 'plant', 'pingpong', 'vending', 'foosball', 'phone', 'meeting', 'whiteboard', 'coffee', 'sink', 'fridge',
+        'water', 'stool', 'read', 'couch', 'beanbag', 'arcade'});
+      expect(scene.pois.where((q) => q.pair == 'pp'), hasLength(2));
+      expect(scene.pois.where((q) => q.pair == 'fb'), hasLength(2));
+      expect(scene.pois.where((q) => q.act == 'couch').every((q) => q.sit == 0.36), isTrue);
+    });
+
+    test('모든 쉬는 곳은 문에서 갈 수 있다', () {
+      for (final q in scene.pois) {
+        expect(map.findPath(map.doorTile, cellOf(q.at)), isNotNull, reason: '${q.act} ${q.at}');
+      }
+    });
+
+    test('막힌 칸(앉은 자리)에서도 나가는 길을 찾는다', () {
+      for (var k = 0; k < scene.desks.length; k++) {
+        expect(map.findPath(map.seatTile(k), map.doorTile), isNotNull, reason: '책상 $k');
+      }
+    });
+
+    test('고양이 칸은 길을 막지 않는다', () {
+      final cat = scene.props.firstWhere((p) => p.kind == 'cat');
+      expect(map.walkable(cellOf(Offset(cat.x, cat.y))), isTrue);
+    });
+  });
+
   final scene = OfficeScene.standard();
   final map = OfficeWalkMap.fromScene(scene);
 
@@ -32,6 +70,7 @@ void main() {
         continue;
       }
       expect(cells, isNotEmpty, reason: '${p.kind} ${p.x},${p.y} 의 바닥 칸');
+      if (p.kind == 'cat') continue; // 11/11: 고양이는 돌아다니는 동물이라 길을 막지 않는다
       for (final c in cells) {
         expect(map.walkable(c), isFalse, reason: '${p.kind} ${p.x},${p.y} 칸 $c');
       }

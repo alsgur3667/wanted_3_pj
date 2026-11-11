@@ -110,6 +110,18 @@ Rect deskKeyboardRect(double x, double y, String side) => side == 's'
     ? Rect.fromLTWH(x + 0.45, y + 0.45, 0.55, 0.2)
     : Rect.fromLTWH(x + 0.45, y + 0.15, 0.55, 0.2);
 
+/// 쉬는 사람이 가서 머무는 곳(11/11). 원본 office.js:269 의 poi(x, y, act, face, {pair, sit}) 를 그대로 옮겼다.
+/// [face] 는 'front' · 'back' · 'side', [sit] 은 앉는 높이(0 이면 선다), [pair] 는 둘이 함께 노는 짝(탁구 · 축구).
+class OfficePoi {
+  final Offset at;
+  final String act;
+  final String face;
+  final String? pair;
+  final double sit;
+  final bool sleepy;
+  const OfficePoi(this.at, this.act, this.face, {this.pair, this.sit = 0, this.sleepy = false});
+}
+
 class OfficeScene {
   final OfficeRoomPlan room;
   final OfficeGrid grid;
@@ -119,8 +131,11 @@ class OfficeScene {
 
   /// 책상보다 세션이 많을 때 남는 세션이 서 있는 자리(업무석 통로의 고정 좌표).
   final List<Offset> standSpots;
+
+  /// 쉬는 곳(11/11).
+  final List<OfficePoi> pois;
   const OfficeScene(this.room, this.grid, this.props, this.desks, this.door,
-      {this.standSpots = const []});
+      {this.standSpots = const [], this.pois = const []});
 
   List<OfficeDesk> deskOf(OfficeRole role) =>
       [for (final d in desks) if (d.role == role) d];
@@ -340,10 +355,44 @@ class OfficeScene {
             pod: rawDesks[i].$5),
     ];
 
+    // 쉬는 곳: 원본 office.js:317-447 의 poi(...) 를 같은 좌표로 옮겼다(11/11).
+    OfficePoi poi(double x, double y, String act, String face, {String? pair, double sit = 0}) =>
+        OfficePoi(Offset(x, y), act, face, pair: pair, sit: sit);
+    final pcy = mr + 0.3, prtx = mx + 3.6, prty = mr + 2.9, plx = mx + 0.6, ply = py + 0.4;
+    final pois = <OfficePoi>[
+      for (var x = 1.0; x < ow - 2.6; x += 2.4) poi(x + 0.75, 0.75, 'window', 'back'),
+      poi(0.95, od - 0.2, 'plant', 'back'),
+      poi(tx - 0.55, ty + 0.7, 'pingpong', 'side', pair: 'pp'),
+      poi(tx + 3.15, ty + 0.7, 'pingpong', 'side', pair: 'pp'),
+      if (dd - fy >= 3.4) ...[poi(1.3, fy + 0.4, 'vending', 'back'), poi(1.3, fy + 1.2, 'vending', 'back')],
+      if (dd - fy >= 2.2) ...[
+        poi(3.0 - 0.45, fy + 0.8, 'foosball', 'side', pair: 'fb'),
+        poi(3.0 + 2.05, fy + 0.8, 'foosball', 'side', pair: 'fb'),
+        poi(ow - 2.0 + 0.65, fy + 0.6, 'phone', 'front', sit: 0.45),
+      ],
+      for (var k = 0; k < 3; k++) ...[
+        poi(mtx + 0.5 + k, mty - 0.4, 'meeting', 'front', sit: 0.42),
+        poi(mtx + 0.5 + k, mty + 1.8, 'meeting', 'back', sit: 0.42),
+      ],
+      poi(mx + 3.6, 0.65, 'whiteboard', 'back'),
+      poi(mx + 2.65, pcy + 1.2, 'coffee', 'back'),
+      poi(mx + 4.15, pcy + 1.2, 'sink', 'back'),
+      poi(w - 0.75, pcy + 1.3, 'fridge', 'back'),
+      poi(mx + 0.6, pcy + 0.95, 'water', 'back'),
+      for (final (sx, sy, face) in [(prtx - 1.0, prty, 'front'), (prtx + 1.0, prty, 'front'), (prtx, prty + 1.0, 'back'), (prtx, prty - 0.95, 'front')])
+        poi(sx, sy, 'stool', face, sit: 0.47),
+      poi(mx + 4.6, py + 0.75, 'read', 'back'),
+      poi(mx + 5.8, py + 0.75, 'read', 'back'),
+      for (var k = 0; k < 3; k++) poi(plx + 0.5 + k * 0.9, ply + 1.2, 'couch', 'front', sit: 0.36),
+      poi(plx + 0.4, ply + 3.6, 'beanbag', 'front', sit: 0.18),
+      poi(plx + 2.6, ply + 3.6, 'beanbag', 'front', sit: 0.18),
+      poi(w - 1.2 + 0.35, ply + 1.0 + 1.15, 'arcade', 'back'),
+    ];
+
     final door = Offset(0.4, dd - 1.2);
     final base = OfficeScene(room, grid, props, desks, door);
     return OfficeScene(room, grid, props, desks, door,
-        standSpots: OfficeWalkMap.fromScene(base).pickStandSpots());
+        standSpots: OfficeWalkMap.fromScene(base).pickStandSpots(), pois: pois);
   }
 }
 
