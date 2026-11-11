@@ -69,8 +69,10 @@ async def _act(fn, *args):
 
 def create_automation_router(home: Callable[[], Path], store, launch=None, alive=None, me=None, gh=None, spawn_queue=None) -> APIRouter:
     router = APIRouter(prefix="/automation")
-    change = directions.attach(router, home, store, launch, alive, me)
+    change = directions.attach(router, home, store, launch, alive, me, spawn_queue)
     try:     # 앱 · 호스트를 꺼 둔 사이 죽은 대기열 실행기를 다시 띄운다(11/11 설계 2-4)
+        if launch is None:
+            directions.migrate_directions(home())
         queue_launcher.revive_all(home(), spawn_queue)
     except OSError:
         pass

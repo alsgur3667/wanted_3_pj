@@ -17,7 +17,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from agent_host.jobs import launcher
+from agent_host.jobs import launcher, queue_launcher, repo_queue
 from agent_host.jobs.direction import Direction, list_directions
 from agent_host.jobs.direction_loop import STOP_FILE, apply_approval, apply_choice, apply_pr_unit, apply_replan
 
@@ -91,9 +91,53 @@ def _me() -> str:
     return GhCli().me()
 
 
-def attach(router: APIRouter, home: Callable[[], Path], store, launch=None, alive=None, me=None) -> Callable[[str, Callable[[Direction], None]], dict]:
-    """방향 경로를 붙이고, 기록을 바꾼 뒤 실행기를 띄우는 함수를 돌려준다(이슈 «다시 시도»가 같은 길을 쓴다)."""
-    launch = launch or (lambda d: launcher.launch(d, sys.executable, launcher.default_base(), HOST_DIR))
+def _ahead_of(rows: list[dict], entry_id: str | None) -> list[dict]:
+    """그 항목 앞에서 차례를 기다리거나 도는 묶음(11/11 설계 2-5 «ahead»)."""
+    out = []
+    for r in rows:
+        if r["id"] == entry_id:
+            break
+        if r["state"] in ("waiting", "running"):
+            out.append({"kind": r["kind"], "title": r.get("title") or "", "issues": len(r.get("issues") or []), "state": r["state"]})
+    return out
+
+
+def migrate_directions(home: Path) -> None:
+    """대기열 전에 시작한 방향을 대기열에 넣는다. 사람을 기다리던 방향은 «결정 대기» 로(11/11 설계 2-4 «옮겨 오기»)."""
+    for did in list_directions(home):
+        try:
+            d = Direction.load(home, did)
+        except (OSError, ValueError):
+            continue
+        if d.data["status"] in ("done", "stopped", "failed"):
+            continue
+        slug = d.data["slug"]
+        if any(r["kind"] == "direction" and r["direction"] == did for r in repo_queue.read_queue(home, slug)):
+            continue
+        repo_queue.add_direction(home, slug, d.data["repo"], did)
+        if d.data.get("wait"):
+            repo_queue.pause_direction(home, slug, did)
+
+
+def attach(router: APIRouter, home: Callable[[], Path], store, launch=None, alive=None, me=None,
+           spawn_queue=None) -> Callable[[str, Callable[[Direction], None]], dict]:
+    """방향 경로를 붙이고, 기록을 바꾼 뒤 실행기를 띄우는 함수를 돌려준다(이슈 «다시 시도»가 같은 길을 쓴다).
+    launch 를 넘기지 않으면(실제 호스트) 방향을 저장소 대기열에 넣고 대기열 실행기를 띄운다(11/11). 넘기면 시험용으로 그것을 부른다."""
+    queued = launch is None
+
+    def enqueue(d: Direction, front: bool) -> None:
+        if not queued:
+            launch(d)
+            return
+        repo_queue.add_direction(home(), d.data["slug"], d.data["repo"], d.id, front=front)
+        queue_launcher.ensure_runner(home(), d.data["slug"], d.data["repo"], spawn_queue)
+
+    def place(d: Direction) -> dict:
+        rows = repo_queue.read_queue(home(), d.data["slug"])
+        entry = next((r["id"] for r in rows if r["kind"] == "direction" and r["direction"] == d.id), None)
+        ahead = _ahead_of(rows, entry) if entry else []
+        return {"started": not ahead, "ahead": ahead}
+
     alive = alive or launcher.alive
     me = me or _me
     guard, locks = threading.Lock(), {}
@@ -154,8 +198,8 @@ def attach(router: APIRouter, home: Callable[[], Path], store, launch=None, aliv
         who = await run_in_threadpool(me)
         d = Direction.create(home(), repo, slug, body.text.strip(), body.settings.model_dump(), refs, who)
         remember(str(repo), slug)
-        await run_in_threadpool(launch, d)
-        return detail(Direction.load(home(), d.id))
+        await run_in_threadpool(enqueue, d, False)
+        return {**detail(Direction.load(home(), d.id)), **place(d)}
 
     @router.get("/directions")
     async def listing(limit: int = 20):
@@ -182,8 +226,8 @@ def attach(router: APIRouter, home: Callable[[], Path], store, launch=None, aliv
                 apply(d)
             except ValueError as e:
                 raise HTTPException(409, str(e)) from None
-            launch(d)
-            return detail(Direction.load(home(), d.id))
+            enqueue(d, True)     # 결정을 마친 방향은 대기열 맨 앞으로(11/11 사용자 결정). 도는 묶음은 끊지 않는다
+            return {**detail(Direction.load(home(), d.id)), **place(d)}
 
     @router.post("/directions/{direction_id}/approve")
     async def approve(direction_id: str, body: ApproveBody):
@@ -209,10 +253,22 @@ def attach(router: APIRouter, home: Callable[[], Path], store, launch=None, aliv
         d = load(direction_id)
         (d.dir / STOP_FILE).write_text(body.when, encoding="utf-8")
         d.event("stop_requested", note=body.when)
-        if body.when == "now" and alive(d) != "dead":
-            await run_in_threadpool(launcher.kill, d)
+        slug = d.data["slug"]
+        entry = next((r for r in repo_queue.read_queue(home(), slug) if r["kind"] == "direction" and r["direction"] == d.id), None) if queued else None
+        if entry and entry["state"] != "running":     # 차례를 기다리거나 결정을 기다리는 방향은 돌 일이 없으므로 바로 뺀다
+            repo_queue.finish(home(), slug, entry["id"])
+            d.reload()
+            d.set_status("stopped", "사람이 멈췄다")
+        elif body.when == "now" and alive(d) != "dead":
+            if entry:     # 대기열 실행기가 이 방향을 돌리는 중이다. 실행기를 끝내고 다음 묶음으로 넘긴다
+                await run_in_threadpool(queue_launcher.kill_runner, home(), slug)
+                repo_queue.finish(home(), slug, entry["id"])
+            else:
+                await run_in_threadpool(launcher.kill, d)
             d.reload()
             d.set_status("stopped", "사람이 즉시 멈췄다")
+            if entry:
+                await run_in_threadpool(queue_launcher.revive_all, home(), spawn_queue)
         return detail(d)
 
     def resume_now(direction_id: str) -> dict:
@@ -221,8 +277,8 @@ def attach(router: APIRouter, home: Callable[[], Path], store, launch=None, aliv
             idle(d)
             (d.dir / STOP_FILE).unlink(missing_ok=True)
             d.event("resume_requested")
-            launch(d)
-            return detail(Direction.load(home(), d.id))
+            enqueue(d, True)
+            return {**detail(Direction.load(home(), d.id)), **place(d)}
 
     @router.post("/directions/{direction_id}/resume")
     async def resume(direction_id: str):

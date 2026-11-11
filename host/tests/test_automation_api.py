@@ -305,3 +305,71 @@ def test_호스트가_켜지면_죽은_실행기의_대기열을_되살린다(tm
     spawn = Spawn()
     _client(tmp_path, automation_spawn_queue=spawn)
     assert spawn.calls == [("me/repo", "C:/repo")] and read_queue(home, "me/repo")[0]["state"] == "waiting"
+
+
+def _alive_runner(home, slug):
+    import os
+    import time as _t
+    from agent_host.jobs.records import _process_started
+    from agent_host.jobs.repo_queue import runner_path
+    runner_path(home, slug).parent.mkdir(parents=True, exist_ok=True)
+    runner_path(home, slug).write_text(json.dumps({"pid": os.getpid(), "pid_started": _process_started(os.getpid()), "beat_at": _t.time()}),
+                                       encoding="utf-8")
+
+
+def _qclient(tmp_path, spawn):
+    return _client(tmp_path, automation_spawn_queue=spawn, automation_me=lambda: "me")
+
+
+def test_방향을_시작하면_대기열에_넣고_실행기를_띄운다(tmp_path, home, gitrepo):
+    from agent_host.jobs.repo_queue import read_queue
+    spawn = Spawn()
+    r = _qclient(tmp_path, spawn).post("/automation/directions", json={"repo_path": str(gitrepo), "text": "성운", "settings": SETTINGS, "refs": []}, headers=H)
+    assert r.status_code == 200 and r.json()["started"] is True and r.json()["ahead"] == []
+    rows = read_queue(home, "me/repo")
+    assert rows[0]["kind"] == "direction" and rows[0]["direction"] == r.json()["id"] and spawn.calls == [("me/repo", str(gitrepo))]
+
+
+def test_바쁜_저장소에서_시작하면_뒤에_선다(tmp_path, home, gitrepo):
+    from agent_host.jobs.repo_queue import add_bundle, take_next
+    add_bundle(home, "me/repo", str(gitrepo), [{"number": 68, "title": "t", "body_hash": "h"}], {}, 1)
+    take_next(home, "me/repo")
+    spawn = Spawn()
+    c = _qclient(tmp_path, spawn)
+    r = c.post("/automation/directions", json={"repo_path": str(gitrepo), "text": "성운", "settings": SETTINGS, "refs": []}, headers=H)
+    assert r.json()["started"] is False and r.json()["ahead"][0]["kind"] == "bundle" and r.json()["ahead"][0]["issues"] == 1
+
+
+def test_다른_묶음이_도는_중에_결정하면_방향이_맨_앞에_선다(tmp_path, home, gitrepo):
+    from agent_host.jobs.repo_queue import add_bundle, add_direction, pause_direction, read_queue, take_next
+    d = _waiting(home, gitrepo)
+    a = add_bundle(home, "me/repo", str(gitrepo), [{"number": 68, "title": "t", "body_hash": "h"}], {}, 1)
+    b = add_bundle(home, "me/repo", str(gitrepo), [{"number": 69, "title": "t", "body_hash": "h"}], {}, 1)
+    add_direction(home, "me/repo", str(gitrepo), d.id)
+    pause_direction(home, "me/repo", d.id)
+    take_next(home, "me/repo")
+    _alive_runner(home, "me/repo")     # a 를 돌리는 실행기가 살아 있다
+    c = _qclient(tmp_path, Spawn())
+    issues = [{"key": "a", "title": "가", "body": "## 만들 것\nx\n\n## 확인 방법\ny", "after": []}]
+    assert c.post(f"/automation/directions/{d.id}/approve", json={"chunk": 1, "issues": issues}, headers=H).status_code == 200
+    rows = read_queue(home, "me/repo")
+    assert [r["id"] for r in rows][0] == a["id"] and rows[0]["state"] == "running"
+    assert rows[1]["direction"] == d.id and rows[1]["state"] == "waiting" and rows[2]["id"] == b["id"]
+
+
+def test_예전_방향을_대기열로_옮긴다(tmp_path, home, gitrepo):
+    from agent_host.jobs.repo_queue import read_queue
+    d = _waiting(home, gitrepo)
+    done = Direction.create(home, gitrepo, "me/repo", "끝난 방향", SETTINGS, [], "me")
+    done.set_status("done")
+    _qclient(tmp_path, Spawn())
+    rows = read_queue(home, "me/repo")
+    assert [(r["direction"], r["state"]) for r in rows] == [(d.id, "decision")]
+
+
+def test_결정_대기_방향을_멈추면_대기열에서_빠진다(tmp_path, home, gitrepo):
+    from agent_host.jobs.repo_queue import read_queue
+    d = _waiting(home, gitrepo)
+    c = _qclient(tmp_path, Spawn())
+    assert c.post(f"/automation/directions/{d.id}/stop", json={"when": "after_step"}, headers=H).status_code == 200
+    assert read_queue(home, "me/repo") == [] and Direction.load(home, d.id).data["status"] == "stopped"
