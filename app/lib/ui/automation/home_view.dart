@@ -133,6 +133,16 @@ class AutomationHome extends StatelessWidget {
     if (q['state'] == 'decision') {
       return _Line(title: title, sub: '결정 대기 — 내가 할 일에서 결정하면 다시 차례가 와요', faded: true);
     }
+    if (q['state'] == 'failed') {
+      // 같은 묶음이 세 번 터지거나 멈춰 더 돌리지 않는다. 뒤 묶음은 그대로 돈다(최종 검토 2)
+      return _Line(
+        title: title,
+        sub: '세 번 실패해 멈췄어요 — ${q['error'] ?? ''}',
+        faded: true,
+        action: q['kind'] == 'bundle' ? '빼기' : null,
+        onAction: q['kind'] == 'bundle' ? () => unawaited(ctrl.removeQueued(q['repo'] as String, q['entry'] as String)) : null,
+      );
+    }
     final ahead = (q['ahead'] as num?)?.toInt() ?? 0;
     final when = ahead == 0 ? '앞 작업이 끝나면 시작' : '앞에 $ahead개';
     return _Line(
@@ -161,6 +171,8 @@ String _phaseWord(String kind) => switch (kind) {
       'planning' => '계획 중',
       'checking' => '묶음 끝 점검 중',
       'reporting' => '보고 쓰는 중',
+      'waiting_lock' => '다른 실행이 끝나기를 기다리는 중',
+      'starting' => '시작하는 중',
       _ => '이슈 진행 중',
     };
 

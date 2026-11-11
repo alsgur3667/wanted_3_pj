@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -102,7 +103,25 @@ def _running(home: Path, runs: list[dict], directions: list[Direction]) -> list[
             continue
         rows.append({"repo": d.data.get("slug"), "kind": "direction", "issues": len(d.data.get("issues") or []), "started_at": d.data.get("created_at"),
                      "phase": (d.data.get("phase") or {}).get("kind"), "counts": None, "run": None, "direction": d.id})
+    live_repos = {r["repo"] for r in rows}
+    for slug, entries in repo_queue.all_queues(home).items():     # 실행 기록이 아직 없는 «도는 중» 항목(최종 검토 4)
+        if slug in live_repos:
+            continue
+        runner = _read_json(repo_queue.runner_path(home, slug))
+        for e in entries:
+            if e["state"] != "running" or (e["kind"] == "direction" and e.get("direction") in shown_dirs):
+                continue
+            rows.append({"repo": slug, "kind": e["kind"], "issues": len(e.get("issues") or []), "started_at": e.get("started_at"),
+                         "phase": "waiting_lock" if runner.get("waiting_for") else "starting", "counts": None, "run": None,
+                         "direction": e.get("direction"), "entry": e["id"]})
     return rows
+
+
+def _read_json(path: Path) -> dict:
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
 
 
 def _queue(home: Path, directions: list[Direction]) -> list[dict]:
@@ -112,11 +131,12 @@ def _queue(home: Path, directions: list[Direction]) -> list[dict]:
         ahead = 0
         for e in entries:
             row = {"repo": slug, "entry": e["id"], "kind": e["kind"], "state": e["state"], "issues": [i["number"] for i in e.get("issues") or []],
-                   "title": texts.get(e.get("direction"), "") if e["kind"] == "direction" else "", "direction": e.get("direction")}
+                   "title": texts.get(e.get("direction"), "") if e["kind"] == "direction" else "", "direction": e.get("direction"),
+                   "error": e.get("error")}
             if e["state"] == "waiting":
                 waiting.append({**row, "ahead": ahead})
                 ahead += 1
-            elif e["state"] == "decision":
+            elif e["state"] in ("decision", "failed"):     # 멈춘 묶음도 이유와 함께 맨 아래에(최종 검토 2)
                 deciding.append({**row, "ahead": None})
             else:
                 ahead += 1     # 도는 항목은 «지금 도는 것» 칸에 보인다

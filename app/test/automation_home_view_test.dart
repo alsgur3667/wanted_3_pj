@@ -145,6 +145,20 @@ void main() {
     expect(tester.getBottomLeft(find.text('기록에서 보기')).dy, lessThan(1000));
   });
 
+  testWidgets('차례를 기다리는 묶음과 멈춘 묶음을 알아볼 수 있다(최종 검토 2 · 4)', (tester) async {
+    final data = full();
+    data['running'] = [
+      {'repo': 'me/voyage', 'kind': 'bundle', 'issues': 1, 'started_at': null, 'phase': 'waiting_lock', 'counts': null, 'run': null, 'entry': 'e9'},
+    ];
+    data['queue'] = [
+      {'repo': 'me/voyage', 'entry': 'e3', 'kind': 'bundle', 'state': 'failed', 'issues': [70], 'title': '', 'ahead': null, 'error': 'gh 로그인 풀림'},
+    ];
+    await pumpHome(tester, data);
+    expect(find.textContaining('다른 실행이 끝나기를 기다리는 중'), findsOneWidget);
+    expect(find.text('세 번 실패해 멈췄어요 — gh 로그인 풀림'), findsOneWidget);
+    expect(find.text('빼기'), findsOneWidget);
+  });
+
   testWidgets('좁은 창에서는 한 줄로 쌓이고 넘치지 않는다', (tester) async {
     await pumpHome(tester, full(), width: 390);
     expect(tester.takeException(), isNull);

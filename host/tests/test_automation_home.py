@@ -129,3 +129,23 @@ def test_멈춘_방향은_할_일에서_빠진다(home, tmp_path):
     d = waiting_direction(home, tmp_path)
     d.set_status("stopped", "사람이 멈췄다")
     assert "direction" not in [t["kind"] for t in home_view(home, PrState())["todo"]]
+
+
+
+def test_차례를_얻기_전인_묶음도_지금_도는_것에_보인다(home, tmp_path):
+    from agent_host.jobs.repo_queue import runner_path, take_next
+    add_bundle(home, "me/repo", str(tmp_path), [{"number": 68, "title": "t", "body_hash": "h"}], {}, 1)
+    take_next(home, "me/repo")
+    runner_path(home, "me/repo").write_text(json.dumps({"waiting_for": "다른 실행"}), encoding="utf-8")
+    rows = [r for r in home_view(home, PrState())["running"] if r.get("entry")]
+    assert len(rows) == 1 and rows[0]["phase"] == "waiting_lock" and rows[0]["issues"] == 1 and rows[0]["kind"] == "bundle"
+
+
+def test_멈춘_묶음은_대기열에_이유와_함께_보인다(home, tmp_path):
+    from agent_host.jobs.repo_queue import put_back, take_next
+    a = add_bundle(home, "me/repo", str(tmp_path), [{"number": 68, "title": "t", "body_hash": "h"}], {}, 1)
+    for _ in range(3):
+        take_next(home, "me/repo")
+        put_back(home, "me/repo", a["id"], failed="gh 로그인 풀림")
+    q = home_view(home, PrState())["queue"]
+    assert q[0]["state"] == "failed" and q[0]["error"] == "gh 로그인 풀림"

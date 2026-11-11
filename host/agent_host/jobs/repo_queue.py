@@ -20,6 +20,7 @@ from agent_host.jobs.records import replace_file
 QUEUE_FOLDER = "queue"
 EDIT_RETRY_SEC = 0.1
 EDIT_WAIT_SEC = 10
+MAX_FAILURES = 3     # 같은 항목이 이만큼 터지거나 멈추면 «failed» 로 두고 더 꺼내지 않는다(11/11 최종 검토 2)
 
 
 def _name(slug: str) -> str:
@@ -151,8 +152,10 @@ def finish(home: Path, slug: str, entry_id: str) -> None:
         rows[:] = [r for r in rows if r["id"] != entry_id]
 
 
-def put_back(home: Path, slug: str, entry_id: str, issues: list[dict] | None = None) -> None:
-    """끝내지 못한 항목을 맨 앞 «waiting» 으로 되돌린다(한도 · 실행기 죽음). issues 를 주면 남은 이슈로 바꾼다."""
+def put_back(home: Path, slug: str, entry_id: str, issues: list[dict] | None = None, failed: str | None = None) -> None:
+    """끝내지 못한 항목을 맨 앞 «waiting» 으로 되돌린다(한도 · 실행기 죽음). issues 를 주면 남은 이슈로 바꾼다.
+    failed 에 이유를 주면 실패로 센다. MAX_FAILURES 번이면 «failed» 로 두어, 같은 항목이 실행기를 끝없이 다시 띄우며
+    뒤 항목을 막지 않게 한다. 한도로 되돌린 것은 세지 않는다."""
     with edit_queue(home, slug) as rows:
         row = next((r for r in rows if r["id"] == entry_id), None)
         if row is None:
@@ -161,13 +164,18 @@ def put_back(home: Path, slug: str, entry_id: str, issues: list[dict] | None = N
         row["state"] = "waiting"
         if issues is not None:
             row["issues"] = list(issues)
+        if failed is not None:
+            row["failures"] = int(row.get("failures") or 0) + 1
+            row["error"] = failed[:300]
+            if row["failures"] >= MAX_FAILURES:
+                row["state"] = "failed"
         rows.insert(0, row)
 
 
 def remove_waiting_bundle(home: Path, slug: str, entry_id: str) -> dict | None:
     with edit_queue(home, slug) as rows:
         row = next((r for r in rows if r["id"] == entry_id), None)
-        if row is None or row["kind"] != "bundle" or row["state"] != "waiting":
+        if row is None or row["kind"] != "bundle" or row["state"] not in ("waiting", "failed"):
             return None
         rows.remove(row)
         return row

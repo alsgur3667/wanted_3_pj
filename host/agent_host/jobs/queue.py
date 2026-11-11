@@ -226,6 +226,11 @@ def run_night(gh, repo: str, me: str, runner: Callable[[dict], object], state_di
             report["left"].append(number)
             return None
         if chosen is not None:     # 방향의 이슈: 만들 때의 본문과 같아야 한다
+            if chosen_label == APPROVED and APPROVED not in now.get("labels", []):
+                # 앱에서 맡긴 이슈인데 승인 라벨이 없다. 기다리는 사이 터미널 auto 같은 다른 실행이 맡았거나 사람이 뗐다(최종 검토 6)
+                report["skipped"].append({"number": number, "title": item["title"], "reason": "다른 실행이 이미 맡았다(ai:승인 라벨이 없다)"})
+                _write_report(report_path, repo, report)
+                return None
             if body_hash(now.get("body") or "") != item["body_hash"]:
                 report["skipped"].append({"number": number, "title": item["title"], "reason": "본문이 바뀌었다"})
                 _write_report(report_path, repo, report)

@@ -42,7 +42,14 @@ class Ran:
         self.order, self.night_args = [], []
         self.night = night or (lambda entry_issues: (0, {"done": [{"number": i["number"]} for i in entry_issues]}))
         monkeypatch.setattr(cli, "_night_locked", self._night)
-        monkeypatch.setattr(cli, "run_direction_until_pause", lambda d, home: self.order.append(d.id) or direction)
+        monkeypatch.setattr(cli, "run_direction_until_pause", self._direction)
+        self.direction = direction
+
+    def _direction(self, d, home):
+        self.order.append(d.id)
+        if self.direction == "wait":     # 실제 방향 걸음처럼 기록에 기다림을 남긴다
+            d.wait_for("approval", {"chunk": 1})
+        return self.direction
 
     def _night(self, a, models, gh, home, slug, after, chosen=None, owner=None):
         self.order.append(owner)
@@ -136,3 +143,46 @@ def test_방향을_멈춘_뒤에는_pid를_비운다(home, monkeypatch):
     assert cli.run_direction_until_pause(d, home) == "wait"
     data = Direction.load(home, d.id).data
     assert data["pid"] is None and data["wait"]["kind"] == "approval"
+
+
+def test_멈춘_밤_실행은_남은_이슈를_되돌려_다시_돈다(home, monkeypatch, tmp_path):
+    calls = []
+
+    def night(issues):
+        calls.append([i["number"] for i in issues])
+        if len(calls) == 1:     # 연속 실패로 멈춤: #68 은 합쳤고 #69 는 시작하지 못했다
+            return 0, {"done": [{"number": 68}], "left": [69], "stopped": "연속 실패"}
+        return 0, {"done": [{"number": i["number"]} for i in issues]}
+    Ran(monkeypatch, night=night)
+    add_bundle(home, S, str(tmp_path), [iss(68), iss(69)], M, 1)
+    assert cli.main(["queue", "--repo", str(tmp_path), "--github", S]) == 0
+    assert calls == [[68, 69], [69]] and read_queue(home, S) == []
+
+
+def test_계속_터지는_항목은_세_번_뒤_멈춘다(home, monkeypatch, tmp_path):
+    calls = []
+
+    def night(issues):
+        calls.append(1)
+        raise RuntimeError("gh 로그인 풀림")
+    Ran(monkeypatch, night=night)
+    add_bundle(home, S, str(tmp_path), [iss(68)], M, 1)
+    codes = [cli.main(["queue", "--repo", str(tmp_path), "--github", S]) for _ in range(4)]
+    assert codes == [1, 1, 1, 0] and len(calls) == 3
+    row = read_queue(home, S)[0]
+    assert row["state"] == "failed" and "gh 로그인 풀림" in row["error"]
+
+
+def test_결정이_그사이_들어오면_방향을_결정_대기로_두지_않는다(home, monkeypatch, tmp_path):
+    d = make(home)
+    add_direction(home, S, str(tmp_path), d.id)
+    outcomes = ["wait", "done"]
+    seen = []
+
+    def fake(dd, h):
+        seen.append(dd.id)
+        return outcomes.pop(0)     # 기록에는 wait 가 없다: 실행기가 pid 를 비운 사이 사람이 결정했다
+    monkeypatch.setattr(cli, "run_direction_until_pause", fake)
+    monkeypatch.setattr(cli, "_night_locked", lambda *a, **k: (0, {}))
+    assert cli.main(["queue", "--repo", str(tmp_path), "--github", S]) == 0
+    assert seen == [d.id, d.id] and read_queue(home, S) == []

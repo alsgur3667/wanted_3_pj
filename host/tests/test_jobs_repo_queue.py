@@ -88,3 +88,21 @@ def test_동시에_고쳐도_항목을_잃지_않는다(home):
     for t in threads:
         t.join()
     assert sorted(e["issues"][0]["number"] for e in read_queue(home, S)) == list(range(8))
+
+
+def test_세_번_실패하면_멈춤으로_두고_꺼내지_않는다(home):
+    a = add_bundle(home, S, R, [iss(68)], M, 1)
+    for i in range(3):
+        take_next(home, S)
+        put_back(home, S, a["id"], failed=f"터짐 {i}")
+    row = read_queue(home, S)[0]
+    assert row["state"] == "failed" and row["failures"] == 3 and row["error"] == "터짐 2"
+    assert take_next(home, S) is None
+    assert remove_waiting_bundle(home, S, a["id"])["id"] == a["id"]
+
+
+def test_한도로_되돌리면_실패로_세지_않는다(home):
+    a = add_bundle(home, S, R, [iss(68)], M, 1)
+    take_next(home, S)
+    put_back(home, S, a["id"])
+    assert read_queue(home, S)[0].get("failures", 0) == 0

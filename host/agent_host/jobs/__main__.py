@@ -699,11 +699,17 @@ def _run_bundle(entry: dict, repo: Path, github: str, home: Path, slug: str, gh)
     owner = f"q-{entry['id']}"
     chosen = [{"number": i["number"], "title": i["title"], "body_hash": i["body_hash"], "approved_at": owner} for i in entry["issues"]]
     code, report = _night_locked(a, models, gh, home, slug, {}, chosen=chosen, owner=owner)
-    if code != EXIT_LIMIT:
-        finish(home, slug, entry["id"])
-        return
     ended = set().union(*(_numbers(report.get(k)) for k in ("done", "gave_up", "blocked", "failed", "skipped")))
-    put_back(home, slug, entry["id"], [i for i in entry["issues"] if i["number"] not in ended])
+    left = [i for i in entry["issues"] if i["number"] not in ended]
+    if code != EXIT_LIMIT:
+        if left and (report.get("stopped") or report.get("left")):
+            # 연속 실패 · 이슈 읽기 실패 등으로 멈췄다. 남은 이슈로 되돌리면 같은 주인(q-<id>)의 통합 브랜치를 이어
+            # 이미 합친 것까지 PR 로 연다. 되풀이되면 실패로 세어 멈춘다(최종 검토 3)
+            put_back(home, slug, entry["id"], left, failed=str(report.get("stopped") or "시작하지 못한 이슈가 남았다"))
+        else:
+            finish(home, slug, entry["id"])
+        return
+    put_back(home, slug, entry["id"], left)
     until = report.get("limit_reset_at") or time.time() + UNKNOWN_LIMIT_WAIT_SEC
     while time.time() < until:     # 같은 계정이라 다음 묶음도 같은 한도에 걸린다
         time.sleep(min(30.0, max(until - time.time(), 0.0)))
@@ -714,10 +720,14 @@ def _run_entry(entry: dict, repo: Path, github: str, home: Path, slug: str, gh) 
         _run_bundle(entry, repo, github, home, slug, gh)
         return
     d = Direction.load(home, entry["direction"])
-    if run_direction_until_pause(d, home) == "wait":
-        pause_direction(home, slug, d.id)
-    else:
+    if run_direction_until_pause(d, home) != "wait":
         finish(home, slug, entry["id"])
+        return
+    d.reload()
+    if d.data.get("wait"):
+        pause_direction(home, slug, d.id)
+    else:     # 실행기가 pid 를 비운 사이 사람이 이미 결정했다. 결정 대기로 두면 다시는 꺼내지 않는다(최종 검토 7)
+        put_back(home, slug, entry["id"])
 
 
 def _queue_loop(repo: Path, github: str, home: Path, slug: str, status: dict) -> int:
@@ -740,7 +750,7 @@ def _queue_loop(repo: Path, github: str, home: Path, slug: str, status: dict) ->
                 status["waiting_for"] = None
                 _run_entry(entry, repo, github, home, slug, gh)
         except Exception as e:  # noqa: BLE001 — 항목을 되돌리고 끝낸다. 호스트가 다시 띄운다
-            put_back(home, slug, entry["id"])
+            put_back(home, slug, entry["id"], failed=str(e))
             print(f"대기열 항목 {entry['id']} 을 돌리다 멈췄다: {str(e)[:300]}")
             return 1
         finally:

@@ -809,3 +809,11 @@ def test_stop_during_limit_wait_does_not_restart(tmp_path):
     report = run_night(gh, "o/r", ME, run, tmp_path, chosen=chosen(gh, 1), until=float("inf"), clock=lambda: 1_000, sleep=nap,
                        should_stop=lambda: stop["now"])
     assert len(run.calls) == 1 and report["left"] == [1]
+
+
+def test_맡긴_이슈가_승인_라벨을_잃었으면_다른_실행이_맡은_것으로_보고_건너뛴다(tmp_path):
+    gh = FakeGitHub([issue(68, labels=[RUNNING]), issue(69)])
+    run = runner()
+    report = run_night(gh, "o/r", ME, run, tmp_path, chosen=chosen(gh, 68, 69), chosen_label=APPROVED)
+    assert [c["number"] for c in run.calls] == [69]
+    assert report["skipped"][0]["number"] == 68 and "맡았다" in report["skipped"][0]["reason"]
