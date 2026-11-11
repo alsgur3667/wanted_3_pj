@@ -1,10 +1,18 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:agent_desktop/api/host_client.dart';
 import 'package:agent_desktop/state/chat_controller.dart';
 import 'package:agent_desktop/ui/home_page.dart';
+import 'package:agent_desktop/state/automation_controller.dart';
+import 'package:agent_desktop/state/office_controller.dart';
 import 'package:agent_desktop/ui/office/office_clock.dart';
+import 'package:agent_desktop/ui/office/office_page.dart';
+import 'package:agent_desktop/ui/office/office_stage.dart';
 import 'package:agent_desktop/ui/office/office_painter.dart';
 import 'package:agent_desktop/ui/theme.dart';
 
@@ -35,6 +43,7 @@ double roomTime(WidgetTester tester) =>
     (tester.widget<CustomPaint>(find.byKey(const Key('office-room-paint'))).painter! as OfficeRoomPainter).now;
 
 void main() {
+  firstOpenTests();
   test('시계는 한 번에 0.05초까지만 간다', () {
     final c = OfficeClock();
     c.advance(1);
@@ -76,5 +85,46 @@ void main() {
     final t0 = roomTime(tester);
     await tester.pump(const Duration(milliseconds: 300));
     expect(roomTime(tester), t0);
+  });
+}
+
+/// 최종 검토 2: 처음 열 때(시계가 도는 중) 일하는 사람은 걷지 않고 자리에 놓인다(설계 2단계 2)
+void firstOpenTests() {
+  testWidgets('처음 열면 일하는 사람은 문에서 걷지 않고 바로 자리에 있다', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final client = HostClient(client: MockClient((req) async {
+      final p = req.url.path;
+      Object body = {'layout': 'a'};
+      if (p == '/automation/summary') {
+        body = {'running': 1, 'waiting': 0, 'latest': 'r1'};
+      } else if (p == '/automation/runs/r1') {
+        body = {
+          'id': 'r1',
+          'alive': true,
+          'status': 'running',
+          'issues': [
+            {'number': 2, 'job': 'job-2', 'title': '가', 'state': 'running', 'current': {'step': 'work'}},
+            {'number': 3, 'job': 'job-3', 'title': '나', 'state': 'running', 'current': {'step': 'design'}},
+          ],
+        };
+      } else if (p == '/automation/directions') {
+        body = [];
+      }
+      return http.Response.bytes(utf8.encode(jsonEncode(body)), 200, headers: {'content-type': 'application/json'});
+    }));
+    final ctrl = OfficeController(AutomationController(client));
+    await tester.pumpWidget(MaterialApp(theme: buildTheme(Brightness.dark), home: Scaffold(body: OfficePage(ctrl: ctrl, active: true))));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    final painter = tester.widget<CustomPaint>(find.byKey(const Key('office-room-paint'))).painter! as OfficeRoomPainter;
+    final working = painter.stage!.actors.where((a) => a.desk != null).toList();
+    expect(working, hasLength(2));
+    for (final a in working) {
+      expect(a.at, painter.scene.desks[a.desk!].seat, reason: '${a.key} 은 걷지 않고 자리에 있다');
+      expect(a.pose, ActorPose.sit);
+    }
   });
 }

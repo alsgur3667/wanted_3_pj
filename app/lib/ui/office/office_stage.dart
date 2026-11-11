@@ -245,11 +245,16 @@ class OfficeStage {
     p.arrivedAtPoi = false;
   }
 
-  void _goTo(_Person p, Offset target) {
+  void _goTo(_Person p, Offset target, [double now = 0]) {
     if (p.placeOnArrive) {
       p.pos = target;
       p.path = [];
       p.placeOnArrive = false;
+      if (p.mode == ActorMode.wander && (p.poi != null || p.napDesk != null)) {
+        // 처음 명단에서 쉬는 곳에 바로 놓인 사람도 도착한 것으로 친다. 아니면 그 자리에 선 채 굳는다(최종 검토 1)
+        p.arrivedAtPoi = true;
+        p.until = now + p.stay;
+      }
       return;
     }
     final cells = _map.findPath(cellOf(p.pos), cellOf(target));
@@ -318,7 +323,7 @@ class OfficeStage {
     }
     p.until = double.infinity; // 도착하면 정한다
     p.arrivedAtPoi = false;
-    _goTo(p, target);
+    _goTo(p, target, now);
   }
 
   /// 시계가 [dt] 초 갈 때마다 부른다.

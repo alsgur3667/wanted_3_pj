@@ -220,7 +220,7 @@ class _RoomState extends State<_Room> with SingleTickerProviderStateMixin {
 
   void _sync() {
     if (!mounted) return;
-    _stage.update(widget.ctrl.lastSnapshot, widget.ctrl.seats, _clock.seconds);
+    if (widget.ctrl.loaded) _stage.update(widget.ctrl.lastSnapshot, widget.ctrl.seats, _clock.seconds); // 명단을 다 읽은 뒤에만(최종 검토 2)
     if (_shouldRun) {
       if (!_ticker.isActive) {
         _last = Duration.zero;

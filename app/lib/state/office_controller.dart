@@ -257,8 +257,12 @@ class OfficeController extends ChangeNotifier {
     }
     await _loadDirections();
     _reassign();
+    loaded = true;
     _notify();
   }
+
+  /// 화면을 연 뒤 명단을 한 번 다 읽었는가. 그 전에는 사무실 연출이 «첫 명단» 을 쓰지 않는다(최종 검토 2: 첫 화면은 걷지 않고 제자리)
+  bool loaded = false;
 
   void close() {
     if (_open) {
@@ -270,6 +274,8 @@ class OfficeController extends ChangeNotifier {
     selectedKey = null;
     _clearHistory();
     _seats = SeatAssignment.empty;
+    loaded = false;
+    lastSnapshot = OfficeSnapshot({for (final r in OfficeRole.values) r: <Seat>[]}, const OfficeCounts());
   }
 
   void _onAuto() {

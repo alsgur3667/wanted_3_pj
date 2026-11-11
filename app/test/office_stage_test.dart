@@ -30,6 +30,7 @@ void run(OfficeStage s, double seconds, {double from = 0}) {
 
 void main() {
   settleTests();
+  firstPlacementTests();
   catAndBallTests();
   test('첫 명단은 걷지 않고 제자리에 둔다', () {
     final s = OfficeStage(scene);
@@ -158,5 +159,28 @@ void catAndBallTests() {
     final a = s.pingPongBall(0.3)!, b = s.pingPongBall(0.7)!;
     expect(a.x, isNot(b.x));
     expect(a.y, b.y);
+  });
+}
+
+void firstPlacementTests() {
+  test('처음부터 쉬는 사람이 있으면 바로 쉬는 곳에 앉아 놀고, 시간이 지나면 다른 곳으로 간다(최종 검토 1)', () {
+    final s = OfficeStage(scene, seed: 6);
+    s.update(snap(idle: [resting('r', 3)]), desks({}), 0);
+    s.step(0.05, 0.05);
+    final first = actor(s, 'r');
+    expect(first.act, isNotNull, reason: '도착한 것으로 친다');
+    final spots = <Offset>{first.at};
+    for (var t = 0.1; t < 120; t += 0.05) {
+      s.step(0.05, t);
+      if (actor(s, 'r').pose != ActorPose.walk) spots.add(actor(s, 'r').at);
+    }
+    expect(spots.length, greaterThan(1), reason: '머문 뒤 다른 쉬는 곳으로 간다');
+  });
+
+  test('멈춘 그림에서도 처음 놓인 쉬는 사람은 놀이를 한다', () {
+    final s = OfficeStage(scene, seed: 6);
+    s.update(snap(idle: [resting('r', 3)]), desks({}), 0);
+    s.settle(0);
+    expect(actor(s, 'r').act, isNotNull);
   });
 }
