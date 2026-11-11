@@ -205,6 +205,8 @@ class _MilestoneCardState extends State<_MilestoneCard> {
               Expanded(
                 child: Text(
                   m['title'] as String,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: c.text),
                 ),
               ),

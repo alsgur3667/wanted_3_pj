@@ -137,6 +137,8 @@ class HomeView extends StatelessWidget {
                           ),
                           title: Text(
                             r['title'] as String,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w700,
@@ -145,6 +147,8 @@ class HomeView extends StatelessWidget {
                           ),
                           subtitle: Text(
                             '${r['place']} · ${r['last']}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: 13, color: c.muted),
                           ),
                           trailing: Text(
@@ -219,12 +223,10 @@ class _StartCard extends StatelessWidget {
           onTap: onTap,
           child: Container(
             width: 200,
-            // 글이 길면 «...» 대신 카드가 늘어난다(11/11). 짧으면 예전 높이
-            constraints: const BoxConstraints(minHeight: 148), // 설명 두 줄이 들어가는 높이. 네 카드가 같은 높이로 선다
+            height: 128,
             padding: const EdgeInsets.all(16),
             decoration: glass(context, radius: 16),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
@@ -238,7 +240,7 @@ class _StartCard extends StatelessWidget {
                     Icon(Icons.chevron_right, size: 18, color: c.muted),
                   ],
                 ),
-                const SizedBox(height: 22),
+                const Spacer(),
                 Text(
                   title,
                   style: TextStyle(
@@ -250,6 +252,8 @@ class _StartCard extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   body,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12.5, color: c.muted),
                 ),
               ],
@@ -424,6 +428,8 @@ class ModelStatusCard extends StatelessWidget {
                       Text(
                         model?['name'] as String? ??
                             (ctrl.checkingStatus ? '확인 중…' : '모델 없음'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w700,
@@ -478,6 +484,7 @@ class ModelStatusCard extends StatelessWidget {
                 Flexible(
                   child: Text(
                     '${gpu['name']}${gpu['index'] != null ? ' · GPU ${gpu['index']}' : ''}',
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 12, color: c.muted),
                   ),
                 ),
@@ -768,6 +775,8 @@ class _AgentRow extends StatelessWidget {
                   ),
                   Text(
                     ready ? body : '$body · $note',
+                    maxLines: compact ? 1 : 3,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 12.5, color: c.muted),
                   ),
                 ],

@@ -359,6 +359,8 @@ class OfficeHistoryPanel extends StatelessWidget {
               children: [
                 Text(
                   runs[i].title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.text),
                 ),
                 const SizedBox(height: 4),
@@ -392,6 +394,8 @@ class OfficeHistoryPanel extends StatelessWidget {
             decoration: identical(ctrl.historyIssue, rows[i]) ? glass(context, radius: 8, shadow: false) : null,
             child: Text(
               '${rows[i]['number'] == null ? '' : '#${rows[i]['number']} '}${rows[i]['title'] ?? ''} · ${_stateWord(rows[i]['state'])}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 13, color: c.text),
             ),
           ),

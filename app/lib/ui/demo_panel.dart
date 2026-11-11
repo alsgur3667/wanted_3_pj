@@ -223,11 +223,10 @@ class _DemoPanelState extends State<DemoPanel> {
                   child: DropdownButton<int>(
                     value: script,
                     isExpanded: true,
-                    itemHeight: null, // 긴 제목은 «...» 대신 줄을 바꾼다(11/11)
                     underline: const SizedBox.shrink(),
                     items: [
                       for (var i = 0; i < widget.scripts.length; i++)
-                        DropdownMenuItem(value: i, child: Text(widget.scripts[i].title)),
+                        DropdownMenuItem(value: i, child: Text(widget.scripts[i].title, overflow: TextOverflow.ellipsis)),
                     ],
                     onChanged: (i) => setState(() {
                       script = i ?? 0;
@@ -254,7 +253,7 @@ class _DemoPanelState extends State<DemoPanel> {
               ],
             ),
             if (step != null) ...[
-              Text('«${step.text}»',
+              Text('«${step.text}»', maxLines: 2, overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
               if (step.note.isNotEmpty)
                 Padding(

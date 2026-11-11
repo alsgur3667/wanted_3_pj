@@ -129,9 +129,8 @@ class _DirectionStartState extends State<DirectionStart> {
               DropdownButton<String>(
                 key: const Key('repo-pick'),
                 isExpanded: true,
-                itemHeight: null, // 긴 경로는 «...» 대신 줄을 바꾼다(11/11)
                 value: _repo,
-                items: [for (final r in repos) DropdownMenuItem(value: r['path'] as String, child: Text('${r['slug']}  ·  ${r['path']}'))],
+                items: [for (final r in repos) DropdownMenuItem(value: r['path'] as String, child: Text('${r['slug']}  ·  ${r['path']}', overflow: TextOverflow.ellipsis))],
                 onChanged: (v) => setState(() => _repo = v),
               ),
             Row(children: [

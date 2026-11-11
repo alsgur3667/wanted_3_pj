@@ -303,11 +303,13 @@ class _OcrLine extends StatelessWidget {
     final text = (image['text'] as String?) ?? '';
     final style = TextStyle(fontSize: 12, color: c.muted);
     if (image['id'] == null) {
-      return Text('$name · 글자 읽는 중…', style: style);
+      return Text('$name · 글자 읽는 중…', maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
     }
     if (text.isEmpty) {
       return Text(
         '$name · 글자 없음${image['error'] != null ? ' (${image['error']})' : ''}',
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
         style: style,
       );
     }
@@ -336,6 +338,8 @@ class _OcrLine extends StatelessWidget {
           Expanded(
             child: Text(
               '$name · 글자 $lines줄 읽음',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 12,
                 color: c.accent,

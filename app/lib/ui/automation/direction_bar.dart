@@ -65,7 +65,7 @@ class DirectionBar extends StatelessWidget {
             children: [
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
-                child: Text(d['text'] as String? ?? '',
+                child: Text(d['text'] as String? ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontWeight: FontWeight.w700, color: c.text)),
               ),
               _chip(context, chunks.isEmpty ? '계획 전' : '덩어리 $done/${chunks.length}'),

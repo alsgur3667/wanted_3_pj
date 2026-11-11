@@ -68,6 +68,8 @@ class OfficeStatusBoard extends StatelessWidget {
                           child: Text(
                             '${b.number == null ? '' : '#${b.number} '}${b.title}'
                                 .trim(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontSize: 13),
                           ),
                         ),
@@ -110,6 +112,8 @@ class OfficeStatusBoard extends StatelessWidget {
                     SizedBox(
                       width: 104,
                       child: Text(actorName(r, ctrl.roleLead[r]),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
@@ -118,6 +122,9 @@ class OfficeStatusBoard extends StatelessWidget {
                     Expanded(
                       child: Text(ctrl.roleActivity[r] ?? idleText,
                           key: Key('office-board-value-${r.name}'),
+                          softWrap: false,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 12)),
                     ),
                   ],

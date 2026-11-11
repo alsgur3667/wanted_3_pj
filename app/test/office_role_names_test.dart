@@ -137,7 +137,7 @@ void main() {
     final ctrl = await boot(tester);
     final v = tester.widget<Text>(chiefValue());
     expect(v.data, contains('사무실 화면 옮기기'), reason: '총괄 줄 값이 방향 제목');
-    expect(v.maxLines, isNull, reason: '11/11: 긴 방향 제목은 «...» 로 자르지 않고 줄을 바꾼다');
+    expect(v.maxLines, 1, reason: '한 줄');
     expect(tester.widgetList<Text>(find.byType(Text)).any((w) => w.data == '가'), isFalse,
         reason: '한 글자 «가» Text 없음');
     ctrl.close();

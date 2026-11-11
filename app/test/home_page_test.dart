@@ -97,8 +97,7 @@ void main() {
     await tester.tap(find.text('# 요청').first);
     await tester.pumpAndSettle();
     expect(find.text('버튼이 안 눌려요'), findsOneWidget);
-    // 11/11: 긴 프로젝트 이름이 «...» 대신 줄을 바꿔 옆 메뉴가 길어지면 구성원 목록은 스크롤 아래에 있을 수 있다
-    expect(find.text('지수', skipOffstage: false), findsNWidgets(2)); // 구성원 목록 + 글쓴이
+    expect(find.text('지수'), findsNWidgets(2)); // 구성원 목록 + 글쓴이
   });
 
   testWidgets('팀 채팅을 누르면 위쪽에 팀 채팅이 보이고 입력칸이 @매니저를 안내한다', (tester) async {

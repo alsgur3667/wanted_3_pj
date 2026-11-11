@@ -115,7 +115,7 @@ class _ToolDialogState extends State<ToolDialog> {
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   value: db['id'] as String,
-                  title: Text(db['title'] as String),
+                  title: Text(db['title'] as String, overflow: TextOverflow.ellipsis),
                 ),
             ]),
           ),
@@ -211,7 +211,7 @@ class _ToolCard extends StatelessWidget {
               const SizedBox(width: 6),
               Flexible(
                 child: Text(toolNames[id]!,
- style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: c.text)),
+                    overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: c.text)),
               ),
             ]),
             const SizedBox(height: 4),
