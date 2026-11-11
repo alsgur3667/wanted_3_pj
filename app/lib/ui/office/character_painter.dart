@@ -1,4 +1,5 @@
 // 원본 office.js(MIT, Copyright (c) 2026 cheoyu)를 참조해 새로 짰다. 라이선스 전문: assets/licenses/office_js_LICENSE.txt
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:agent_desktop/state/office_model.dart';
@@ -16,6 +17,20 @@ const _shirts = [
 const _pants = Color(0xFF3A4150);
 const _eye = Color(0xFF1A1A1A);
 
+/// 사람마다 다른 동작 박자(0 ~ 2π). 원본 office.js:532 의 phase 와 같은 식이고, 키에서 늘 같은 값이 나온다(11/11)
+double phaseOf(String key) {
+  var h = 0x811c9dc5;
+  for (final u in key.codeUnits) {
+    h = ((h ^ u) * 0x01000193) & 0xffffffff;
+  }
+  return (h % 1000) / 1000 * 2 * math.pi;
+}
+
+/// 시각 0 이면 모든 움직임이 0 이다. 그래서 멈춘 그림(시험 · 움직임 줄이기)은 11/09 그림과 같다
+bool _on(double t, double phase, double speed, double above) => t > 0 && math.sin(t * speed + phase) > above;
+
+int _sway(double t, double phase, double speed, double amp) => t > 0 ? (math.sin(t * speed + phase) * amp).round() : 0;
+
 (Color, int, Color, Color) _look(int appearance) {
   final a = appearance < 0 ? -appearance : appearance;
   final hairStyle = (a ~/ 4) % kHairVariants;
@@ -25,7 +40,7 @@ const _eye = Color(0xFF1A1A1A);
 /// 의자에 앉은 작은 픽셀 사람. [seat] 는 앉는 자리 바닥 칸 가운데.
 /// side 'n' 은 책상 앞(남쪽)을 보고, 's' 는 책상(북쪽)을 보므로 뒤통수가 보인다.
 void drawSeatedCharacter(Canvas canvas, Offset seat, int appearance, OfficePalette pal,
-    {String side = 's', SeatStatus? status}) {
+    {String side = 's', SeatStatus? status, double t = 0, double phase = 0}) {
   final (skin, hairStyle, hair, shirt) = _look(appearance);
   final b = iso(seat.dx, seat.dy, 0.34);
   final floor = iso(seat.dx, seat.dy);
@@ -43,16 +58,21 @@ void drawSeatedCharacter(Canvas canvas, Offset seat, int appearance, OfficePalet
   // 몸통 + 목
   r(-7, -22, 14, 14, shirt);
   r(-2, -24, 4, 2, skin);
-  // 팔 (타자) + 손
+  // 팔 (타자) + 손. 일하는 중이면 두 손이 번갈아 올라간다(원본 office.js:1210-1214, sin(t*18+phase))
   final arm = shade(shirt, -18);
-  r(-9, -20, 3, 8, arm);
-  r(-9, -12, 3, 2, skin);
+  final typing = t > 0 && (status == null || status == SeatStatus.working);
+  final k1 = typing && _on(t, phase, 18, 0) ? 1.0 : 0.0;
+  final k2 = typing ? 1 - k1 : 0.0;
+  r(-9, -20 - k1, 3, 8, arm);
+  r(-9, -12 - k1, 3, 2, skin);
   if (status == SeatStatus.blocked) {
+    // 든 손을 흔든다(원본 wave, sin(t*8+phase))
+    final w = _sway(t, phase, 8, 1.5).toDouble();
     r(6, -40, 3, 18, arm);
-    r(6, -42, 3, 2, skin);
+    r(6 + w, -42, 3, 2, skin);
   } else {
-    r(6, -20, 3, 8, arm);
-    r(6, -12, 3, 2, skin);
+    r(6, -20 - k2, 3, 8, arm);
+    r(6, -12 - k2, 3, 2, skin);
   }
   // 머리
   r(-6, -36, 12, 12, skin);
@@ -63,8 +83,9 @@ void drawSeatedCharacter(Canvas canvas, Offset seat, int appearance, OfficePalet
       r(5, -36, 2, 8, hair);
     }
     if (hairStyle == 2) r(-4, -38, 8, 2, hair);
-    r(-4, -30, 2, 2, _eye);
-    r(2, -30, 2, 2, _eye);
+    final eye = _on(t, phase * 3, 0.7, 0.985) ? 1.0 : 2.0; // 가끔 깜빡임(원본 office.js:1284)
+    r(-4, -30, 2, eye, _eye);
+    r(2, -30, 2, eye, _eye);
   } else {
     r(-6, -36, 12, 12, hair);
     if (hairStyle == 2) r(-4, -38, 8, 2, hair);
@@ -74,7 +95,7 @@ void drawSeatedCharacter(Canvas canvas, Offset seat, int appearance, OfficePalet
 /// 통로에 선 사람. [spot] 은 서 있는 바닥 칸 가운데이고 발끝이 그 점에 닿는다.
 /// 머리 크기는 앉은 사람과 같고(12px), 다리 길이만큼 키가 크다. 의자는 그리지 않는다.
 void paintStandingCharacter(Canvas canvas, Offset spot, int appearance, OfficePalette pal,
-    {String side = 'n', SeatStatus? status}) {
+    {String side = 'n', SeatStatus? status, double t = 0, double phase = 0}) {
   final (skin, hairStyle, hair, shirt) = _look(appearance);
   final f = iso(spot.dx, spot.dy);
   final cx = f.dx.roundToDouble();
@@ -94,8 +115,9 @@ void paintStandingCharacter(Canvas canvas, Offset spot, int appearance, OfficePa
       r(5, -46, 2, 8, hair);
     }
     if (hairStyle == 2) r(-4, -48, 8, 2, hair);
-    r(-4, -40, 2, 2, _eye);
-    r(2, -40, 2, 2, _eye);
+    final eye = _on(t, phase * 3, 0.7, 0.985) ? 1.0 : 2.0;
+    r(-4, -40, 2, eye, _eye);
+    r(2, -40, 2, eye, _eye);
   } else {
     r(-6, -46, 12, 12, hair);
     if (hairStyle == 2) r(-4, -48, 8, 2, hair);
@@ -106,8 +128,9 @@ void paintStandingCharacter(Canvas canvas, Offset spot, int appearance, OfficePa
   r(-9, -31, 3, 10, arm);
   r(-9, -21, 3, 2, skin);
   if (status == SeatStatus.blocked) {
+    final w = _sway(t, phase, 8, 1.5).toDouble();
     r(6, -50, 3, 19, arm);
-    r(6, -52, 3, 2, skin);
+    r(6 + w, -52, 3, 2, skin);
   } else {
     r(6, -31, 3, 10, arm);
     r(6, -21, 3, 2, skin);
@@ -124,7 +147,8 @@ class SeatedCharacter implements Depthed {
   final OfficeDesk desk;
   final int appearance;
   final SeatStatus? status;
-  const SeatedCharacter(this.desk, this.appearance, {this.status});
+  final double phase;
+  const SeatedCharacter(this.desk, this.appearance, {this.status, this.phase = 0});
 
   @override
   double get depth => desk.seat.dx + desk.seat.dy + 0.01;
@@ -135,7 +159,8 @@ class StandingCharacter implements Depthed {
   final Offset spot;
   final int appearance;
   final SeatStatus? status;
-  const StandingCharacter(this.spot, this.appearance, {this.status});
+  final double phase;
+  const StandingCharacter(this.spot, this.appearance, {this.status, this.phase = 0});
 
   @override
   double get depth => spot.dx + spot.dy + 0.01;

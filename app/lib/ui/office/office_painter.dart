@@ -109,10 +109,12 @@ class OfficeRoomPainter extends CustomPainter {
   late final List<Depthed> paintOrder = depthSorted<Depthed>([
     ...scene.props,
     for (final e in occupants.entries)
-      if (e.key >= 0 && e.key < scene.desks.length) SeatedCharacter(scene.desks[e.key], e.value, status: tags[e.key]?.status),
+      if (e.key >= 0 && e.key < scene.desks.length)
+        SeatedCharacter(scene.desks[e.key], e.value, status: tags[e.key]?.status, phase: phaseOf(sessionKeys[e.key] ?? '${e.key}')),
     for (final e in standOccupants.entries)
       if (e.key >= 0 && e.key < scene.standSpots.length)
-        StandingCharacter(scene.standSpots[e.key], e.value, status: standTags[e.key]?.status),
+        StandingCharacter(scene.standSpots[e.key], e.value,
+            status: standTags[e.key]?.status, phase: phaseOf(standKeys[e.key] ?? 's${e.key}')),
   ]);
 
   late final List<OfficeNameTag> _tagEntries = [
@@ -259,6 +261,7 @@ class OfficeRoomPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final t = now;
     final f = fit(size);
     canvas.save();
     canvas.translate(f.translate.dx, f.translate.dy);
@@ -284,9 +287,9 @@ class OfficeRoomPainter extends CustomPainter {
         drawProp(canvas, p, palette);
       } else if (p is SeatedCharacter) {
         drawSeatedCharacter(canvas, p.desk.seat, p.appearance, palette,
-            side: p.desk.side, status: p.status);
+            side: p.desk.side, status: p.status, t: t, phase: p.phase);
       } else if (p is StandingCharacter) {
-        paintStandingCharacter(canvas, p.spot, p.appearance, palette, status: p.status);
+        paintStandingCharacter(canvas, p.spot, p.appearance, palette, status: p.status, t: t, phase: p.phase);
       }
     }
     onLayer?.call('furniture');
