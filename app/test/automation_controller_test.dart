@@ -186,6 +186,16 @@ void main() {
       expect(f.posted.last['body'], {'repo': 'C:/repo', 'title': '나', 'body': '본문'});
     });
 
+    test('홈에서 고른 방향을 최근 방향 대신 읽는다', () async {
+      final f = FakeAutomation()..direction = {'id': 'd9', 'status': 'waiting'};
+      final c = AutomationController(f.client);
+      await c.open();
+      await c.showDirection('d9');
+      expect(f.asked.last, '/automation/directions/d9');
+      await c.refresh();
+      expect(f.asked.where((a) => a.startsWith('/automation/directions')).last, '/automation/directions/d9');
+    });
+
     test('대기열에서 빼면 저장소 이름을 바꿔 부른다', () async {
       final f = FakeAutomation();
       final c = AutomationController(f.client);

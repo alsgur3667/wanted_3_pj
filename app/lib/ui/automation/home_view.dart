@@ -109,7 +109,10 @@ class AutomationHome extends StatelessWidget {
       onAction: () => switch (kind) {
         'merge' => onOpenRun(t['run'] as String),
         'judge' => onJudge(t['job'] as String),
-        _ => onProgress(),
+        _ => () {
+            unawaited(ctrl.showDirection(t['direction'] as String)); // 그 방향의 카드를 진행 탭에 보인다
+            onProgress();
+          }(),
       },
     );
   }

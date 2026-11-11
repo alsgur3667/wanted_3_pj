@@ -181,8 +181,22 @@ class AutomationController extends ChangeNotifier {
     return s != null && s != 'done';
   }
 
+  /// 홈의 «방향 결정 → 열기» 로 고른 방향. 없으면 가장 최근 방향을 보인다(11/11: 대기열로 방향이 여럿 기다릴 수 있다)
+  String? _focusDirection;
+
+  Future<void> showDirection(String id) async {
+    _focusDirection = id;
+    await _loadDirection();
+    _notify();
+  }
+
   Future<void> _loadDirection() async {
     try {
+      final focus = _focusDirection;
+      if (focus != null) {
+        direction = await client.direction(focus);
+        return;
+      }
       final rows = await client.directions(limit: 1);
       direction = rows.isEmpty ? null : await client.direction(rows.first['id'] as String);
     } on Object {

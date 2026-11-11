@@ -98,7 +98,7 @@ void main() {
   });
 
   testWidgets('할 일의 열기는 종류마다 맞는 화면을 부른다', (tester) async {
-    final (_, calls, _) = await pumpHome(tester, full());
+    final (_, calls, f) = await pumpHome(tester, full());
     final opens = find.text('열기');
     expect(opens, findsNWidgets(3));
     await tester.tap(opens.at(0));
@@ -107,6 +107,8 @@ void main() {
     expect(calls.opened, ['r9']);
     expect(calls.judged, ['job-124']);
     expect(calls.progress, 1);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    expect(f.asked, contains('/automation/directions/d1'), reason: '그 방향의 카드를 진행 탭에 보인다');
     await tester.tap(find.text('진행 보기'));
     expect(calls.progress, 2);
     await tester.tap(find.text('기록에서 보기'));
