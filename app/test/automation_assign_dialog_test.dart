@@ -129,6 +129,26 @@ void main() {
     expect(find.byKey(const Key('assign-dialog')), findsNothing);
   });
 
+  testWidgets('이슈가 많아도 단추와 안내가 창 안에 보인다', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final f = FakeAutomation()..issueRows = [for (var n = 1; n <= 100; n++) {'number': n, 'title': '이슈 $n', 'tags': []}];
+    final c = AutomationController(f.client);
+    addTearDown(c.dispose);
+    await tester.runAsync(c.open);
+    await tester.pumpWidget(MaterialApp(
+      theme: buildTheme(Brightness.light),
+      home: Scaffold(body: Builder(builder: (context) => TextButton(onPressed: () => AssignDialog.open(context, c), child: const Text('열기')))),
+    ));
+    await tester.tap(find.text('열기'));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('assign-issue-1')));
+    await tester.pump();
+    expect(find.byKey(const Key('assign-go')).hitTestable(), findsOneWidget);
+    expect(find.text('1개 맡기기'), findsOneWidget);
+  });
+
   testWidgets('좁은 창에서도 넘치지 않는다', (tester) async {
     await openDialog(tester, width: 390);
     expect(tester.takeException(), isNull);

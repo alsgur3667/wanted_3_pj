@@ -122,6 +122,29 @@ void main() {
     expect((calls.assign, calls.direction), (1, 1));
   });
 
+  testWidgets('할 일은 다섯 줄까지 보이고 나머지는 펼쳐 본다', (tester) async {
+    final data = full();
+    data['todo'] = [
+      for (var i = 0; i < 8; i++)
+        {'kind': 'judge', 'repo': 'me/trial', 'at': '2026-11-09T13:33:00', 'title': '#${100 + i} 일', 'reason': '포기한 작업이에요', 'run': 'r9', 'job': 'job-$i'},
+    ];
+    await pumpHome(tester, data);
+    expect(find.text('열기'), findsNWidgets(5));
+    await tester.tap(find.text('나머지 3개 더 보기'));
+    await tester.pump();
+    expect(find.text('열기'), findsNWidgets(8));
+  });
+
+  testWidgets('할 일이 많아도 네 칸이 한 화면에 들어온다', (tester) async {
+    final data = full();
+    data['todo'] = [
+      for (var i = 0; i < 18; i++)
+        {'kind': 'judge', 'repo': 'me/trial', 'at': '2026-11-09T13:33:00', 'title': '#${100 + i} 일', 'reason': '포기한 작업이에요', 'run': 'r9', 'job': 'job-$i'},
+    ];
+    await pumpHome(tester, data);
+    expect(tester.getBottomLeft(find.text('기록에서 보기')).dy, lessThan(1000));
+  });
+
   testWidgets('좁은 창에서는 한 줄로 쌓이고 넘치지 않는다', (tester) async {
     await pumpHome(tester, full(), width: 390);
     expect(tester.takeException(), isNull);

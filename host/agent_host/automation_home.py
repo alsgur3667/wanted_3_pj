@@ -49,6 +49,7 @@ def _directions(home: Path) -> list[Direction]:
 def _todo(home: Path, runs: list[dict], directions: list[Direction], pr_state, now: float) -> list[dict]:
     todo: list[dict] = []
     seen_prs: set[str] = set()
+    seen_issues: set[tuple] = set()     # 최근 실행부터 본다. 같은 이슈를 다시 맡아 또 포기했으면 가장 최근 것만 판단한다
     for row in runs:
         if row.get("alive"):
             continue
@@ -70,8 +71,9 @@ def _todo(home: Path, runs: list[dict], directions: list[Direction], pr_state, n
             if issue.get("state") != "waiting" or not job:
                 continue
             folder = view.job_folder(home, job)
-            if folder is None or view.last_decision(folder):
+            if folder is None or view.last_decision(folder) or (row.get("repo"), issue["number"]) in seen_issues:
                 continue
+            seen_issues.add((row.get("repo"), issue["number"]))
             todo.append({"kind": "judge", "repo": row.get("repo"), "at": row.get("ended_at") or row.get("started_at"),
                          "title": f"#{issue['number']} {issue.get('title') or ''}".strip(), "reason": "포기한 작업이에요. 합칠지 버릴지 정해 주세요",
                          "run": rid, "job": job, "main_conflict": False})

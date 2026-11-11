@@ -116,3 +116,10 @@ def test_홈_경로는_네_칸을_돌려준다(home, tmp_path):
     from test_automation_review import FakeGh, _client
     got = _client(tmp_path, gh=FakeGh()).get("/automation/home", headers={"X-Agent-Host": "1"}).json()
     assert set(got) == {"todo", "running", "queue", "recent"} and any(t["kind"] == "merge" for t in got["todo"])
+
+
+def test_같은_이슈의_포기_판단은_가장_최근_것_하나만(home):
+    _run(home, "r3", started_at="2026-11-07T10:00:00", jobs={"8": "job-8b"}, titles={"8": "별"})
+    _job(home, "job-8b", "gave_up", attempts=3)
+    judges = [t for t in home_view(home, PrState())["todo"] if t["kind"] == "judge"]
+    assert [(t["title"], t["job"]) for t in judges] == [("#8 별", "job-8b")]

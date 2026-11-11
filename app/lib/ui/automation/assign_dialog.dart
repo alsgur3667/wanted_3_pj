@@ -246,7 +246,11 @@ class _AssignDialogState extends State<AssignDialog> {
             ? const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))
             : shown.isEmpty
                 ? Padding(padding: const EdgeInsets.all(14), child: Text('열린 이슈가 없어요', style: TextStyle(color: c.muted)))
-                : Column(children: [for (final i in shown) _issueRow(context, i)]),
+                // 목록만 그 안에서 굴린다. 이슈가 100개여도 단추 · 안내가 창 안에 남게 한다(11/11 실제 데이터)
+                : ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 300),
+                    child: ListView(shrinkWrap: true, children: [for (final i in shown) _issueRow(context, i)]),
+                  ),
       ),
       Padding(
         padding: const EdgeInsets.only(top: 6),

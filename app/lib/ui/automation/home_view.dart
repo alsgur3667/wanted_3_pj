@@ -83,13 +83,12 @@ class AutomationHome extends StatelessWidget {
     );
   }
 
-  Widget _pair(Widget a, Widget b) => IntrinsicHeight(
-        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Expanded(flex: 5, child: a),
-          const SizedBox(width: 16),
-          Expanded(flex: 4, child: b),
-        ]),
-      );
+  // 두 칸이 서로 높이를 맞추지 않는다. 할 일이 길어도 옆 칸이 늘어나 아래 칸을 밀어내지 않게 한다(11/11 실제 데이터 18줄)
+  Widget _pair(Widget a, Widget b) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(flex: 5, child: a),
+        const SizedBox(width: 16),
+        Expanded(flex: 4, child: b),
+      ]);
 
   Widget _todoLine(BuildContext context, Map<String, dynamic> t) {
     final c = context.colors;
@@ -165,7 +164,8 @@ String _phaseWord(String kind) => switch (kind) {
       _ => '이슈 진행 중',
     };
 
-class _Card extends StatelessWidget {
+/// 칸 하나. 줄은 다섯 개까지 보이고 나머지는 «나머지 n개 더 보기» 로 펼친다
+class _Card extends StatefulWidget {
   const _Card({required this.title, required this.empty, required this.children, this.count});
 
   final String title, empty;
@@ -173,8 +173,19 @@ class _Card extends StatelessWidget {
   final List<Widget> children;
 
   @override
+  State<_Card> createState() => _CardState();
+}
+
+class _CardState extends State<_Card> {
+  static const shown = 5;
+  bool _all = false;
+
+  @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final title = widget.title, empty = widget.empty, count = widget.count, children = widget.children;
+    final rest = children.length - shown;
+    final visible = _all || rest <= 0 ? children : children.take(shown).toList();
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
       decoration: glass(context, radius: 14),
@@ -184,13 +195,18 @@ class _Card extends StatelessWidget {
         children: [
           Row(children: [
             Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: c.text)),
-            if (count != null && count! > 0) ...[
+            if (count != null && count > 0) ...[
               const SizedBox(width: 8),
               Text('$count', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.muted)),
             ],
           ]),
           const SizedBox(height: 8),
-          if (children.isEmpty) Text(empty, style: TextStyle(color: c.muted, fontSize: 13)) else ...children,
+          if (children.isEmpty) Text(empty, style: TextStyle(color: c.muted, fontSize: 13)) else ...visible,
+          if (rest > 0)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(onPressed: () => setState(() => _all = !_all), child: Text(_all ? '접기' : '나머지 $rest개 더 보기')),
+            ),
         ],
       ),
     );
