@@ -9,10 +9,10 @@ import 'package:agent_desktop/ui/office/office_palette.dart';
 import 'package:agent_desktop/ui/office/office_plan.dart';
 
 void main() {
-  test('다섯 상태의 표시 글자 · 색이 서로 다르고 막힘은 !', () {
+  test('모든 상태의 표시 글자 · 색이 서로 다르고 막힘은 !(11/11 쉬는 중 더함)', () {
     final b = [for (final s in SeatStatus.values) statusBadge(s)];
-    expect({for (final x in b) x.color}.length, 5);
-    expect({for (final x in b) (x.glyph, x.color)}.length, 5);
+    expect({for (final x in b) x.color}.length, SeatStatus.values.length);
+    expect({for (final x in b) (x.glyph, x.color)}.length, SeatStatus.values.length);
     expect(statusBadge(SeatStatus.blocked).glyph, '!');
     expect(statusBadge(SeatStatus.waiting).glyph, '?');
     expect(statusBadge(SeatStatus.limitWait).glyph, 'z');

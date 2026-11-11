@@ -16,6 +16,7 @@ Map<String, dynamic> issue(int n, String state,
     };
 
 void main() {
+  group('쉬는 사람(11/11)', idleTests);
   final run = {
     'alive': true,
     'issues': [
@@ -109,5 +110,56 @@ void main() {
     expect(directionHeadline('가'), '가', reason: '머리표 뒤 글이 없는 한 글자는 그대로');
     expect(directionHeadline('- \n> \n1.'), isNull, reason: '머리표만 있으면 null');
     expect(directionHeadline(''), isNull, reason: '빈 글');
+  });
+}
+
+/// 쉬는 사람 명단(11/11 사무실 움직임 2단계 1)
+Map<String, dynamic> doneIssue(int n, {String state = 'done', String ended = '2026-11-11T10:00:00', String last = 'implement'}) => {
+      'number': n,
+      'job': 'j$n',
+      'title': '이슈 $n',
+      'state': state,
+      'now': '',
+      'current': null,
+      'done_steps': ['design', last],
+      'ended_at': ended,
+      'elsewhere': false,
+    };
+
+void idleTests() {
+  final base = {'alive': true, 'started_at': '2026-11-11T09:00:00'};
+
+  test('끝난 이슈는 쉬는 사람이 된다', () {
+    final s = OfficeSnapshot.from({...base, 'issues': [issue(1, 'running', step: 'review'), doneIssue(3), doneIssue(4, state: 'skipped')]}, const []);
+    expect(s.idle.map((e) => e.seat.number).toSet(), {3, 4});
+    expect(s.idle.every((e) => e.seat.status == SeatStatus.idle), isTrue);
+    expect(s.idle.firstWhere((e) => e.seat.number == 3).seat.sessionKey, 'j3:implement', reason: '일할 때와 같은 사람');
+    expect(s.idle.firstWhere((e) => e.seat.number == 3).role, roleOfStep('implement'));
+  });
+
+  test('포기한 작업은 쉬는 사람이 아니다', () {
+    final s = OfficeSnapshot.from({...base, 'issues': [issue(5, 'waiting')]}, const []);
+    expect(s.idle, isEmpty);
+  });
+
+  test('쉬는 사람은 최근 끝난 7명까지, 나머지는 화면 밖', () {
+    final issues = [for (var i = 0; i < 9; i++) doneIssue(10 + i, ended: '2026-11-11T10:0$i:00')];
+    final s = OfficeSnapshot.from({...base, 'issues': issues}, const []);
+    expect(s.idle, hasLength(7));
+    expect(s.offDuty, 2);
+    expect(s.idle.first.seat.number, 18, reason: '가장 최근에 끝난 사람부터');
+  });
+
+  test('실행이 끝나도 쉬는 사람은 남는다', () {
+    final s = OfficeSnapshot.from({...base, 'alive': false, 'issues': [doneIssue(3)]}, const []);
+    expect(s.idle.single.seat.number, 3);
+    expect(s.seats.values.every((l) => l.isEmpty), isTrue);
+  });
+
+  test('쉬는 사람은 숫자에 세지 않는다', () {
+    final a = OfficeSnapshot.from({...base, 'issues': [issue(1, 'running', step: 'review'), doneIssue(3)]}, const []);
+    final b = OfficeSnapshot.from({...base, 'issues': [issue(1, 'running', step: 'review'), issue(3, 'done')]}, const []);
+    expect(a.counts.running, b.counts.running);
+    expect(a.counts.done, b.counts.done);
   });
 }

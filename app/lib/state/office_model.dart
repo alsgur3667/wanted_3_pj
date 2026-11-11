@@ -26,13 +26,14 @@ OfficeRole roleOfStep(String? step) => switch (step) {
       _ => OfficeRole.worker,
     };
 
-enum SeatStatus { working, blocked, waiting, limitWait, integrating }
+enum SeatStatus { working, blocked, waiting, limitWait, integrating, idle }
 
 extension SeatStatusLabel on SeatStatus {
   String get label => switch (this) {
         SeatStatus.working => '일하는 중',
         SeatStatus.blocked => '막힘',
         SeatStatus.waiting => '확인 대기',
+        SeatStatus.idle => '쉬는 중',
         SeatStatus.limitWait => '한도 대기',
         SeatStatus.integrating => '통합 중',
       };
@@ -172,6 +173,16 @@ String? _stepOf(Map<String, dynamic> e) {
   return step;
 }
 
+/// 일을 마치고 사무실에 남아 쉬는 사람(11/11). 일할 때의 역할을 둔다(이름표 · 겉모습이 같게).
+class IdleSeat {
+  const IdleSeat(this.role, this.seat);
+  final OfficeRole role;
+  final Seat seat;
+}
+
+/// 사무실에 남아 돌아다니는 쉬는 사람 수의 상한(원본 office.js:14 MAX_WANDERERS).
+const maxWanderers = 7;
+
 class OfficeSnapshot {
   const OfficeSnapshot(
     this.seats,
@@ -179,8 +190,17 @@ class OfficeSnapshot {
     this.blockedIssues = const [],
     this.roleActivity = _idleActivity,
     this.roleLead = const {},
+    this.idle = const [],
+    this.offDuty = 0,
   });
   final Map<OfficeRole, List<Seat>> seats;
+
+  /// 지금 실행(끝났으면 마지막 실행)에서 끝난 이슈(합침 · 건너뜀)의 작업자. 최근에 끝난 순, 최대 [maxWanderers].
+  /// 숫자(counts)에는 세지 않는다. 포기한 작업은 «확인 대기» 로 책상에 남는다.
+  final List<IdleSeat> idle;
+
+  /// [maxWanderers] 를 넘어 화면 밖에서 쉬는 사람 수.
+  final int offDuty;
   final OfficeCounts counts;
   final List<BlockedIssue> blockedIssues;
   final Map<OfficeRole, String> roleActivity;
@@ -227,7 +247,8 @@ class OfficeSnapshot {
       done: count((e) => e['state'] == 'done'),
       total: issues.length,
     );
-    if (!alive) return OfficeSnapshot(seats, counts);
+    final (idle, offDuty) = _idleOf(issues);
+    if (!alive) return OfficeSnapshot(seats, counts, idle: idle, offDuty: offDuty);
 
     int num0(Map<String, dynamic> e) => (e['number'] as int?) ?? 1 << 30;
     final blockedIssues = [
@@ -297,6 +318,33 @@ class OfficeSnapshot {
       }
     }
     return OfficeSnapshot(seats, counts,
-        blockedIssues: blockedIssues, roleActivity: activity, roleLead: lead);
+        blockedIssues: blockedIssues, roleActivity: activity, roleLead: lead, idle: idle, offDuty: offDuty);
+  }
+
+  static (List<IdleSeat>, int) _idleOf(List<Map<String, dynamic>> issues) {
+    final done = issues.where((e) => e['state'] == 'done' || e['state'] == 'skipped').toList()
+      ..sort((a, b) {
+        final c = (b['ended_at'] ?? '').toString().compareTo((a['ended_at'] ?? '').toString());
+        return c != 0 ? c : ((b['number'] as int?) ?? 0).compareTo((a['number'] as int?) ?? 0);
+      });
+    final shown = [
+      for (final e in done.take(maxWanderers))
+        () {
+          final steps = (e['done_steps'] as List?) ?? const [];
+          final step = _stepOf(e) ?? (steps.isEmpty ? null : steps.last.toString());
+          return IdleSeat(
+            roleOfStep(step),
+            Seat(
+              job: e['job'] as String?,
+              number: e['number'] as int?,
+              title: (e['title'] ?? '').toString(),
+              status: SeatStatus.idle,
+              sessionKey: _sessionKeyOf(e, step),
+              observedAt: (e['ended_at'] ?? '').toString(),
+            ),
+          );
+        }(),
+    ];
+    return (shown, done.length - shown.length);
   }
 }

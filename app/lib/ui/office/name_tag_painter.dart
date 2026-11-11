@@ -29,6 +29,7 @@ String withStatusLabel(SeatStatus s, String name) =>
       SeatStatus.working => (glyph: '', color: const Color(0xFF3FB950)),
       SeatStatus.limitWait => (glyph: 'z', color: const Color(0xFF6B7794)),
       SeatStatus.integrating => (glyph: '', color: const Color(0xFF3B8EE0)),
+      SeatStatus.idle => (glyph: '', color: const Color(0xFF8B949E)),
     };
 
 /// 머리 위에 상태 원을 그리는 상태인가(글자가 있는 상태만).
