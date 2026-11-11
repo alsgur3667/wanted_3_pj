@@ -1,0 +1,477 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>자동화 홈 · 이슈 맡기기 · 작업 묶음 대기열 구현 계획</title><style>/* docs/flow 세 페이지가 함께 쓰는 글꼴 · 색 · 기본 글자 규칙(docs/flow/DESIGN.md 2절).
+   각 페이지의 생성 도구가 이 파일을 읽어 페이지 <style> 맨 앞에 넣는다. 페이지는 지금처럼 파일 하나로 열린다.
+   값을 바꿀 때는 이 파일만 고치고 세 페이지를 다시 만든다. */
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+:root{
+  --ink:#1a1f2e;--sub:#5f677a;--line:#e3e6ee;--bg:#f6f7fa;--paper:#fff;--soft:#f1f3f7;
+  --acc:#2563eb;--acc-soft:#e8f0ff;
+  --human:#fff3e0;--human-line:#f08c00;--code:#e8f0ff;--code-line:#2563eb;--ai:#f3ecff;--ai-line:#6d28d9;
+  --ev-exp:#e8f0ff;--ev-exp-ink:#1d4ed8;--ev-now:#f3ecff;--ev-now-ink:#6d28d9;--ev-rev:#f1f3f7;--ev-rev-ink:#5f677a;
+  --note:#fff6e5;--note-line:#f0b429;--r:14px;--head:56px;
+  --font:"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --mono:Consolas,"D2Coding",monospace;
+  color-scheme:light;
+}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15.5px;line-height:1.65}
+button,input,select,textarea{font-family:inherit}
+a{color:var(--acc)}
+a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+code,pre,kbd{font-family:var(--mono)}
+/* 오른쪽 위 «디자인» 드롭다운(세 페이지 공통) */
+.pick{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);flex-shrink:0}
+.pick select{font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 30px 6px 12px;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%235f677a' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 10px center;appearance:none;cursor:pointer}
+@media (max-width:900px){.pick>span{display:none}}
+/* 디자인 고르기(오른쪽 위 «디자인» 드롭다운) — body[data-design] 값마다 강조색을 바꾼다. 위쪽 탭(정보 화면 메뉴)과는 별개다 */
+body[data-design=matrix]{--acc:#2563eb;--acc-soft:#e8f0ff}
+body[data-design=docs]{--acc:#635bff;--acc-soft:#efeeff}
+body[data-design=flow]{--acc:#5b4bdb;--acc-soft:#ecebff}
+body[data-design=editorial]{--acc:#0a7d5a;--acc-soft:#e6f4ee;--bg:#fff}
+
+*{box-sizing:border-box}
+.top{position:sticky;top:0;z-index:2;background:var(--paper);border-bottom:1px solid var(--line);padding:14px 24px}
+.top h1{margin:0;font-size:22px;line-height:1.3}
+.wrap{display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;max-width:1240px;margin:0 auto;padding:24px}
+nav{position:sticky;top:76px;align-self:start;max-height:calc(100vh - 96px);overflow:auto;font-size:14px}
+nav a{display:block;padding:5px 10px;color:var(--sub);text-decoration:none;border-left:3px solid transparent}
+nav a.l3{padding-left:22px;font-size:13px}
+nav a.on{color:var(--acc);border-left-color:var(--acc);background:var(--acc-soft);font-weight:600}
+main{min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:8px 30px 30px}
+h2{font-size:21px;margin:30px 0 10px;padding-top:6px;scroll-margin-top:80px}
+h3{font-size:16px;margin:22px 0 8px;scroll-margin-top:80px}
+p,li{max-width:76ch}
+.tw{overflow-x:auto;margin:10px 0;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{padding:8px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+th{background:var(--soft);font-weight:600;white-space:nowrap}
+code{background:var(--soft);padding:1px 5px;border-radius:5px;font-size:13.5px;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:12px 14px;border-radius:10px;overflow-x:auto;line-height:1.5}
+pre code{background:none;padding:0;overflow-wrap:normal}
+@media (max-width:860px){.wrap{display:block;padding:12px 16px}nav{display:none}main{padding:4px 16px 20px}.top{padding:12px 16px}}
+</style></head><body>
+<header class="top"><h1>자동화 홈 · 이슈 맡기기 · 작업 묶음 대기열 구현 계획</h1></header>
+<div class="wrap"><nav aria-label="목차"><a href="#s-Global-Constraints" class="l2">Global Constraints</a><a href="#s-Review-Focus" class="l2">Review Focus</a><a href="#s-파일-구조" class="l2">파일 구조</a><a href="#s-Task-1-통합-상태를-묶음-주인마다-나눈다" class="l3">Task 1: 통합 상태를 묶음 주인마다 나눈다</a><a href="#s-Task-2-고른-이슈로-밤-실행을-돌릴-수-있게-한다" class="l3">Task 2: 고른 이슈로 밤 실행을 돌릴 수 있게 한다</a><a href="#s-Task-3-대기열-파일" class="l3">Task 3: 대기열 파일</a><a href="#s-Task-4-대기열-실행기-명령" class="l3">Task 4: 대기열 실행기 명령</a><a href="#s-Task-5-호스트가-대기열-실행기를-띄우고-되살린다" class="l3">Task 5: 호스트가 대기열 실행기를 띄우고 되살린다</a><a href="#s-Task-6-방향-시작-결정-멈춤을-대기열로-옮긴다" class="l3">Task 6: 방향 시작 · 결정 · 멈춤을 대기열로 옮긴다</a><a href="#s-Task-7-이슈-목록-만들기-맡기기-대기열-API" class="l3">Task 7: 이슈 목록 · 만들기 · 맡기기 · 대기열 API</a><a href="#s-Task-8-홈-API-와-확인-기준" class="l3">Task 8: 홈 API 와 «확인» 기준</a><a href="#s-Task-9-앱에서-새-API-부르기" class="l3">Task 9: 앱에서 새 API 부르기</a><a href="#s-Task-10-탭을-홈-진행-기록-사무실-로" class="l3">Task 10: 탭을 «홈 · 진행 · 기록 · 사무실» 로</a><a href="#s-Task-11-홈-네-칸" class="l3">Task 11: 홈 네 칸</a><a href="#s-Task-12-이슈-맡기기-창" class="l3">Task 12: 이슈 맡기기 창</a><a href="#s-Task-13-실제로-확인하고-기록한다" class="l3">Task 13: 실제로 확인하고 기록한다</a></nav><main><blockquote>
+<p><strong>For agentic workers:</strong> REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (<code>- [ ]</code>) syntax for tracking.</p>
+</blockquote>
+<p><strong>Goal:</strong> 앱에서 이슈를 골라 맡기고, 저장소가 바쁘면 대기열에 세우며, 결정을 기다리는 방향은 자리를 내주게 한다. 자동화 화면은 «홈 · 진행 · 기록 · 사무실» 탭으로 바꾼다.</p>
+<p><strong>Architecture:</strong> 호스트에 저장소별 대기열 파일(<code>jobs_home()/queue/&lt;저장소&gt;.json</code>)과 대기열 실행기(<code>python -m agent_host.jobs queue</code>)를 더한다. 실행기는 맡긴 묶음을 기존 밤 실행으로, 방향을 기존 방향 걸음으로 돌린다. 통합 상태 파일은 묶음 주인마다 나눈다. 앱은 <code>GET /automation/home</code> 한 번으로 홈을 그리고, 맡기기 창은 새 API 셋을 쓴다.</p>
+<p><strong>Tech Stack:</strong> Python 3 · FastAPI · pytest(호스트), Flutter · Dart(앱), <code>gh</code> CLI.</p>
+<p><strong>Spec:</strong> <code>docs/superpowers/specs/2026-11-10-automation-home-assign-design.md</code></p>
+<h2 id="s-Global-Constraints">Global Constraints</h2>
+<ul>
+<li>작업 위치: worktree <code>.worktrees/automation-home</code>, 브랜치 <code>feat/automation-home</code>(<code>feat/automation-integration</code> <code>9cc2db2</code> 에서 갈라짐). push 하지 않는다. <code>main</code> 에 직접 올리지 않는다.</li>
+<li>호스트 시험: <code>cd host; uv run pytest -q &lt;파일&gt;</code>. 전체는 2시간 넘게 걸릴 수 있다(<code>timeout</code> 을 넉넉히). <code>test_diarize</code> 실패 2개는 원래 있던 것이다.</li>
+<li>앱 시험: <code>cd app; flutter test &lt;파일&gt;</code>. 분석은 <code>dart analyze lib test</code>(<code>flutter analyze</code> 는 한글 경로에서 죽는다).</li>
+<li>둥근 상자는 <code>glass()</code> 로 그린다(<code>app/test/glass_test.dart</code> 의 <code>allowed</code> 를 늘리지 않는다).</li>
+<li>화면 글은 스펙 문구를 그대로 쓴다: «n개 맡기기», «n개 대기열에 넣기», «이 저장소는 지금 다른 작업이 도는 중이에요(이슈 k개, m분째). 대기열에 넣으면 앞 작업이 끝나는 대로 시작해요. 앱을 꺼 둬도 이어서 돌아요.», «결정 대기 — 내가 할 일에서 결정하면 다시 차례가 와요», «지금 도는 실행이 없어요», «할 일이 없어요».</li>
+<li>시험을 먼저 쓰고 실패를 본 뒤 구현한다.</li>
+<li>문서(md)를 고치면 같은 이름 html 판도 다시 만든다.</li>
+<li>커밋 메시지 끝: <code>Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</code>.</li>
+</ul>
+<h2 id="s-Review-Focus">Review Focus</h2>
+<ul>
+<li><strong>«맡기기» 두 번이 거의 동시에 오면</strong> 대기열 실행기가 하나만 떠야 한다. → Task 4 의 <code>test_실행기는_저장소마다_하나만_돈다</code>.</li>
+<li><strong>결정을 누른 때 다른 묶음이 도는 중이면</strong> 그 묶음은 끊기지 않고, 방향은 맨 앞 «대기» 가 된다. → Task 6 의 <code>test_다른_묶음이_도는_중에_결정하면_방향이_맨_앞에_선다</code>.</li>
+<li><strong>터미널 <code>auto</code> 실행이 잠금을 쥐고 있을 때</strong> 실행기는 항목을 버리지 않고 기다린다. → Task 4 의 <code>test_다른_실행이_잠금을_쥐면_기다렸다_돈다</code>.</li>
+<li><strong>이미 대기열에 있거나 도는 이슈를 또 맡기면</strong> 409 로 거절한다. → Task 7 의 <code>test_대기열에_있는_이슈를_또_맡기면_409</code>.</li>
+<li><strong>호스트를 다시 켰는데 «도는 중» 항목의 실행기가 죽어 있으면</strong> 그 항목을 맨 앞 «대기» 로 돌리고 실행기를 다시 띄운다. → Task 5 의 <code>test_죽은_실행기의_도는_항목을_되돌리고_다시_띄운다</code>.</li>
+</ul>
+<hr />
+<h2 id="s-파일-구조">파일 구조</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>파일</th>
+<th>할 일</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>host/agent_host/jobs/integration.py</code></td>
+<td>통합 상태 파일을 주인별로 (Task 1)</td>
+</tr>
+<tr>
+<td><code>host/agent_host/jobs/queue.py</code></td>
+<td><code>run_night</code> 의 고른 이슈 라벨 (Task 2)</td>
+</tr>
+<tr>
+<td><code>host/agent_host/jobs/repo_queue.py</code> 새 파일</td>
+<td>대기열 파일 읽기 · 쓰기 (Task 3)</td>
+</tr>
+<tr>
+<td><code>host/agent_host/jobs/__main__.py</code></td>
+<td><code>_night_locked</code> 인자, 방향 한 번 돌리기, <code>queue</code> 명령 (Task 2 · 4)</td>
+</tr>
+<tr>
+<td><code>host/agent_host/jobs/queue_launcher.py</code> 새 파일</td>
+<td>호스트가 대기열 실행기를 띄우고 살아 있는지 본다 (Task 5)</td>
+</tr>
+<tr>
+<td><code>host/agent_host/automation_directions.py</code></td>
+<td>방향 시작 · 결정 · 멈춤을 대기열로 (Task 6)</td>
+</tr>
+<tr>
+<td><code>host/agent_host/automation_assign.py</code> 새 파일</td>
+<td>이슈 목록 · 만들기 · 맡기기 · 대기열 API (Task 7)</td>
+</tr>
+<tr>
+<td><code>host/agent_host/automation_home.py</code> 새 파일</td>
+<td>홈 네 칸 모으기 (Task 8)</td>
+</tr>
+<tr>
+<td><code>host/agent_host/automation_api.py</code> · <code>automation_view.py</code> · <code>api.py</code></td>
+<td>라우터 연결, «확인» 기준 (Task 5 · 7 · 8)</td>
+</tr>
+<tr>
+<td><code>app/lib/api/host_client.dart</code> · <code>app/lib/state/automation_controller.dart</code></td>
+<td>새 API 부르기 (Task 9)</td>
+</tr>
+<tr>
+<td><code>app/lib/ui/automation/header.dart</code> · <code>automation_page.dart</code></td>
+<td>탭 넷 (Task 10)</td>
+</tr>
+<tr>
+<td><code>app/lib/ui/automation/home_view.dart</code> 새 파일</td>
+<td>홈 네 칸 (Task 11)</td>
+</tr>
+<tr>
+<td><code>app/lib/ui/automation/assign_dialog.dart</code> 새 파일</td>
+<td>이슈 맡기기 창 (Task 12)</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3 id="s-Task-1-통합-상태를-묶음-주인마다-나눈다">Task 1: 통합 상태를 묶음 주인마다 나눈다</h3>
+<p><strong>Files:</strong>
+- Modify: <code>host/agent_host/jobs/integration.py:59-60, 184-185, 451-492</code>
+- Modify: <code>host/agent_host/jobs/__main__.py:240-245</code>
+- Test: <code>host/tests/test_jobs_integration.py</code></p>
+<p><strong>Interfaces:</strong>
+- Produces: <code>state_path(home: Path, slug: str, owner: str | None = None) -&gt; Path</code> — 주인이 없으면 지금 이름(<code>&lt;slug&gt;.json</code>), 있으면 <code>&lt;slug&gt;--&lt;owner&gt;.json</code>. <code>save_state(home, slug, data)</code> 는 <code>data.get("owner")</code> 로 파일을 고른다. <code>open_integration(..., owner: str | None = None)</code> 는 그 주인의 파일만 본다. 상태 사전에 <code>"owner"</code> 를 더하고, 방향이면 지금처럼 <code>"direction"</code> 도 둔다.</p>
+<ul>
+<li>[ ] <strong>Step 1: 실패하는 시험을 쓴다</strong> (<code>world</code> 고정물은 이 파일의 것을 쓴다)</li>
+</ul>
+<pre><code class="language-python">def test_다른_주인의_열린_통합이_있어도_새_주인은_자기_브랜치를_연다(world):
+    a = open_integration(world.repo, world.home, SLUG, &quot;r1&quot;, owner=&quot;dir-a&quot;)
+    b = open_integration(world.repo, world.home, SLUG, &quot;r2&quot;, owner=&quot;q-b&quot;)
+    assert a.branch != b.branch and state_path(world.home, SLUG, &quot;dir-a&quot;).exists() and state_path(world.home, SLUG, &quot;q-b&quot;).exists()
+
+def test_같은_주인이_다시_열면_자기_브랜치를_잇는다(world):
+    a = open_integration(world.repo, world.home, SLUG, &quot;r1&quot;, owner=&quot;q-b&quot;)
+    again = open_integration(world.repo, world.home, SLUG, &quot;r9&quot;, owner=&quot;q-b&quot;)
+    assert again.branch == a.branch
+
+def test_예전_공용_파일의_방향_상태를_자기_파일로_옮긴다(world):
+    old = {&quot;state&quot;: &quot;open&quot;, &quot;branch&quot;: &quot;auto/dir-x&quot;, &quot;direction&quot;: &quot;x&quot;, ...}   # 지금 형식 그대로
+    save_state_legacy(world.home, SLUG, old)        # 시험 도우미: &lt;slug&gt;.json 에 바로 쓴다
+    got = open_integration(world.repo, world.home, SLUG, &quot;r1&quot;, owner=&quot;x&quot;)
+    assert got.branch == &quot;auto/dir-x&quot; and not state_path(world.home, SLUG).exists()
+</code></pre>
+<ul>
+<li>[ ] <strong>Step 2: 실패를 본다</strong> — Run: <code>uv run pytest -q tests/test_jobs_integration.py -k "주인 or 공용"</code> / Expected: <code>IntegrationOwned</code> 또는 인자 오류로 FAIL</li>
+<li>[ ] <strong>Step 3: 구현한다</strong> — <code>state_path</code> 에 <code>owner</code> 인자, <code>open_integration</code> 은 <code>state_path(home, slug, owner)</code> 만 읽는다. 주인 파일이 없고 공용 파일이 <code>state == "open"</code> · <code>direction == owner</code> 면 그 내용을 주인 파일로 옮기고 공용 파일을 지운다. <code>IntegrationOwned</code> 를 내는 검사(482-485)와 <code>__main__.py:240-245</code> 의 «방향이 쓰는 중» 거절을 지운다(<code>IntegrationOwned</code> 클래스와 <code>run_direction_chunk</code> 의 <code>except IntegrationOwned</code> 도 함께 정리).</li>
+<li>[ ] <strong>Step 4: 통과를 본다</strong> — Run: <code>uv run pytest -q tests/test_jobs_integration.py tests/test_jobs_direction_cli.py tests/test_jobs_direction_loop.py</code> / Expected: 모두 PASS(지운 거절을 기대하던 시험은 «주인이 다르면 따로 연다» 로 고친다)</li>
+<li>[ ] <strong>Step 5: 커밋</strong> — <code>feat(jobs): 통합 상태를 묶음 주인마다 나눈다</code></li>
+</ul>
+<h3 id="s-Task-2-고른-이슈로-밤-실행을-돌릴-수-있게-한다">Task 2: 고른 이슈로 밤 실행을 돌릴 수 있게 한다</h3>
+<p><strong>Files:</strong>
+- Modify: <code>host/agent_host/jobs/queue.py:128-132, 233-238</code>
+- Modify: <code>host/agent_host/jobs/__main__.py:254-306</code>
+- Test: <code>host/tests/test_jobs_queue.py</code>, <code>host/tests/test_jobs_cli.py</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: Task 1 의 <code>open_integration(..., owner=)</code>.
+- Produces:
+  - <code>run_night(..., chosen_label: str = DIRECTION)</code> — 고른 이슈를 시작할 때 <code>remove=[chosen_label]</code> 로 뗀다. 맡긴 묶음은 <code>APPROVED</code> 를 넘긴다.
+  - <code>_night_locked(a, models, gh, home, slug, after, chosen: list[dict] | None = None, owner: str | None = None) -&gt; tuple[int, dict]</code> — <code>(종료 코드, run_night 보고)</code>. <code>chosen</code> 이 있으면 <code>run_night(chosen=chosen, chosen_label=APPROVED)</code>, <code>open_integration(..., owner=owner)</code>. <code>night()</code> 는 코드만 쓴다.</p>
+<ul>
+<li>[ ] <strong>Step 1: 실패하는 시험을 쓴다</strong></li>
+</ul>
+<pre><code class="language-python">def test_맡긴_이슈는_시작할_때_승인_라벨을_떼고_진행중을_붙인다(...):   # test_jobs_queue.py, 기존 FakeGh 사용
+    run_night(gh, &quot;me/r&quot;, &quot;me&quot;, runner, tmp, chosen=[{&quot;number&quot;: 68, &quot;title&quot;: &quot;t&quot;, &quot;body_hash&quot;: body_hash(&quot;b&quot;), &quot;approved_at&quot;: &quot;x&quot;}], chosen_label=APPROVED)
+    assert (&quot;set_labels&quot;, 68, (RUNNING,), (APPROVED,)) in gh.calls
+
+def test_고른_이슈만_돌고_승인_라벨_이슈는_돌지_않는다(...):   # test_jobs_cli.py: #61 은 ai:승인, #68 만 고름
+    code, report = cli._night_locked(a, models, gh, home, &quot;me/r&quot;, {}, chosen=[c68], owner=&quot;q-1&quot;)
+    assert [d[&quot;number&quot;] for d in report[&quot;done&quot;]] == [68] and code == 0
+</code></pre>
+<ul>
+<li>[ ] <strong>Step 2: 실패를 본다</strong> — Run: <code>uv run pytest -q tests/test_jobs_queue.py tests/test_jobs_cli.py -k "맡긴 or 고른_이슈만"</code> / Expected: <code>chosen_label</code> · <code>chosen</code> 인자 오류로 FAIL</li>
+<li>[ ] <strong>Step 3: 구현한다</strong> (위 Interfaces 그대로)</li>
+<li>[ ] <strong>Step 4: 통과를 본다</strong> — Run: <code>uv run pytest -q tests/test_jobs_queue.py tests/test_jobs_cli.py</code> / Expected: PASS</li>
+<li>[ ] <strong>Step 5: 커밋</strong> — <code>feat(jobs): 고른 이슈로 밤 실행을 돌린다</code></li>
+</ul>
+<h3 id="s-Task-3-대기열-파일">Task 3: 대기열 파일</h3>
+<p><strong>Files:</strong>
+- Create: <code>host/agent_host/jobs/repo_queue.py</code>
+- Test: <code>host/tests/test_jobs_repo_queue.py</code></p>
+<p><strong>Interfaces:</strong>
+- Produces(모두 <code>home: Path, slug: str</code> 를 먼저 받는다):
+  - 항목 사전: <code>{"id": str, "kind": "bundle" | "direction", "state": "waiting" | "running" | "decision", "repo": str, "added_at": float, "issues": [{"number", "title", "body_hash"}], "models": dict, "parallel": int, "direction": str | None}</code>
+  - <code>queue_path(home, slug) -&gt; Path</code> — <code>home/"queue"/f"{slug를 -- 로}.json"</code>
+  - <code>read_queue(home, slug) -&gt; list[dict]</code>, <code>all_queues(home) -&gt; dict[str, list[dict]]</code>
+  - <code>edit_queue(home, slug)</code> — 컨텍스트 관리자. <code>integration.hold_lock</code> 을 0.1초 간격으로 10초까지 다시 시도해 파일 잠금을 쥐고, 목록을 내준 뒤 나갈 때 저장한다.
+  - <code>add_bundle(home, slug, repo, issues, models, parallel) -&gt; dict</code>
+  - <code>add_direction(home, slug, repo, direction_id, front: bool = False) -&gt; dict</code> — 이미 있으면 상태를 «waiting» 으로 바꾸고 <code>front</code> 면 맨 앞으로 옮긴다.
+  - <code>take_next(home, slug) -&gt; dict | None</code> — 첫 «waiting» 을 «running» 으로 바꿔 돌려준다.
+  - <code>pause_direction(home, slug, direction_id)</code> — «decision» 으로.
+  - <code>finish(home, slug, entry_id)</code> — 지운다.
+  - <code>put_back(home, slug, entry_id, issues: list[dict] | None = None)</code> — «waiting» 으로 맨 앞에. <code>issues</code> 를 주면 남은 이슈로 바꾼다.
+  - <code>remove_waiting_bundle(home, slug, entry_id) -&gt; dict | None</code> — «waiting» 인 맡긴 묶음만 지우고 돌려준다. 아니면 <code>None</code>.
+  - <code>queued_numbers(home, slug) -&gt; dict[int, str]</code> — 이슈 번호 → «waiting» · «running».</p>
+<ul>
+<li>[ ] <strong>Step 1: 실패하는 시험을 쓴다</strong></li>
+</ul>
+<pre><code class="language-python">def test_넣은_차례대로_꺼낸다(home): ...  # add_bundle 둘 → take_next 가 첫째를 running 으로
+def test_결정을_마친_방향은_맨_앞에_선다(home):
+    add_bundle(home, S, R, [i68], M, 1); add_direction(home, S, R, &quot;d1&quot;); pause_direction(home, S, &quot;d1&quot;)
+    add_direction(home, S, R, &quot;d1&quot;, front=True)
+    assert [e[&quot;kind&quot;] for e in read_queue(home, S)] == [&quot;direction&quot;, &quot;bundle&quot;] and read_queue(home, S)[0][&quot;state&quot;] == &quot;waiting&quot;
+def test_결정_대기만_남으면_꺼낼_것이_없다(home): ...  # take_next → None
+def test_되돌린_항목은_남은_이슈로_맨_앞에(home): ...  # put_back(..., issues=[i69]) → 첫 항목, issues == [i69]
+def test_시작한_묶음과_방향은_빼지_못한다(home): ...  # remove_waiting_bundle → None 둘 다
+def test_동시에_고쳐도_항목을_잃지_않는다(home):   # 스레드 8개가 add_bundle → 항목 8개
+</code></pre>
+<ul>
+<li>[ ] <strong>Step 2: 실패를 본다</strong> — Run: <code>uv run pytest -q tests/test_jobs_repo_queue.py</code> / Expected: <code>ModuleNotFoundError</code> 로 FAIL</li>
+<li>[ ] <strong>Step 3: 구현한다</strong> — 저장은 <code>records.replace_file</code> 로 임시 파일을 바꿔 끼운다. 항목 id 는 <code>secrets.token_hex(4)</code>.</li>
+<li>[ ] <strong>Step 4: 통과를 본다</strong> — 같은 명령 / Expected: 6 passed</li>
+<li>[ ] <strong>Step 5: 커밋</strong> — <code>feat(jobs): 저장소별 작업 묶음 대기열 파일</code></li>
+</ul>
+<h3 id="s-Task-4-대기열-실행기-명령">Task 4: 대기열 실행기 명령</h3>
+<p><strong>Files:</strong>
+- Modify: <code>host/agent_host/jobs/__main__.py:553-638</code>(방향 실행 부분), <code>main()</code> 의 하위 명령
+- Test: <code>host/tests/test_jobs_queue_runner.py</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: Task 2 의 <code>_night_locked(..., chosen=, owner=)</code>, Task 3 의 모든 함수.
+- Produces:
+  - <code>run_direction_until_pause(d: Direction, home: Path) -&gt; Literal["wait", "done", "stopped", "failed"]</code> — 지금 <code>_direction_loop</code> 안쪽 반복(한도면 기다렸다 계속)을 잠금 없이 돈다. 돌기 전에 <code>d.beat()</code> 를 주기적으로 부르는 스레드를 켜고, 끝나면 <code>d.data["pid"] = None</code> 으로 저장한다(호스트의 <code>launcher.alive</code> 가 «dead» 로 보고 결정을 받게 한다). 기존 <code>direction</code> 명령의 <code>_direction_loop</code> 는 이 함수를 <code>run_lock</code> 안에서 부르도록 바꾼다.
+  - <code>queue_cmd(repo: Path, github: str) -&gt; int</code> — 하위 명령 <code>queue --repo --github</code>. 저장소 실행기 잠금 <code>home/"queue"/f"{이름}.runner.lock"</code> 을 <code>hold_lock</code> 으로 쥔다(이미 있으면 바로 0 으로 끝난다). 쥔 동안 <code>home/"queue"/f"{이름}.runner.json"</code> 에 <code>pid</code> · <code>pid_started</code> · <code>beat_at</code> · <code>waiting_for</code> 를 <code>HEARTBEAT_SEC</code> 마다 쓴다.
+  - 반복: <code>take_next</code> → 없으면 0 으로 끝. <code>run_lock</code> 을 얻을 때까지 <code>LOCK_WAIT_SEC</code> 마다 다시 시도하고 그동안 <code>waiting_for="다른 실행"</code> 을 쓴다.
+    - 맡긴 묶음: <code>SimpleNamespace(repo, github, publish=True, limit=NIGHT_LIMIT, until_hours=10, test_cmd=None, parallel=entry["parallel"])</code> 와 <code>entry["models"]</code> 의 <code>designer</code> · <code>worker</code> · <code>judge</code> 로 <code>Models</code> 를 만들어 <code>_night_locked(..., chosen=[{"number","title","body_hash","approved_at"}], owner=f"q-{entry['id']}")</code>. 코드가 <code>EXIT_LIMIT</code> 면 보고의 <code>done · gave_up · blocked · skipped</code> 번호를 뺀 이슈로 <code>put_back</code> 하고 <code>limit_reset_at</code> 까지 잔 뒤 반복한다. 아니면 <code>finish</code>.
+    - 방향: <code>run_direction_until_pause</code> 결과가 «wait» 이면 <code>pause_direction</code>, 나머지면 <code>finish</code>.
+    - 항목을 돌리다 예외가 나면 <code>put_back</code> 하고 예외를 기록한 뒤 실행기를 1 로 끝낸다(호스트가 다시 띄운다).</p>
+<ul>
+<li>[ ] <strong>Step 1: 실패하는 시험을 쓴다</strong> (<code>_night_locked</code> · <code>run_direction_until_pause</code> 는 monkeypatch 로 가짜를 쓴다)</li>
+</ul>
+<pre><code class="language-python">def test_묶음을_차례대로_돌고_비면_끝난다(...): assert ran == [&quot;q-a&quot;, &quot;q-b&quot;] and read_queue(home, S) == [] and code == 0
+def test_방향이_결정을_기다리면_다음_묶음이_돈다(...):
+    # 대기열: 방향 d1, 묶음 b. 가짜 방향 걸음은 &quot;wait&quot;
+    assert ran == [&quot;d1&quot;, &quot;q-b&quot;] and read_queue(home, S)[0][&quot;state&quot;] == &quot;decision&quot;
+def test_한도에_걸리면_끝나지_않은_이슈만_맨_앞으로_되돌린다(...):
+    # 가짜 _night_locked: (EXIT_LIMIT, {&quot;done&quot;:[{&quot;number&quot;:68}], ..., &quot;limit_reset_at&quot;: now})
+    assert read_queue(home, S)[0][&quot;issues&quot;] == [i69]
+def test_실행기는_저장소마다_하나만_돈다(...):   # 잠금을 쥔 채 두 번째 queue_cmd → 바로 0, 아무것도 돌리지 않음
+def test_다른_실행이_잠금을_쥐면_기다렸다_돈다(...):   # run_lock 을 다른 스레드가 0.3초 쥠, LOCK_WAIT_SEC=0.05 → 결국 돈다, 항목 남아 있음
+def test_방향을_멈춘_뒤에는_pid를_비운다(...):   # run_direction_until_pause 뒤 d.data[&quot;pid&quot;] is None
+</code></pre>
+<ul>
+<li>[ ] <strong>Step 2: 실패를 본다</strong> — Run: <code>uv run pytest -q tests/test_jobs_queue_runner.py</code> / Expected: <code>queue_cmd</code> 없음으로 FAIL</li>
+<li>[ ] <strong>Step 3: 구현한다</strong> (Interfaces 그대로)</li>
+<li>[ ] <strong>Step 4: 통과를 본다</strong> — Run: <code>uv run pytest -q tests/test_jobs_queue_runner.py tests/test_jobs_direction_cli.py</code> / Expected: PASS</li>
+<li>[ ] <strong>Step 5: 커밋</strong> — <code>feat(jobs): 저장소별 대기열 실행기</code></li>
+</ul>
+<h3 id="s-Task-5-호스트가-대기열-실행기를-띄우고-되살린다">Task 5: 호스트가 대기열 실행기를 띄우고 되살린다</h3>
+<p><strong>Files:</strong>
+- Create: <code>host/agent_host/jobs/queue_launcher.py</code>
+- Modify: <code>host/agent_host/api.py:183-187, 303-305</code>(새 주입점), <code>host/agent_host/automation_api.py:70-72</code>
+- Test: <code>host/tests/test_jobs_queue_launcher.py</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: <code>launcher.runner_snapshot</code> · <code>launcher.spawn_detached</code> · <code>launcher._same_process</code>, Task 3 · 4.
+- Produces:
+  - <code>runner_alive(home, slug, now=None) -&gt; Literal["running", "silent", "dead"]</code> — <code>runner.json</code> 의 pid 로 <code>launcher.alive</code> 와 같은 기준.
+  - <code>ensure_runner(home, slug, repo: str, spawn=None) -&gt; bool</code> — 대기열에 «waiting» 이 있고 실행기가 «dead» 면 띄우고 참. <code>spawn</code> 기본값은 <code>[python, "-m", "agent_host.jobs", "queue", "--repo", repo, "--github", slug]</code> 를 <code>runner_snapshot</code> 사본에서 <code>spawn_detached</code> 로 띄우고 <code>runner.json</code> 에 <code>launched_at</code> 을 쓴다. 로그는 <code>home/"queue"/f"{이름}.log"</code>.
+  - <code>revive_all(home, spawn=None) -&gt; list[str]</code> — 모든 대기열에서: 실행기가 «dead» 인데 «running» 항목이 있으면 <code>put_back</code>, 그 뒤 <code>ensure_runner</code>. 되살린 저장소를 돌려준다.
+  - <code>kill_runner(home, slug)</code> — <code>launcher.kill</code> 과 같은 방식.
+  - <code>create_automation_router(..., spawn_queue=None)</code> · <code>create_app(..., automation_spawn_queue=None)</code> 로 시험에서 바꿔 끼운다. 라우터를 만들 때 <code>revive_all</code> 을 한 번 부른다.</p>
+<ul>
+<li>[ ] <strong>Step 1: 실패하는 시험을 쓴다</strong></li>
+</ul>
+<pre><code class="language-python">def test_대기가_있고_실행기가_없으면_띄운다(home): assert ensure_runner(home, S, R, spawn=fake) and fake.calls == [S]
+def test_실행기가_살아_있으면_또_띄우지_않는다(home): ...  # runner.json 에 지금 pid · 방금 beat → False
+def test_죽은_실행기의_도는_항목을_되돌리고_다시_띄운다(home):
+    add_bundle(...); take_next(...)      # running
+    assert revive_all(home, spawn=fake) == [S] and read_queue(home, S)[0][&quot;state&quot;] == &quot;waiting&quot;
+def test_결정_대기만_있으면_띄우지_않는다(home): ...
+</code></pre>
+<ul>
+<li>[ ] <strong>Step 2: 실패를 본다</strong> — Run: <code>uv run pytest -q tests/test_jobs_queue_launcher.py</code> / Expected: <code>ModuleNotFoundError</code></li>
+<li>[ ] <strong>Step 3: 구현한다</strong></li>
+<li>[ ] <strong>Step 4: 통과를 본다</strong> — 같은 명령 + <code>tests/test_automation_api.py</code> / Expected: PASS</li>
+<li>[ ] <strong>Step 5: 커밋</strong> — <code>feat(host): 대기열 실행기를 띄우고 되살린다</code></li>
+</ul>
+<h3 id="s-Task-6-방향-시작-결정-멈춤을-대기열로-옮긴다">Task 6: 방향 시작 · 결정 · 멈춤을 대기열로 옮긴다</h3>
+<p><strong>Files:</strong>
+- Modify: <code>host/agent_host/automation_directions.py:89-231</code>
+- Test: <code>host/tests/test_automation_api.py</code>(<code>Launch</code> 가짜 옆에 <code>Spawn</code> 가짜)</p>
+<p><strong>Interfaces:</strong>
+- Consumes: Task 3 의 <code>add_direction</code> · <code>finish</code>, Task 5 의 <code>ensure_runner</code> · <code>kill_runner</code>.
+- Produces:
+  - <code>attach(...)</code> 의 기본 <code>launch(d)</code> 를 «<code>add_direction(home, slug, repo, d.id, front=결정이면 참)</code> 뒤 <code>ensure_runner</code>» 로 바꾼다. 시작(<code>POST /directions</code>)은 <code>front=False</code>, 결정(<code>approve</code> · <code>replan</code> · <code>choice</code>)과 이어 가기(<code>resume</code>)는 <code>front=True</code>. 응답에 <code>started: bool</code>(앞에 다른 항목이 없었으면 참)과 <code>ahead: [{kind, title, issues}]</code> 를 더한다.
+  - 즉시 멈춤(<code>stop</code> <code>when="now"</code>)은 그 방향이 «running» 일 때만 <code>kill_runner</code> 뒤 <code>finish</code> 하고 <code>ensure_runner</code> 로 다음 항목을 잇는다. «after_step» 은 지금처럼 멈춤 파일만 쓴다.
+  - 옮겨 오기: <code>revive_all</code> 전에 <code>migrate_directions(home)</code> — 상태가 끝·멈춤·실패가 아닌 방향을 대기열에 넣는다(<code>wait</code> 가 있으면 «decision»).</p>
+<ul>
+<li>[ ] <strong>Step 1: 실패하는 시험을 쓴다</strong></li>
+</ul>
+<pre><code class="language-python">def test_방향을_시작하면_대기열에_넣고_실행기를_띄운다(...): assert read_queue(home, &quot;me/repo&quot;)[0][&quot;direction&quot;] == did and spawn.calls
+def test_바쁜_저장소에서_시작하면_뒤에_선다(...): assert r.json()[&quot;started&quot;] is False and r.json()[&quot;ahead&quot;][0][&quot;kind&quot;] == &quot;bundle&quot;
+def test_다른_묶음이_도는_중에_결정하면_방향이_맨_앞에_선다(...):
+    # 대기열: 묶음 a(running), 묶음 b(waiting), 방향 d(decision) → approve
+    assert [e[&quot;id&quot;] for e in read_queue(home, S)][:2] == [a_id, d_entry] and read_queue(home, S)[1][&quot;state&quot;] == &quot;waiting&quot;
+def test_예전_방향을_대기열로_옮긴다(...): ...  # waiting 인 방향 → decision 항목
+</code></pre>
+<ul>
+<li>[ ] <strong>Step 2: 실패를 본다</strong> — Run: <code>uv run pytest -q tests/test_automation_api.py -k "대기열 or 맨_앞 or 옮긴다"</code> / Expected: FAIL</li>
+<li>[ ] <strong>Step 3: 구현한다</strong></li>
+<li>[ ] <strong>Step 4: 통과를 본다</strong> — Run: <code>uv run pytest -q tests/test_automation_api.py tests/test_automation_review.py</code> / Expected: PASS(바로 띄움을 기대하던 기존 시험은 «대기열에 넣고 띄움» 으로 고친다)</li>
+<li>[ ] <strong>Step 5: 커밋</strong> — <code>feat(host): 방향도 작업 묶음 대기열을 탄다</code></li>
+</ul>
+<h3 id="s-Task-7-이슈-목록-만들기-맡기기-대기열-API">Task 7: 이슈 목록 · 만들기 · 맡기기 · 대기열 API</h3>
+<p><strong>Files:</strong>
+- Create: <code>host/agent_host/automation_assign.py</code>
+- Modify: <code>host/agent_host/jobs/queue.py</code>(<code>GhCli.create_issue</code>), <code>host/agent_host/automation_api.py</code>
+- Test: <code>host/tests/test_automation_assign.py</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: Task 3 · 5, <code>GhCli.open_issues</code> · <code>set_labels</code>, <code>directions.recent()</code> 의 저장소 목록.
+- Produces:
+  - <code>GhCli.create_issue(repo: str, title: str, body: str) -&gt; int</code>
+  - <code>attach_assign(router, home, store, gh=None, spawn=None)</code> 가 붙이는 경로(스펙 2-5 표):
+    - <code>GET /automation/issues?repo=&lt;경로&gt;</code> → <code>[{"number", "title", "updated_at", "tags": [...]}]</code>. 태그 값: <code>"approved"</code>(라벨 <code>ai:승인</code>), <code>"queued"</code>, <code>"running"</code>, <code>"in_pr:&lt;n&gt;"</code>(최근 실행 기록 중 병합 기록이 없는 통합 PR 에 합쳐진 이슈).
+    - <code>POST /automation/issues</code> <code>{repo, title(1~200자), body(0~8000자)}</code> → <code>{number, title}</code>
+    - <code>POST /automation/assign</code> <code>{repo, issues: list[int](1~20개), models: dict, parallel: 1~3}</code> → <code>{started, entry, ahead}</code>. 이슈를 읽어 <code>body_hash</code> 를 남기고, <code>ai:승인</code> 라벨을 붙이고, <code>add_bundle</code> 뒤 <code>ensure_runner</code>.
+    - <code>GET /automation/queue</code> → <code>{slug: {"entries": [...], "runner": "running"|"silent"|"dead"}}</code>
+    - <code>DELETE /automation/queue/{slug}/{entry}</code> → 지운 항목. <code>remove_waiting_bundle</code> 이 <code>None</code> 이면 409. 지운 묶음의 이슈에서 <code>ai:승인</code> 을 뗀다.
+  - 저장소 경로가 <code>options.repos</code> 에 없거나 원격이 다르면 422.</p>
+<ul>
+<li>[ ] <strong>Step 1: 실패하는 시험을 쓴다</strong> (가짜 <code>gh</code> 와 가짜 <code>spawn</code>)</li>
+</ul>
+<pre><code class="language-python">def test_이슈에_표시를_붙인다(...): assert by[61][&quot;tags&quot;] == [&quot;approved&quot;] and by[69][&quot;tags&quot;] == [&quot;queued&quot;]
+def test_새_이슈를_만든다(...): assert r.json() == {&quot;number&quot;: 72, &quot;title&quot;: &quot;제목&quot;}
+def test_한가하면_맡기자마자_시작한다(...): assert r.json()[&quot;started&quot;] is True and spawn.calls and (&quot;add&quot;, 68, &quot;ai:승인&quot;) in gh.calls
+def test_바쁘면_대기열에_넣는다(...): assert r.json()[&quot;started&quot;] is False and r.json()[&quot;ahead&quot;]
+def test_대기열에_있는_이슈를_또_맡기면_409(...): assert c.post(..., json={... &quot;issues&quot;: [68]}).status_code == 409
+def test_시작한_묶음은_빼지_못한다(...): assert c.delete(f&quot;/automation/queue/me--repo/{eid}&quot;).status_code == 409
+def test_뺀_묶음의_승인_라벨을_뗀다(...): ...
+</code></pre>
+<ul>
+<li>[ ] <strong>Step 2: 실패를 본다</strong> — Run: <code>uv run pytest -q tests/test_automation_assign.py</code> / Expected: 404 로 FAIL</li>
+<li>[ ] <strong>Step 3: 구현한다</strong> — <code>gh</code> 부르기와 실패 처리는 <code>automation_actions.ActionRefused</code> 방식을 따른다. <code>{slug}</code> 경로 값은 <code>/</code> 를 <code>--</code> 로 바꾼 이름이다.</li>
+<li>[ ] <strong>Step 4: 통과를 본다</strong> — 같은 명령 / Expected: PASS</li>
+<li>[ ] <strong>Step 5: 커밋</strong> — <code>feat(host): 이슈 맡기기 · 대기열 API</code></li>
+</ul>
+<h3 id="s-Task-8-홈-API-와-확인-기준">Task 8: 홈 API 와 «확인» 기준</h3>
+<p><strong>Files:</strong>
+- Create: <code>host/agent_host/automation_home.py</code>
+- Modify: <code>host/agent_host/automation_view.py:113-129</code>, <code>host/agent_host/automation_api.py</code>
+- Test: <code>host/tests/test_automation_home.py</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: <code>reading.list_runs</code> · <code>view.run_view</code> · <code>view.review_target</code> · <code>view.history</code>, <code>Direction</code> 목록, 판단 대기(<code>view.judge</code> 가 쓰는 판단 기록), Task 3 · 5.
+- Produces:
+  - <code>home_view(home: Path, pr_state: Callable[[str], str], now: float | None = None) -&gt; dict</code> → <code>{"todo": [...], "running": [...], "queue": [...], "recent": [...]}</code>
+    - <code>todo</code> 줄: <code>{"kind": "merge" | "judge" | "direction", "repo", "at", "title", "reason", "run" | "job" | "direction", "main_conflict": bool}</code>. 병합 승인은 최근 실행 10개만 보고, <code>pr_state(url)</code> 결과를 10분 기억한다(«MERGED» · «CLOSED» 면 뺀다).
+    - <code>running</code> 줄: <code>{"repo", "kind", "issues", "started_at", "phase", "counts", "run"}</code>
+    - <code>queue</code> 줄: 저장소별 대기 항목 순서대로 <code>{"repo", "entry", "kind", "title", "issues", "ahead"}</code>, 그 뒤 «decision» 방향 <code>{"..., "state": "decision"}</code>.
+    - <code>recent</code>: 끝난 실행 3개 <code>{"run", "repo", "at", "counts", "merged": bool}</code>
+  - <code>GET /automation/home</code> 은 읽기 전에 <code>revive_all</code> 을 부른다.
+  - <code>view.summary(...)["review"]</code> 는 <code>bool(home_view(...)["todo"])</code> 로 바꾼다(막힘 · 건너뜀으로 켜지지 않는다).</p>
+<ul>
+<li>[ ] <strong>Step 1: 실패하는 시험을 쓴다</strong> (고정물로 실행 기록 · 방향 · 판단 기록을 만든다)</li>
+</ul>
+<pre><code class="language-python">def test_할_일은_병합_판단_방향_세_종류다(...): assert {t[&quot;kind&quot;] for t in got[&quot;todo&quot;]} == {&quot;merge&quot;, &quot;judge&quot;, &quot;direction&quot;}
+def test_막힘과_건너뜀은_할_일이_아니다(...): assert got[&quot;todo&quot;] == [] and summary(home)[&quot;review&quot;] is False
+def test_이미_병합한_PR은_할_일에서_빠진다(...): # pr_state → &quot;MERGED&quot;
+def test_PR_상태는_10분_기억한다(...): # 두 번 불러도 pr_state 1번
+def test_main과_충돌한_PR은_표시한다(...): assert got[&quot;todo&quot;][0][&quot;main_conflict&quot;] is True
+def test_대기열은_차례대로_결정_대기는_뒤에(...): assert [q[&quot;kind&quot;] for q in got[&quot;queue&quot;]] == [&quot;bundle&quot;, &quot;direction&quot;] and got[&quot;queue&quot;][-1][&quot;state&quot;] == &quot;decision&quot;
+</code></pre>
+<ul>
+<li>[ ] <strong>Step 2: 실패를 본다</strong> — Run: <code>uv run pytest -q tests/test_automation_home.py</code> / Expected: FAIL</li>
+<li>[ ] <strong>Step 3: 구현한다</strong></li>
+<li>[ ] <strong>Step 4: 통과를 본다</strong> — 같은 명령 + <code>tests/test_automation_api.py</code> / Expected: PASS</li>
+<li>[ ] <strong>Step 5: 커밋</strong> — <code>feat(host): 자동화 홈 API</code></li>
+</ul>
+<h3 id="s-Task-9-앱에서-새-API-부르기">Task 9: 앱에서 새 API 부르기</h3>
+<p><strong>Files:</strong>
+- Modify: <code>app/lib/api/host_client.dart</code>, <code>app/lib/state/automation_controller.dart</code>
+- Test: <code>app/test/automation_controller_test.dart</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: Task 7 · 8 의 경로와 응답.
+- Produces:
+  - <code>HostClient</code>: <code>automationHome()</code>, <code>automationIssues(String repo)</code>, <code>createIssue(String repo, String title, String body)</code>, <code>assignIssues(String repo, List&lt;int&gt; issues, Map&lt;String, String&gt; models, int parallel)</code>, <code>removeQueued(String slug, String entry)</code> — 모두 <code>Future&lt;Map&lt;String, dynamic&gt;&gt;</code>(목록은 <code>List&lt;Map&lt;String, dynamic&gt;&gt;</code>).
+  - <code>AutomationController</code>: 필드 <code>Map&lt;String, dynamic&gt;? home</code>, <code>refresh()</code> 가 <code>_watching &gt; 0</code> 일 때 <code>home</code> 도 읽는다. 메서드 <code>assign(...)</code> · <code>createIssue(...)</code> · <code>removeQueued(...)</code> · <code>issuesOf(repo)</code>. <code>assign</code> 은 끝나면 <code>refresh()</code>. getter <code>todoCount</code> → <code>home['todo'].length</code>.</p>
+<ul>
+<li>[ ] <strong>Step 1: 실패하는 시험을 쓴다</strong> — 가짜 클라이언트로: <code>open()</code> 뒤 <code>ctrl.home</code> 이 채워진다, <code>assign</code> 뒤 <code>refresh</code> 가 한 번 더 불린다, 사이드바 «확인» 은 <code>summary['review']</code> 를 그대로 쓴다(값만 호스트가 바꿈).</li>
+<li>[ ] <strong>Step 2: 실패를 본다</strong> — Run: <code>flutter test test/automation_controller_test.dart</code> / Expected: FAIL</li>
+<li>[ ] <strong>Step 3: 구현한다</strong></li>
+<li>[ ] <strong>Step 4: 통과를 본다</strong> — 같은 명령 / Expected: PASS</li>
+<li>[ ] <strong>Step 5: 커밋</strong> — <code>feat(app): 자동화 홈 · 맡기기 API 부르기</code></li>
+</ul>
+<h3 id="s-Task-10-탭을-홈-진행-기록-사무실-로">Task 10: 탭을 «홈 · 진행 · 기록 · 사무실» 로</h3>
+<p><strong>Files:</strong>
+- Modify: <code>app/lib/ui/automation/header.dart:57-89</code>, <code>app/lib/ui/automation/automation_page.dart:21-320</code>
+- Test: <code>app/test/automation_page_test.dart</code></p>
+<p><strong>Interfaces:</strong>
+- Produces: <code>_tab</code> 값 <code>'home' | 'progress' | 'history' | 'office'</code>, 키 <code>tab-home</code> · <code>tab-progress</code>. 처음은 <code>'home'</code>. <code>reopened</code> 가 바뀌면 <code>'home'</code>.
+  - 진행 탭: 지금 <code>_Now</code> 그대로 쓰되 <code>ctrl.latestFinished</code> 일 때 끝난 뒤 화면으로 바꾸지 않는다. 실행이 없거나 끝났으면 «지금 도는 실행이 없어요» 와 «마지막 실행 보기»(기록 탭에서 그 실행). «끝난 뒤 화면» · «진행 화면 보기» 단추와 <code>_board</code> 상태를 지운다. 머리 오른쪽은 A 목록 · B 칸반 · A+B 만.
+  - «새 방향» 단추는 홈 머리로 옮긴다. <code>startCommand</code> 와 빈 화면의 터미널 안내를 지운다.</p>
+<ul>
+<li>[ ] <strong>Step 1: 실패하는 시험을 쓴다</strong></li>
+</ul>
+<pre><code class="language-dart">testWidgets('처음 열면 홈 탭이다', ...) // find.byKey(Key('tab-home')) 선택됨, find.byKey(Key('automation-home'))
+testWidgets('끝난 실행이 있어도 진행 탭은 끝난 뒤 화면으로 바뀌지 않는다', ...) // find.text('지금 도는 실행이 없어요')
+testWidgets('왼쪽 메뉴를 다시 누르면 홈으로 돌아간다', ...)
+testWidgets('터미널 명령 안내가 없다', ...) // find.textContaining('agent_host.jobs') findsNothing
+</code></pre>
+<ul>
+<li>[ ] <strong>Step 2: 실패를 본다</strong> — Run: <code>flutter test test/automation_page_test.dart</code> / Expected: FAIL</li>
+<li>[ ] <strong>Step 3: 구현한다</strong> — 홈 탭 몸통은 Task 11 전까지 <code>SizedBox(key: Key('automation-home'))</code>.</li>
+<li>[ ] <strong>Step 4: 통과를 본다</strong> — Run: <code>flutter test test/automation_page_test.dart test/home_page_test.dart test/office_tab_test.dart</code> / Expected: PASS(옛 «지금» 탭을 찾던 시험은 새 탭 이름으로 고친다)</li>
+<li>[ ] <strong>Step 5: 커밋</strong> — <code>feat(app): 자동화 탭을 홈 · 진행 · 기록 · 사무실로</code></li>
+</ul>
+<h3 id="s-Task-11-홈-네-칸">Task 11: 홈 네 칸</h3>
+<p><strong>Files:</strong>
+- Create: <code>app/lib/ui/automation/home_view.dart</code>
+- Modify: <code>app/lib/ui/automation/automation_page.dart</code>(홈 탭 연결)
+- Test: <code>app/test/automation_home_view_test.dart</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: Task 9 의 <code>ctrl.home</code> · <code>removeQueued</code>, Task 10 의 탭 전환 콜백.
+- Produces: <code>AutomationHome({required AutomationController ctrl, required HeaderBuilder header, required ValueChanged&lt;String&gt; onOpenRun, required ValueChanged&lt;String&gt; onJudge, required VoidCallback onProgress, required VoidCallback onAssign})</code>. 칸 순서: 내가 할 일 → 지금 도는 것 → 대기열 → 최근 끝난 것. 칸이 비면 한 줄(«할 일이 없어요» 등). 결정 대기 줄은 흐린 글자로 «결정 대기 — 내가 할 일에서 결정하면 다시 차례가 와요». «main 과 충돌 있음» 은 병합 줄에 작은 표시. 머리 오른쪽: «이슈 맡기기»(<code>FilledButton</code>, 키 <code>assign-open</code>) · «새 방향»(<code>OutlinedButton</code>).</p>
+<ul>
+<li>[ ] <strong>Step 1: 실패하는 시험을 쓴다</strong> — 가짜 <code>home</code> 값으로: 네 칸 제목이 순서대로 보인다, 빈 칸 문구, 결정 대기 문구, «빼기» 를 누르면 <code>removeQueued</code> 가 불린다, 할 일 «열기» 가 종류별 콜백을 부른다, 390px 폭에서 넘침 오류가 없다.</li>
+<li>[ ] <strong>Step 2: 실패를 본다</strong> — Run: <code>flutter test test/automation_home_view_test.dart</code> / Expected: FAIL</li>
+<li>[ ] <strong>Step 3: 구현한다</strong> — 칸은 <code>glass()</code> 상자.</li>
+<li>[ ] <strong>Step 4: 통과를 본다</strong> — 같은 명령 + <code>test/glass_test.dart</code> / Expected: PASS</li>
+<li>[ ] <strong>Step 5: 커밋</strong> — <code>feat(app): 자동화 홈 네 칸</code></li>
+</ul>
+<h3 id="s-Task-12-이슈-맡기기-창">Task 12: 이슈 맡기기 창</h3>
+<p><strong>Files:</strong>
+- Create: <code>app/lib/ui/automation/assign_dialog.dart</code>
+- Test: <code>app/test/automation_assign_dialog_test.dart</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: Task 9 의 <code>issuesOf</code> · <code>createIssue</code> · <code>assign</code> · <code>loadOptions</code>, <code>options['bundles']</code>.
+- Produces: <code>AssignDialog.open(BuildContext, AutomationController)</code>. 저장소 고르기(마지막 고른 것 기억: <code>options.repos</code> 첫 줄) · «있는 이슈 | 새 이슈 쓰기» 전환 · 찾기 칸 · 체크 목록과 표시(«전에 승인함» · «대기열에 있음» · «도는 중» · «PR #n 에 있음», 대기열 · 도는 중 이슈는 체크하지 못한다) · 모델 묶음 · «동시에»(2개 이상일 때만, 1~3) · 단추. 단추 글은 그 저장소에 도는 묶음이 있으면 «n개 대기열에 넣기» 와 스펙 안내 문구, 없으면 «n개 맡기기». 누르면 창을 닫고 홈 탭으로.</p>
+<ul>
+<li>[ ] <strong>Step 1: 실패하는 시험을 쓴다</strong> — 체크 수에 따라 «1개 맡기기» · «2개 맡기기», 바쁜 저장소면 «1개 대기열에 넣기» 와 안내 문구, «만들기» 뒤 새 이슈가 체크된 채 목록에 들어온다, 대기열에 있는 이슈는 체크되지 않는다, 체크 0개면 단추가 꺼진다.</li>
+<li>[ ] <strong>Step 2: 실패를 본다</strong> — Run: <code>flutter test test/automation_assign_dialog_test.dart</code> / Expected: FAIL</li>
+<li>[ ] <strong>Step 3: 구현한다</strong> — 저장소 · 모델 고르기는 <code>direction_start.dart</code> 와 같은 위젯 모양을 쓴다(복사 대신 작은 공용 위젯으로 뽑아도 된다).</li>
+<li>[ ] <strong>Step 4: 통과를 본다</strong> — Run: <code>flutter test</code> (앱 전체) · <code>dart analyze lib test</code> / Expected: 모두 PASS, 분석 문제 0</li>
+<li>[ ] <strong>Step 5: 커밋</strong> — <code>feat(app): 이슈 맡기기 창</code></li>
+</ul>
+<h3 id="s-Task-13-실제로-확인하고-기록한다">Task 13: 실제로 확인하고 기록한다</h3>
+<p><strong>Files:</strong>
+- Create: <code>docs/automation.md</code> + <code>docs/automation.html</code> — 자동화 쓰는 법(지금 없음). 홈 네 칸, 이슈 맡기기, 대기열, 결정 대기 방향이 자리를 내주는 것, 터미널 <code>auto</code> 명령은 남아 있음을 적는다
+- 기록: 화면 캡처는 작업 PC 임시 폴더(저장소에 넣지 않음)</p>
+<ul>
+<li>[ ] <strong>Step 1:</strong> 호스트 전체 시험 — Run: <code>cd host; uv run pytest -q</code> / Expected: <code>test_diarize</code> 2개 외 PASS</li>
+<li>[ ] <strong>Step 2:</strong> 확인용 앱 빌드(<code>--no-tree-shake-icons</code>)와 확인용 호스트(포트 8796, 따로 둔 DB)를 띄운다.</li>
+<li>[ ] <strong>Step 3:</strong> 앱에서 <code>quiet-space-voyage</code> #68 을 맡긴다. 홈 «지금 도는 것» 에 보이고, 끝까지 돌아 초안 PR 이 열리는지 본다.</li>
+<li>[ ] <strong>Step 4:</strong> 도는 동안 #69 를 맡긴다. «1개 대기열에 넣기» 가 보이고, 앞 묶음이 끝난 뒤 이어서 도는지 본다.</li>
+<li>[ ] <strong>Step 5:</strong> <code>confirm</code> 방식 방향 하나를 시작해 승인 대기로 멈추게 하고, 그동안 대기열의 다음 묶음이 시작하는지 본다. 승인한 뒤 그 방향이 다음 차례에 이어 도는지 본다.</li>
+<li>[ ] <strong>Step 6:</strong> 각 단계 화면을 캡처해 목업과 비교한다. <code>docs/automation.md</code> 를 쓰고 html 판을 만든다.</li>
+<li>[ ] <strong>Step 7: 커밋</strong> — <code>docs(automation): 이슈 맡기기 · 대기열 쓰는 법</code></li>
+</ul></main></div><script>
+const links=[...document.querySelectorAll('nav a')];const heads=links.map(a=>document.getElementById(a.getAttribute('href').slice(1)));
+function mark(){let k=0;heads.forEach((h,i)=>{if(h.getBoundingClientRect().top<120)k=i});links.forEach((a,i)=>a.classList.toggle('on',i===k))}
+addEventListener('scroll',mark,{passive:true});mark();
+</script></body></html>
