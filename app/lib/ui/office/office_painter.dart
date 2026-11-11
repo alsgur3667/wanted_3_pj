@@ -204,7 +204,7 @@ class OfficeRoomPainter extends CustomPainter {
     return _actorLayouts.putIfAbsent(key.toString(), () {
       final inputs = [
         for (final a in actors)
-          NameTagInput(nameTagText(a.status, a.role, a.seat.number), a.status, a.at.dx + a.at.dy + 0.01, actorRect(a)),
+          NameTagInput(actorTagText(a), a.status, a.at.dx + a.at.dy + 0.01, actorRect(a)),
       ];
       return layoutNameTags(inputs, scale: scale, dots: clock != null);
     });
@@ -219,7 +219,7 @@ class OfficeRoomPainter extends CustomPainter {
     for (final i in idx) {
       final a = actors[i];
       final p = lay[i].toScreen(f.translate, f.scale);
-      final text = nameTagText(a.status, a.role, a.seat.number);
+      final text = actorTagText(a);
       paintStatusCircle(canvas, p.circle, a.status, t: t);
       paintNameTag(canvas, p, text, a.status, dots: moving);
       if (moving && hasWorkDots(a.status)) paintWorkDots(canvas, p.tag, t, a.phase);

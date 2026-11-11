@@ -53,7 +53,7 @@ Future<OfficeController> _pump(WidgetTester tester, Size size, String layout) as
   return ctrl;
 }
 
-final _actorLabel = RegExp(r'^.+, 이슈 (#\d+|없음), .+$');
+final _actorLabel = RegExp(r'^.+, (마지막 )?이슈 (#\d+|없음), .+$'); // 쉬는 직원은 «마지막 이슈»(11/11)
 
 void main() {
   testWidgets('800x900 A: 넘침 없고 상황판이 장면 아래', (tester) async {

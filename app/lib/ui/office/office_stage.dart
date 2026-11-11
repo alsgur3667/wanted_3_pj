@@ -214,6 +214,12 @@ class OfficeStage {
         _goTo(p, scene.door);
       }
     }
+    if (_first) {
+      // 첫 명단의 쉬는 사람은 첫 걸음을 기다리지 않고 바로 쉬는 곳에 둔다. 아니면 첫 그림에 문 앞에 겹쳐 보인다(11/11 상주 직원)
+      for (final p in _people.values) {
+        if (p.mode == ActorMode.wander && p.placeOnArrive && p.poi == null && p.napDesk == null) _wander(p, now);
+      }
+    }
     _first = false;
   }
 

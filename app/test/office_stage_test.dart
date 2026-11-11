@@ -39,6 +39,16 @@ void main() {
     expect(actor(s, 'a').pose, ActorPose.sit);
   });
 
+  test('첫 명단의 쉬는 직원은 첫 걸음 전에도 쉬는 곳에 있다(문 앞에 겹치지 않는다, 11/11 상주 직원)', () {
+    final s = OfficeStage(scene, seed: 3);
+    s.update(snap(idle: [for (final r in OfficeRole.values) IdleSeat(r, Seat(title: '', status: SeatStatus.idle, sessionKey: staffKey(r)))]), desks({}), 0);
+    expect(s.actors, hasLength(7));
+    for (final a in s.actors) {
+      expect(a.pose, isNot(ActorPose.walk), reason: a.key);
+      expect((a.at - scene.door).distance, greaterThan(1.5), reason: '${a.key} 이 문 앞에 있다');
+    }
+  });
+
   test('새로 온 사람은 문에서 걸어 들어와 자리에 앉는다', () {
     final s = OfficeStage(scene);
     s.update(snap(), desks({}), 0);

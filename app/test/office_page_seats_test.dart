@@ -104,6 +104,21 @@ void main() {
     ctrl.close();
   });
 
+  testWidgets('쉬는 직원을 누르면 그 직원 카드가 열린다(마지막 이슈를 다른 직원이 하고 있어도)', (tester) async {
+    final h = tester.ensureSemantics();
+    // #5 는 리뷰를 거쳐 다시 작업 단계다 → 작업자 직원이 맡고, 리뷰 직원은 쉬며 마지막 이슈가 #5
+    issues = [{...issue(5, 'running', 'work'), 'done_steps': ['design', 'acceptance', 'work', 'review']}];
+    final ctrl = await boot(tester);
+    final reviewer = find.bySemanticsLabel(RegExp(r'^리뷰, 마지막 이슈 #5, 쉬는 중$'));
+    expect(reviewer, findsOneWidget);
+    await tester.tap(reviewer);
+    await tester.pump();
+    expect(find.text('쉬는 중 · 리뷰'), findsOneWidget, reason: '누른 리뷰 직원의 카드');
+    await tester.pumpWidget(const SizedBox());
+    ctrl.close();
+    h.dispose();
+  });
+
   testWidgets('자료가 없으면 캐릭터가 없다', (tester) async {
     issues = [];
     final ctrl = await boot(tester);

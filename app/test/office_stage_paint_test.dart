@@ -1,4 +1,3 @@
-import 'dart:ui';
 
 import 'package:flutter/material.dart' show MaterialApp, Scaffold;
 import 'package:flutter/widgets.dart';
@@ -107,10 +106,31 @@ void main() {
     }
   });
 
-  testWidgets('쉬는 사람 카드는 쉬는 중 · 끝난 이슈를 보인다', (tester) async {
-    final seat = resting('r', 68).seat;
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: OfficeActorCard(seat: seat, role: OfficeRole.worker))));
-    expect(find.textContaining('쉬는 중 · 끝난 이슈 #68'), findsOneWidget);
+  test('쉬는 직원 이름표는 역할만(11/11 상주 직원)', () {
+    final idle = IdleSeat(OfficeRole.designer,
+        Seat(job: 'j68', number: 68, title: '이슈 68', status: SeatStatus.idle, sessionKey: staffKey(OfficeRole.designer)));
+    final stage = OfficeStage(scene, seed: 1)..update(snap(idle: [idle]), desks({}), 0);
+    final tags = <String>[];
+    OfficeRoomPainter(stage: stage, onTagText: (t, _) => tags.add(t)).paint(_Rec(), const Size(1400, 900));
+    expect(tags, ['쉬는 중 · 설계자']);
+  });
+
+  testWidgets('쉬는 직원 카드는 역할과 마지막 이슈를 보인다', (tester) async {
+    final seat = Seat(job: 'j68', number: 68, title: '이슈 68', status: SeatStatus.idle, sessionKey: staffKey(OfficeRole.reviewer));
+    var opened = -1;
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: OfficeActorCard(seat: seat, role: OfficeRole.reviewer, onOpenHistory: (n, _, _) => opened = n))));
+    expect(find.text('쉬는 중 · 리뷰'), findsOneWidget);
+    expect(find.text('마지막 이슈 #68'), findsOneWidget);
+    expect(find.textContaining('리뷰 #68'), findsNothing, reason: '쉬는 직원 이름에 번호를 붙이지 않는다');
+    await tester.tap(find.byKey(const Key('office-actor-card-history')));
+    expect(opened, 68);
+  });
+
+  testWidgets('맡은 이슈가 없는 쉬는 직원 카드는 마지막 이슈 없음', (tester) async {
+    final seat = Seat(title: '', status: SeatStatus.idle, sessionKey: staffKey(OfficeRole.arbiter));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: OfficeActorCard(seat: seat, role: OfficeRole.arbiter))));
+    expect(find.text('마지막 이슈 없음'), findsOneWidget);
   });
 
   test('사람 19명이 움직이는 중에도 한 장면 그리기가 16ms 안이다(최종 검토 3)', () {

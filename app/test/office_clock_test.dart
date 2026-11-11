@@ -10,6 +10,7 @@ import 'package:agent_desktop/state/chat_controller.dart';
 import 'package:agent_desktop/ui/home_page.dart';
 import 'package:agent_desktop/state/automation_controller.dart';
 import 'package:agent_desktop/state/office_controller.dart';
+import 'package:agent_desktop/state/office_model.dart';
 import 'package:agent_desktop/ui/office/office_clock.dart';
 import 'package:agent_desktop/ui/office/office_page.dart';
 import 'package:agent_desktop/ui/office/office_stage.dart';
@@ -141,11 +142,40 @@ void firstOpenTests() {
     }
     final painter = tester.widget<CustomPaint>(find.byKey(const Key('office-room-paint'))).painter! as OfficeRoomPainter;
     final working = painter.stage!.actors.where((a) => a.desk != null).toList();
-    expect(working, hasLength(2));
+    expect(working.map((a) => a.key).toSet(), {'staff:worker', 'staff:designer'}, reason: '일하는 직원(11/11 상주 직원)');
     for (final a in working) {
       expect(a.at, painter.scene.desks[a.desk!].seat, reason: '${a.key} 은 걷지 않고 자리에 있다');
       expect(a.pose, ActorPose.sit);
     }
+  });
+
+  testWidgets('처음 열면 직원은 걷지 않는다(실행 없음, 11/11 상주 직원)', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final client = HostClient(client: MockClient((req) async {
+      final p = req.url.path;
+      Object body = {'layout': 'a'};
+      if (p == '/automation/summary') {
+        body = {'running': 0, 'waiting': 0, 'latest': null};
+      } else if (p == '/automation/directions') {
+        body = [];
+      }
+      return http.Response.bytes(utf8.encode(jsonEncode(body)), 200, headers: {'content-type': 'application/json'});
+    }));
+    final ctrl = OfficeController(AutomationController(client));
+    await tester.pumpWidget(MaterialApp(theme: buildTheme(Brightness.dark), home: Scaffold(body: OfficePage(ctrl: ctrl, active: true))));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    final painter = tester.widget<CustomPaint>(find.byKey(const Key('office-room-paint'))).painter! as OfficeRoomPainter;
+    final actors = painter.stage!.actors;
+    expect(actors.map((a) => a.key).toSet(), {for (final r in OfficeRole.values) staffKey(r)});
+    for (final a in actors) {
+      expect(a.pose, isNot(ActorPose.walk), reason: '${a.key} 은 문에서 걸어 들어오지 않는다');
+      expect((a.at - painter.scene.door).distance, greaterThan(1.5), reason: '${a.key} 이 문 앞에 몰려 있지 않다');
+    }
+    await tester.pumpWidget(const SizedBox());
   });
 }
 

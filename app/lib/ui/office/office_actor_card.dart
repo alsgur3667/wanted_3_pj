@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../glass.dart';
 import '../../state/office_model.dart';
-import 'name_tag_painter.dart' show actorName;
+import 'name_tag_painter.dart' show seatActorName;
 import 'office_text.dart' show officeKickerStyle;
 
 const String _unknown = '미확인';
@@ -29,7 +29,8 @@ class OfficeActorCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final number = seat.number;
     final job = seat.job;
-    final name = actorName(role, number, unknown: _unknown);
+    final idle = seat.status == SeatStatus.idle;
+    final name = seatActorName(seat.status, role, number, unknown: _unknown);
     final now = seat.now.isEmpty ? _unknown : seat.now;
     final title = seat.title.isEmpty ? _unknown : seat.title;
     final canOpen = number != null && job != null && onOpenHistory != null;
@@ -54,7 +55,7 @@ class OfficeActorCard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              name,
+              idle ? '${seat.status.label} · $name' : name, // 쉬는 직원은 «쉬는 중 · 설계자»(11/11 상주 직원)
               style: const TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w800,
@@ -68,8 +69,8 @@ class OfficeActorCard extends StatelessWidget {
                   Container(width: 3, color: _blue),
                   const SizedBox(width: 8),
                   Text(
-                    seat.status == SeatStatus.idle
-                        ? '쉬는 중 · 끝난 이슈 ${seat.number == null ? '' : '#${seat.number}'}'.trim() // 11/11 쉬는 사람
+                    idle
+                        ? (number == null ? '마지막 이슈 없음' : '마지막 이슈 #$number')
                         : '현재 상태 ${seat.status.label}',
                     style: const TextStyle(fontSize: 12, color: _blue),
                   ),
