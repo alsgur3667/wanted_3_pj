@@ -364,7 +364,7 @@ def test_끝난_실행은_숫자_기록으로_세어_실행마다_전체를_다�
     from agent_host.jobs import reading
     seen = []
     real = reading.run_detail
-    monkeypatch.setattr(reading, "run_detail", lambda h, run_id: seen.append(run_id) or real(h, run_id))
+    monkeypatch.setattr(reading, "run_detail", lambda h, run_id, **k: seen.append(run_id) or real(h, run_id, **k))
     got = view.history(home, now=datetime(2026, 11, 6, 12, 0, 0))
     assert seen == ["r1"]      # 숫자 기록(metrics.json)이 없는 실행만 상세를 읽는다
     r2 = next(r for r in got["rows"] if r["id"] == "r2")
@@ -595,3 +595,17 @@ def test_작업_브랜치가_아니거나_저장소를_모르면_정하지_않�
     path.write_text(json.dumps(run), encoding="utf-8")
     r = _client(tmp_path, gh=gh).post("/automation/jobs/job-8/judge", json={"decision": "merge"}, headers=H)
     assert r.status_code == 409 and gh.calls == []
+
+
+def test_실행_화면은_지난_실행_전체를_훑지_않는다(tmp_path, home, monkeypatch):
+    """11/11: run_view 는 «다른 실행의 확인 대기» 줄을 받자마자 버린다. 그 줄을 만들려고 지난 실행 전체를 훑으면
+    «내가 할 일» 세기가 실행마다 되풀이돼 요약 읽기가 3초 걸렸다."""
+    from agent_host.jobs import reading
+
+    def boom(*_a, **_k):
+        raise AssertionError("지난 실행 전체를 훑었다")
+
+    _client(tmp_path)
+    monkeypatch.setattr(reading, "_waiting_elsewhere", boom)
+    shown = view.run_view(home, "r2")
+    assert [i["number"] for i in shown["issues"]] == [7, 8, 9]

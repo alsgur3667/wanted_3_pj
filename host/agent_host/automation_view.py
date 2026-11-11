@@ -88,7 +88,7 @@ def _parse(at: object) -> datetime | None:
 
 def run_view(home: Path, run_id: str) -> dict | None:
     """실행 상세. 그 실행이 맡은 이슈만 두고, 합친 이슈는 «끝남»으로 옮긴다."""
-    detail = reading.run_detail(home, run_id)
+    detail = reading.run_detail(home, run_id, elsewhere=False)     # 지난 실행의 확인 대기는 아래에서 버리므로 훑지 않는다
     run = read_run(home, run_id)
     if detail is None or run is None:
         return None

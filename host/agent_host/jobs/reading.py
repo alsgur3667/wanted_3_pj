@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 from pathlib import Path
@@ -143,7 +144,34 @@ def _guess_current(progress: list[dict]) -> dict | None:
     return {"step": nxt, "started_at": last.get("at"), "guessed": True} if nxt else None
 
 
+# 끝난 작업 요약을 기록 파일의 (수정 시각, 크기)로 기억한다. 요약 읽기가 지난 작업 1,620개를 매번 다시 읽어
+# 3초 걸렸다(11/11 사무실이 늦게 뜸). 도는 작업은 «지금» 글이 다른 파일에서 오므로 기억하지 않는다
+_SUMMARY_CACHE: dict[str, tuple[tuple, dict]] = {}
+_SUMMARY_CACHE_LIMIT = 8192
+
+
+def _stamp(path: Path) -> tuple[int, int] | None:
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return (st.st_mtime_ns, st.st_size)
+
+
 def _job_summary(folder: Path) -> dict:
+    stamp = (_stamp(folder / "progress.jsonl"), _stamp(folder / "spans.jsonl"))
+    hit = _SUMMARY_CACHE.get(str(folder))
+    if hit is not None and hit[0] == stamp:
+        return copy.deepcopy(hit[1])
+    row = _job_summary_fresh(folder)
+    if row["current"] is None:
+        if len(_SUMMARY_CACHE) >= _SUMMARY_CACHE_LIMIT:
+            _SUMMARY_CACHE.clear()
+        _SUMMARY_CACHE[str(folder)] = (stamp, copy.deepcopy(row))
+    return row
+
+
+def _job_summary_fresh(folder: Path) -> dict:
     progress = _rows(folder / "progress.jsonl")
     current = _current(_rows(folder / "spans.jsonl"))
     guessed = None if current else _guess_current(progress)
@@ -271,7 +299,8 @@ def _waiting_elsewhere(home: Path, run_id: str, have: set[str]) -> list[dict]:
     return found
 
 
-def run_detail(home: Path, run_id: str) -> dict | None:
+def run_detail(home: Path, run_id: str, elsewhere: bool = True) -> dict | None:
+    """[elsewhere] 가 거짓이면 지난 실행의 확인 대기를 훑지 않는다(그 줄을 버리는 쪽이 부를 때, 11/11 요약 3초)."""
     run = _read_run(home, run_id)
     if run is None:
         return None
@@ -301,7 +330,8 @@ def run_detail(home: Path, run_id: str) -> dict | None:
                            "status": None if reason is None else "skipped", "state": "queued" if reason is None else "skipped", "current": None, "now": "", "done_steps": [],
                            "attempts": 0, "started_at": None, "ended_at": None, **({} if reason is None else {"reason": reason})})
     issues.sort(key=lambda i: i["number"])
-    issues += _waiting_elsewhere(home, run_id, {i["job"] for i in issues if i["job"]})
+    if elsewhere:
+        issues += _waiting_elsewhere(home, run_id, {i["job"] for i in issues if i["job"]})
     keep = ("id", "repo", "status", "started_at", "ended_at", "heartbeat", "models", "start_commit", "runner_commit")
     shown = None
     if integration:

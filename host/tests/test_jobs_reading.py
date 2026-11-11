@@ -454,3 +454,43 @@ def test_모델_호출이_없는_단계도_지금_단계로_보인다(tmp_path, 
 def test_보고까지_끝난_작업은_지금_단계가_없다(tmp_path):
     _submit(tmp_path, "j")
     assert reading.job_detail(tmp_path, "j")["current"] is None
+
+
+# ---------- 끝난 작업 요약 기억(11/11: 요약 읽기가 지난 작업 1,620개를 매번 다시 읽어 3초 걸렸다) ----------
+
+def _count_rows(monkeypatch):
+    seen = []
+    real = reading._rows
+
+    def counting(path):
+        seen.append(path.name)
+        return real(path)
+
+    monkeypatch.setattr(reading, "_rows", counting)
+    return seen
+
+
+def test_끝난_작업_요약은_기록이_그대로면_다시_읽지_않는다(tmp_path, monkeypatch):
+    _submit(tmp_path, "job-2")
+    first = reading._job_summary(tmp_path / "job-2")
+    seen = _count_rows(monkeypatch)
+    again = reading._job_summary(tmp_path / "job-2")
+    assert again == first
+    assert seen == [], "기록이 그대로인데 파일을 다시 읽었다"
+
+
+def test_끝난_작업도_기록이_바뀌면_다시_읽는다(tmp_path):
+    _submit(tmp_path, "job-3", status="gave_up")
+    assert reading._job_summary(tmp_path / "job-3")["state"] == "waiting"
+    with (tmp_path / "job-3" / "progress.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"at": "2026-11-06T12:00:00", "step": "decision", "attempt": 1, "ok": None, "note": "approve"}) + "\n")
+    assert reading._job_summary(tmp_path / "job-3")["state"] != "waiting", "사람이 결정한 뒤에도 확인 대기로 남았다"
+
+
+def test_도는_작업은_매번_새로_읽는다(tmp_path, monkeypatch):
+    _lines(tmp_path / "job-5" / "progress.jsonl", [{"at": "2026-11-06T10:00:00", "step": "design", "attempt": 0, "ok": True, "note": ""}])
+    _lines(tmp_path / "job-5" / "spans.jsonl", [_span("implement", "start")])
+    assert reading._job_summary(tmp_path / "job-5")["current"] is not None
+    seen = _count_rows(monkeypatch)
+    reading._job_summary(tmp_path / "job-5")
+    assert "progress.jsonl" in seen
