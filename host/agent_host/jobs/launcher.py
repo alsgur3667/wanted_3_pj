@@ -128,7 +128,10 @@ def runner_snapshot(host_dir: Path, base: Path) -> tuple[Path, str]:
 
 
 def spawn_detached(cmd: list[str], cwd: str | Path, env: dict, log: str | Path) -> int:
-    flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW if sys.platform == "win32" else 0
+    # DETACHED_PROCESS 를 쓰지 않는다. 그것이 있으면 CREATE_NO_WINDOW 가 무시되고, venv python.exe 가 띄우는 진짜 파이썬과
+    # 손자 명령마다 Windows 가 새 콘솔 창을 연다(11/11 사용자 확인, 실험 3회). 숨긴 콘솔 하나를 따로 주면 창이 뜨지 않는다.
+    # 부모(중간 프로세스)는 바로 끝나므로 호스트 · 앱을 꺼도 실행기는 계속된다.
+    flags = CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW if sys.platform == "win32" else 0
     return _popen(cmd, cwd=str(cwd), env=dict(env), log=str(log), creationflags=flags).pid
 
 

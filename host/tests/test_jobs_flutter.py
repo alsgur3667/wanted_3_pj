@@ -165,3 +165,28 @@ def test_acceptance_leftover_removed_after_timeout(tmp_path, monkeypatch):
     monkeypatch.setattr("agent_host.jobs.steps.run_cmd", killed)
     assert steps._run_acceptance("def test_x():\n    pass\n", folder) is None
     assert list((folder / "app" / "test").iterdir()) == []
+
+
+def _accept_calls(source, tmp_path, monkeypatch):
+    """도우미 원본(저장소에 써 넣는 글)을 실행해 flutter 를 부를 때의 creationflags 를 모은다."""
+    import subprocess
+    import types
+    mod = types.ModuleType("flutter_accept")
+    exec(source, mod.__dict__)
+    seen = []
+
+    def fake(args, **kw):
+        seen.append(kw.get("creationflags", 0))
+        return subprocess.CompletedProcess(args, 0, "", "")
+    monkeypatch.setattr(subprocess, "run", fake)
+    mod.flutter_accept("void main() {}", str(tmp_path), flutter=["flutter"])
+    return seen
+
+
+def test_플러터_인수_시험은_콘솔_창을_띄우지_않는다(tmp_path, monkeypatch):
+    """11/11: 대기열 실행기 안에서 창 숨김 없이 부르면 명령마다 콘솔 창이 뜬다."""
+    import subprocess
+    from agent_host.jobs.flutter_tests import HELPER_SOURCE
+    no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    seen = _accept_calls(HELPER_SOURCE, tmp_path, monkeypatch)
+    assert len(seen) == 2 and all(f & no_window == no_window for f in seen)

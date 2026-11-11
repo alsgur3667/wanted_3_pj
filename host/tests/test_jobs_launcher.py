@@ -72,7 +72,10 @@ def test_launch_detached_flags_and_records_pid(src, tmp_path, monkeypatch):
     assert pid == 4242
     assert seen["cmd"][-3:] == ["agent_host.jobs", "direction", d.id][-3:] and seen["cmd"][1:3] == ["-m", "agent_host.jobs"]
     if sys.platform == "win32":
-        assert seen["creationflags"] & launcher.DETACHED_PROCESS and seen["creationflags"] & launcher.CREATE_NEW_PROCESS_GROUP
+        # 11/11: DETACHED_PROCESS 는 CREATE_NO_WINDOW 를 무시하게 만든다. venv python 이 띄운 진짜 파이썬에 새 콘솔 창이 열렸다(사용자 확인 · 실험 3회).
+        # 숨긴 콘솔 하나를 따로 주고(CREATE_NO_WINDOW), 새 프로세스 묶음으로 띄운다
+        assert seen["creationflags"] & launcher.CREATE_NO_WINDOW and seen["creationflags"] & launcher.CREATE_NEW_PROCESS_GROUP
+        assert not seen["creationflags"] & launcher.DETACHED_PROCESS
     info = launcher.read_launch(d)
     assert info["pid"] == 4242 and info["runner_commit"] == git(src, "rev-parse", "HEAD")
     assert seen["env"]["AGENT_JOBS_DIR"] == str(tmp_path / "jobs")

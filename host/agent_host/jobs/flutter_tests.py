@@ -133,6 +133,9 @@ class FlutterResult:
         return f"FlutterResult(total={self.total}, failed={self.failed!r})"
 
 
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)     # 대기열 실행기 안에서 명령마다 콘솔 창이 뜨지 않게 한다(11/11)
+
+
 def flutter_accept(dart_code, package_dir, flutter=None, timeout=900):
     flutter = flutter or [shutil.which("flutter") or "flutter"]
     test_dir = os.path.join(package_dir, "test")
@@ -142,8 +145,9 @@ def flutter_accept(dart_code, package_dir, flutter=None, timeout=900):
         f.write(dart_code)
     try:
         if not os.path.isdir(os.path.join(package_dir, ".dart_tool")):
-            subprocess.run([*flutter, "pub", "get"], cwd=package_dir, capture_output=True, timeout=timeout)
-        done = subprocess.run([*flutter, "test", path, "--reporter", "json"], cwd=package_dir, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+            subprocess.run([*flutter, "pub", "get"], cwd=package_dir, capture_output=True, timeout=timeout, creationflags=NO_WINDOW)
+        done = subprocess.run([*flutter, "test", path, "--reporter", "json"], cwd=package_dir, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=timeout, creationflags=NO_WINDOW)
     finally:
         try:
             os.remove(path)
