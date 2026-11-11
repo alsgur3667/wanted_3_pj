@@ -1,0 +1,347 @@
+// 원본 office.js(MIT, Copyright (c) 2026 cheoyu)를 참조해 새로 짰다. 라이선스 전문: assets/licenses/office_js_LICENSE.txt
+import 'dart:math' as math;
+import 'dart:ui';
+
+import '../../state/office_model.dart';
+import '../../state/seat_assignment.dart';
+import 'character_painter.dart' show phaseOf;
+import 'office_plan.dart';
+import 'office_walk_map.dart';
+
+/// 사무실 연출 상태(11/11). 누가 일하고 쉬는지는 [OfficeSnapshot] · [SeatAssignment] 가 실제 기록에서 정하고,
+/// 이 상태는 사람이 어디에 있고 무엇을 하는지만 정한다. 화면과 떨어져 있어 시험에서 시각을 직접 넘길 수 있다.
+/// 규칙은 원본 office.js:476-597(update · newPerson · goTo · wander)과 1515-1533(step)을 옮겼다.
+enum ActorMode { work, wander, leave }
+
+enum ActorPose { sit, stand, walk }
+
+/// 그림이 그릴 사람 하나. [at] 은 바닥 칸 좌표(장면 좌표가 아님).
+class ActorView {
+  final String key;
+  final Offset at;
+  final ActorPose pose;
+
+  /// 하는 일(쉬는 곳의 놀이: 'couch' · 'coffee' · 'nap' …). 일하는 사람 · 걷는 사람은 null.
+  final String? act;
+
+  /// 'front' · 'back' · 'side'.
+  final String face;
+  final int appearance;
+  final SeatStatus status;
+  final double phase;
+  final Seat seat;
+  final OfficeRole role;
+
+  /// 앉은 책상 번호(일하는 중이면).
+  final int? desk;
+
+  /// 서 있는 자리 번호(일하는 중이면).
+  final int? stand;
+
+  /// 앉는 높이(0 이면 선다).
+  final double sit;
+  const ActorView({
+    required this.key,
+    required this.at,
+    required this.pose,
+    required this.face,
+    required this.appearance,
+    required this.status,
+    required this.phase,
+    required this.seat,
+    required this.role,
+    this.act,
+    this.desk,
+    this.stand,
+    this.sit = 0,
+  });
+}
+
+class _Person {
+  _Person(this.key, this.pos, this.rng);
+  final String key;
+  Offset pos;
+  final math.Random rng;
+  List<Offset> path = [];
+  ActorMode mode = ActorMode.work;
+  late Seat seat;
+  OfficeRole role = OfficeRole.worker;
+  int? desk;
+  int? stand;
+  int? poi;
+  int? napDesk;
+  double until = 0;
+  double stay = 0;
+  bool arrivedAtPoi = false;
+  bool placeOnArrive = false;
+  String walkFace = 'front';
+}
+
+class OfficeStage {
+  OfficeStage(this.scene, {int seed = 0})
+      : _map = OfficeWalkMap.fromScene(scene),
+        _seed = seed;
+
+  /// 걷는 속도(칸/초, office.js:15).
+  static const speed = 2.1;
+
+  final OfficeScene scene;
+  final OfficeWalkMap _map;
+  final int _seed;
+  final _people = <String, _Person>{};
+  final _poiTaken = <int, String>{};
+  final _napTaken = <int, String>{};
+  Set<int> _workingDesks = {};
+  bool _first = true;
+  int _offDuty = 0;
+
+  int get offDuty => _offDuty;
+
+  /// 명단이 바뀔 때 부른다. 새 사람은 문에서, 빠진 사람은 문으로 걷는다. 첫 명단은 제자리에 둔다.
+  void update(OfficeSnapshot snap, SeatAssignment seats, double now) {
+    _offDuty = snap.offDuty + seats.overflow.length;
+    _workingDesks = seats.byDesk.keys.toSet();
+    final shown = <String>{};
+    for (final e in seats.byDesk.entries) {
+      final role = seats.roleByDesk[e.key] ?? scene.desks[e.key].role;
+      _work(e.value, role, desk: e.key, target: scene.desks[e.key].seat);
+      shown.add(e.value.sessionKey);
+    }
+    for (final e in seats.standing.entries) {
+      _work(e.value.seat, e.value.role, stand: e.key, target: scene.standSpots[e.key]);
+      shown.add(e.value.seat.sessionKey);
+    }
+    for (final i in snap.idle) {
+      final key = i.seat.sessionKey;
+      if (shown.contains(key)) continue;
+      shown.add(key);
+      final p = _person(key);
+      p.seat = i.seat;
+      p.role = i.role;
+      if (p.mode != ActorMode.wander) {
+        _release(p);
+        p.mode = ActorMode.wander;
+        p.desk = null;
+        p.stand = null;
+        p.until = 0;
+      }
+      // 이 사람이 낮잠 자던 책상에 누가 일하러 앉았다
+      if (p.napDesk != null && _workingDesks.contains(p.napDesk)) {
+        _release(p);
+        p.path = [];
+      }
+    }
+    for (final p in _people.values) {
+      if (!shown.contains(p.key) && p.mode != ActorMode.leave) {
+        _release(p);
+        p.mode = ActorMode.leave;
+        p.desk = null;
+        p.stand = null;
+        _goTo(p, scene.door);
+      }
+    }
+    _first = false;
+  }
+
+  void _work(Seat seat, OfficeRole role, {int? desk, int? stand, required Offset target}) {
+    final p = _person(seat.sessionKey);
+    p.seat = seat;
+    p.role = role;
+    _release(p);
+    if (p.mode != ActorMode.work || p.desk != desk || p.stand != stand) {
+      p.mode = ActorMode.work;
+      p.desk = desk;
+      p.stand = stand;
+      _goTo(p, target);
+    }
+  }
+
+  _Person _person(String key) => _people.putIfAbsent(key, () {
+        final p = _Person(key, scene.door, math.Random(_hash(key) ^ _seed));
+        p.placeOnArrive = _first;
+        p.mode = ActorMode.leave; // 처음 정해질 때 work · wander 로 바뀐다
+        return p;
+      });
+
+  void _release(_Person p) {
+    if (p.poi != null) _poiTaken.remove(p.poi);
+    if (p.napDesk != null) _napTaken.remove(p.napDesk);
+    p.poi = null;
+    p.napDesk = null;
+    p.arrivedAtPoi = false;
+  }
+
+  void _goTo(_Person p, Offset target) {
+    if (p.placeOnArrive) {
+      p.pos = target;
+      p.path = [];
+      p.placeOnArrive = false;
+      return;
+    }
+    final cells = _map.findPath(cellOf(p.pos), cellOf(target));
+    if (cells == null) {
+      p.pos = target; // 방 밖처럼 길이 없으면 옮겨 둔다
+      p.path = [];
+      return;
+    }
+    p.path = [for (final c in cells.skip(1)) c.center];
+    if (p.path.isEmpty) {
+      p.path = [target];
+    } else {
+      p.path[p.path.length - 1] = target;
+    }
+  }
+
+  /// 쉬는 곳 고르는 무게(office.js:579-584). 짝 놀이는 상대가 있으면 7, 없으면 1.2. 소파 · 빈백은 1.4.
+  double weightOf(int poi, {required bool partnerThere}) {
+    final q = scene.pois[poi];
+    if (q.act == 'couch' || q.act == 'beanbag' || q.sleepy) return 1.4;
+    if (q.pair != null) return partnerThere ? 7 : 1.2;
+    return 1;
+  }
+
+  void _wander(_Person p, double now) {
+    if (p.path.isNotEmpty) return;
+    if (p.poi != null || p.napDesk != null) {
+      if (!p.arrivedAtPoi || now < p.until) return;
+    }
+    _release(p);
+    final options = <(int?, int?, double)>[]; // (쉬는 곳, 낮잠 책상, 무게)
+    for (var i = 0; i < scene.pois.length; i++) {
+      if (_poiTaken.containsKey(i)) continue;
+      final q = scene.pois[i];
+      final partner = q.pair != null &&
+          [for (var k = 0; k < scene.pois.length; k++) k].any((k) => k != i && scene.pois[k].pair == q.pair && _poiTaken.containsKey(k));
+      options.add((i, null, weightOf(i, partnerThere: partner)));
+    }
+    for (var d = 0; d < scene.desks.length; d++) {
+      if (_workingDesks.contains(d) || _napTaken.containsKey(d)) continue;
+      options.add((null, d, 0.25));
+    }
+    if (options.isEmpty) return;
+    var r = p.rng.nextDouble() * options.fold<double>(0, (a, o) => a + o.$3);
+    var choice = options.first;
+    for (final o in options) {
+      r -= o.$3;
+      if (r <= 0) {
+        choice = o;
+        break;
+      }
+    }
+    double rand(double a, double b) => a + p.rng.nextDouble() * (b - a);
+    final Offset target;
+    if (choice.$2 != null) {
+      p.napDesk = choice.$2;
+      _napTaken[choice.$2!] = p.key;
+      p.stay = rand(25, 60);
+      target = scene.desks[choice.$2!].seat;
+    } else {
+      p.poi = choice.$1;
+      _poiTaken[choice.$1!] = p.key;
+      final q = scene.pois[choice.$1!];
+      p.stay = q.act == 'pingpong' ? rand(15, 30) : rand(8, 20);
+      target = q.at;
+    }
+    p.until = double.infinity; // 도착하면 정한다
+    p.arrivedAtPoi = false;
+    _goTo(p, target);
+  }
+
+  /// 시계가 [dt] 초 갈 때마다 부른다.
+  void step(double dt, double now) {
+    final gone = <String>[];
+    for (final p in _people.values) {
+      if (p.path.isNotEmpty) {
+        var left = speed * dt;
+        while (left > 0 && p.path.isNotEmpty) {
+          final to = p.path.first;
+          final d = to - p.pos;
+          final dist = d.distance;
+          if (dist > 1e-9) p.walkFace = (d.dx + d.dy) >= 0 ? 'front' : 'back';
+          if (dist <= left) {
+            p.pos = to;
+            p.path.removeAt(0);
+            left -= dist;
+          } else {
+            p.pos += d / dist * left;
+            left = 0;
+          }
+        }
+        if (p.path.isEmpty) {
+          if (p.mode == ActorMode.leave) {
+            gone.add(p.key);
+          } else if (p.mode == ActorMode.wander && (p.poi != null || p.napDesk != null)) {
+            p.arrivedAtPoi = true;
+            p.until = now + p.stay;
+          }
+        }
+        continue;
+      }
+      if (p.mode == ActorMode.leave) {
+        gone.add(p.key);
+      } else if (p.mode == ActorMode.wander) {
+        _wander(p, now);
+      }
+    }
+    for (final k in gone) {
+      final p = _people.remove(k);
+      if (p != null) _release(p);
+    }
+  }
+
+  List<ActorView> get actors => [for (final p in _people.values) _view(p)];
+
+  ActorView _view(_Person p) {
+    var pose = ActorPose.stand;
+    String? act;
+    var face = p.walkFace;
+    var sit = 0.0;
+    if (p.path.isNotEmpty) {
+      pose = ActorPose.walk;
+    } else if (p.mode == ActorMode.work) {
+      if (p.desk != null) {
+        pose = ActorPose.sit;
+        face = scene.desks[p.desk!].side == 'n' ? 'front' : 'back';
+        sit = 0.34;
+      } else {
+        face = 'front';
+      }
+    } else if (p.mode == ActorMode.wander && p.arrivedAtPoi) {
+      if (p.napDesk != null) {
+        pose = ActorPose.sit;
+        act = 'nap';
+        sit = 0.34;
+        face = scene.desks[p.napDesk!].side == 'n' ? 'front' : 'back';
+      } else if (p.poi != null) {
+        final q = scene.pois[p.poi!];
+        act = q.act;
+        sit = q.sit;
+        pose = q.sit > 0 ? ActorPose.sit : ActorPose.stand;
+        face = q.face == 'side' ? 'front' : q.face;
+      }
+    }
+    return ActorView(
+      key: p.key,
+      at: p.pos,
+      pose: pose,
+      act: act,
+      face: face,
+      appearance: appearanceOf(p.key),
+      status: p.mode == ActorMode.wander || p.mode == ActorMode.leave ? SeatStatus.idle : p.seat.status,
+      phase: phaseOf(p.key),
+      seat: p.seat,
+      role: p.role,
+      desk: p.mode == ActorMode.work ? p.desk : null,
+      stand: p.mode == ActorMode.work ? p.stand : null,
+      sit: sit,
+    );
+  }
+}
+
+int _hash(String s) {
+  var h = 0x811c9dc5;
+  for (final u in s.codeUnits) {
+    h = ((h ^ u) * 0x01000193) & 0xffffffff;
+  }
+  return h;
+}
