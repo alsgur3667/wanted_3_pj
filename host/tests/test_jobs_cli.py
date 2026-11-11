@@ -401,8 +401,8 @@ def test_이미_열린_PR이_있으면_다시_열지_않는다(tmp_path, monkeyp
     assert not any("create" in a for a in calls)
 
 
-def test_night_refuses_open_direction_integration(auto, capsys):
+def test_방향이_통합을_열어_둬도_밤_실행은_자기_브랜치로_돈다(auto, capsys):
     from agent_host.jobs.integration import open_integration
     open_integration(auto["repo"], auto["home"], "o/r", "r0", branch="auto/dir-x", owner="dir-x")
-    assert auto["cli"].main(auto["args"]) == 2
-    assert "방향" in capsys.readouterr().out
+    assert auto["cli"].main(auto["args"]) == 0
+    assert auto["prs"] and auto["prs"][0][0] != "auto/dir-x"

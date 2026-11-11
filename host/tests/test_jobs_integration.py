@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from agent_host.jobs.integration import IntegrationDiverged, RunLocked, finish_integration, open_integration, run_lock
+from agent_host.jobs.integration import IntegrationDiverged, RunLocked, finish_integration, open_integration, run_lock, state_path
 from agent_host.jobs.steps import Junit
 
 SLUG = "me/repo"
@@ -654,18 +654,32 @@ def test_finish_without_pr_keeps_open(world):
     assert again.branch == "auto/r1" and len(again.merged) == 2
 
 
-def test_open_integration_refuses_other_owner(world):
-    from agent_host.jobs.integration import IntegrationOwned
-    open_integration(world["repo"], world["home"], SLUG, "r1", branch="auto/dir-a", owner="a")
-    with pytest.raises(IntegrationOwned):
-        open_integration(world["repo"], world["home"], SLUG, "r2", owner="b")
-    with pytest.raises(IntegrationOwned):
-        open_integration(world["repo"], world["home"], SLUG, "r3")
-    assert open_integration(world["repo"], world["home"], SLUG, "r4", owner="a").branch == "auto/dir-a"
+def test_다른_주인의_열린_통합이_있어도_새_주인은_자기_브랜치를_연다(world):
+    a = open_integration(world["repo"], world["home"], SLUG, "r1", branch="auto/dir-a", owner="dir-a")
+    b = open_integration(world["repo"], world["home"], SLUG, "r2", owner="q-b")
+    night = open_integration(world["repo"], world["home"], SLUG, "r3")
+    assert len({a.branch, b.branch, night.branch}) == 3
+    assert state_path(world["home"], SLUG, "dir-a").exists() and state_path(world["home"], SLUG, "q-b").exists() and state_path(world["home"], SLUG).exists()
 
 
-def test_direction_refuses_open_night_integration(world):
-    from agent_host.jobs.integration import IntegrationOwned
-    open_integration(world["repo"], world["home"], SLUG, "night1")
-    with pytest.raises(IntegrationOwned):
-        open_integration(world["repo"], world["home"], SLUG, "r2", owner="a")
+def test_같은_주인이_다시_열면_자기_브랜치를_잇는다(world):
+    a = open_integration(world["repo"], world["home"], SLUG, "r1", owner="q-b")
+    open_integration(world["repo"], world["home"], SLUG, "r2", owner="dir-a")
+    again = open_integration(world["repo"], world["home"], SLUG, "r9", owner="q-b")
+    assert again.branch == a.branch == "auto/r1"
+
+
+def test_주인_있는_통합은_자기_파일에_저장한다(world):
+    a = open_integration(world["repo"], world["home"], SLUG, "r1", owner="q-b")
+    a.mark_closed()
+    assert json.loads(state_path(world["home"], SLUG, "q-b").read_text(encoding="utf-8"))["state"] == "empty"
+    assert not state_path(world["home"], SLUG).exists()
+
+
+def test_예전_공용_파일의_방향_상태를_자기_파일로_옮긴다(world):
+    open_integration(world["repo"], world["home"], SLUG, "r1", branch="auto/dir-x")
+    old = json.loads(state_path(world["home"], SLUG).read_text(encoding="utf-8"))
+    old["direction"] = "x"     # 11/10 까지의 형식: 방향 상태도 공용 파일에 있었다
+    state_path(world["home"], SLUG).write_text(json.dumps(old), encoding="utf-8")
+    got = open_integration(world["repo"], world["home"], SLUG, "r2", owner="x")
+    assert got.branch == "auto/dir-x" and not state_path(world["home"], SLUG).exists() and state_path(world["home"], SLUG, "x").exists()

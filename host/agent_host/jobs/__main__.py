@@ -29,7 +29,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 
 from agent_host.jobs.cli_worker import CliWorker, LimitReached
 from agent_host.jobs.graph import build_graph, decide, job_status, resume_job, run_job
-from agent_host.jobs.integration import Integration, IntegrationDiverged, IntegrationOwned, RunLocked, finish_integration, open_integration, run_lock, state_path as integration_state_path
+from agent_host.jobs.integration import Integration, IntegrationDiverged, RunLocked, finish_integration, open_integration, run_lock, state_path as integration_state_path
 from agent_host.jobs.proc import run_cmd
 from agent_host.jobs.progress import ProgressLog
 from agent_host.jobs.queue import NIGHT_LIMIT, GhCli, parse_after, run_night
@@ -237,12 +237,6 @@ def night(a, models: Models) -> int:
     if slug is None or slug.lower() != a.github.lower():
         print(f"--repo 의 원격({slug})과 --github({a.github})이 다르다. 다른 저장소의 이슈를 이 폴더에서 처리하지 않는다")
         return 2
-    held = integration_state_path(home, slug)
-    if held.exists():
-        seen = json.loads(held.read_text(encoding="utf-8"))
-        if seen.get("state") == "open" and seen.get("direction"):     # 사람을 기다리는 방향의 브랜치에 다른 실행이 합치지 않게 한다(11/08)
-            print(f"방향 {seen['direction']} 이 이 저장소의 통합 브랜치({seen.get('branch')})를 쓰는 중이다. 방향이 끝난 뒤 실행한다")
-            return 2
     try:
         with run_lock(home, slug):
             return _night_locked(a, models, gh, home, slug, after)
@@ -487,10 +481,6 @@ def run_direction_chunk(d: Direction, home: Path, gh, me: str, models: Models, c
     d.save()
     try:
         integration = open_integration(repo, home, slug, run.id, start=start.start_commit, branch=start.branch, owner=d.id)
-    except IntegrationOwned as e:     # 다른 실행이 끝날 때까지 기다린다. 실행기 반복이 queued 로 다시 잇는다
-        run.finish("stopped")
-        d.notice(f"덩어리 {chunk}: {e}. 그 실행이 끝나면 이어 간다")
-        raise
     except IntegrationDiverged as e:
         run.finish("stopped")
         return ChunkResult([], [], [], [], "", "", None, "", None, f"통합 브랜치가 기록과 다르다: {str(e)[:200]}")

@@ -32,10 +32,6 @@ class RunLocked(RuntimeError):
     """같은 저장소에 살아 있는 실행이 있다."""
 
 
-class IntegrationOwned(RunLocked):
-    """열린 통합 브랜치를 다른 방향이나 밤 실행이 쓰는 중이다. 섞이지 않게 기다린다(11/08 검토)."""
-
-
 class IntegrationDiverged(RuntimeError):
     """통합 브랜치의 원격 끝이 기록과 다르다. 사람이 고쳤을 수 있으므로 덮어쓰지 않고 멈춘다."""
 
@@ -182,7 +178,7 @@ class Integration:
         self.remove_folder()
 
     def _save(self) -> None:
-        save_state(self.home, self.slug, self.data)
+        save_state(self.home, self.slug, self.data)     # 주인은 data["owner"] 로 고른다
 
     def git(self, *args: str, cwd: Path | None = None) -> CmdResult:
         return _git(self.repo if cwd is None else cwd, *args)
@@ -448,12 +444,13 @@ def _git(cwd: Path, *args: str) -> CmdResult:
     return run_cmd(["git", *args], cwd=cwd, timeout=GIT_TIMEOUT, env=git_env())
 
 
-def state_path(home: Path, slug: str) -> Path:
-    return Path(home) / STATE_FOLDER / f"{_name(slug)}.json"
+def state_path(home: Path, slug: str, owner: str | None = None) -> Path:
+    """묶음 주인마다 파일 하나다(11/11 대기열 설계). 주인이 없으면 터미널 밤 실행의 공용 파일이다."""
+    return Path(home) / STATE_FOLDER / (f"{_name(slug)}--{owner}.json" if owner else f"{_name(slug)}.json")
 
 
 def save_state(home: Path, slug: str, data: dict) -> None:
-    path = state_path(home, slug)
+    path = state_path(home, slug, data.get("owner"))
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_name(f"{path.name}.{secrets.token_hex(4)}.tmp")
     temp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
@@ -472,22 +469,34 @@ def _resume(repo: Path, home: Path, slug: str, run_id: str, data: dict) -> Integ
     return Integration(repo, home, slug, run_id, data)
 
 
+def _adopt_shared(home: Path, slug: str, owner: str) -> None:
+    """11/10 까지는 방향도 공용 파일에 상태를 두었다. 그 방향이 열어 둔 상태면 자기 파일로 옮긴다."""
+    shared = state_path(home, slug)
+    try:
+        data = json.loads(shared.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if data.get("state") == "open" and data.get("direction") == owner:
+        save_state(home, slug, {**data, "owner": owner})
+        shared.unlink(missing_ok=True)
+
+
 def open_integration(repo: Path, home: Path, slug: str, run_id: str, start: str | None = None, branch: str | None = None, owner: str | None = None) -> Integration:
     """이어 갈 브랜치가 있으면 잇고, 없으면 지금 main(또는 start 커밋)을 기준으로 정한다. 원격에는 첫 합치기 때 올린다.
     start · branch 는 방향의 덩어리가 앞 덩어리 끝에서 이어 가거나 방향 브랜치를 쓸 때 준다(11/08)."""
     repo, home = Path(repo), Path(home)
-    path = state_path(home, slug)
+    path = state_path(home, slug, owner)
+    if owner and not path.exists():
+        _adopt_shared(home, slug, owner)
     if path.exists():
         data = json.loads(path.read_text(encoding="utf-8"))
         if data.get("state") == "open":
-            if data.get("direction") != owner:
-                who = f"방향 {data['direction']}" if data.get("direction") else "끝나지 않은 밤 실행"
-                raise IntegrationOwned(f"이 저장소의 통합 브랜치 {data.get('branch')} 를 {who} 이 쓰는 중이다")
+            data["owner"] = owner
             return _resume(repo, home, slug, run_id, data)
     fetched = _git(repo, "fetch", "-q", "origin", "main")
     if fetched.rc != 0:
         raise RuntimeError(f"원격 main 을 가져오지 못했다: {fetched.err[:300]}")
     base = start or _git(repo, "rev-parse", "origin/main").out.strip()
-    data = {"state": "open", "branch": branch or f"auto/{run_id}", "base": base, "tip": base, "baseline_failed": [], "baseline_done": False, "merged": [], "jobs": [], "pending": None, "pr": None, "direction": owner}
+    data = {"state": "open", "branch": branch or f"auto/{run_id}", "base": base, "tip": base, "baseline_failed": [], "baseline_done": False, "merged": [], "jobs": [], "pending": None, "pr": None, "direction": owner, "owner": owner}
     save_state(home, slug, data)
     return Integration(repo, home, slug, run_id, data)
