@@ -117,6 +117,16 @@ class OfficeRoomPainter extends CustomPainter {
             status: standTags[e.key]?.status, phase: phaseOf(standKeys[e.key] ?? 's${e.key}')),
   ]);
 
+  /// 일하는 사람이 앉은 책상 자리(«x,y»). 모니터 코드 줄 · 뒤 불빛에 쓴다(11/11).
+  late final Set<String> _workingDesks = {
+    for (final e in occupants.entries)
+      if (e.key >= 0 && e.key < scene.desks.length && (tags[e.key]?.status ?? SeatStatus.working) == SeatStatus.working)
+        '${scene.desks[e.key].x},${scene.desks[e.key].y}',
+  };
+
+  /// 지금 일하는 사람 수(서버 불빛).
+  late final int _busy = occupants.length + standOccupants.length;
+
   /// 이름표마다 동작 박자(_tagEntries 와 같은 차례).
   late final List<double> _tagPhases = [
     for (final e in tags.entries)
@@ -292,7 +302,7 @@ class OfficeRoomPainter extends CustomPainter {
     _leftWall(canvas);
     for (final p in paintOrder) {
       if (p is OfficeProp) {
-        drawProp(canvas, p, palette);
+        drawProp(canvas, p, palette, t: t, busy: _busy, working: p.kind == 'deskPod' && _workingDesks.contains('${p.x},${p.y}'));
       } else if (p is SeatedCharacter) {
         drawSeatedCharacter(canvas, p.desk.seat, p.appearance, palette,
             side: p.desk.side, status: p.status, t: t, phase: p.phase);

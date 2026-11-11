@@ -11,7 +11,7 @@ const _paper = Color(0xFFE8E8E8), _paperL = Color(0xFFC8C8C8), _paperR = Color(0
 const _darkPlate = Color(0xFF3A3A3E);
 
 /// 서버 랙 · 복사기 · 화분을 그린다. 그릴 종류가 아니면 false.
-bool drawOfficeExtraProp(Canvas canvas, OfficeProp p, OfficePalette pal) {
+bool drawOfficeExtraProp(Canvas canvas, OfficeProp p, OfficePalette pal, {double t = 0}) {
   switch (p.kind) {
     case 'rack':
       _rack(canvas, p);
@@ -20,7 +20,7 @@ bool drawOfficeExtraProp(Canvas canvas, OfficeProp p, OfficePalette pal) {
       _printer(canvas, p, pal);
       return true;
     case 'plant':
-      _plant(canvas, p, pal);
+      _plant(canvas, p, pal, t);
       return true;
     case 'cat':
       _cat(canvas, p);
@@ -141,12 +141,14 @@ PlantShape plantShape(OfficeProp p) {
   return PlantShape(x, y, z, r, ph, leaves, faces, bounds!);
 }
 
-void _plant(Canvas c, OfficeProp p, OfficePalette pal) {
+/// [t] 가 0 보다 크면 잎이 천천히 흔들린다(office.js:801, sin(t/1.4 + x) * 0.05 칸).
+void _plant(Canvas c, OfficeProp p, OfficePalette pal, [double t = 0]) {
+  final sway = t > 0 ? Offset(math.sin(t / 1.4 + p.x) * 0.05 * tileW, 0) : Offset.zero;
   final s = plantShape(p);
   isoBox(c, s.x, s.y, s.z, s.r * 2, s.r * 2, s.potH,
       top: shade(pal.pot, 10), left: pal.pot, right: shade(pal.pot, -15));
   for (final l in s.leaves) {
-    _leaf(c, l.center, l.angle, l.w, l.h, l.light ? shade(pal.plant, 22) : pal.plant);
+    _leaf(c, l.center + sway, l.angle, l.w, l.h, l.light ? shade(pal.plant, 22) : pal.plant);
   }
 }
 
