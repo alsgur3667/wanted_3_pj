@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
 import '../../api/host_client.dart';
 import '../../state/automation_controller.dart';
@@ -9,6 +8,9 @@ import '../glass.dart';
 import '../theme.dart';
 import 'header.dart';
 import 'marks.dart';
+import 'report_markdown.dart';
+
+export 'report_markdown.dart' show splitSections;
 
 /// 끝난 뒤(시안 «끝난 뒤 · 승인하고 main 에 병합»): main 으로 보내기, 내가 볼 이슈, 합친 이슈.
 /// 병합은 사람이 고른 방식과 화면에서 본 PR 커밋으로만 한다. 호스트가 병합 직전 PR 을 다시 읽어 다르면 거절한다.
@@ -605,38 +607,7 @@ class _ReportViewState extends State<ReportView> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final sheet = MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
-      h1: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: c.text),
-      h2: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: c.text),
-      h3: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: c.text),
-      p: TextStyle(fontSize: 14, height: 1.6, color: c.text),
-      listBullet: TextStyle(fontSize: 13, color: c.text),
-      tableHead: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: softText(context)),
-      tableBody: TextStyle(fontSize: 13, color: c.text),
-      tableBorder: TableBorder(horizontalInside: BorderSide(color: c.border), bottom: BorderSide(color: c.border), top: BorderSide(color: c.border)),
-      tableCellsPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      code: TextStyle(fontFamily: mono, fontFamilyFallback: monoFallback, fontSize: 12.5, color: c.text, backgroundColor: c.sidebar),
-      a: TextStyle(color: linkColor(context), decoration: TextDecoration.underline),
-      h2Padding: const EdgeInsets.only(bottom: 4),
-      tableHeadAlign: TextAlign.left,
-    );
-    Widget markdown(String text) => MarkdownBody(
-          data: text,
-          styleSheet: sheet,
-          onTapLink: (text, href, title) {
-            if (href != null) unawaited(openGithub(href));
-          },
-        );
-    Widget section(String text) {
-      final parts = splitSections(text);
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (parts.head.trim().isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 4), child: markdown(parts.head)),
-        for (final s in parts.sections) ...[
-          const SizedBox(height: 13),
-          Panel(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13), child: markdown(s)),
-        ],
-      ]);
-    }
+    Widget section(String text) => ReportMarkdown(text);
     return Column(
       key: const Key('report-view'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -667,17 +638,4 @@ class _ReportViewState extends State<ReportView> {
       ],
     );
   }
-}
-
-/// 마크다운을 맨 앞 머리(첫 «## » 앞)와 «## » 절들로 나눈다. 코드 블록 안의 «## »는 나누지 않는다
-({String head, List<String> sections}) splitSections(String text) {
-  final head = StringBuffer();
-  final sections = <StringBuffer>[];
-  var fence = false;
-  for (final line in text.split('\n')) {
-    if (line.trimLeft().startsWith('```')) fence = !fence;
-    if (!fence && line.startsWith('## ')) sections.add(StringBuffer());
-    (sections.isEmpty ? head : sections.last).writeln(line);
-  }
-  return (head: head.toString(), sections: [for (final s in sections) s.toString()]);
 }

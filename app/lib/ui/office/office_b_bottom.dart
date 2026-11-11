@@ -1,4 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../automation/report_markdown.dart';
 
 import '../glass.dart';
 import '../../state/office_controller.dart';
@@ -117,8 +122,16 @@ class _OfficeOpsPanelState extends State<OfficeOpsPanel> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('일일 보고'),
-        content: SingleChildScrollView(child: SelectableText(text)),
+        // md 원문 대신 실행 보고서와 같은 모양으로 그린다. 폭은 창 안으로 제한해 긴 줄은 줄을 바꾼다(11/11)
+        content: SizedBox(
+          width: math.min(900, MediaQuery.sizeOf(ctx).width * 0.8),
+          child: SingleChildScrollView(child: SelectionArea(child: ReportMarkdown(text))),
+        ),
         actions: [
+          TextButton(
+            onPressed: () => Clipboard.setData(ClipboardData(text: text)),
+            child: const Text('원문 복사'),
+          ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
             child: const Text('닫기'),
