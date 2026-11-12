@@ -12,7 +12,7 @@ import 'package:agent_desktop/ui/theme.dart';
 
 import 'fake_picker.dart';
 
-const voyage = r'C:\Users\user\AppData\Local\AgentHost\test-repos\quiet-space-voyage';
+const voyage = r'C:\Users\me\AppData\Local\AgentHost\test-repos\quiet-space-voyage';
 const team = r'C:\work\wanted_3_pj';
 
 /// 저장소 목록 API 만 흉내 내는 호스트(11/12 저장소 · 파일 고르기)

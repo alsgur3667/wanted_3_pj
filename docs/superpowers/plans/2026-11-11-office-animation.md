@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-11-office-animation-design.md`
 
-**원본:** `C:\JunhoPark\97.Side_Projects\07.Agent_Office\web\src\vendor\office.js`(이하 `office.js`). 값 · 좌표는 이 파일에서 그대로 옮긴다.
+**원본:** `Agent Office 저장소의 web/src/vendor/office.js`(이하 `office.js`). 값 · 좌표는 이 파일에서 그대로 옮긴다.
 
 ## Global Constraints
 

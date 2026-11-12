@@ -22,7 +22,7 @@ Map<String, dynamic> agents() => {
             {'key': 'roots', 'label': '다룰 폴더', 'type': 'folders', 'required': true, 'default': null, 'choices': []},
             {'key': 'destinations', 'label': '보낼 수 있는 곳', 'type': 'folders', 'required': false, 'default': null, 'choices': []},
           ],
-          'values': {'roots': [r'C:\Users\user\Downloads'], 'destinations': null},
+          'values': {'roots': [r'C:\Users\me\Downloads'], 'destinations': null},
           'missing': [],
         }
       ],
@@ -57,16 +57,16 @@ Future<void> settle(WidgetTester tester) async {
 
 void main() {
   testWidgets('폴더 고르기로 더한 폴더는 전체 경로로 보이고 저장하면 보낸다', (tester) async {
-    final p = usePicker()..nextFolder = r'C:\Users\user\Pictures\정리할 사진';
+    final p = usePicker()..nextFolder = r'C:\Users\me\Pictures\정리할 사진';
     final saved = await open(tester);
     expect(find.byKey(const Key('folders-input-roots')), findsNothing, reason: '붙여 넣기 칸은 링크를 눌러야 보인다');
     await tester.tap(find.byKey(const Key('folders-pick-roots')));
     await settle(tester);
     expect(p.titles, ['다룰 폴더 고르기']);
-    expect(find.text(r'C:\Users\user\Pictures\정리할 사진'), findsOneWidget, reason: '설정의 폴더 줄은 상세 자리라 줄이지 않는다');
+    expect(find.text(r'C:\Users\me\Pictures\정리할 사진'), findsOneWidget, reason: '설정의 폴더 줄은 상세 자리라 줄이지 않는다');
     await tester.tap(find.text('저장'));
     await settle(tester);
-    expect((saved.single['values'] as Map)['roots'], [r'C:\Users\user\Downloads', r'C:\Users\user\Pictures\정리할 사진']);
+    expect((saved.single['values'] as Map)['roots'], [r'C:\Users\me\Downloads', r'C:\Users\me\Pictures\정리할 사진']);
   });
 
   testWidgets('경로 붙여 넣기 링크를 누르면 붙여 넣기 칸이 열린다', (tester) async {
