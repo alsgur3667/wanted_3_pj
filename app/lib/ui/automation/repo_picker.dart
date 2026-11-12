@@ -333,7 +333,8 @@ class _RepoListDialogState extends State<RepoListDialog> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
               Text('저장소 목록', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: c.text)),
               const SizedBox(height: 4),
-              Text('빼도 폴더와 GitHub 저장소는 지워지지 않아요. 최근에 쓴 10개까지 기억합니다.', style: TextStyle(fontSize: 12.5, color: c.muted)),
+              Text('«목록에서 빼기» 를 누르면 폴더도 지울지 물어봐요. GitHub 저장소는 지우지 않아요. 최근에 쓴 10개까지 기억합니다.',
+                  style: TextStyle(fontSize: 12.5, color: c.muted)),
               const SizedBox(height: 12),
               Flexible(
                 child: Container(
@@ -399,10 +400,129 @@ class _RepoListDialogState extends State<RepoListDialog> {
         ],
         OutlinedButton(
           key: Key('repo-forget-$path'),
-          onPressed: () => unawaited(_run(() => widget.ctrl.forgetRepo(path))),
+          // 11/12: 폴더도 지울지 묻는다. 남은 변경이 있으면 알리고 폴더 지우기는 막는다
+          onPressed: () => unawaited(RepoRemoveDialog.open(context, widget.ctrl, path: path, name: repoName(slug))),
           child: const Text('목록에서 빼기'),
         ),
       ]),
+    );
+  }
+}
+
+/// «목록에서 빼기» 확인 창(11/12). 먼저 호스트가 그 폴더의 git 상태를 본다.
+/// 깨끗하면 «목록에서만 빼기 · 폴더도 지우기(휴지통) · 닫기», 남은 변경이 있거나 지우지 않는 폴더면 «목록에서만 빼기 · 닫기» 만 둔다.
+class RepoRemoveDialog extends StatefulWidget {
+  const RepoRemoveDialog({super.key, required this.ctrl, required this.path, required this.name});
+
+  final AutomationController ctrl;
+  final String path;
+  final String name;
+
+  static Future<void> open(BuildContext context, AutomationController ctrl, {required String path, required String name}) => showDialog<void>(
+        context: context,
+        builder: (_) => Dialog(insetPadding: const EdgeInsets.all(16), child: RepoRemoveDialog(ctrl: ctrl, path: path, name: name)),
+      );
+
+  @override
+  State<RepoRemoveDialog> createState() => _RepoRemoveDialogState();
+}
+
+class _RepoRemoveDialogState extends State<RepoRemoveDialog> {
+  Map<String, dynamic>? _state;
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final got = await widget.ctrl.client.repoState(widget.path);
+      if (mounted) setState(() => _state = got);
+    } on Object catch (e) {
+      // 상태를 못 읽어도 목록에서만 빼기는 할 수 있다. 폴더 지우기는 숨긴다
+      if (mounted) setState(() => _error = 'git 상태를 읽지 못했어요: $e');
+    }
+  }
+
+  Future<void> _do(Future<void> Function() job) async {
+    setState(() => _busy = true);
+    try {
+      await job();
+      if (mounted) Navigator.of(context).pop();
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = '하지 못했어요: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final s = _state;
+    final clean = s?['clean'] == true;
+    final blocked = s?['blocked'] as String?;
+    final dirty = ((s?['dirty'] as List?) ?? const []).cast<String>();
+    final dirtyCount = (s?['dirty_count'] as num?)?.toInt() ?? 0;
+    final unpushed = ((s?['unpushed'] as List?) ?? const []).cast<Map<String, dynamic>>();
+    final stash = (s?['stash'] as num?)?.toInt() ?? 0;
+    final leftovers = dirtyCount > 0 || unpushed.isNotEmpty || stash > 0;
+    final mono = TextStyle(fontFamily: 'Consolas', fontSize: 12.5, color: c.text);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 620),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          Text('${widget.name} 목록에서 빼기', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: c.text)),
+          const SizedBox(height: 4),
+          Text(widget.path, style: TextStyle(fontSize: 12.5, color: c.muted)),
+          const SizedBox(height: 12),
+          if (s == null && _error == null)
+            const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator()))
+          else if (blocked != null)
+            Text('$blocked. 목록에서만 뺄 수 있어요.', style: TextStyle(color: c.text))
+          else if (leftovers) ...[
+            Text('남은 변경이 있어요. 폴더를 지우려면 커밋 · push 한 뒤 다시 해 주세요.', style: TextStyle(fontWeight: FontWeight.w700, color: c.danger)),
+            const SizedBox(height: 8),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  if (dirtyCount > 0) ...[
+                    Text('커밋하지 않은 변경 $dirtyCount개', style: TextStyle(fontWeight: FontWeight.w700, color: c.text)),
+                    for (final line in dirty) Text(line, style: mono),
+                    if (dirtyCount > dirty.length) Text('외 ${dirtyCount - dirty.length}개', style: TextStyle(color: c.muted)),
+                    const SizedBox(height: 6),
+                  ],
+                  for (final u in unpushed) Text('올리지 않은 커밋: ${u['branch']} ${u['count']}개', style: TextStyle(color: c.text)),
+                  if (stash > 0) Text('stash $stash개', style: TextStyle(color: c.text)),
+                ]),
+              ),
+            ),
+          ] else if (clean)
+            Text('남은 변경이 없어요. 폴더도 지우면 윈도우 휴지통으로 보내요(휴지통에서 되살릴 수 있어요).', style: TextStyle(color: c.text)),
+          if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: TextStyle(color: c.danger))),
+          const SizedBox(height: 16),
+          Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 8, children: [
+            TextButton(key: const Key('remove-close'), onPressed: _busy ? null : () => Navigator.of(context).pop(), child: const Text('닫기')),
+            OutlinedButton(
+              key: const Key('remove-list-only'),
+              onPressed: _busy ? null : () => unawaited(_do(() => widget.ctrl.forgetRepo(widget.path))),
+              child: const Text('목록에서만 빼기'),
+            ),
+            if (clean)
+              FilledButton(
+                key: const Key('remove-trash'),
+                style: FilledButton.styleFrom(backgroundColor: c.danger),
+                onPressed: _busy ? null : () => unawaited(_do(() => widget.ctrl.trashRepo(widget.path))),
+                child: const Text('폴더도 지우기(휴지통)'),
+              ),
+          ]),
+        ]),
+      ),
     );
   }
 }

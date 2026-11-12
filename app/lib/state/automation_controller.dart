@@ -237,6 +237,13 @@ class AutomationController extends ChangeNotifier {
     _notify();
   }
 
+  /// 폴더를 휴지통으로 보내고 목록에서 뺀다(11/12). 남은 변경이 있으면 호스트가 거절한다
+  Future<void> trashRepo(String path) async {
+    await client.trashRepo(path);
+    await loadOptions();
+    _notify();
+  }
+
   Future<void> _act(Future<Map<String, dynamic>> Function() call) async {
     direction = await call();
     _notify();

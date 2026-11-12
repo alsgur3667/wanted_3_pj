@@ -17,6 +17,8 @@ class FakeClone {
   String? root;
   int polls = 0;
   String cloneState = 'done';
+  /// 참이면 받는 중에 머문다(진행률을 보려고)
+  bool holdRunning = false;
   final existing = <String>{};
   final posts = <Map<String, dynamic>>[];
   final puts = <String>[];
@@ -57,7 +59,8 @@ class FakeClone {
     if (path == '/automation/clones/c1') {
       polls++;
       final last = posts.last;
-      if (polls < 2) return _ok({'id': 'c1', 'state': 'running'});
+      const progress = {'phase': 'receiving', 'percent': 45, 'current': 123, 'total': 273, 'size': '1.20 MiB'};
+      if (holdRunning || polls < 2) return _ok({'id': 'c1', 'state': 'running', 'progress': progress});
       if (cloneState == 'failed') return _ok({'id': 'c1', 'state': 'failed', 'error': 'gh 실패: repository not found'});
       registered = [{'path': last['dest'], 'slug': last['slug'], 'exists': true}, ...registered];
       return _ok({'id': 'c1', 'state': 'done', 'repo': {'path': last['dest'], 'slug': last['slug']}});
@@ -148,6 +151,21 @@ void main() {
     await settle(tester);
     expect(f.posts.single, {'slug': 'team/app', 'dest': r'D:\code\app', 'remember_root': false});
     expect(result, r'D:\code\app');
+  });
+
+  testWidgets('받는 중에는 돌아가는 표시와 함께 단계 · 퍼센트 막대를 보인다(11/12)', (tester) async {
+    usePicker();
+    final f = await open(tester);
+    f.holdRunning = true;
+    await tapKey(tester, 'clone-repo-team/app');
+    await tester.tap(find.byKey(const Key('clone-go')));
+    await settle(tester);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget, reason: '앱이 멈춘 게 아니라 받는 중이라는 표시');
+    final bar = tester.widget<LinearProgressIndicator>(find.byKey(const Key('clone-progress')));
+    expect(bar.value, closeTo(0.45, 0.001));
+    expect(find.text('파일 받기 45% (123/273 · 1.20 MiB)'), findsOneWidget);
+    f.holdRunning = false;
+    await settle(tester);
   });
 
   testWidgets('받을 때마다 위치를 바꿀 수 있고, 다음에도 쓸지는 체크로 고른다', (tester) async {

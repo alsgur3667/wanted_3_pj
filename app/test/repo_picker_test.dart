@@ -24,6 +24,9 @@ class FakeRepos {
   ];
   final calls = <String>[];
 
+  /// 저장소별 git 상태(목록에서 뺄 때). 없으면 깨끗하다
+  final states = <String, Map<String, dynamic>>{};
+
   /// 원격이 없는 폴더(POST 가 422)
   final noRemote = <String>{};
 
@@ -44,6 +47,14 @@ class FakeRepos {
     } else if (path == '/automation/repos' && r.method == 'DELETE') {
       final p = (jsonDecode(r.body) as Map)['path'] as String;
       calls.add('forget $p');
+      repos = repos.where((x) => x['path'] != p).toList();
+      out = {'repos': repos};
+    } else if (path == '/automation/repos/state') {
+      final p = r.url.queryParameters['path']!;
+      out = states[p] ?? {'path': p, 'exists': true, 'dirty': [], 'dirty_count': 0, 'unpushed': [], 'stash': 0, 'blocked': null, 'clean': true};
+    } else if (path == '/automation/repos/trash') {
+      final p = (jsonDecode(r.body) as Map)['path'] as String;
+      calls.add('trash $p');
       repos = repos.where((x) => x['path'] != p).toList();
       out = {'repos': repos};
     } else if (path == '/automation/clone-root') {
@@ -217,6 +228,62 @@ void main() {
     expect(find.byType(GithubCloneDialog), findsOneWidget);
   });
 
+  group('목록에서 빼기 확인(11/12)', () {
+    Future<FakeRepos> openRemove(WidgetTester tester, {Map<String, dynamic>? state}) async {
+      usePicker();
+      final (f, _) = await open(tester);
+      if (state != null) f.states[team] = {'path': team, 'exists': true, ...state};
+      await openMenu(tester);
+      await tester.tap(find.byKey(const Key('repo-manage')));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('repo-forget-$team')));
+      await settle(tester);
+      return f;
+    }
+
+    testWidgets('깨끗한 저장소는 폴더도 지우기를 고를 수 있고, 휴지통으로 보낸다', (tester) async {
+      final f = await openRemove(tester);
+      expect(find.textContaining('휴지통'), findsWidgets);
+      await tester.tap(find.byKey(const Key('remove-trash')));
+      await settle(tester);
+      expect(f.calls, ['trash $team']);
+    });
+
+    testWidgets('남은 변경이 있으면 무엇이 남았는지 보이고 폴더 지우기는 막는다', (tester) async {
+      final f = await openRemove(tester, state: {
+        'dirty': [' M a.txt', '?? 새 파일.txt'],
+        'dirty_count': 2,
+        'unpushed': [
+          {'branch': 'feat/x', 'count': 1},
+        ],
+        'stash': 1,
+        'blocked': null,
+        'clean': false,
+      });
+      expect(find.text('커밋하지 않은 변경 2개'), findsOneWidget);
+      expect(find.textContaining('?? 새 파일.txt'), findsOneWidget);
+      expect(find.text('올리지 않은 커밋: feat/x 1개'), findsOneWidget);
+      expect(find.text('stash 1개'), findsOneWidget);
+      expect(find.textContaining('커밋 · push 한 뒤 다시'), findsOneWidget);
+      expect(find.byKey(const Key('remove-trash')), findsNothing);
+      await tester.tap(find.byKey(const Key('remove-list-only')));
+      await settle(tester);
+      expect(f.calls, ['forget $team']);
+    });
+
+    testWidgets('지우지 않는 폴더면 이유를 보이고 목록에서만 뺄 수 있다', (tester) async {
+      final f = await openRemove(tester, state: {
+        'dirty': [], 'dirty_count': 0, 'unpushed': [], 'stash': 0,
+        'blocked': '이 호스트가 돌고 있는 폴더(또는 그 상위)라 지우지 않는다', 'clean': false,
+      });
+      expect(find.textContaining('이 호스트가 돌고 있는 폴더'), findsOneWidget);
+      expect(find.byKey(const Key('remove-trash')), findsNothing);
+      await tester.tap(find.byKey(const Key('remove-close')));
+      await settle(tester);
+      expect(f.calls, isEmpty);
+    });
+  });
+
   group('목록 관리', () {
     testWidgets('목록에서 빼면 기록만 지우고, 지금 고른 것을 빼면 남은 첫 저장소로 바꾼다', (tester) async {
       usePicker();
@@ -224,9 +291,11 @@ void main() {
       await openMenu(tester);
       await tester.tap(find.byKey(const Key('repo-manage')));
       await settle(tester);
-      expect(find.textContaining('빼도 폴더와 GitHub 저장소는 지워지지 않아요'), findsOneWidget);
+      expect(find.textContaining('폴더도 지울지 물어봐요'), findsOneWidget);
       expect(find.textContaining('pjh6954 · $voyage'), findsOneWidget, reason: '목록 관리는 상세 자리라 전체 경로를 보인다');
       await tester.tap(find.byKey(const Key('repo-forget-$voyage')));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('remove-list-only')));
       await settle(tester);
       expect(f.calls, ['forget $voyage']);
       await tester.tap(find.text('닫기'));

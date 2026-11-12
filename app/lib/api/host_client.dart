@@ -183,6 +183,17 @@ class HostClient {
   Future<Map<String, dynamic>> cloneStatus(String id) async =>
       await _json(_http.get(_u('/automation/clones/$id'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
 
+  /// 목록에서 뺄 때 폴더도 지울 수 있는지: 커밋하지 않은 변경 · 올리지 않은 커밋 · stash · 지우지 않는 이유(11/12)
+  Future<Map<String, dynamic>> repoState(String path) async =>
+      await _json(_http.get(_u('/automation/repos/state', {'path': path}), headers: _headers).timeout(const Duration(seconds: 90)))
+          as Map<String, dynamic>;
+
+  /// 폴더를 윈도우 휴지통으로 보내고 목록에서 뺀다. 호스트가 지우기 직전에 상태를 다시 본다
+  Future<Map<String, dynamic>> trashRepo(String path) async =>
+      await _json(_http
+          .post(_u('/automation/repos/trash'), headers: {..._headers, 'Content-Type': 'application/json'}, body: jsonEncode({'path': path}))
+          .timeout(const Duration(minutes: 2))) as Map<String, dynamic>;
+
   /// 앱 기록에서만 뺀다. 폴더와 GitHub 저장소는 그대로 둔다(11/12)
   Future<Map<String, dynamic>> forgetAutomationRepo(String path) async => await _json(_http
       .delete(_u('/automation/repos'), headers: {..._headers, 'Content-Type': 'application/json'}, body: jsonEncode({'path': path}))

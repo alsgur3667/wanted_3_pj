@@ -38,6 +38,16 @@ String joinPath(String base, String name) {
   return base.endsWith(sep) ? '$base$name' : '$base$sep$name';
 }
 
+/// git 받기 단계 이름(호스트가 보낸 이름 → 화면 글)
+String phaseName(String phase) => switch (phase) {
+      'counting' => '개수 세기',
+      'compressing' => '압축',
+      'receiving' => '파일 받기',
+      'resolving' => '변경 정리',
+      'checkout' => '파일 풀기',
+      _ => phase,
+    };
+
 String sizeText(num kb) => kb < 1024 ? '${kb.round()}KB' : '${(kb / 1024).toStringAsFixed(1)}MB';
 
 class _GithubCloneDialogState extends State<GithubCloneDialog> {
@@ -52,6 +62,9 @@ class _GithubCloneDialogState extends State<GithubCloneDialog> {
   String? _base;
   bool _remember = false;
   bool _busy = false;
+
+  /// 받는 중의 git 진행(단계 · 퍼센트). 호스트가 아직 못 읽었으면 null
+  Map<String, dynamic>? _progress;
   String? _error;
 
   /// 그 자리에 같은 이름의 폴더가 이미 있을 때의 경로
@@ -148,6 +161,7 @@ class _GithubCloneDialogState extends State<GithubCloneDialog> {
       _busy = true;
       _error = null;
       _existing = null;
+      _progress = null;
     });
     try {
       final job = await _client.startClone(slug, dest, rememberRoot: _base != null && _remember);
@@ -155,6 +169,7 @@ class _GithubCloneDialogState extends State<GithubCloneDialog> {
       while (mounted) {
         await Future<void>.delayed(GithubCloneDialog.pollEvery);
         final got = await _client.cloneStatus(job['id'] as String);
+        if (mounted && got['progress'] is Map) setState(() => _progress = (got['progress'] as Map).cast<String, dynamic>());
         if (got['state'] == 'done') {
           await widget.ctrl.loadOptions();
           if (mounted) Navigator.of(context).pop((got['repo'] as Map)['path'] as String);
@@ -356,14 +371,32 @@ class _GithubCloneDialogState extends State<GithubCloneDialog> {
           child: OutlinedButton(key: const Key('clone-use-existing'), onPressed: () => unawaited(_useExisting()), child: const Text('이 폴더를 목록에 넣기')),
         ),
       ],
-      if (_busy)
+      if (_busy) ..._busyPart(context),
+    ];
+  }
+
+  /// 돌아가는 표시는 «앱이 멈춘 게 아니라 받는 중» 을, 막대는 지금 단계가 얼마나 끝났는지를 보인다(11/12)
+  List<Widget> _busyPart(BuildContext context) {
+    final c = context.colors;
+    final p = _progress;
+    final percent = (p?['percent'] as num?)?.toDouble();
+    final detail = [
+      if (p?['current'] != null && p?['total'] != null) '${p!['current']}/${p['total']}',
+      if (p?['size'] != null) '${p!['size']}',
+    ].join(' · ');
+    final label = p == null ? '받기를 시작하는 중…' : '${phaseName('${p['phase']}')} ${percent?.round() ?? 0}%${detail.isEmpty ? '' : ' ($detail)'}';
+    return [
+      const SizedBox(height: 10),
+      Row(children: [
+        const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+        const SizedBox(width: 10),
+        Expanded(child: Text(label, style: TextStyle(color: c.text))),
+        Text('저장소가 크면 몇 분 걸려요', style: TextStyle(fontSize: 12, color: c.muted)),
+      ]),
+      if (percent != null)
         Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: Row(children: [
-            const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-            const SizedBox(width: 10),
-            Text('받는 중… 저장소가 크면 몇 분 걸려요', style: TextStyle(color: c.muted)),
-          ]),
+          padding: const EdgeInsets.only(top: 8),
+          child: LinearProgressIndicator(key: const Key('clone-progress'), value: (percent / 100).clamp(0, 1), minHeight: 6, borderRadius: BorderRadius.circular(3)),
         ),
     ];
   }
