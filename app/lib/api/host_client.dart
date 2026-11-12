@@ -19,7 +19,7 @@ class HostException implements Exception {
 /// (호스트가 다른 웹사이트의 요청을 막는 장치). 계정을 고른 뒤에는 `X-Agency-Account`로 «지금 누구인지»를 알린다.
 /// 서버 호스트(팀 채팅)는 로그인 토큰을 요구하므로, 로그인 뒤에는 `Authorization: Bearer <토큰>`도 붙인다.
 class HostClient {
-  HostClient({this.baseUrl = defaultUrl, http.Client? client}) : _http = client ?? http.Client();
+  HostClient({this.baseUrl = defaultUrl, http.Client? client, this.readTimeout = const Duration(seconds: 15)}) : _http = client ?? http.Client();
 
   /// 실행할 때 `--dart-define=HOST_URL=http://127.0.0.1:8766` 으로 바꾼다(서버 호스트 터널). 없으면 내 PC 호스트
   static const defaultUrl = String.fromEnvironment('HOST_URL', defaultValue: 'http://127.0.0.1:8765');
@@ -29,6 +29,9 @@ class HostClient {
 
   final String baseUrl;
   final http.Client _http;
+
+  /// 자동화 기록을 읽을 때 기다리는 시간. 답이 없는 호스트에 폴링이 묶이지 않게 한다
+  final Duration readTimeout;
 
   /// 지금 고른 데모 계정 id. 비밀번호는 없다(시연용).
   String? account;
@@ -64,6 +67,183 @@ class HostClient {
     return body;
   }
 
+  // 자동화 작업 기록(로컬 호스트). 읽기만 한다
+  Future<Map<String, dynamic>> automationSummary() async =>
+      await _json(_http.get(_u('/automation/summary'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> automationRun(String id) async =>
+      await _json(_http.get(_u('/automation/runs/$id'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+
+  Future<String> automationReport(String id) async =>
+      (await _json(_http.get(_u('/automation/runs/$id/report'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>)['text'] as String;
+
+  Future<Map<String, dynamic>> automationJob(String id) async =>
+      await _json(_http.get(_u('/automation/jobs/$id'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> automationTools(String id, int after) async =>
+      await _json(_http.get(_u('/automation/jobs/$id/tools', {'after': '$after'}), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+
+  Future<List<Map<String, dynamic>>> automationProblems(String id) async =>
+      (await _json(_http.get(_u('/automation/jobs/$id/problems'), headers: _headers).timeout(readTimeout)) as List).cast<Map<String, dynamic>>();
+
+  Future<Map<String, dynamic>> automationCall(String id, int call, String kind) async =>
+      await _json(_http.get(_u('/automation/jobs/$id/calls/$call/$kind'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+
+  // 끝난 뒤 · 기록 탭 · 오판 · 화면 대조 그림(11/08)
+  Future<Map<String, dynamic>> automationHistory({String? repo, int? days}) async {
+    final query = {if (repo != null) 'repo': repo, if (days != null) 'days': '$days'};
+    return await _json(_http.get(_u('/automation/history', query.isEmpty ? null : query), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> automationReview(String id) async =>
+      await _json(_http.get(_u('/automation/runs/$id/review'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+
+  /// PR 상태를 GitHub 에서 다시 읽는다. gh 호출이라 조금 오래 걸린다
+  Future<Map<String, dynamic>> automationPr(String id) async =>
+      await _json(_http.get(_u('/automation/runs/$id/pr'), headers: _headers).timeout(const Duration(seconds: 70))) as Map<String, dynamic>;
+
+  /// 승인 병합. 호스트가 병합 직전 PR 을 다시 읽어 [commit] 과 다르면 409 로 거절한다
+  Future<Map<String, dynamic>> mergeRun(String id, String method, String commit, {bool ownerOk = false}) async =>
+      await _json(_http
+          .post(_u('/automation/runs/$id/merge'), headers: {..._headers, 'Content-Type': 'application/json'},
+              body: jsonEncode({'method': method, 'commit': commit, 'owner_ok': ownerOk}))
+          .timeout(const Duration(seconds: 150))) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> retryJob(String id, String note, int attempts) => _post('/automation/jobs/$id/retry', {'note': note, 'attempts': attempts});
+
+  Future<Map<String, dynamic>> markMisjudged(String id, int n, String note) => _post('/automation/jobs/$id/problems/$n/misjudged', {'note': note});
+
+  Future<Map<String, dynamic>> automationShots(String id, int attempt) async =>
+      await _json(_http.get(_u('/automation/jobs/$id/shots/$attempt'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+
+  Future<List<int>> automationShot(String id, int attempt, String name) async {
+    final r = await _http.get(_u('/automation/jobs/$id/shots/$attempt/${Uri.encodeComponent(name)}'), headers: _headers).timeout(readTimeout);
+    if (r.statusCode >= 400) throw HostException('그림을 읽지 못했다', r.statusCode);
+    return r.bodyBytes;
+  }
+
+  /// 포기 작업 판단 자료(11/09 설계 «사람 판단 화면»)
+  Future<Map<String, dynamic>> automationJudge(String id) async =>
+      await _json(_http.get(_u('/automation/jobs/$id/judge'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+
+  /// merge(그 묶음 브랜치로 PR 열기) · discard(작업 브랜치 지우기)
+  Future<Map<String, dynamic>> automationJudgeDecide(String id, String decision) => _post('/automation/jobs/$id/judge', {'decision': decision});
+
+  /// 판단 화면 그림. kind 는 ref(원본) · shot(마지막 촬영) · before(이슈 전)
+  Future<List<int>> automationJobImage(String id, String kind, String name) async {
+    final r = await _http.get(_u('/automation/jobs/$id/images/$kind/${Uri.encodeComponent(name)}'), headers: _headers).timeout(readTimeout);
+    if (r.statusCode >= 400) throw HostException('그림을 읽지 못했다', r.statusCode);
+    return r.bodyBytes;
+  }
+
+  Future<String> automationView() async =>
+      (await _json(_http.get(_u('/automation/view'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>)['view'] as String;
+
+  Future<void> automationSetView(String view) async =>
+      await _json(_http.put(_u('/automation/view'), headers: _headers, body: jsonEncode({'view': view})));
+
+  Future<String> officeLayout() async =>
+      (await _json(_http.get(_u('/automation/office-layout'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>)['layout'] as String;
+
+  /// 사무실 연출 재생('on') · 일시정지('off')(11/11)
+  Future<String> officeMotion() async =>
+      (await _json(_http.get(_u('/automation/office-motion'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>)['motion'] as String;
+
+  Future<void> setOfficeMotion(String motion) async => await _json(
+      _http.put(_u('/automation/office-motion'), headers: _headers, body: jsonEncode({'motion': motion})).timeout(readTimeout));
+
+  Future<void> setOfficeLayout(String layout) async => await _json(
+      _http.put(_u('/automation/office-layout'), headers: _headers, body: jsonEncode({'layout': layout})).timeout(readTimeout));
+
+  // 방향 맡기기(11/08). 기록을 만들고 바꾸면 호스트가 실행기를 띄운다
+  Future<Map<String, dynamic>> _post(String path, [Map<String, dynamic>? body]) async =>
+      await _json(_http.post(_u(path), headers: {..._headers, 'Content-Type': 'application/json'}, body: jsonEncode(body ?? {}))
+          .timeout(readTimeout)) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> automationOptions() async =>
+      await _json(_http.get(_u('/automation/options'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> addAutomationRepo(String path) => _post('/automation/repos', {'path': path});
+
+  // GitHub 에서 가져오기(11/12). 받을 기본 위치는 앱이 정하지 않는다. 사용자가 고른 곳을 호스트가 저장한다
+  Future<String?> cloneRoot() async =>
+      ((await _json(_http.get(_u('/automation/clone-root'), headers: _headers).timeout(readTimeout))) as Map)['root'] as String?;
+
+  Future<String> setCloneRoot(String root) async => ((await _json(_http
+          .put(_u('/automation/clone-root'), headers: {..._headers, 'Content-Type': 'application/json'}, body: jsonEncode({'root': root}))
+          .timeout(readTimeout))) as Map)['root'] as String;
+
+  Future<List<Map<String, dynamic>>> githubRepos() async =>
+      (((await _json(_http.get(_u('/automation/github/repos'), headers: _headers).timeout(const Duration(minutes: 2)))) as Map)['repos'] as List)
+          .cast<Map<String, dynamic>>();
+
+  Future<Map<String, dynamic>> startClone(String slug, String dest, {bool rememberRoot = false}) =>
+      _post('/automation/clones', {'slug': slug, 'dest': dest, 'remember_root': rememberRoot});
+
+  Future<Map<String, dynamic>> cloneStatus(String id) async =>
+      await _json(_http.get(_u('/automation/clones/$id'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+
+  /// 목록에서 뺄 때 폴더도 지울 수 있는지: 커밋하지 않은 변경 · 올리지 않은 커밋 · stash · 지우지 않는 이유(11/12)
+  Future<Map<String, dynamic>> repoState(String path) async =>
+      await _json(_http.get(_u('/automation/repos/state', {'path': path}), headers: _headers).timeout(const Duration(seconds: 90)))
+          as Map<String, dynamic>;
+
+  /// 폴더를 윈도우 휴지통으로 보내고 목록에서 뺀다. 호스트가 지우기 직전에 상태를 다시 본다
+  Future<Map<String, dynamic>> trashRepo(String path) async =>
+      await _json(_http
+          .post(_u('/automation/repos/trash'), headers: {..._headers, 'Content-Type': 'application/json'}, body: jsonEncode({'path': path}))
+          .timeout(const Duration(minutes: 2))) as Map<String, dynamic>;
+
+  /// 앱 기록에서만 뺀다. 폴더와 GitHub 저장소는 그대로 둔다(11/12)
+  Future<Map<String, dynamic>> forgetAutomationRepo(String path) async => await _json(_http
+      .delete(_u('/automation/repos'), headers: {..._headers, 'Content-Type': 'application/json'}, body: jsonEncode({'path': path}))
+      .timeout(readTimeout)) as Map<String, dynamic>;
+
+  // 자동화 홈 · 이슈 맡기기 · 대기열(11/11)
+  Future<Map<String, dynamic>> automationHome() async =>
+      await _json(_http.get(_u('/automation/home'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+
+  Future<List<Map<String, dynamic>>> automationIssues(String repo) async =>
+      ((await _json(_http.get(_u('/automation/issues', {'repo': repo}), headers: _headers).timeout(readTimeout))) as List)
+          .cast<Map<String, dynamic>>();
+
+  /// 이슈 하나의 본문 미리보기(11/11)
+  Future<Map<String, dynamic>> automationIssue(String repo, int number) async =>
+      await _json(_http.get(_u('/automation/issues/$number', {'repo': repo}), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> createIssue(String repo, String title, String body) =>
+      _post('/automation/issues', {'repo': repo, 'title': title, 'body': body});
+
+  Future<Map<String, dynamic>> assignIssues(String repo, List<int> issues, Map<String, String> models, int parallel) =>
+      _post('/automation/assign', {'repo': repo, 'issues': issues, 'models': models, 'parallel': parallel});
+
+  /// 아직 시작하지 않은 맡긴 묶음을 대기열에서 뺀다. 저장소 이름의 «/» 는 «--» 로 보낸다
+  Future<Map<String, dynamic>> removeQueued(String slug, String entry) async => await _json(
+      _http.delete(_u('/automation/queue/${slug.replaceFirst('/', '--')}/$entry'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> startDirection(Map<String, dynamic> body) => _post('/automation/directions', body);
+
+  Future<List<Map<String, dynamic>>> directions({int limit = 20}) async =>
+      (await _json(_http.get(_u('/automation/directions', {'limit': '$limit'}), headers: _headers).timeout(readTimeout)) as List)
+          .cast<Map<String, dynamic>>();
+
+  Future<Map<String, dynamic>> direction(String id) async =>
+      await _json(_http.get(_u('/automation/directions/$id'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> approveChunk(String id, int chunk, List<Map<String, dynamic>> issues) =>
+      _post('/automation/directions/$id/approve', {'chunk': chunk, 'issues': issues});
+
+  Future<Map<String, dynamic>> replanDirection(String id, String note) => _post('/automation/directions/$id/replan', {'note': note});
+
+  Future<Map<String, dynamic>> chooseSwitch(String id, String choice, String note) =>
+      _post('/automation/directions/$id/choice', {'choice': choice, 'note': note});
+
+  Future<Map<String, dynamic>> setPrUnit(String id, String unit) => _post('/automation/directions/$id/pr-unit', {'unit': unit});
+
+  Future<Map<String, dynamic>> stopDirection(String id, String when) => _post('/automation/directions/$id/stop', {'when': when});
+
+  Future<Map<String, dynamic>> resumeDirection(String id) => _post('/automation/directions/$id/resume');
+
   Future<Map<String, dynamic>> agents([String? presetId]) async =>
       await _json(_http.get(_u('/agents', presetId == null ? null : {'preset_id': presetId}), headers: _headers))
           as Map<String, dynamic>;
@@ -97,6 +277,10 @@ class HostClient {
   Future<Map<String, dynamic>> login(String id, String password) async => await _json(
           _http.post(_u('/login'), headers: _headers, body: jsonEncode({'id': id, 'password': password})))
       as Map<String, dynamic>;
+
+  /// «로컬로 사용하기»(11/09): 내 PC 호스트의 로컬 계정(없으면 호스트가 만든다). 서버 호스트는 403
+  Future<Map<String, dynamic>> localAccount() async =>
+      await _json(_http.post(_u('/accounts/local'), headers: _headers)) as Map<String, dynamic>;
 
   /// 홈의 최근 대화: 내 대화 + 내가 속한 프로젝트의 채널 · 팀 채팅
   Future<List<dynamic>> recent() async => await _json(_http.get(_u('/recent'), headers: _headers)) as List;

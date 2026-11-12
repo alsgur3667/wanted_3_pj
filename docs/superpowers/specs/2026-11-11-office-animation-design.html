@@ -1,0 +1,163 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>사무실 화면 움직임 설계</title><style>/* docs/flow 세 페이지가 함께 쓰는 글꼴 · 색 · 기본 글자 규칙(docs/flow/DESIGN.md 2절).
+   각 페이지의 생성 도구가 이 파일을 읽어 페이지 <style> 맨 앞에 넣는다. 페이지는 지금처럼 파일 하나로 열린다.
+   값을 바꿀 때는 이 파일만 고치고 세 페이지를 다시 만든다. */
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+:root{
+  --ink:#1a1f2e;--sub:#5f677a;--line:#e3e6ee;--bg:#f6f7fa;--paper:#fff;--soft:#f1f3f7;
+  --acc:#2563eb;--acc-soft:#e8f0ff;
+  --human:#fff3e0;--human-line:#f08c00;--code:#e8f0ff;--code-line:#2563eb;--ai:#f3ecff;--ai-line:#6d28d9;
+  --ev-exp:#e8f0ff;--ev-exp-ink:#1d4ed8;--ev-now:#f3ecff;--ev-now-ink:#6d28d9;--ev-rev:#f1f3f7;--ev-rev-ink:#5f677a;
+  --note:#fff6e5;--note-line:#f0b429;--r:14px;--head:56px;
+  --font:"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --mono:Consolas,"D2Coding",monospace;
+  color-scheme:light;
+}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15.5px;line-height:1.65}
+button,input,select,textarea{font-family:inherit}
+a{color:var(--acc)}
+a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+code,pre,kbd{font-family:var(--mono)}
+/* 오른쪽 위 «디자인» 드롭다운(세 페이지 공통) */
+.pick{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);flex-shrink:0}
+.pick select{font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 30px 6px 12px;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%235f677a' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 10px center;appearance:none;cursor:pointer}
+@media (max-width:900px){.pick>span{display:none}}
+/* 디자인 고르기(오른쪽 위 «디자인» 드롭다운) — body[data-design] 값마다 강조색을 바꾼다. 위쪽 탭(정보 화면 메뉴)과는 별개다 */
+body[data-design=matrix]{--acc:#2563eb;--acc-soft:#e8f0ff}
+body[data-design=docs]{--acc:#635bff;--acc-soft:#efeeff}
+body[data-design=flow]{--acc:#5b4bdb;--acc-soft:#ecebff}
+body[data-design=editorial]{--acc:#0a7d5a;--acc-soft:#e6f4ee;--bg:#fff}
+
+*{box-sizing:border-box}
+.top{position:sticky;top:0;z-index:2;background:var(--paper);border-bottom:1px solid var(--line);padding:14px 24px}
+.top h1{margin:0;font-size:22px;line-height:1.3}
+.wrap{display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;max-width:1240px;margin:0 auto;padding:24px}
+nav{position:sticky;top:76px;align-self:start;max-height:calc(100vh - 96px);overflow:auto;font-size:14px}
+nav a{display:block;padding:5px 10px;color:var(--sub);text-decoration:none;border-left:3px solid transparent}
+nav a.l3{padding-left:22px;font-size:13px}
+nav a.on{color:var(--acc);border-left-color:var(--acc);background:var(--acc-soft);font-weight:600}
+main{min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:8px 30px 30px}
+h2{font-size:21px;margin:30px 0 10px;padding-top:6px;scroll-margin-top:80px}
+h3{font-size:16px;margin:22px 0 8px;scroll-margin-top:80px}
+p,li{max-width:76ch}
+.tw{overflow-x:auto;margin:10px 0;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{padding:8px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+th{background:var(--soft);font-weight:600;white-space:nowrap}
+code{background:var(--soft);padding:1px 5px;border-radius:5px;font-size:13.5px;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:12px 14px;border-radius:10px;overflow-x:auto;line-height:1.5}
+pre code{background:none;padding:0;overflow-wrap:normal}
+@media (max-width:860px){.wrap{display:block;padding:12px 16px}nav{display:none}main{padding:4px 16px 20px}.top{padding:12px 16px}}
+</style></head><body>
+<header class="top"><h1>사무실 화면 움직임 설계</h1></header>
+<div class="wrap"><nav aria-label="목차"><a href="#s-1-지금-상태-11-11-조사" class="l2">1. 지금 상태(11/11 조사)</a><a href="#s-2-목표" class="l2">2. 목표</a><a href="#s-1단계-시계-일하는-사람-동작-소품" class="l3">1단계: 시계 · 일하는 사람 동작 · 소품</a><a href="#s-2단계-쉬는-사람-걷기-고양이" class="l3">2단계: 쉬는 사람 · 걷기 · 고양이</a><a href="#s-3-하지-않는-것" class="l2">3. 하지 않는 것</a><a href="#s-4-지켜야-할-것-실패로-치는-것" class="l2">4. 지켜야 할 것(실패로 치는 것)</a><a href="#s-5-정해-둔-방법-내-판단" class="l2">5. 정해 둔 방법(내 판단)</a><a href="#s-6-확인-방법" class="l2">6. 확인 방법</a></nav><main><p>2026-11-11. 사용자가 #68 · #69 를 앱에서 맡겨 보면서, 사무실 탭에 일하는 사람은 잘 보이지만 원본처럼 움직이지 않는다고 했다. 사용자 말: «원본을 보면 해당 오피스는 다양한 애니메이션이 들어간다. 작업 중인 것 외엔 돌아다닌다던지 그런 느낌으로». 사용자가 «원본 수준까지, 두 단계로» 를 골랐다.</p>
+<p>원본: 사이드 프로젝트 <code>97.Side_Projects/07.Agent_Office</code> 의 <code>web/src/vendor/office.js</code>(Charonyuu/whatsmyagentdoing, MIT, 약 1,600줄). 앱의 사무실은 11/09 에 이 그림을 Flutter 로 옮겼지만 시간에 따라 바뀌는 부분은 옮기지 않았다.</p>
+<h2 id="s-1-지금-상태-11-11-조사">1. 지금 상태(11/11 조사)</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>원본에 있는 것</th>
+<th>앱</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>화면을 계속 다시 그리는 시계(<code>requestAnimationFrame</code>, 한 번에 최대 0.05초씩 진행)</td>
+<td>없다. 데이터가 바뀔 때(2초 · 30초마다)만 다시 그린다</td>
+</tr>
+<tr>
+<td>일을 마친 사람(최대 7명)이 사무실을 돌아다님. 나머지는 문 옆 «+N 화면 밖 휴식»</td>
+<td>없다. 일하는 사람(진행 · 막힘 · 확인 대기)만 나오고, 실행이 끝나면 아무도 없다</td>
+</tr>
+<tr>
+<td>쉬는 곳 고르기: 창가 · 화분 · 탁구 · 자판기 · 축구 게임대 · 전화 부스 · 회의 의자 · 화이트보드 · 커피 · 정수기 · 냉장고 · 바 의자 · 책장 · 소파 · 빈백 · 오락기 · 빈 책상 낮잠. 짝 놀이(탁구 · 축구)는 상대가 있으면 더 자주 고른다. 머무는 시간: 낮잠 25~60초, 탁구 15~30초, 나머지 8~20초</td>
+<td>없다. 가구는 같은 자리에 멈춘 그림으로만 있다</td>
+</tr>
+<tr>
+<td>길찾기(막힌 칸도 비싸게 지나갈 수 있어 늘 길이 있다), 초당 2.1칸으로 걷기</td>
+<td>길찾기 코드(<code>OfficeWalkMap.findPath</code>)는 있지만 시험에서만 쓴다. 앉은 자리 칸이 막힌 칸이라 자리에서 떠나는 길을 못 찾는다</td>
+</tr>
+<tr>
+<td>문에서 걸어 들어오고, 끝나면 걸어 나가 사라짐</td>
+<td>없다. 갑자기 생기고 사라진다</td>
+</tr>
+<tr>
+<td>걷는 다리 · 몸 흔들림, 타자 치는 손, 손 흔들기(확인 대기 · 오류), 커피 마시기 · 책 읽기 · 전화 · 낮잠 같은 놀이 동작</td>
+<td>앉은 사람 · 선 사람 두 모양뿐. 막힘이면 팔 하나를 든다</td>
+</tr>
+<tr>
+<td>생각할 때 고개 끄덕임, 눈 깜빡임, 쉬는 사람은 웃고 오류는 찡그림</td>
+<td>없다</td>
+</tr>
+<tr>
+<td>말풍선: 일할 때 생각 중 점 · 타자 점 · 도구 이름, 확인 대기 «!». 쉴 때 끝난 지 3분까지 ✓, 낮잠 «zzz», 놀이 이모지가 9초마다 떠올랐다 사라짐</td>
+<td>이름표와 상태 동그라미만</td>
+</tr>
+<tr>
+<td>돌아다니는 고양이(초당 1.2칸, 4~12초 쉼, 다리 · 꼬리), 탁구공, 서버 불빛(바쁜 수만큼), 커피 머신 · 자판기 · 오락기 불빛, 정수기 거품, 화분 흔들림, 모니터의 흐르는 코드 줄</td>
+<td>고양이는 멈춘 그림이고 그 칸이 길을 막는다. 소품은 모두 멈춰 있다</td>
+</tr>
+<tr>
+<td>연출 일시정지(움직임 줄이기 설정이면 처음부터 멈춤), 화면이 안 보이면 멈춤</td>
+<td>움직이는 것이 없어 해당 없음</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>docs/office.md</code> 의 «연출은 화면 연출일 뿐» 절은 문에서 걸어 들어오기 · 걷기 · 일시정지가 이미 있다고 적었다. 실제와 다르다. 이번 작업에서 실제 동작에 맞게 고친다.</p>
+<h2 id="s-2-목표">2. 목표</h2>
+<p>원본처럼 사무실이 «살아 있어» 보이게 한다. 사람 수 · 상태 · 숫자는 지금처럼 실제 기록에서 오고, 움직임은 그 위에 얹는 연출이다. 두 단계로 나눠 각각 끝나면 쓸 수 있게 한다.</p>
+<h3 id="s-1단계-시계-일하는-사람-동작-소품">1단계: 시계 · 일하는 사람 동작 · 소품</h3>
+<ol>
+<li><strong>시계.</strong> 사무실 그림이 시간을 받아 계속 다시 그린다. 원본처럼 한 번에 최대 0.05초씩 진행한다.
+   - 사무실 탭이 보일 때만 돈다. 다른 탭 · 다른 메뉴로 가면 멈춘다.
+   - 시스템의 «움직임 줄이기» 가 켜져 있으면 처음부터 멈춘 그림을 그린다(진행 탭의 흐르는 점과 같은 규칙).
+   - 머리의 배치 선택 옆에 «연출 일시정지 · 연출 재생» 단추를 둔다. 고른 값은 이 PC 에 기억한다.</li>
+<li><strong>일하는 사람 동작.</strong> 타자 치는 손, 생각할 때 고개 끄덕임, 눈 깜빡임. 확인 대기 · 막힘은 손을 흔든다(지금의 든 팔을 흔들기로). 사람마다 시작 박자를 달리해 함께 움직이지 않게 한다.</li>
+<li><strong>말풍선.</strong> 일하는 사람 머리 위에 생각 중 점 · 타자 점, 확인 대기 · 막힘은 튀는 «!». 이름표와 겹치지 않게 이름표 위에 둔다.</li>
+<li><strong>소품 움직임.</strong> 서버 불빛(진행 중 수만큼 빠르게), 커피 머신 · 자판기 · 오락기 불빛, 정수기 거품, 화분 흔들림, 일하는 책상 모니터의 흐르는 코드 줄, 빈 책상 모니터 뒷면의 깜빡이는 불.</li>
+</ol>
+<h3 id="s-2단계-쉬는-사람-걷기-고양이">2단계: 쉬는 사람 · 걷기 · 고양이</h3>
+<ol>
+<li><strong>쉬는 사람.</strong> 지금 실행(실행이 끝났으면 마지막 실행)에서 끝난 이슈(합침 · 포기 · 건너뜀)의 작업자가 사무실에 남아 쉰다. 최신순 최대 7명, 나머지는 문 옆에 «+N 화면 밖 휴식».
+   - 쉬는 사람은 숫자 카드 · 상황판 · 칩 숫자에 세지 않는다. 지금처럼 «지금 실행 것만 센다».
+   - 누르면 카드가 열린다. 카드에는 «쉬는 중 · 끝난 이슈 #n» 과 «작업 이력 · 상세» 가 있다.</li>
+<li><strong>걷기.</strong> 사람이 바뀌면 문에서 걸어 들어와 자리로 가고, 빠지면 문으로 걸어 나가 사라진다. 처음 화면을 열 때는 걷지 않고 제자리에 둔다(원본과 같다). 걷는 속도는 초당 2.1칸이고, 다리 · 몸 흔들림이 있다.</li>
+<li><strong>돌아다니기.</strong> 쉬는 사람은 원본의 쉬는 곳(1절 표) 가운데 하나를 골라 걸어가 머물고, 시간이 지나면 다음 곳을 고른다. 고르는 무게와 머무는 시간은 원본 값을 쓴다. 머무는 동안 그곳의 동작(커피 · 책 · 전화 · 탁구채 · 낮잠 등)을 하고, 놀이 이모지가 9초마다 떠올랐다 사라진다. 끝난 지 3분까지는 ✓ 말풍선을 단다.</li>
+<li><strong>고양이.</strong> 고양이를 멈춘 소품에서 돌아다니는 동물로 바꾼다(초당 1.2칸, 4~12초 쉼, 다리 · 꼬리). 고양이 칸이 길을 막지 않게 한다.</li>
+<li><strong>탁구공.</strong> 탁구대 양쪽에 사람이 있으면 공이 오간다.</li>
+</ol>
+<h2 id="s-3-하지-않는-것">3. 하지 않는 것</h2>
+<ul>
+<li>사무실이 사람 수에 따라 커지는 것(원본은 책상 줄을 늘린다). 책상 8 · 선 자리 4 를 넘는 일하는 사람은 지금처럼 따로 셈하고, 대신 문 옆 «+N» 에 함께 센다.</li>
+<li>카메라가 부드럽게 따라가는 것(원본의 화면 이동 보간).</li>
+<li>실제 시각에 따른 하늘색 · 벽시계.</li>
+<li>원본 그림 자체를 다시 옮기는 것(가구 · 방 모양은 11/09 그대로).</li>
+</ul>
+<h2 id="s-4-지켜야-할-것-실패로-치는-것">4. 지켜야 할 것(실패로 치는 것)</h2>
+<ul>
+<li>움직임 때문에 숫자 · 상태 · 사람 수가 실제 기록과 달라진다.</li>
+<li>사무실 탭이 아닐 때, 또는 «움직임 줄이기» 일 때 계속 다시 그린다(노트북 배터리 · CPU).</li>
+<li>사람이 막힌 칸에 갇혀 움직이지 못하거나, 가구를 뚫고 걷는다.</li>
+<li>누르기(캐릭터 · 이름표 · 칩)가 움직이는 사람을 따라가지 못한다.</li>
+<li>이름표 · 말풍선이 서로 겹쳐 읽을 수 없다(지금의 이름표 겹침 규칙을 지킨다).</li>
+<li>화면 시험이 끝나지 않는다(시계 때문에 <code>pumpAndSettle</code> 이 멈추지 않게, 시험에서는 시계를 멈추거나 직접 넘긴다).</li>
+</ul>
+<h2 id="s-5-정해-둔-방법-내-판단">5. 정해 둔 방법(내 판단)</h2>
+<ul>
+<li>시계는 사무실 방 위젯 하나에 둔다(<code>Ticker</code>). 그림 그리는 쪽에는 «지금 시각» 하나만 넘기고, 사람 위치 · 동작은 그 시각에서 계산한다. 그래야 같은 시각이면 늘 같은 그림이 나와 시험할 수 있다.</li>
+<li>사람의 움직임 상태(위치 · 길 · 하는 일 · 다음 바꿀 시각)는 화면과 떨어진 작은 «연출 상태» 로 둔다. 데이터(누가 일하고 누가 쉬나)는 지금의 <code>OfficeSnapshot</code> 이 정하고, 연출 상태는 그것을 따라간다. 데이터가 바뀌면 새로 온 사람은 문에서, 빠진 사람은 문으로 걷게 한다.</li>
+<li>길찾기는 있는 <code>OfficeWalkMap.findPath</code> 를 고쳐 쓴다. 출발 칸이 막혀 있어도 나갈 수 있게 한다.</li>
+<li>무작위는 사람마다 정해진 씨앗(이름에서 만든 값)을 쓴다. 시험에서 같은 결과가 나온다.</li>
+<li>1단계 · 2단계 각각 시험을 먼저 쓴다. 화면은 실제 글꼴로 그려 원본 그림과 나란히 비교한 뒤 보여 준다.</li>
+</ul>
+<h2 id="s-6-확인-방법">6. 확인 방법</h2>
+<ol>
+<li>1단계 뒤: 사무실 탭에서 일하는 사람이 타자를 치고 말풍선이 뜨며, 소품 불빛이 깜빡이는지 본다. 다른 탭으로 가면 다시 그리기가 멈추는지(시험으로) 본다.</li>
+<li>2단계 뒤: 앱에서 이슈 둘을 맡겨, 끝난 작업자가 쉬는 곳을 돌아다니고 새 작업자가 문에서 걸어 들어오는지 본다. 같은 장면을 원본(<code>97.Side_Projects/07.Agent_Office</code>)과 나란히 찍어 비교한다.</li>
+</ol></main></div><script>
+const links=[...document.querySelectorAll('nav a')];const heads=links.map(a=>document.getElementById(a.getAttribute('href').slice(1)));
+function mark(){let k=0;heads.forEach((h,i)=>{if(h.getBoundingClientRect().top<120)k=i});links.forEach((a,i)=>a.classList.toggle('on',i===k))}
+addEventListener('scroll',mark,{passive:true});mark();
+</script></body></html>

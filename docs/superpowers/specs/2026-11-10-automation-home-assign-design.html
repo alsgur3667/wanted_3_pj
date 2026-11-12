@@ -1,0 +1,347 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>자동화 작업 홈 · 이슈 맡기기 · 작업 묶음 대기열 설계</title><style>/* docs/flow 세 페이지가 함께 쓰는 글꼴 · 색 · 기본 글자 규칙(docs/flow/DESIGN.md 2절).
+   각 페이지의 생성 도구가 이 파일을 읽어 페이지 <style> 맨 앞에 넣는다. 페이지는 지금처럼 파일 하나로 열린다.
+   값을 바꿀 때는 이 파일만 고치고 세 페이지를 다시 만든다. */
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+:root{
+  --ink:#1a1f2e;--sub:#5f677a;--line:#e3e6ee;--bg:#f6f7fa;--paper:#fff;--soft:#f1f3f7;
+  --acc:#2563eb;--acc-soft:#e8f0ff;
+  --human:#fff3e0;--human-line:#f08c00;--code:#e8f0ff;--code-line:#2563eb;--ai:#f3ecff;--ai-line:#6d28d9;
+  --ev-exp:#e8f0ff;--ev-exp-ink:#1d4ed8;--ev-now:#f3ecff;--ev-now-ink:#6d28d9;--ev-rev:#f1f3f7;--ev-rev-ink:#5f677a;
+  --note:#fff6e5;--note-line:#f0b429;--r:14px;--head:56px;
+  --font:"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --mono:Consolas,"D2Coding",monospace;
+  color-scheme:light;
+}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15.5px;line-height:1.65}
+button,input,select,textarea{font-family:inherit}
+a{color:var(--acc)}
+a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+code,pre,kbd{font-family:var(--mono)}
+/* 오른쪽 위 «디자인» 드롭다운(세 페이지 공통) */
+.pick{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);flex-shrink:0}
+.pick select{font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 30px 6px 12px;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%235f677a' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 10px center;appearance:none;cursor:pointer}
+@media (max-width:900px){.pick>span{display:none}}
+/* 디자인 고르기(오른쪽 위 «디자인» 드롭다운) — body[data-design] 값마다 강조색을 바꾼다. 위쪽 탭(정보 화면 메뉴)과는 별개다 */
+body[data-design=matrix]{--acc:#2563eb;--acc-soft:#e8f0ff}
+body[data-design=docs]{--acc:#635bff;--acc-soft:#efeeff}
+body[data-design=flow]{--acc:#5b4bdb;--acc-soft:#ecebff}
+body[data-design=editorial]{--acc:#0a7d5a;--acc-soft:#e6f4ee;--bg:#fff}
+
+*{box-sizing:border-box}
+.top{position:sticky;top:0;z-index:2;background:var(--paper);border-bottom:1px solid var(--line);padding:14px 24px}
+.top h1{margin:0;font-size:22px;line-height:1.3}
+.wrap{display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;max-width:1240px;margin:0 auto;padding:24px}
+nav{position:sticky;top:76px;align-self:start;max-height:calc(100vh - 96px);overflow:auto;font-size:14px}
+nav a{display:block;padding:5px 10px;color:var(--sub);text-decoration:none;border-left:3px solid transparent}
+nav a.l3{padding-left:22px;font-size:13px}
+nav a.on{color:var(--acc);border-left-color:var(--acc);background:var(--acc-soft);font-weight:600}
+main{min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:8px 30px 30px}
+h2{font-size:21px;margin:30px 0 10px;padding-top:6px;scroll-margin-top:80px}
+h3{font-size:16px;margin:22px 0 8px;scroll-margin-top:80px}
+p,li{max-width:76ch}
+.tw{overflow-x:auto;margin:10px 0;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{padding:8px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+th{background:var(--soft);font-weight:600;white-space:nowrap}
+code{background:var(--soft);padding:1px 5px;border-radius:5px;font-size:13.5px;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:12px 14px;border-radius:10px;overflow-x:auto;line-height:1.5}
+pre code{background:none;padding:0;overflow-wrap:normal}
+@media (max-width:860px){.wrap{display:block;padding:12px 16px}nav{display:none}main{padding:4px 16px 20px}.top{padding:12px 16px}}
+</style></head><body>
+<header class="top"><h1>자동화 작업 홈 · 이슈 맡기기 · 작업 묶음 대기열 설계</h1></header>
+<div class="wrap"><nav aria-label="목차"><a href="#s-1-왜-만드나" class="l2">1. 왜 만드나</a><a href="#s-2-목표" class="l2">2. 목표</a><a href="#s-2-1-탭을-홈-진행-기록-사무실-로" class="l3">2-1. 탭을 «홈 · 진행 · 기록 · 사무실» 로</a><a href="#s-2-2-홈의-네-칸" class="l3">2-2. 홈의 네 칸</a><a href="#s-2-3-이슈-맡기기-창" class="l3">2-3. 이슈 맡기기 창</a><a href="#s-2-4-작업-묶음-대기열" class="l3">2-4. 작업 묶음 대기열</a><a href="#s-2-5-호스트-API" class="l3">2-5. 호스트 API</a><a href="#s-3-하지-않는-것" class="l2">3. 하지 않는 것</a><a href="#s-4-지켜야-할-것-실패로-치는-것" class="l2">4. 지켜야 할 것(실패로 치는 것)</a><a href="#s-5-정해-둔-방법" class="l2">5. 정해 둔 방법</a><a href="#s-6-정한-것과-맡기는-것" class="l2">6. 정한 것과 맡기는 것</a><a href="#s-7-확인-방법" class="l2">7. 확인 방법</a></nav><main><p>2026-11-10 작성, 11-11 대기열을 «작업 묶음» 단위로 고침. 사무실 화면을 «자동화 작업» 의 탭으로 옮긴 뒤, 사용자가 데모 이슈 하나(<code>quiet-space-voyage</code> #68)를 직접 맡겨 보려다 막힌 일에서 나왔다. 목업: 작업 PC 의 <code>home-mock.html</code> · <code>assign-mock.html</code>(사용자 확인 11/10, 저장소에 넣지 않음). 목업의 «줄 선 이슈» 칸은 이 문서의 «대기열» 칸으로 바뀌었다.</p>
+<h2 id="s-1-왜-만드나">1. 왜 만드나</h2>
+<ul>
+<li><strong>앱에서 이슈를 맡길 수 없다.</strong> 지금 이미 있는 이슈를 자동화에 맡기려면 GitHub 웹에서 <code>ai:승인</code> 라벨을 붙이고, PowerShell 에 <code>python -m agent_host.jobs auto --repo … --github … --publish …</code> 를 붙여 넣어야 한다. 같은 저장소에 예전에 승인한 이슈(#61)가 있으면 그것도 몰래 함께 돈다. 사용자 말: «너무 복잡한데. 앱에서 조절할 수 있는 기능이 있는게 맞겠어», «매번 여는 것도 귀찮아».</li>
+<li><strong>도는 중에는 더 맡길 수 없다.</strong> 저장소마다 실행이 하나만 돌 수 있어서, 돌고 있는 동안 새 이슈를 넣을 길이 없다. 사용자 말: «지금 돌고있는 것들이 끝나는대로 진행될 수 있도록».</li>
+<li><strong>사람을 기다리는 방향이 저장소를 붙잡는다.</strong> 방향이 전환 카드 · 승인을 기다리는 동안에는, «끝에 PR 하나» 방향이면 통합 브랜치를 쥔 채로 남아 다른 실행이 시작하지 못한다(<code>__main__.py:240-245</code>, <code>integration.py:482-485</code>). 사용자 말: «그 방향은 돌릴 수 있는건 다 돌린 후 정지상태고 대기열에 다른 방향(이슈 묶음 자동화 목록) 작업이 있다면 그걸 돌리는 것».</li>
+<li><strong>무엇부터 볼지 헷갈린다.</strong> «지금» 탭 하나가 상황에 따라 진행 화면과 끝난 뒤 화면 중 하나를 보이고, 다른 쪽은 «진행 화면 보기» · «끝난 뒤 화면» 단추로 연다. 사용자 말: «어떤걸 우선 봐야하는 것인지 헷갈리는 배치», «자동화 작업의 홈 위치가 있고, 그 안에서 구분이 되는게 맞을 것 같은데».</li>
+</ul>
+<h2 id="s-2-목표">2. 목표</h2>
+<h3 id="s-2-1-탭을-홈-진행-기록-사무실-로">2-1. 탭을 «홈 · 진행 · 기록 · 사무실» 로</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>탭</th>
+<th>늘 보이는 것</th>
+<th>머리 오른쪽</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>홈</strong>(처음 여는 화면)</td>
+<td>네 칸: 내가 할 일 → 지금 도는 것 → 대기열 → 최근 끝난 것</td>
+<td>«이슈 맡기기»(주 단추) · «새 방향»</td>
+</tr>
+<tr>
+<td>진행</td>
+<td>지금 도는 실행의 진행 화면(지금 «지금» 탭의 진행 화면 그대로). 도는 실행이 없으면 «지금 도는 실행이 없어요» 와 마지막 실행으로 가는 링크</td>
+<td>A 목록 · B 칸반 · A+B</td>
+</tr>
+<tr>
+<td>기록</td>
+<td>지금 기록 탭 그대로. 실행을 고르면 그 실행의 끝난 뒤 화면</td>
+<td>없음</td>
+</tr>
+<tr>
+<td>사무실</td>
+<td>지금 사무실 탭 그대로</td>
+<td>배치</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>탭은 상황에 따라 다른 화면으로 바뀌지 않는다. 끝난 뒤 화면은 기록에서 열거나 홈의 «내가 할 일 → 열기» 로 연다.</li>
+<li>왼쪽 메뉴의 «자동화 작업» 을 다시 누르면(지금의 <code>reopened</code>) 홈으로 돌아간다.</li>
+</ul>
+<h3 id="s-2-2-홈의-네-칸">2-2. 홈의 네 칸</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>칸</th>
+<th>줄 하나에 보일 것</th>
+<th>누르면</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>내가 할 일</td>
+<td>종류(main 에 병합 승인 · 포기한 작업 판단 · 방향 결정), 대상(저장소 · 실행 시각 · 이슈 번호와 이름 또는 방향 제목), 한 줄 이유</td>
+<td>«열기»: 그 실행의 끝난 뒤 화면 · 판단 화면 · 방향 카드</td>
+</tr>
+<tr>
+<td>지금 도는 것</td>
+<td>저장소 · 묶음 종류(맡긴 이슈 · 방향) · 이슈 수 · 지난 시간 · 지금 단계 · 합침/진행 중/포기 수</td>
+<td>«진행 보기»: 진행 탭</td>
+</tr>
+<tr>
+<td>대기열</td>
+<td>저장소별로 차례대로. 줄 하나가 작업 묶음 하나다: 종류, 맡긴 이슈면 이슈 번호들, 방향이면 방향 제목, «앞에 n개»</td>
+<td>«빼기»: 아직 시작하지 않은 맡긴 묶음만</td>
+</tr>
+<tr>
+<td>최근 끝난 것</td>
+<td>마지막 실행 2~3개(저장소 · 시각 · 합침/포기/건너뜀 · 병합 여부)</td>
+<td>«기록에서 보기»: 기록 탭에서 그 실행</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>결정을 기다리며 멈춘 방향은 대기열 칸 맨 아래에 흐리게 «결정 대기 — 내가 할 일에서 결정하면 다시 차례가 와요» 로 보인다. 결정 자체는 «내가 할 일» 의 «방향 결정» 줄에서 한다.</li>
+<li>칸이 비면 «할 일이 없어요» 같은 한 줄만 남긴다.</li>
+<li>왼쪽 메뉴의 «자동화 작업» 옆 «확인» 표시는 «내가 할 일» 이 하나라도 있을 때만 켠다. 두 곳이 같은 기준(호스트의 <code>GET /automation/home</code>)을 쓴다. 지금은 «확인» 이 최근 실행의 막힘 · 건너뜀으로도 켜져서 홈과 어긋난다(<code>automation_view.py:113-127</code>).</li>
+</ul>
+<h3 id="s-2-3-이슈-맡기기-창">2-3. 이슈 맡기기 창</h3>
+<ol>
+<li>저장소를 고른다. «새 방향» 과 같은 목록(<code>GET /automation/options</code> 의 <code>repos</code>)을 쓰고 마지막에 고른 저장소를 기억한다.</li>
+<li>«있는 이슈» 에서 열린 이슈를 체크한다. 찾기 칸으로 제목 · 번호를 거른다. 이슈마다 표시를 붙인다: «전에 승인함»(이미 <code>ai:승인</code>), «대기열에 있음», «도는 중», «PR #n 에 있음»(열린 자동화 통합 PR 에 이미 합쳐짐).</li>
+<li>또는 «새 이슈 쓰기» 에서 제목 · 내용을 쓰고 «만들기» 를 누른다. GitHub 에 이슈를 만들고, «있는 이슈» 목록에 체크된 채로 넣는다.</li>
+<li>모델 묶음(권장 · 아끼기 · 모두 큰 모델, «새 방향» 과 같은 <code>bundles</code>)과, 2개 이상 골랐으면 «동시에»(1~3, 기본 1)를 고른다.</li>
+<li>단추를 누른다. 체크한 이슈들이 <strong>작업 묶음 하나</strong>가 된다.<ul>
+<li>그 저장소에 도는 묶음이 없으면 «n개 맡기기»: 곧바로 시작한다.</li>
+<li>도는 묶음이 있으면 단추가 «n개 대기열에 넣기» 로 바뀌고 안내를 보인다: «이 저장소는 지금 다른 작업이 도는 중이에요(이슈 k개, m분째). 대기열에 넣으면 앞 작업이 끝나는 대로 시작해요. 앱을 꺼 둬도 이어서 돌아요.»</li>
+</ul>
+</li>
+<li>창을 닫고 홈으로 돌아간다. 시작했으면 «지금 도는 것», 대기열에 넣었으면 «대기열» 에 바로 보인다.</li>
+</ol>
+<p>체크한 이슈만 돈다. «전에 승인함» 이슈도 체크하지 않으면 돌지 않는다.</p>
+<h3 id="s-2-4-작업-묶음-대기열">2-4. 작업 묶음 대기열</h3>
+<p><strong>대기열에 들어가는 것.</strong> 저장소마다 대기열이 하나 있고, 항목은 «작업 묶음» 이다. 종류는 둘이다.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>종류</th>
+<th>만드는 곳</th>
+<th>묶음 안 이슈</th>
+<th>끝</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>맡긴 묶음</td>
+<td>«이슈 맡기기» 한 번</td>
+<td>체크한 이슈들</td>
+<td>초안 PR 하나</td>
+</tr>
+<tr>
+<td>방향</td>
+<td>«새 방향» 하나</td>
+<td>총괄이 덩어리별로 계획한 이슈들</td>
+<td>방향 설정의 PR 단위대로(덩어리마다 · 끝에 하나)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>한 번에 하나.</strong> 한 저장소에서는 한 번에 한 묶음만 돈다(지금의 <code>run_lock</code> 그대로). «새 방향» 도 «이슈 맡기기» 도 그 저장소가 바쁘면 대기열 뒤에 선다. 지금 «새 방향» 은 실행기가 잠금을 얻을 때까지 순서 없이 기다리는데(<code>__main__.py:629-634</code>), 이것도 대기열 차례를 따른다.</p>
+<p><strong>묶음마다 자기 브랜치.</strong> 맡긴 묶음은 시작할 때의 최신 main 에서 새 통합 브랜치(<code>auto/&lt;실행 id&gt;</code>)를 만든다. 방향은 지금 규칙(덩어리마다 PR 이면 앞 덩어리 끝에서, 끝에 하나면 <code>auto/dir-&lt;id&gt;</code>)을 그대로 쓴다. 묶음끼리 변경이 한 브랜치에 섞이지 않는다.</p>
+<p><strong>항목 상태.</strong> 대기 → 도는 중 → (끝나면 대기열에서 지움). 방향만 «결정 대기» 가 더 있다.</p>
+<p><strong>대기열 실행기.</strong> 저장소마다 하나 뜨는 새 명령(<code>python -m agent_host.jobs queue --repo &lt;경로&gt; --github &lt;소유자/이름&gt;</code>)이다. 하는 일:</p>
+<ol>
+<li>대기열에서 «대기» 인 맨 앞 항목을 고른다. 없으면 끝난다(«결정 대기» 만 남아도 끝난다).</li>
+<li>실행 잠금을 쥐고 항목을 «도는 중» 으로 표시한다.</li>
+<li>맡긴 묶음이면 지금의 밤 실행(<code>_night_locked</code> · <code>run_night</code> · <code>close_integration</code>)으로 돌린다. 이슈는 라벨이 아니라 고른 이슈(<code>run_night</code> 의 <code>chosen</code>)로 넘기고, 늘 초안 PR 을 연다. 지금 <code>_night_locked</code> 는 <code>chosen</code> 을 넘기지 않으므로(<code>__main__.py:289-290</code>) 넘길 수 있게 고친다. 끝나면 항목을 지운다.</li>
+<li>방향이면 지금의 방향 걸음(<code>direction_loop.step</code>)을 «기다림 · 끝 · 멈춤 · 실패» 가 나올 때까지 돌린다. 끝 · 멈춤 · 실패면 항목을 지운다. 기다림이면 항목을 «결정 대기» 로 바꾸고 잠금을 푼다.</li>
+<li>1로 돌아간다. 그래서 방향이 결정을 기다리는 동안 다음 묶음이 바로 시작한다.</li>
+</ol>
+<p><strong>방향이 멈추는 때.</strong> 지금처럼 덩어리 경계에서 멈춘다. 덩어리 안에서는 이슈 하나가 막히거나 포기돼도 나머지 이슈를 다 돌린다(막힌 이슈에 기대는 이슈만 건너뛴다. 지금 동작 그대로). 덩어리가 끝난 뒤 사람 결정(전환 카드 · 승인 · 계획 실패)이 필요하면 멈춘다. 다음 덩어리는 그 결정에 따라 달라지므로 미리 돌리지 않는다.</p>
+<p><strong>결정한 뒤.</strong> 사람이 방향 결정을 마치면(지금의 <code>apply_approval</code> · <code>apply_replan</code> · <code>apply_choice</code>) 그 방향 항목을 «대기» 로 바꾸고 대기열 <strong>맨 앞</strong>으로 옮긴다. 지금 도는 묶음은 끊지 않는다. 그 묶음이 끝나면 방향이 이어서 돈다. 대기열 실행기가 떠 있지 않으면 띄운다.</p>
+<p><strong>통합 상태를 묶음마다.</strong> 지금 통합 상태 파일은 저장소마다 하나(<code>integration/&lt;저장소&gt;.json</code>)여서, 결정을 기다리는 방향이 «열림» 으로 쥐고 있으면 다른 실행이 시작하지 못한다. 이것을 묶음마다 하나로 나눈다(파일 이름에 묶음 주인). 그에 따라:</p>
+<ul>
+<li>다른 주인의 열린 통합 상태 때문에 시작을 거절하는 두 곳(<code>integration.py:482-485</code> 의 <code>IntegrationOwned</code>, <code>__main__.py:240-245</code>)을 지운다. 한 번에 하나는 실행 잠금이 지킨다.</li>
+<li>끊긴 묶음이 다시 돌 때는 자기 주인의 상태 파일을 찾아 자기 브랜치를 잇는다(지금의 <code>_resume</code>).</li>
+<li>터미널의 <code>auto</code> 명령은 지금처럼 주인 없는 «밤 실행» 상태 하나를 쓴다.</li>
+</ul>
+<p><strong>main 이 그사이 바뀐 경우.</strong> 결정을 기다린 방향이 이어서 돌 때, 앞 묶음이 main 에 먼저 병합됐으면 방향 브랜치는 옛 main 위에 있다. 지금 코드는 PR 을 열기 전에 최신 main 을 합쳐 보고(<code>_merge_main</code>), 충돌하면 합치지 않은 채 PR 에 «main 과 충돌 있음» 을 남긴다. 이 동작을 그대로 쓰고, 홈의 «main 에 병합 승인» 줄에도 «main 과 충돌 있음» 을 보인다. main 충돌을 작업자에게 풀게 하는 단계는 다음 설계에서 따로 다룬다(6절).</p>
+<p><strong>실행기가 죽으면.</strong> 대기열 파일은 남는다. 호스트는 켜질 때와 홈을 읽을 때 «대기 항목이 있는데 대기열 실행기가 살아 있지 않은» 저장소를 찾아 다시 띄운다. «도는 중» 이던 항목은 «대기» 로 돌려 맨 앞에 둔다. 맡긴 묶음은 끝 상태(합침 · 포기 · 막힘 · 건너뜀)가 난 이슈를 빼고 남은 이슈만 다시 돈다. 사용 한도에 걸렸으면 풀리는 시각까지 기다린 뒤 띄운다(같은 계정이라 다음 묶음도 같은 한도에 걸린다).</p>
+<p><strong>프로세스.</strong> 대기열 실행기는 호스트와 떨어진 프로세스로 띄운다. <code>spawn_detached</code> · <code>runner_snapshot</code> 은 그대로 쓴다. 지금 방향마다 따로 띄우는 실행기(<code>launcher.launch</code>)는 대기열 실행기로 바꾼다. 방향의 «살아 있음» 은 «그 저장소의 대기열 실행기가 살아 있고 그 방향이 도는 중» 으로, «멈추기» 는 지금의 멈춤 파일(<code>STOP_FILE</code>)로 한다. 멈춘 방향만 빠지고 실행기는 다음 항목으로 간다. 앱과 호스트를 꺼도 계속 돈다.</p>
+<p><strong>옮겨 오기.</strong> 이 기능을 켜는 시점에 이미 돌거나 기다리는 방향은 대기열에 넣는다. 결정을 기다리는 방향은 «결정 대기», 나머지는 «대기».</p>
+<p><strong>라벨.</strong> «맡기기» 할 때 GitHub 이슈에 <code>ai:승인</code> 라벨을 붙인다. GitHub 에서 누가 무엇을 맡겼는지 남기려는 것이고, 실행 대상 고르기에는 쓰지 않는다. 맡긴 묶음이 그 이슈를 시작할 때 밤 경로처럼 <code>ai:승인</code> 을 떼고 <code>ai:진행중</code> 을 붙인다(지금 <code>chosen</code> 경로는 <code>ai:방향</code> 만 뗀다, <code>queue.py:235</code>). 방향 실행의 라벨 처리는 바꾸지 않는다. «빼기» 하면 <code>ai:승인</code> 을 뗀다.</p>
+<p><strong>남기는 것.</strong> 라벨로 이슈를 고르는 <code>auto</code> 명령은 남긴다(터미널용). 앱의 빈 화면 안내(«이슈에 ai:승인 라벨을 붙인 뒤 터미널에서 시작해요», <code>automation_page.dart:21</code>)는 «이슈 맡기기» 안내로 바꾼다.</p>
+<p><strong>예시.</strong> 방향 A(이슈 6개)가 도는 중에 맡긴 묶음 B(#68 · #69)를 넣은 경우.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>시각</th>
+<th>도는 것</th>
+<th>대기열</th>
+<th>일어난 일</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>10:00</td>
+<td>방향 A</td>
+<td>B</td>
+<td>A 시작</td>
+</tr>
+<tr>
+<td>10:40</td>
+<td>방향 A</td>
+<td>B</td>
+<td>A 의 #3 이 두 번 실패했다</td>
+</tr>
+<tr>
+<td>10:55</td>
+<td>—</td>
+<td>B</td>
+<td>A 가 같은 덩어리의 #4 · #5 를 마저 끝내고 전환 카드를 띄운 뒤 «결정 대기» 로 멈춘다</td>
+</tr>
+<tr>
+<td>10:55</td>
+<td>B</td>
+<td>—</td>
+<td>B 가 바로 시작한다(최신 main 에서)</td>
+</tr>
+<tr>
+<td>11:10</td>
+<td>B</td>
+<td>A</td>
+<td>사용자가 A 의 전환 카드에서 결정한다. A 가 대기열 맨 앞으로 간다</td>
+</tr>
+<tr>
+<td>11:20</td>
+<td>A</td>
+<td>—</td>
+<td>B 가 끝나 PR 을 열고, A 가 이어서 돈다</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="s-2-5-호스트-API">2-5. 호스트 API</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>경로</th>
+<th>하는 일</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /automation/home</code></td>
+<td>홈 네 칸을 한 번에 돌려준다. 기존 읽기(실행 기록 · 방향 · 판단 기록 · 대기열 파일)를 모아 만든다</td>
+</tr>
+<tr>
+<td><code>GET /automation/issues?repo=&lt;경로&gt;</code></td>
+<td>그 저장소의 열린 이슈(최근 갱신 순, 100개까지)와 2-3 의 표시</td>
+</tr>
+<tr>
+<td><code>POST /automation/issues</code></td>
+<td><code>{repo, title, body}</code> 로 GitHub 이슈를 만들고 <code>{number, title}</code> 를 돌려준다</td>
+</tr>
+<tr>
+<td><code>POST /automation/assign</code></td>
+<td><code>{repo, issues: [번호…], models, parallel}</code>. 라벨 붙이기 · 대기열에 맡긴 묶음 넣기 · 실행기 띄우기. <code>{started: bool, entry: 항목 id, ahead: [{종류, 제목, 이슈 수}…]}</code></td>
+</tr>
+<tr>
+<td><code>GET /automation/queue</code></td>
+<td>저장소별 대기열 항목(종류 · 상태 · 이슈 · 넣은 시각)과 실행기 상태</td>
+</tr>
+<tr>
+<td><code>DELETE /automation/queue/{slug}/{entry}</code></td>
+<td>아직 시작하지 않은 맡긴 묶음 빼기. 이미 시작했거나 방향이면 409</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>방향 시작 API 는 실행기를 바로 띄우는 대신 대기열에 방향을 넣고 실행기를 띄운다. 응답에 <code>started</code> · <code>ahead</code> 를 더한다.</li>
+<li>방향 결정 API(승인 · 다시 계획 · 선택)는 기록을 바꾼 뒤 그 방향을 대기열 맨 앞 «대기» 로 옮긴다.</li>
+<li><code>gh</code> 를 부르는 방식과 실패 처리는 지금의 <code>automation_actions</code> · 방향 API 와 같게 한다.</li>
+</ul>
+<h2 id="s-3-하지-않는-것">3. 하지 않는 것</h2>
+<ul>
+<li>대기열 순서를 손으로 바꾸기 · 대기열 항목의 모델 바꾸기</li>
+<li>결정을 기다리는 방향의 다음 덩어리를 미리 돌리기</li>
+<li>main 충돌을 작업자에게 풀게 하기(다음 설계, 6절)</li>
+<li>정해진 시각에 시작하기(예약)</li>
+<li>앱에서 이슈 본문 고치기 · 이슈 닫기</li>
+<li>여러 저장소의 대기열을 서로 묶어 차례 정하기(저장소마다 따로 돈다)</li>
+<li>팀 서버 호스트에서 맡기기(지금처럼 이 PC 로컬 호스트에서만)</li>
+<li>끝난 뒤 화면 · 진행 화면 · 기록 화면 · 사무실 화면의 내용 바꾸기(자리만 옮긴다)</li>
+</ul>
+<h2 id="s-4-지켜야-할-것-실패로-치는-것">4. 지켜야 할 것(실패로 치는 것)</h2>
+<ul>
+<li>체크하지 않은 이슈가 돈다.</li>
+<li>대기열 항목이 앞 묶음이 끝난 뒤에도 시작하지 않는다(앱 · 호스트를 꺼 둔 경우 포함).</li>
+<li>결정을 기다리는 방향 때문에 뒤의 묶음이 시작하지 못한다.</li>
+<li>결정을 마친 방향이 다음 차례에 맨 앞에서 돌지 않는다.</li>
+<li>한 저장소에서 두 묶음이 동시에 돈다.</li>
+<li>두 묶음의 변경이 한 브랜치 · 한 PR 에 섞인다.</li>
+<li>맡기기 · 대기열 넣기를 누른 뒤 홈에 그 묶음이 보이지 않는다.</li>
+<li>탭이 상황에 따라 저절로 다른 화면으로 바뀐다.</li>
+<li>화면 글이 어렵다. i-have-adhd · plain-docs 규칙(첫 줄에 할 일, 단추 이름은 동작)을 따른다.</li>
+</ul>
+<h2 id="s-5-정해-둔-방법">5. 정해 둔 방법</h2>
+<ul>
+<li>홈은 화면마다 따로 부르지 않고 <code>GET /automation/home</code> 한 번으로 그린다. 끝난 실행 · 판단 · 방향을 앱이 모으면 호출이 많아지고, 내가 할 일의 기준이 앱과 호스트에 나뉜다.</li>
+<li>맡긴 묶음은 기존 밤 실행을 그대로 쓰고 이슈를 <code>chosen</code> 으로 넘긴다. 방향은 기존 방향 걸음을 그대로 쓴다. 새 실행 흐름을 만들지 않는다. 바뀌는 것은 «누가 언제 띄우나»(대기열 실행기)와 «통합 상태를 어디에 두나»(묶음마다)다.</li>
+<li>맡기기 창은 «새 방향» 창(<code>direction_start.dart</code>)의 저장소 고르기 · 모델 묶음을 같이 쓴다.</li>
+<li>모든 동작은 시험을 먼저 쓴다(test-driven-development).</li>
+</ul>
+<h2 id="s-6-정한-것과-맡기는-것">6. 정한 것과 맡기는 것</h2>
+<p>사용자가 정한 것(11-11): 대기열 단위는 작업 묶음이다. 결정을 기다리는 방향은 돌릴 수 있는 것을 다 돌린 뒤 자리를 내준다. 결정을 마친 방향은 대기열 맨 앞으로 돌아간다.</p>
+<p>내 판단으로 정한 것:</p>
+<ul>
+<li>방향은 덩어리 경계에서 멈춘다(2-4). «돌릴 수 있는 것을 다 돌린다» 를 «지금 덩어리 안의 이슈를 다 돌린다» 로 읽었다. 다음 덩어리는 사람 결정에 따라 바뀌기 때문이다.</li>
+<li>방향마다 따로 띄우던 실행기를 저장소마다 대기열 실행기 하나로 바꾼다. 프로세스 여럿이 잠금을 번갈아 노리면 차례(«맨 앞») 를 지킬 수 없다.</li>
+<li>main 충돌은 이번에는 지금의 «PR 열기 전 최신 main 합쳐 보기» 에 맡기고 표시만 한다. 충돌 풀기 단계는 지금 <strong>이슈를 통합 브랜치에 합칠 때만</strong> 있다(<code>steps.py:914-924</code> 가 통합 브랜치를 작업 폴더에 합친 뒤 작업자에게 «충돌 표시를 풀어 커밋하라» 고 돌려보내고, <code>graph.py:223</code> 이 시도를 다 썼어도 한 번 더 고치게 한다). main 과의 충돌은 맡을 이슈 작업이 없어서 이 단계를 탈 수 없다. 그래서 «main 충돌 풀기» 는 다음 설계로 나눈다. 사용자도 있으면 좋겠다고 했다(11-11). 다음 설계에서 정할 것: 충돌을 풀 작업을 누구 이름으로 만드나, 푼 뒤 합쳐 둔 모든 이슈의 인수 시험을 다시 돌리나, 작업자가 남이 쓴 변경을 어디까지 고쳐도 되나.</li>
+<li>내가 할 일의 종류는 셋이다.<ul>
+<li>«main 에 병합 승인»: 통합 PR 이 있고 앱의 병합 기록이 없는 끝난 실행. PR 이 아직 열려 있는지는 <code>gh</code> 로 확인하되, 최근 실행 10개까지만 보고 결과를 10분 동안 기억한다. GitHub 웹에서 이미 병합 · 닫은 PR 은 할 일에서 빠진다. main 과 충돌하면 그것도 보인다.</li>
+<li>«포기한 작업 판단»: 지금의 판단 대기(사람 판단 화면)와 같다.</li>
+<li>«방향 결정»: 방향이 사람을 기다리는 모든 경우(전환 카드 · 승인 · 계획 실패, <code>direction_loop.py:128 · 163 · 183 · 266</code>). 한 줄 이유로 무엇을 기다리는지 쓴다.</li>
+</ul>
+</li>
+<li>막힘 · 건너뜀은 할 일에 넣지 않는다. 그 실행의 끝난 뒤 화면에서 본다.</li>
+</ul>
+<p>만드는 사람이 정할 것: 대기열 파일 · 묶음별 통합 상태 파일의 이름과 형식, 잠금 기다리는 간격, 홈 칸의 정확한 문구(2절 표와 목업의 뜻을 지킨다).</p>
+<h2 id="s-7-확인-방법">7. 확인 방법</h2>
+<p>이번 묶음이 끝나면 앱에서 실제로 확인한다.</p>
+<ol>
+<li><code>quiet-space-voyage</code> #68 을 맡겨 끝까지 돌고 초안 PR 이 열리는지 본다.</li>
+<li>도는 동안 #69 를 맡겨 대기열에 서고, 앞 묶음이 끝난 뒤 이어서 도는지 본다.</li>
+<li>방향 하나를 결정 대기로 멈추게 한 뒤, 대기열의 다음 묶음이 바로 시작하는지 본다. 결정한 뒤 그 방향이 다음 차례에 이어서 도는지 본다.</li>
+</ol></main></div><script>
+const links=[...document.querySelectorAll('nav a')];const heads=links.map(a=>document.getElementById(a.getAttribute('href').slice(1)));
+function mark(){let k=0;heads.forEach((h,i)=>{if(h.getBoundingClientRect().top<120)k=i});links.forEach((a,i)=>a.classList.toggle('on',i===k))}
+addEventListener('scroll',mark,{passive:true});mark();
+</script></body></html>

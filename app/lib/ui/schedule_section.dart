@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../api/host_client.dart';
 import '../state/chat_controller.dart';
+import 'glass.dart';
 import 'theme.dart';
 
 /// 홈의 "프로젝트 일정" 칸. 원본은 GitHub 마일스톤 하나이고, 글(이름 · 마감 · 배지 · 상태)은 호스트가
@@ -194,11 +195,7 @@ class _MilestoneCardState extends State<_MilestoneCard> {
     final more = items.length - visible.length;
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: c.card,
-        border: Border.all(color: c.border),
-        borderRadius: BorderRadius.circular(16),
-      ),
+      decoration: glass(context, radius: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -346,10 +343,7 @@ class _Badge extends StatelessWidget {
     final tone = urgent ? c.danger : c.muted;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: tone.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(8),
-      ),
+      decoration: glass(context, radius: 8, tint: tone, shadow: false),
       child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: tone)),
     );
   }

@@ -1,0 +1,45 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>동시 쓰기 측정 (2026-11-07)</title><style>/* docs/flow 세 페이지가 함께 쓰는 글꼴 · 색 · 기본 글자 규칙(docs/flow/DESIGN.md 2절).
+   각 페이지의 생성 도구가 이 파일을 읽어 페이지 <style> 맨 앞에 넣는다. 페이지는 지금처럼 파일 하나로 열린다.
+   값을 바꿀 때는 이 파일만 고치고 세 페이지를 다시 만든다. */
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+:root{
+  --ink:#1a1f2e;--sub:#5f677a;--line:#e3e6ee;--bg:#f6f7fa;--paper:#fff;--soft:#f1f3f7;
+  --acc:#2563eb;--acc-soft:#e8f0ff;
+  --human:#fff3e0;--human-line:#f08c00;--code:#e8f0ff;--code-line:#2563eb;--ai:#f3ecff;--ai-line:#6d28d9;
+  --ev-exp:#e8f0ff;--ev-exp-ink:#1d4ed8;--ev-now:#f3ecff;--ev-now-ink:#6d28d9;--ev-rev:#f1f3f7;--ev-rev-ink:#5f677a;
+  --note:#fff6e5;--note-line:#f0b429;--r:14px;--head:56px;
+  --font:"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --mono:Consolas,"D2Coding",monospace;
+  color-scheme:light;
+}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15.5px;line-height:1.65}
+button,input,select,textarea{font-family:inherit}
+a{color:var(--acc)}
+a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+code,pre,kbd{font-family:var(--mono)}
+/* 오른쪽 위 «디자인» 드롭다운(세 페이지 공통) */
+.pick{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);flex-shrink:0}
+.pick select{font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 30px 6px 12px;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%235f677a' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 10px center;appearance:none;cursor:pointer}
+@media (max-width:900px){.pick>span{display:none}}
+/* 디자인 고르기(오른쪽 위 «디자인» 드롭다운) — body[data-design] 값마다 강조색을 바꾼다. 위쪽 탭(정보 화면 메뉴)과는 별개다 */
+body[data-design=matrix]{--acc:#2563eb;--acc-soft:#e8f0ff}
+body[data-design=docs]{--acc:#635bff;--acc-soft:#efeeff}
+body[data-design=flow]{--acc:#5b4bdb;--acc-soft:#ecebff}
+body[data-design=editorial]{--acc:#0a7d5a;--acc-soft:#e6f4ee;--bg:#fff}
+
+pre{background:var(--soft);padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:13.5px;line-height:1.5}
+main{max-width:980px;margin:0 auto;padding:32px 20px 64px;min-width:0;flex:1}
+.page{display:flex;gap:8px;max-width:1240px;margin:0 auto}
+.toc{width:210px;flex-shrink:0;position:sticky;top:0;align-self:flex-start;max-height:100vh;overflow:auto;padding:34px 8px 20px 16px;box-sizing:border-box;font-size:13.5px}
+.toc a{display:block;padding:5px 8px;border-radius:7px;color:var(--sub);text-decoration:none}
+.toc a:hover{background:var(--soft);color:var(--ink)}
+@media (max-width:860px){.toc{display:none}.page{display:block}}
+h1{font-size:28px;margin:0 0 12px} h2{font-size:20px;margin:36px 0 12px}
+.wrap{overflow-x:auto;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);margin:12px 0}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--soft);white-space:nowrap} tr:last-child td{border-bottom:0}
+code{background:var(--soft);padding:1px 5px;border-radius:5px;font-size:.92em}
+</style></head><body><div class="page"><nav class="toc" aria-label="목차"></nav><main><h1>동시 쓰기 측정 (2026-11-07)</h1><p>여러 작업이 공유 기록을 동시에 쓸 때 깨지는 곳을 쟀다. 실제 <code>SqliteSaver</code> · 암호화 · <code>RunRecords</code> 와 <code>prepare</code> 와 같은 git 순서를 썼다. 스크립트는 [concurrency_probe.py](../scripts/concurrency_probe.py), 측정값 원본은 [2026-11-07-1500-concurrency-probe.json](2026-11-07-1500-concurrency-probe.json) 이다.</p><div class="wrap"><table><thead><tr><th>대상</th><th>조건</th><th>고치기 전(<code>68a539f</code>)</th><th>고친 뒤</th></tr></thead><tbody><tr><td>체크포인트 DB</td><td>스레드 · 프로세스 1~6개</td><td>DB 오류 0, 열쇠 오류로 작업 일부 실패</td><td>오류 0</td></tr><tr><td>큰 상태</td><td>스레드 6개, 상태 200KB</td><td>열쇠 오류 4건</td><td>오류 0</td></tr><tr><td>열쇠 동시 생성</td><td>스레드 6개, 15회</td><td>오류 35건</td><td>오류 0</td></tr><tr><td><code>events.jsonl</code></td><td>스레드 6개, 줄 200자</td><td>1,200줄 중 4줄 유실</td><td>유실 0</td></tr><tr><td><code>events.jsonl</code></td><td>스레드 6개, 줄 2만 자</td><td>600줄 중 2줄 유실</td><td>유실 0</td></tr><tr><td>쓰기 잠금 8초</td><td>체크포인트 쓰기</td><td>5초 뒤 <code>database is locked</code></td><td>기다렸다 성공</td></tr><tr><td>git 준비 · push</td><td>3개 · 6개, 총 45회</td><td>모두 성공</td><td>모두 성공</td></tr></tbody></table></div><p>줄 유실은 <code>RunRecords</code> 의 잠금 안에서 쓰게 하자 사라졌다.</p><p><strong>한계:</strong> git 은 이 PC 안의 임시 저장소로 쟀고 실제 GitHub 는 아니다. 프로세스 간 파일 쓰기(<code>events.jsonl</code>)는 재지 않았다. 실행 기록은 한 프로세스만 쓴다.</p></main></div></body></html>

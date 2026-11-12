@@ -4,20 +4,24 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:agent_desktop/api/host_client.dart';
 import 'package:agent_desktop/state/chat_controller.dart';
+import 'package:agent_desktop/ui/automation/automation_page.dart';
 import 'package:agent_desktop/ui/home_page.dart';
 import 'package:agent_desktop/ui/settings_page.dart';
 import 'package:agent_desktop/ui/theme.dart';
 
 import 'chat_controller_test.dart' show FakeHost;
 
-Future<ChatController> pump(WidgetTester tester, FakeHost host) async {
+/// [demo]: 시연 빌드(DEMO_MODE)처럼 데모 계정 버튼을 보일지. 평소 빌드는 숨긴다(11/09)
+Future<ChatController> pump(WidgetTester tester, FakeHost host, {bool demo = true, FakeHost? team}) async {
   tester.view.physicalSize = const Size(1400, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final ctrl = ChatController(HostClient(client: host.client), pollEvery: null);
+  final ctrl = team == null
+      ? ChatController(HostClient(client: host.client), pollEvery: null)
+      : ChatController(HostClient(baseUrl: 'http://127.0.0.1:8766', client: team.client), local: HostClient(client: host.client), pollEvery: null);
   await tester.pumpWidget(MaterialApp(
     theme: buildTheme(Brightness.light),
-    home: HomePage(controller: ctrl, openSettings: (_) async {}),
+    home: HomePage(controller: ctrl, openSettings: (_) async {}, demoAccounts: demo),
   ));
   await tester.pumpAndSettle();
   return ctrl;
@@ -30,6 +34,42 @@ void main() {
     for (final label in ['기획자로 보기', '개발자로 보기', '디자이너로 보기']) {
       expect(find.text(label), findsOneWidget);
     }
+  });
+
+  group('평소 빌드 로그인(11/09)', () {
+    testWidgets('데모 계정 버튼 없이 로그인 칸과 «로컬로 사용하기»가 보인다', (tester) async {
+      await pump(tester, FakeHost(), demo: false);
+      expect(find.text('데모 계정으로 보기'), findsNothing);
+      expect(find.text('개발자로 보기'), findsNothing);
+      expect(find.text('시연용 데모 계정이에요'), findsNothing);
+      expect(find.widgetWithText(FilledButton, '로그인'), findsOneWidget);
+      expect(find.text('로컬로 사용하기'), findsOneWidget);
+    });
+
+    testWidgets('«로컬로 사용하기»를 누르면 로그인 없이 로컬 계정으로 들어간다', (tester) async {
+      final ctrl = await pump(tester, FakeHost(), demo: false);
+      await tester.tap(find.text('로컬로 사용하기'));
+      await tester.pumpAndSettle();
+      expect(ctrl.meId, 'local');
+      expect(find.text('팀 전담 AI 매니저에 로그인'), findsNothing);
+    });
+
+    testWidgets('팀 서버가 꺼져 있으면 로그인을 잠그고 «로컬로 사용하기»를 앞에 둔다', (tester) async {
+      final ctrl = await pump(tester, FakeHost(), demo: false, team: FakeHost()..healthy = false);
+      expect(find.text('팀 서버에 연결되지 않았어요'), findsOneWidget);
+      final login = tester.widget<FilledButton>(find.widgetWithText(FilledButton, '로그인'));
+      expect(login.onPressed, isNull);
+      expect(find.widgetWithText(FilledButton, '로컬로 사용하기'), findsOneWidget);   // 주 버튼
+      await tester.tap(find.text('로컬로 사용하기'));
+      await tester.pumpAndSettle();
+      expect(ctrl.meId, 'local');
+    });
+
+    testWidgets('팀 서버가 켜져 있으면 연결됨을 보이고 «로컬로 사용하기»는 보조 버튼이다', (tester) async {
+      await pump(tester, FakeHost(), demo: false, team: FakeHost());
+      expect(find.text('팀 서버 연결됨'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, '로컬로 사용하기'), findsOneWidget);
+    });
   });
 
   testWidgets('데모 버튼을 누르면 아이디 · 비밀번호가 채워지고 로그인하면 프로젝트가 보인다', (tester) async {
@@ -272,5 +312,97 @@ void main() {
     expect(find.text('서버 GPU'), findsOneWidget);
     expect(find.text('VRAM'), findsOneWidget);
     expect(find.text('회의 서기'), findsOneWidget);
+  });
+
+  group('자동화 작업 메뉴', () {
+    Future<ChatController> login(WidgetTester tester, Map<String, dynamic>? summary) async {
+      final host = FakeHost()..automationSummary = summary;
+      final ctrl = await pump(tester, host);
+      await ctrl.chooseAccount('hyunwoo');
+      await tester.pumpAndSettle();
+      await ctrl.automation.refresh();
+      await tester.pump();
+      return ctrl;
+    }
+
+    testWidgets('왼쪽 목록에 «사무실»이 없고, 자동화 작업 안의 탭으로 들어간다(11/10)', (tester) async {
+      await login(tester, {'running': 0, 'waiting': 0, 'latest': null});
+      expect(find.text('사무실'), findsNothing);
+      await tester.tap(find.text('자동화 작업').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byKey(const Key('tab-office')), findsOneWidget);
+    });
+
+    testWidgets('자동화 작업에서 다른 메뉴로 옮겨도 예외가 없다(11/10)', (tester) async {
+      // 화면을 닫는 중(트리가 잠긴 때)에 컨트롤러 알림을 보내 단언에 걸리던 결함
+      await login(tester, {'running': 0, 'waiting': 0, 'latest': null});
+      await tester.tap(find.text('자동화 작업').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.text('홈').first);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('API 가 없으면 메뉴와 카드를 숨긴다', (tester) async {
+      await login(tester, null);
+      expect(find.text('자동화 작업'), findsNothing);
+    });
+
+    testWidgets('기록이 없으면 메뉴만 있고 카드는 없다', (tester) async {
+      await login(tester, {'running': 0, 'waiting': 0, 'latest': null});
+      expect(find.text('자동화 작업'), findsOneWidget);
+      expect(find.byKey(const Key('automation-home-card')), findsNothing);
+    });
+
+    testWidgets('자동화 작업 화면에서 메뉴를 다시 누르면 맨 위 화면으로 돌아간다', (tester) async {
+      // 11/09: 이슈 상세에서 왼쪽 «자동화 작업»을 눌러도 상세가 그대로 남았다
+      final ctrl = await login(tester, {'running': 0, 'waiting': 0, 'latest': null});
+      await tester.tap(find.text('자동화 작업'));
+      await tester.pump();
+      final first = tester.widget<AutomationPage>(find.byType(AutomationPage)).reopened;
+      await tester.tap(find.text('자동화 작업').first);
+      await tester.pump();
+      expect(ctrl.view, Screen.automation);
+      expect(tester.widget<AutomationPage>(find.byType(AutomationPage)).reopened, first + 1);
+    });
+
+    testWidgets('메뉴가 홈 바로 다음에 있다', (tester) async {
+      await login(tester, {'running': 0, 'waiting': 0, 'latest': null});
+      final home = tester.getTopLeft(find.text('홈').first).dy;
+      final auto = tester.getTopLeft(find.text('자동화 작업')).dy;
+      final files = tester.getTopLeft(find.text('파일 정리 · 검색').first).dy;
+      expect(home < auto && auto < files, isTrue);
+    });
+
+    testWidgets('도는 수와 깜빡임이 보인다', (tester) async {
+      await login(tester, {'running': 2, 'waiting': 0, 'latest': 'r1'});
+      expect(find.byKey(const Key('automation-running-dot')), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
+      expect(find.textContaining('자동화 작업 2개 진행 중'), findsOneWidget);
+    });
+
+    testWidgets('끝난 카드는 최근 실행의 합침 포기 건너뜀을 센다', (tester) async {
+      await login(tester, {'running': 0, 'waiting': 2, 'latest': 'r1', 'counts': {'merged': 3, 'gave_up': 1, 'blocked': 0, 'skipped': 1}, 'review': true});
+      expect(find.textContaining('합침 3 · 포기 1 · 건너뜀 1 · main 으로 보내기 전에 확인해 주세요'), findsOneWidget);
+      expect(find.textContaining('확인할 이슈'), findsNothing);
+    });
+
+    testWidgets('볼 이슈가 없어도 main 으로 보낼 PR 이 남았으면 확인이 보인다', (tester) async {
+      await login(tester, {'running': 0, 'waiting': 0, 'latest': 'r1', 'counts': {'merged': 2, 'gave_up': 0, 'blocked': 0, 'skipped': 0}, 'review': true});
+      expect(find.text('확인'), findsOneWidget);
+      expect(find.byKey(const Key('automation-home-card')), findsOneWidget);
+      expect(find.textContaining('합침 2 · main 으로 보내기 전에 확인해 주세요'), findsOneWidget);
+    });
+
+    testWidgets('끝나면 확인이 보이고 카드를 누르면 화면으로 간다', (tester) async {
+      final ctrl = await login(tester, {'running': 0, 'waiting': 3, 'latest': 'r1'});
+      expect(find.text('확인'), findsOneWidget);
+      expect(find.textContaining('자동화 작업이 끝났어요'), findsOneWidget);
+      await tester.tap(find.text('확인하러 가기'));
+      await tester.pump();
+      expect(ctrl.view, Screen.automation);
+    });
   });
 }

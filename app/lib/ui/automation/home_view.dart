@@ -1,0 +1,273 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../state/automation_controller.dart';
+import '../glass.dart';
+import '../theme.dart';
+import 'header.dart';
+import 'marks.dart';
+
+/// 자동화 홈 네 칸(11/11 설계 2-2): 내가 할 일 → 지금 도는 것 → 대기열 → 최근 끝난 것.
+/// 호스트의 /automation/home 한 번으로 그린다. 넓은 창에서는 두 줄 두 칸, 좁은 창에서는 한 줄로 쌓는다.
+class AutomationHome extends StatelessWidget {
+  const AutomationHome({
+    super.key,
+    required this.ctrl,
+    required this.header,
+    required this.onOpenRun,
+    required this.onJudge,
+    required this.onProgress,
+    required this.onAssign,
+    required this.onNewDirection,
+  });
+
+  final AutomationController ctrl;
+  final HeaderBuilder header;
+
+  /// 실행의 끝난 뒤 화면(기록 탭)
+  final ValueChanged<String> onOpenRun;
+
+  /// 포기한 작업의 판단 화면
+  final ValueChanged<String> onJudge;
+
+  /// 진행 탭(방향 카드도 거기 있다)
+  final VoidCallback onProgress;
+  final VoidCallback onAssign;
+  final VoidCallback onNewDirection;
+
+  List<Map<String, dynamic>> _rows(String key) => ((ctrl.home?[key] as List?) ?? const []).cast<Map<String, dynamic>>();
+
+  @override
+  Widget build(BuildContext context) {
+    final todo = _rows('todo'), running = _rows('running'), queue = _rows('queue'), recent = _rows('recent');
+    final cards = [
+      _Card(title: '내가 할 일', count: todo.length, empty: '할 일이 없어요', children: [for (final t in todo) _todoLine(context, t)]),
+      _Card(title: '지금 도는 것', count: running.length, empty: '지금 도는 것이 없어요', children: [for (final r in running) _runningLine(context, r)]),
+      _Card(title: '대기열', count: queue.where((q) => q['state'] == 'waiting').length, empty: '대기열이 비어 있어요',
+          children: [for (final q in queue) _queueLine(context, q)]),
+      _Card(title: '최근 끝난 것', empty: '끝난 실행이 없어요', children: [for (final r in recent) _recentLine(context, r)]),
+    ];
+    return Column(
+      key: const Key('automation-home'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header(null, [
+          OutlinedButton.icon(
+            key: const Key('new-direction'),
+            style: lineButton(context, height: 36),
+            onPressed: onNewDirection,
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('새 방향'),
+          ),
+          FilledButton.icon(key: const Key('assign-open'), onPressed: onAssign, icon: const Icon(Icons.playlist_add, size: 18), label: const Text('이슈 맡기기')),
+        ]),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, size) {
+              final wide = size.maxWidth >= 900;
+              final body = wide
+                  ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      _pair(cards[0], cards[1]),
+                      const SizedBox(height: 16),
+                      _pair(cards[2], cards[3]),
+                    ])
+                  : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      for (final card in cards) Padding(padding: const EdgeInsets.only(bottom: 14), child: card),
+                    ]);
+              return SingleChildScrollView(padding: EdgeInsets.fromLTRB(wide ? 28 : 16, 4, wide ? 28 : 16, 28), child: body);
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  // 두 칸이 서로 높이를 맞추지 않는다. 할 일이 길어도 옆 칸이 늘어나 아래 칸을 밀어내지 않게 한다(11/11 실제 데이터 18줄)
+  Widget _pair(Widget a, Widget b) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(flex: 5, child: a),
+        const SizedBox(width: 16),
+        Expanded(flex: 4, child: b),
+      ]);
+
+  Widget _todoLine(BuildContext context, Map<String, dynamic> t) {
+    final c = context.colors;
+    final kind = t['kind'] as String?;
+    final (word, dot) = switch (kind) {
+      'merge' => ('main 에 병합 승인', const Color(0xFFE8B45A)),
+      'judge' => ('포기한 작업 판단', c.danger),
+      _ => ('방향 결정', c.accent),
+    };
+    final sub = [t['repo'], t['title'], t['reason']].where((x) => x != null && '$x'.isNotEmpty).join(' · ');
+    return _Line(
+      lead: Container(width: 9, height: 9, margin: const EdgeInsets.only(top: 6), decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
+      title: word,
+      sub: sub,
+      chip: t['main_conflict'] == true ? 'main 과 충돌 있음' : null,
+      action: '열기',
+      onAction: () => switch (kind) {
+        'merge' => onOpenRun(t['run'] as String),
+        'judge' => onJudge(t['job'] as String),
+        _ => () {
+            unawaited(ctrl.showDirection(t['direction'] as String)); // 그 방향의 카드를 진행 탭에 보인다
+            onProgress();
+          }(),
+      },
+    );
+  }
+
+  Widget _runningLine(BuildContext context, Map<String, dynamic> r) {
+    final counts = (r['counts'] as Map?)?.cast<String, dynamic>();
+    final parts = [
+      r['kind'] == 'direction' ? '방향' : '맡긴 이슈',
+      '이슈 ${r['issues'] ?? 0}개',
+      if (r['phase'] != null) _phaseWord(r['phase'] as String),
+      if (counts != null) '합침 ${counts['merged'] ?? 0} · 포기 ${counts['gave_up'] ?? 0} · 막힘 ${counts['blocked'] ?? 0}',
+    ];
+    return _Line(title: '${r['repo'] ?? ''}', sub: parts.join(' · '), action: '진행 보기', onAction: onProgress);
+  }
+
+  Widget _queueLine(BuildContext context, Map<String, dynamic> q) {
+    final issues = ((q['issues'] as List?) ?? const []).map((n) => '#$n').join(' · ');
+    final title = q['kind'] == 'direction' ? '${q['title'] ?? '방향'}' : issues;
+    if (q['state'] == 'decision') {
+      return _Line(title: title, sub: '결정 대기 — 내가 할 일에서 결정하면 다시 차례가 와요', faded: true);
+    }
+    if (q['state'] == 'failed') {
+      // 같은 묶음이 세 번 터지거나 멈춰 더 돌리지 않는다. 뒤 묶음은 그대로 돈다(최종 검토 2)
+      return _Line(
+        title: title,
+        sub: '세 번 실패해 멈췄어요 — ${q['error'] ?? ''}',
+        faded: true,
+        action: q['kind'] == 'bundle' ? '빼기' : null,
+        onAction: q['kind'] == 'bundle' ? () => unawaited(ctrl.removeQueued(q['repo'] as String, q['entry'] as String)) : null,
+      );
+    }
+    final ahead = (q['ahead'] as num?)?.toInt() ?? 0;
+    final when = ahead == 0 ? '앞 작업이 끝나면 시작' : '앞에 $ahead개';
+    return _Line(
+      title: title,
+      sub: '${q['repo'] ?? ''} · ${q['kind'] == 'direction' ? '방향' : '맡긴 이슈'} · $when',
+      action: q['kind'] == 'bundle' ? '빼기' : null,
+      onAction: q['kind'] == 'bundle' ? () => unawaited(ctrl.removeQueued(q['repo'] as String, q['entry'] as String)) : null,
+    );
+  }
+
+  Widget _recentLine(BuildContext context, Map<String, dynamic> r) {
+    final counts = (r['counts'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final at = _when(r['at'] as String?);
+    return _Line(
+      title: '${r['repo'] ?? ''}${at.isEmpty ? '' : ' · $at'}',
+      sub: '합침 ${counts['merged'] ?? 0} · 포기 ${counts['gave_up'] ?? 0} · 건너뜀 ${counts['skipped'] ?? 0} · ${r['merged'] == true ? '병합함' : '병합 전'}',
+      action: '기록에서 보기',
+      onAction: () => onOpenRun(r['run'] as String),
+    );
+  }
+}
+
+String _when(String? at) => at == null || at.length < 16 ? '' : at.substring(5, 16).replaceFirst('T', ' ');
+
+String _phaseWord(String kind) => switch (kind) {
+      'planning' => '계획 중',
+      'checking' => '묶음 끝 점검 중',
+      'reporting' => '보고 쓰는 중',
+      'waiting_lock' => '다른 실행이 끝나기를 기다리는 중',
+      'starting' => '시작하는 중',
+      _ => '이슈 진행 중',
+    };
+
+/// 칸 하나. 줄은 다섯 개까지 보이고 나머지는 «나머지 n개 더 보기» 로 펼친다
+class _Card extends StatefulWidget {
+  const _Card({required this.title, required this.empty, required this.children, this.count});
+
+  final String title, empty;
+  final int? count;
+  final List<Widget> children;
+
+  @override
+  State<_Card> createState() => _CardState();
+}
+
+class _CardState extends State<_Card> {
+  static const shown = 5;
+  bool _all = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final title = widget.title, empty = widget.empty, count = widget.count, children = widget.children;
+    final rest = children.length - shown;
+    final visible = _all || rest <= 0 ? children : children.take(shown).toList();
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+      decoration: glass(context, radius: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(children: [
+            Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: c.text)),
+            if (count != null && count > 0) ...[
+              const SizedBox(width: 8),
+              Text('$count', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.muted)),
+            ],
+          ]),
+          const SizedBox(height: 8),
+          if (children.isEmpty) Text(empty, style: TextStyle(color: c.muted, fontSize: 13)) else ...visible,
+          if (rest > 0)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(onPressed: () => setState(() => _all = !_all), child: Text(_all ? '접기' : '나머지 $rest개 더 보기')),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Line extends StatelessWidget {
+  const _Line({required this.title, required this.sub, this.lead, this.chip, this.action, this.onAction, this.faded = false});
+
+  final String title, sub;
+  final Widget? lead;
+  final String? chip, action;
+  final VoidCallback? onAction;
+  final bool faded;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final ink = faded ? c.muted : c.text;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (lead != null) ...[lead!, const SizedBox(width: 10)],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: ink)),
+                  if (chip != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: glass(context, radius: 20, tint: c.danger, rim: c.danger.withValues(alpha: 0.5), shadow: false),
+                      child: Text(chip!, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: c.danger)),
+                    ),
+                ]),
+                const SizedBox(height: 2),
+                Text(sub, style: TextStyle(fontSize: 12.5, color: c.muted, height: 1.4)),
+              ],
+            ),
+          ),
+          if (action != null) ...[
+            const SizedBox(width: 10),
+            OutlinedButton(style: lineButton(context, height: 30, size: 12.5), onPressed: onAction, child: Text(action!)),
+          ],
+        ],
+      ),
+    );
+  }
+}

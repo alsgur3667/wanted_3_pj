@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../api/events.dart';
 import '../../state/timeline.dart';
+import '../glass.dart';
 import '../theme.dart';
 import 'layout_view.dart';
 import 'result_table.dart';
@@ -44,11 +45,7 @@ class _ApprovalCardViewState extends State<ApprovalCardView> {
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 6),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: c.card,
-        border: Border.all(color: pending ? c.accent : c.border, width: pending ? 1.5 : 1),
-        borderRadius: BorderRadius.circular(12),
-      ),
+      decoration: glass(context, radius: 12, rim: pending ? c.accent : null, rimWidth: pending ? 1.5 : 1),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Icon(Icons.shield_outlined, size: 16, color: c.accent),
@@ -58,7 +55,7 @@ class _ApprovalCardViewState extends State<ApprovalCardView> {
         ]),
         const SizedBox(height: 8),
         // 파일 정리 카드는 답할 때마다 구조가 바뀌므로 미리보기 때 요약 대신 지금 구조의 요약을 보인다
-        SelectableText(layout?['summary'] as String? ?? card.summary, style: TextStyle(fontSize: 14.5, color: c.text, height: 1.4)),
+        Text(layout?['summary'] as String? ?? card.summary, style: TextStyle(fontSize: 14.5, color: c.text, height: 1.4)),
         if (layout != null) ...[
           const SizedBox(height: 10),
           LayoutView(
@@ -161,7 +158,7 @@ class _PreviewValueState extends State<_PreviewValue> {
         child: SingleChildScrollView(
           controller: scroll,
           padding: const EdgeInsets.only(right: 12), // 스크롤 막대가 글자를 가리지 않게
-          child: SelectableText(widget.text, style: TextStyle(color: c.text, fontSize: 12.5, height: 1.45)),
+          child: Text(widget.text, style: TextStyle(color: c.text, fontSize: 12.5, height: 1.45)),
         ),
       ),
     );

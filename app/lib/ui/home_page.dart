@@ -6,12 +6,15 @@ import '../state/chat_controller.dart';
 import '../state/demo_script.dart';
 import 'account_page.dart';
 import 'archive_dialog.dart';
+import 'automation/automation_page.dart';
+import 'automation/stage_bar.dart';
 import 'chat_view.dart';
 import 'composer.dart';
 import 'demo_panel.dart';
 import 'files_view.dart';
 import 'home_view.dart';
 import 'project_dialog.dart';
+import 'glass.dart';
 import 'theme.dart';
 import 'tool_dialog.dart';
 
@@ -20,18 +23,25 @@ class HomePage extends StatefulWidget {
     super.key,
     required this.controller,
     required this.openSettings,
+    this.demoAccounts = demoBuild,
   });
+
+  /// 시연용 빌드(`run_demo.bat`, --dart-define=DEMO_MODE=true)인가. 시연 패널 · 데모 계정 버튼은 이때만 보인다
+  static const demoBuild = bool.fromEnvironment('DEMO_MODE');
 
   final ChatController controller;
   final Future<void> Function(BuildContext context) openSettings;
+
+  /// 로그인 화면에 데모 계정 버튼을 보일지(11/09: 평소 빌드는 숨긴다). 시험에서 바꿀 수 있게 값으로 받는다
+  final bool demoAccounts;
 
   @override
   State<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends State<HomePage> {
-  /// 시연용 빌드(`run_demo.bat`, --dart-define=DEMO_MODE=true)에서만 시연 패널을 켠다. 평소 앱에는 보이지 않는다
-  static const demoMode = bool.fromEnvironment('DEMO_MODE');
+  /// 시연용 빌드에서만 시연 패널을 켠다. 평소 앱에는 보이지 않는다
+  static const demoMode = HomePage.demoBuild;
 
   // 시연 대본(docs/demo/play). 실행 파일 위치 → 현재 폴더 순서로 저장소를 찾는다. 없으면 시연 패널을 숨긴다
   String? demoRoot;
@@ -68,7 +78,7 @@ class _HomePageState extends State<HomePage> {
           return Scaffold(
             body: Stack(
               children: [
-                LoginPage(ctrl: ctrl),
+                LoginPage(ctrl: ctrl, demoAccounts: widget.demoAccounts),
                 Positioned(
                   top: 12,
                   right: 12,
@@ -84,12 +94,15 @@ class _HomePageState extends State<HomePage> {
               Positioned.fill(
                 child: Row(
                   children: [
-                    _Sidebar(ctrl: ctrl, onSettings: _settings),
+                    // 옆 메뉴와 내용은 선택 영역을 따로 둔다. 스크롤 영역 둘이 한 선택 영역에 있으면
+                    // 내용에서 시작한 끌기를 옆 메뉴가 가로챈다(11/11 사용자 확인)
+                    SelectionArea(child: _Sidebar(ctrl: ctrl, onSettings: _settings)),
                     VerticalDivider(width: 1, color: c.border),
                     Expanded(
-                      child: switch (ctrl.view) {
+                      child: SelectionArea(child: switch (ctrl.view) {
                         Screen.home => HomeView(ctrl: ctrl, onSettings: _settings),
                         Screen.files => FilesView(ctrl: ctrl),
+                        Screen.automation => AutomationPage(ctrl: ctrl.automation, office: ctrl.office, reopened: ctrl.reopened),
                         Screen.agents => PanelPage(
                           title: '에이전트',
                           child: AgentListCard(
@@ -166,7 +179,7 @@ class _HomePageState extends State<HomePage> {
                             ),
                           ],
                         ),
-                      },
+                      }),
                     ),
                   ],
                 ),
@@ -300,6 +313,24 @@ class _SidebarState extends State<_Sidebar> {
                   label: '홈',
                   selected: ctrl.view == Screen.home,
                   onTap: ctrl.showHome,
+                ),
+                ListenableBuilder(
+                  listenable: ctrl.automation,
+                  builder: (context, _) {
+                    final auto = ctrl.automation;
+                    if (!auto.available) return const SizedBox.shrink();
+                    return _NavTile(
+                      icon: Icons.play_circle_outline,
+                      label: '자동화 작업',
+                      selected: ctrl.view == Screen.automation,
+                      onTap: () => ctrl.show(Screen.automation),
+                      trailing: auto.running > 0
+                          ? _RunningBadge(count: auto.running)
+                          : auto.needsReview     // 볼 이슈나 main 으로 보낼 PR 이 남았다
+                          ? Text('확인', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: c.accent))
+                          : null,
+                    );
+                  },
                 ),
                 _NavTile(
                   icon: Icons.folder_open_outlined,
@@ -515,12 +546,56 @@ class _SidebarState extends State<_Sidebar> {
 }
 
 /// 왼쪽 위 메뉴(홈 · 에이전트 · 모델 관리 · 설정)
+/// 사이드바의 도는 수. 도는 동안 점이 깜빡인다.
+class _RunningBadge extends StatefulWidget {
+  const _RunningBadge({required this.count});
+
+  final int count;
+
+  @override
+  State<_RunningBadge> createState() => _RunningBadgeState();
+}
+
+class _RunningBadgeState extends State<_RunningBadge> with SingleTickerProviderStateMixin {
+  late final AnimationController _blink = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.of(context).disableAnimations) {
+      _blink.stop();
+    } else if (!_blink.isAnimating) {
+      _blink.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _blink.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        BlinkDot(key: const Key('automation-running-dot'), animation: _blink, moving: true),
+        const SizedBox(width: 6),
+        Text('${widget.count}', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: c.accent)),
+      ],
+    );
+  }
+}
+
 class _NavTile extends StatelessWidget {
   const _NavTile({
     required this.icon,
     required this.label,
     required this.selected,
     required this.onTap,
+    this.trailing,
   });
 
   final IconData icon;
@@ -528,30 +603,37 @@ class _NavTile extends StatelessWidget {
   final bool selected;
   final VoidCallback? onTap;
 
+  /// 줄 끝 표시(자동화 작업의 도는 수)
+  final Widget? trailing;
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return Material(
-      color: selected ? c.accent.withValues(alpha: 0.16) : Colors.transparent,
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
+    return DecoratedBox(
+      decoration: selected ? glass(context, radius: 10, tint: c.accent, shadow: false) : const BoxDecoration(),
+      child: Material(
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          child: Row(
-            children: [
-              Icon(icon, size: 19, color: selected ? c.accent : c.muted),
-              const SizedBox(width: 10),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 14.5,
-                  color: c.text,
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            child: Row(
+              children: [
+                Icon(icon, size: 19, color: selected ? c.accent : c.muted),
+                const SizedBox(width: 10),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    color: c.text,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  ),
                 ),
-              ),
-            ],
+                if (trailing != null) ...[const Spacer(), trailing!],
+              ],
+            ),
           ),
         ),
       ),
@@ -645,34 +727,37 @@ class _SidebarTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return Material(
-      color: selected ? c.border.withValues(alpha: 0.7) : Colors.transparent,
-      borderRadius: BorderRadius.circular(8),
-      child: InkWell(
+    return DecoratedBox(
+      decoration: selected ? glass(context, radius: 8, shadow: false) : const BoxDecoration(),
+      child: Material(
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(8),
-        onTap: onTap,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(28, trailing == null ? 7 : 0, trailing == null ? 10 : 0, trailing == null ? 7 : 0),
-          child: Row(
-            children: [
-              if (icon != null) ...[
-                Icon(icon, size: 16, color: c.muted),
-                const SizedBox(width: 6),
-              ],
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: muted ? c.muted : c.text,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(28, trailing == null ? 7 : 0, trailing == null ? 10 : 0, trailing == null ? 7 : 0),
+            child: Row(
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 16, color: c.muted),
+                  const SizedBox(width: 6),
+                ],
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: muted ? c.muted : c.text,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    ),
                   ),
                 ),
-              ),
-              ?trailing,
-            ],
+                ?trailing,
+              ],
+            ),
           ),
         ),
       ),
@@ -854,7 +939,7 @@ class _ConnectionBanner extends StatelessWidget {
                 context: context,
                 builder: (_) => AlertDialog(
                   title: const Text('호스트 기록'),
-                  content: SizedBox(width: 640, child: SingleChildScrollView(child: SelectableText(ctrl.hostLogTail!))),
+                  content: SizedBox(width: 640, child: SingleChildScrollView(child: Text(ctrl.hostLogTail!))),
                 ),
               ),
               child: const Text('자세히'),

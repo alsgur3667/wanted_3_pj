@@ -1,0 +1,132 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>자동화 사람 판단 화면 · 쉬운 전환 카드 · 이슈 없는 단계 표시 설계</title><style>/* docs/flow 세 페이지가 함께 쓰는 글꼴 · 색 · 기본 글자 규칙(docs/flow/DESIGN.md 2절).
+   각 페이지의 생성 도구가 이 파일을 읽어 페이지 <style> 맨 앞에 넣는다. 페이지는 지금처럼 파일 하나로 열린다.
+   값을 바꿀 때는 이 파일만 고치고 세 페이지를 다시 만든다. */
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+:root{
+  --ink:#1a1f2e;--sub:#5f677a;--line:#e3e6ee;--bg:#f6f7fa;--paper:#fff;--soft:#f1f3f7;
+  --acc:#2563eb;--acc-soft:#e8f0ff;
+  --human:#fff3e0;--human-line:#f08c00;--code:#e8f0ff;--code-line:#2563eb;--ai:#f3ecff;--ai-line:#6d28d9;
+  --ev-exp:#e8f0ff;--ev-exp-ink:#1d4ed8;--ev-now:#f3ecff;--ev-now-ink:#6d28d9;--ev-rev:#f1f3f7;--ev-rev-ink:#5f677a;
+  --note:#fff6e5;--note-line:#f0b429;--r:14px;--head:56px;
+  --font:"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --mono:Consolas,"D2Coding",monospace;
+  color-scheme:light;
+}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15.5px;line-height:1.65}
+button,input,select,textarea{font-family:inherit}
+a{color:var(--acc)}
+a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+code,pre,kbd{font-family:var(--mono)}
+/* 오른쪽 위 «디자인» 드롭다운(세 페이지 공통) */
+.pick{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);flex-shrink:0}
+.pick select{font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 30px 6px 12px;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%235f677a' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 10px center;appearance:none;cursor:pointer}
+@media (max-width:900px){.pick>span{display:none}}
+/* 디자인 고르기(오른쪽 위 «디자인» 드롭다운) — body[data-design] 값마다 강조색을 바꾼다. 위쪽 탭(정보 화면 메뉴)과는 별개다 */
+body[data-design=matrix]{--acc:#2563eb;--acc-soft:#e8f0ff}
+body[data-design=docs]{--acc:#635bff;--acc-soft:#efeeff}
+body[data-design=flow]{--acc:#5b4bdb;--acc-soft:#ecebff}
+body[data-design=editorial]{--acc:#0a7d5a;--acc-soft:#e6f4ee;--bg:#fff}
+
+pre{background:var(--soft);padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:13.5px;line-height:1.5}
+
+*{box-sizing:border-box}
+.top{position:sticky;top:0;z-index:2;background:var(--paper);border-bottom:1px solid var(--line);padding:14px 24px}
+.top h1{margin:0;font-size:22px;line-height:1.3}
+.wrap{display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;max-width:1240px;margin:0 auto;padding:24px}
+nav{position:sticky;top:76px;align-self:start;max-height:calc(100vh - 96px);overflow:auto;font-size:14px}
+nav a{display:block;padding:5px 10px;color:var(--sub);text-decoration:none;border-left:3px solid transparent}
+nav a.l3{padding-left:22px;font-size:13px}
+nav a.on{color:var(--acc);border-left-color:var(--acc);background:var(--acc-soft);font-weight:600}
+main{min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:8px 30px 30px}
+h2{font-size:21px;margin:30px 0 10px;padding-top:6px;scroll-margin-top:80px}
+h3{font-size:16px;margin:22px 0 8px;scroll-margin-top:80px}
+p,li{max-width:76ch}
+.tw{overflow-x:auto;margin:10px 0;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{padding:8px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+th{background:var(--soft);font-weight:600;white-space:nowrap}
+code{background:var(--soft);padding:1px 5px;border-radius:5px;font-size:13.5px;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:12px 14px;border-radius:10px;overflow-x:auto;line-height:1.5}
+pre code{background:none;padding:0;overflow-wrap:normal}
+@media (max-width:860px){.wrap{display:block;padding:12px 16px}nav{display:none}main{padding:4px 16px 20px}.top{padding:12px 16px}}
+</style></head><body>
+<header class="top"><h1>자동화 사람 판단 화면 · 쉬운 전환 카드 · 이슈 없는 단계 표시 설계</h1></header>
+<div class="wrap"><nav aria-label="목차"><a href="#s-1-왜-만드나" class="l2">1. 왜 만드나</a><a href="#s-2-목표" class="l2">2. 목표</a><a href="#s-3-하지-않는-것" class="l2">3. 하지 않는 것</a><a href="#s-4-지켜야-할-것-실패로-치는-것" class="l2">4. 지켜야 할 것(실패로 치는 것)</a><a href="#s-5-정해-둔-방법" class="l2">5. 정해 둔 방법</a><a href="#s-6-검토에서-나온-질문과-정한-것-내-판단" class="l2">6. 검토에서 나온 질문과 정한 것(내 판단)</a><a href="#s-7-만드는-사람에게-맡기는-것" class="l2">7. 만드는 사람에게 맡기는 것</a></nav><main><p>2026-11-09 실시험 3(사무실 방향, 덩어리 12개 · 이슈 56개 합침 · 16개 포기)을 마친 뒤 사용자가 요구한 개선 세 가지를 한 묶음으로 만든다.</p>
+<h2 id="s-1-왜-만드나">1. 왜 만드나</h2>
+<p>실시험 3에서 사람이 판단하기 어려운 순간이 세 번 되풀이됐다.</p>
+<ul>
+<li><strong>포기한 작업을 판단할 수 없었다.</strong> 고양이 자세(#115 · #124), 카드 자리(#135)처럼 사람 눈에는 허용 범위일 수 있는 작업이 수치 규칙이나 화면 판정에 걸려 포기됐다. 작업 브랜치(<code>job/issue-번호-…</code>)와 시도별 촬영 그림은 이미 남지만, 앱에서 원본 그림과 나란히 보거나 «이대로 합치기 · 버리기»를 고를 곳이 없다. 사용자 말: «사람이 생각하기엔 허용범위인데 포기 시킨 걸 수도 있잖아. 그냥 버려버리는 게 아니고 … 사용자가 확인하고 삭제, 병합을 결정하는 거지.»</li>
+<li><strong>전환 카드 문장을 이해할 수 없었다.</strong> 카드가 «방향을 바꿔야 할 것 같아요»와 총괄이 쓴 긴 이유 · 근거 · 제안을 그대로 보이고, 단추는 «대안으로 진행 / 같은 방향으로 다시 시도 / 방향 끝내기»다. 사용자 말: «정확한 내용을 이해하기 어려운 문장들이다.» 같은 카드에서 무엇을 고르면 무엇이 일어나는지도 드러나지 않는다. 이슈 번호만 있고 이름이 없다.</li>
+<li><strong>진행 중인지 알 수 없었다.</strong> 총괄이 다음 덩어리를 계획하는 5~7분, 덩어리 끝 점검(통합 리뷰 · 화면 대조) 몇 분 동안 «지금» 탭이 비었다. 사용자 말: «지금 진행되고 있는 건가? … 지금 항목에 아무것도 안 나오는데?»</li>
+</ul>
+<p>사용자는 문제 판단에 증거가 있어야 한다고 했다: «문제 있는 화면의 증명자료 혹은 문제가 있는 이미지를 첨부해서 볼 수 있게 해 둬야 … 판단이 쉬울 것 같다.»</p>
+<h2 id="s-2-목표">2. 목표</h2>
+<ol>
+<li><strong>포기 작업 판단 화면.</strong> «끝난 뒤 → 내가 볼 것»의 포기 줄과 전환 카드에서 «판단하기»를 열면 한 화면에 다음이 있다.<ul>
+<li>원본 그림(이슈의 <code>## 화면 기준</code> 그림)과 마지막 시도에서 찍은 그림을 나란히. 이슈 전 그림(before)이 있으면 함께.</li>
+<li>판정 이유: 화면 대조 · 리뷰 · QA(판정 포함) 마지막 지적. 같은 이유가 되풀이되면 한 번만.</li>
+<li>코드 변경: 바뀐 파일 목록과 GitHub 비교 링크.</li>
+<li>결정 단추 셋: «이대로 합치기», «버리기», «요청 적어 다시 시도»(지금 있는 기능).</li>
+</ul>
+</li>
+<li><strong>이대로 합치기.</strong> 그 작업 브랜치를 그 덩어리의 통합 브랜치(작업이 돈 곳)로 보내는 PR 을 연다. PR 본문 첫 줄에 «사람이 허용 범위로 판단해 합침 · 인수 시험(또는 화면 대조)은 실패한 상태»를 적는다. 병합은 사람이 GitHub 에서 한다(6절).</li>
+<li><strong>버리기.</strong> 확인을 받은 뒤 원격 · 로컬 작업 브랜치를 지운다. 기록 폴더 · 촬영 그림은 지우지 않는다.</li>
+<li><strong>결정 기록.</strong> 합치기 · 버리기는 작업 기록에 한 줄로 남고, «기록» 탭의 숫자에 «사람이 합친 포기 n건»으로 센다. 판정이 너무 엄했던 건수를 재는 근거다.</li>
+<li><strong>쉬운 전환 카드.</strong> 카드 글은 이 차례로 쓴다.<ul>
+<li>첫 줄: 사람에게 정해 달라는 것 한 문장(예: «남은 이슈 2개가 또 실패했습니다. 계속 고칠지 넘어갈지 정해 주세요»).</li>
+<li>무슨 일이 있었나: 3줄 안. 이슈는 «#123 이름표 배치»처럼 번호와 짧은 이름.</li>
+<li>고르면 어떻게 되나: 단추마다 한 줄.</li>
+<li>증거: 실패한 이슈마다 원본 · 촬영 그림 작은 그림과 «판단하기» 연결.</li>
+<li>단추 이름: «제안대로 계속»(alternative), «같은 일 다시»(retry), «여기서 끝내기»(end). 실패 카드(<code>failed</code>)는 «다시 계획».</li>
+<li>실행기가 쓰는 카드(덩어리 상한 · 덩어리 수 초과)도 같은 꼴의 쉬운 문장을 쓴다(예: «묶음을 12개까지만 쓰기로 해서 더 계획할 수 없습니다»).</li>
+</ul>
+</li>
+<li><strong>이슈 없는 단계 표시.</strong> «지금» 탭의 방향 줄에 실행기의 지금 단계를 시각과 함께 보인다: «총괄이 다음 묶음을 계획하는 중(13:18부터)», «묶음 끝 점검 중 · 통합 리뷰», «묶음 끝 점검 중 · 화면 대조», «방향 마무리 보고 쓰는 중». 이슈가 도는 동안은 지금처럼 이슈 목록을 보인다.</li>
+</ol>
+<h2 id="s-3-하지-않는-것">3. 하지 않는 것</h2>
+<ul>
+<li>자동 판단(모델이 «허용 범위»를 정하기)은 하지 않는다. 판단은 사람이 한다.</li>
+<li>포기한 작업을 자동으로 합치지 않는다. «이대로 합치기»도 PR 을 여는 데까지다.</li>
+<li>그림 차이를 픽셀로 표시(겹쳐 보기 · 차이 강조)하지 않는다. 원본과 촬영의 틀이 달라 픽셀 비교가 뜻이 없다(11-09 판단). 나란히 보기와 기존 키운 조각이면 된다.</li>
+<li>결함 26 남은 부분(위젯 시험 실패 메시지 잘림)과 결함 29(최종 보고 기록 잘림)는 이 묶음에 넣지 않는다. 따로 작은 수정으로 한다.</li>
+<li>이슈 건너뛰기(after) 다시 올리기는 하지 않는다. «이대로 합치기» 화면에 «이 이슈를 기다리다 건너뛴 이슈: #134 …»를 알리기만 한다.</li>
+</ul>
+<h2 id="s-4-지켜야-할-것-실패로-치는-것">4. 지켜야 할 것(실패로 치는 것)</h2>
+<ul>
+<li>사람의 결정 없이 브랜치를 지우거나 PR 을 열면 실패다. 두 동작 모두 확인 대화상자를 거친다.</li>
+<li>원본 그림 · 촬영 그림을 보내는 API 는 지금 촬영 API(<code>/automation/jobs/{job}/shots/…</code>)처럼 이름 규칙 · 폴더 밖 차단을 지킨다. 참고 자료 폴더 밖 파일을 내주면 실패다.</li>
+<li>비공개 단계(인수 시험 · 판정)의 시험 코드를 판단 화면에 보이면 실패다. 판정 이유 글만 보인다(지금 «끝난 뒤»와 같은 기준).</li>
+<li>지금 도는 실행의 통합 브랜치에 사람이 PR 을 열 때, 실행기가 그 브랜치를 쓰는 중이면 열지 않고 «실행이 끝난 뒤에 할 수 있어요»를 보인다.</li>
+<li>카드 · 판단 화면 문장은 i-have-adhd · plain-docs 규칙(결론 첫 줄, 목록 5개까지, 번호 + 짧은 이름, 명사만 잇지 않기)을 따른다. 영어 단계 이름(give_up 등)이 화면에 나오면 실패다.</li>
+</ul>
+<h2 id="s-5-정해-둔-방법">5. 정해 둔 방법</h2>
+<ul>
+<li>포기 작업의 코드는 이미 <code>job/&lt;작업 아이디&gt;</code> 로컬 · 원격 브랜치로 남는다(11-09 확인: #115 · #117 · #124). 새로 저장하지 않는다.</li>
+<li>촬영 그림은 <code>작업 기록/shots/a&lt;시도&gt;/</code>, 이슈 전 그림은 <code>shots/before-&lt;커밋7&gt;/</code>, 판정 글은 <code>look-a&lt;시도&gt;.txt</code> 에 이미 있다. 원본 그림은 방향의 <code>refs/</code>(방향이 아니면 실행이 받은 참고 자료 폴더)에 있다.</li>
+<li>카드 문장은 총괄 프롬프트(<code>chief.switch_card</code>, <code>next_chunk</code> 의 switch)와 실행기 문장(<code>direction_loop</code> 의 상한 카드)에서 고친다. 앱은 받은 글을 그대로 보인다.</li>
+<li>단계 표시는 실행기가 방향 기록에 «지금 단계와 시작 시각»을 남기고, 호스트 방향 API 가 그대로 넘기고, 앱 방향 줄이 보인다.</li>
+<li>결정 기록은 지금 «오판 표시»처럼 원래 기록을 고치지 않고 덧붙인다.</li>
+</ul>
+<h2 id="s-6-검토에서-나온-질문과-정한-것-내-판단">6. 검토에서 나온 질문과 정한 것(내 판단)</h2>
+<p>설계 검토자가 «방향이 아직 쓰는 통합 브랜치에 사람이 합치면 실행기와 부딪친다»는 점을 물었다. 통합 브랜치는 방향이 끝날 때까지 한 브랜치를 쓰고, 끝이 바뀌면 실행기가 <code>IntegrationDiverged</code> 로 멈춘다. 그래서 아래처럼 정했다. 사용자가 말한 구조(«포기 작업은 두었다가 사람이 판단, 나머지는 지금처럼 이어서 진행»)와 맞는다.</p>
+<ul>
+<li><strong>판단은 언제든, 합치기는 실행이 끝난 뒤.</strong> 판단 화면(증거 그림 · 이유 · 바뀐 파일)은 방향이 도는 중에도, 전환 카드에서도 연다. «이대로 합치기 · 버리기»는 그 실행(방향이면 방향 전체)이 끝난 뒤에만 누를 수 있다. 도는 중에는 단추 대신 «방향이 끝난 뒤에 합칠 수 있어요»를 보인다.</li>
+<li><strong>PR 을 보낼 곳.</strong> 그 실행의 main PR 이 아직 열려 있으면 그 통합 브랜치로, 이미 병합되거나 닫혔으면 main 으로 보낸다.</li>
+<li><strong>방향 기록의 이슈 상태는 바꾸지 않는다.</strong> 합치기는 실행이 끝난 뒤라 총괄이 다시 계획할 일이 없다. 결정은 작업 기록에 한 줄로 덧붙이고, «기록» 탭이 그 줄을 센다.</li>
+<li><strong>최종 시험과 섞이지 않는다.</strong> 끝난 실행의 최종 시험(<code>_final_failures</code>)은 다시 돌지 않는다. 새 PR 본문에 «인수 시험 · 화면 대조가 실패한 상태로 사람이 허용»을 적는다.</li>
+<li><strong>새 PR 의 병합은 GitHub 에서 한다.</strong> 판단 화면은 «PR 열기» 연결만 보인다. «끝난 뒤» 화면의 병합 단추는 지금처럼 실행의 main PR 만 다룬다.</li>
+</ul>
+<h2 id="s-7-만드는-사람에게-맡기는-것">7. 만드는 사람에게 맡기는 것</h2>
+<ul>
+<li>판단 화면을 새 화면으로 둘지 이슈 상세의 탭으로 둘지, 그림 크기 · 배치.</li>
+<li>단계 표시를 방향 기록 필드로 둘지 사건(events)으로 둘지.</li>
+<li>브랜치 지우기를 호스트 git 으로 할지 GitHub API 로 할지(지금 병합 단추가 쓰는 길을 따른다).</li>
+<li>시험은 지금처럼 호스트 pytest · 앱 위젯 시험으로 쓰고, 마지막에 실제 앱을 캡처해 원본과 비교 확인한다.</li>
+</ul></main></div><script>
+const links=[...document.querySelectorAll('nav a')];const heads=links.map(a=>document.getElementById(a.getAttribute('href').slice(1)));
+function mark(){let k=0;heads.forEach((h,i)=>{if(h.getBoundingClientRect().top<120)k=i});links.forEach((a,i)=>a.classList.toggle('on',i===k))}
+addEventListener('scroll',mark,{passive:true});mark();
+</script></body></html>

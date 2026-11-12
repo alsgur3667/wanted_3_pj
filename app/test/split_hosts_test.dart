@@ -20,6 +20,47 @@ Future<(ChatController, FakeHost, FakeHost)> split() async {
 }
 
 void main() {
+  group('로컬로 사용하기(11/09)', () {
+    test('팀 서버가 꺼져 있어도 로그인 없이 내 PC 호스트로 들어간다', () async {
+      final team = FakeHost()..healthy = false;
+      final local = FakeHost();
+      final ctrl = ChatController(HostClient(baseUrl: 'http://127.0.0.1:8766', client: team.client),
+          local: HostClient(client: local.client), pollEvery: null);
+      await ctrl.checkHost();
+      expect(ctrl.teamOnline, isFalse);
+      expect(ctrl.localOnline, isTrue);
+      expect(await ctrl.useLocal(), isNull);
+      expect(ctrl.localMode, isTrue);
+      expect(ctrl.meId, 'local');
+      expect(identical(ctrl.client, ctrl.local), isTrue); // 팀 기능도 내 PC 호스트로 부른다
+      expect(ctrl.connected, isTrue);
+      expect(local.calls, contains('POST /accounts/local'));
+      expect(team.calls, isNot(contains('POST /login')));
+    });
+
+    test('로컬로 쓰다 로그아웃하면 다시 팀 서버를 쓴다', () async {
+      final team = FakeHost(), local = FakeHost();
+      final teamClient = HostClient(baseUrl: 'http://127.0.0.1:8766', client: team.client);
+      final ctrl = ChatController(teamClient, local: HostClient(client: local.client), pollEvery: null);
+      await ctrl.checkHost();
+      expect(ctrl.teamOnline, isTrue);
+      await ctrl.useLocal();
+      ctrl.signOut();
+      expect(ctrl.localMode, isFalse);
+      expect(identical(ctrl.client, teamClient), isTrue);
+      expect(ctrl.split, isTrue);
+    });
+
+    test('팀 서버를 따로 주지 않은 앱도 로컬로 들어갈 수 있다', () async {
+      final host = FakeHost();
+      final ctrl = ChatController(HostClient(client: host.client), pollEvery: null);
+      await ctrl.checkHost();
+      expect(ctrl.teamOnline, isNull); // 팀 서버 설정 없음
+      expect(await ctrl.useLocal(), isNull);
+      expect(ctrl.meId, 'local');
+    });
+  });
+
   test('주소를 하나만 주면 지금처럼 한 호스트를 쓴다', () {
     final ctrl = ChatController(HostClient(client: FakeHost().client), pollEvery: null);
     expect(identical(ctrl.local, ctrl.client), isTrue);

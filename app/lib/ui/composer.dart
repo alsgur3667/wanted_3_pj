@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'glass.dart';
 import 'theme.dart';
 
 /// 하단 입력창. Enter 전송, Shift+Enter 줄바꿈. 왼쪽 버튼으로 캡처 이미지를 붙인다(OCR로 글자를 읽어 매니저에게 넘긴다).
@@ -99,18 +100,7 @@ class _ComposerState extends State<Composer> {
     final c = context.colors;
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
-      decoration: BoxDecoration(
-        color: c.card,
-        border: Border.all(color: c.border),
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+      decoration: glass(context, radius: 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,

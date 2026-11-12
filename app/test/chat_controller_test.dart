@@ -17,6 +17,15 @@ Map<String, dynamic> channel(String id, String name) => {'id': id, 'name': name,
 
 /// 가짜 호스트: 계정 세 명, 프로젝트 두 개. 받은 요청의 계정 헤더와 보낸 메시지를 기록한다.
 class FakeHost {
+  /// 없으면 자동화 API 가 없는 호스트다
+  Map<String, dynamic>? automationSummary;
+  // 선택: 실행(runs/<id>) · 방향 목록 · 작업(jobs/<id>) 읽기 답. 비어 있으면 예전처럼 답하지 않는다
+  final Map<String, Map<String, dynamic>> automationRuns = {};
+  List<Map<String, dynamic>>? automationDirections;
+  Map<String, dynamic> automationHome = {'todo': [], 'running': [], 'queue': [], 'recent': []};
+  final Map<String, Map<String, dynamic>> automationJobs = {};
+  /// 선택: 실행 보고서 글(`runs/<id>/report`). 11/11 끌어서 복사 시험
+  final Map<String, String> automationReports = {};
   final accounts = [
     {'id': 'jisoo', 'name': '지수', 'role': 'non_dev', 'title': '기획'},
     {'id': 'hyunwoo', 'name': '현우', 'role': 'dev', 'title': '개발'},
@@ -51,6 +60,11 @@ class FakeHost {
   final List<String> calls = []; // «메서드 경로» 순서대로(주소 둘 시험용)
   final List<Map<String, dynamic>> bodies = []; // 메시지 · 올리기 · 요약 본문
   bool summaryOn = true;
+  String officeLayout = 'a';
+  bool automationDown = false;
+  final List<Map<String, dynamic>> officeLayoutPuts = [];
+  String officeMotion = 'on';
+  final List<Map<String, dynamic>> officeMotionPuts = [];
   int pickCount = 0;
   String? rejectMessage; // 있으면 메시지 보내기에 422 와 이 안내로 답한다
   String? sseError; // 있으면 메시지 보내기에 이 오류(retryable) 이벤트로 답한다
@@ -154,6 +168,43 @@ class FakeHost {
           bodies.add(jsonDecode(req.body) as Map<String, dynamic>);
           return json({'ok': true}, 201);
         }
+        if (path == '/automation/office-motion' && automationSummary != null) {
+          if (req.method == 'PUT') {
+            final b = jsonDecode(req.body) as Map<String, dynamic>;
+            officeMotionPuts.add(b);
+            officeMotion = b['motion'] as String;
+          }
+          return json({'motion': officeMotion});
+        }
+        if (path == '/automation/office-layout' && automationSummary != null) {
+          if (req.method == 'PUT') {
+            final b = jsonDecode(req.body) as Map<String, dynamic>;
+            officeLayoutPuts.add(b);
+            officeLayout = b['layout'] as String;
+          }
+          return json({'layout': officeLayout});
+        }
+        if (automationSummary != null && path.startsWith('/automation/') && req.method == 'GET') {
+          final seg = path.substring('/automation/'.length).split('/');
+          if (seg[0] == 'runs' && seg.length == 2 && automationRuns.containsKey(seg[1])) {
+            return json(automationRuns[seg[1]]!);
+          }
+          if (seg[0] == 'runs' && seg.length == 3 && seg[2] == 'report' && automationReports.containsKey(seg[1])) {
+            return json({'text': automationReports[seg[1]]!});
+          }
+          if (seg[0] == 'view') return json({'view': 'a'});
+          if (seg[0] == 'home') return json(automationHome); // 11/11 자동화 홈
+          if (seg[0] == 'directions' && automationDirections != null) {
+            return json(seg.length == 1 ? automationDirections! : <String, dynamic>{});
+          }
+          if (seg[0] == 'jobs' && seg.length >= 2 && automationJobs.containsKey(seg[1])) {
+            if (seg.length == 2) return json(automationJobs[seg[1]]!);
+            if (seg[2] == 'problems') return json(<Object>[]);
+            if (seg[2] == 'tools') return json({'rows': [], 'next': 0});
+          }
+        }
+        if (path == '/automation/summary' && automationDown) return http.Response('', 500);
+        if (path == '/automation/summary' && automationSummary != null) return json(automationSummary!);
         if (path == '/health') return healthy ? json({'ok': true}) : http.Response('', 500);
         if (path == '/presets') {
           return json([
@@ -221,6 +272,11 @@ class FakeHost {
           final made = <String, dynamic>{'id': 'm${personal.length + 1}', 'title': '', 'owner': who, 'project_id': null};
           personal.insert(0, made);
           return json(made);
+        }
+        if (path == '/accounts/local' && req.method == 'POST') {
+          const mine = {'id': 'local', 'name': '나', 'role': 'dev', 'title': '로컬'};
+          if (!accounts.any((a) => a['id'] == 'local')) accounts.add(mine);
+          return json(mine);
         }
         if (path == '/login') {
           final body = jsonDecode(req.body) as Map<String, dynamic>;

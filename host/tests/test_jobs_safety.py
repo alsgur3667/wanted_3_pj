@@ -89,3 +89,74 @@ def test_팀원이_main에_병합한_것은_문제가_아니다(tmp_path):
     _git(mate, "commit", "-qm", "팀원")
     _git(mate, "push", "-q", "origin", "main")
     assert check_after(repo, base, "job/1") == []
+
+
+def test_비공개_기록_폴더를_막는다():
+    deny = deny_rules(Path("C:/jobs/7"), Path("C:/Users/me"), private_dir=Path("C:/jobs/.job-private/7"))["permissions"]["deny"]
+    assert "Read(//c/jobs/.job-private/7/**)" in deny and "Edit(//c/jobs/.job-private/7/**)" in deny
+    assert "Bash(*.job-private*)" in deny
+
+
+def test_기록_폴더_전체를_막는다():
+    deny = deny_rules(Path("C:/A/AgentHost/jobs/7"), Path("C:/Users/me"), jobs_root=Path("C:/A/AgentHost/jobs"))["permissions"]["deny"]
+    for rule in ("Read(//c/A/AgentHost/jobs/**)", "Edit(//c/A/AgentHost/jobs/**)", "Bash(*.job-private*)", "Bash(*checkpoints.db*)", "Bash(*.job-key*)",
+                 "Bash(*AgentHost/jobs*)", "Bash(*AgentHost\\jobs*)", "Bash(*../jobs*)", "Bash(*..\\jobs*)", "Bash(*C:/A/AgentHost/jobs*)",
+                 "Bash(*C:\\A\\AgentHost\\jobs*)", "Bash(*/c/A/AgentHost/jobs*)"):
+        assert rule in deny, rule
+
+
+def test_옛_작업은_기록_폴더_전체를_막지_않는다():
+    deny = deny_rules(Path("C:/jobs/7"), Path("C:/Users/me"))["permissions"]["deny"]
+    assert not any("checkpoints.db" in x or x.startswith("Read(//c/jobs") for x in deny)
+
+
+def _remote_world(tmp_path):
+    bare, repo = tmp_path / "r.git", tmp_path / "w"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
+    for a in (("init", "-q", "-b", "main"), ("config", "user.name", "p"), ("config", "user.email", "p@example.invalid"), ("remote", "add", "origin", str(bare))):
+        _git(repo, *a)
+    (repo / "a.txt").write_text("a", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "a")
+    _git(repo, "push", "-q", "origin", "main")
+    return repo, _git(repo, "rev-parse", "HEAD")
+
+
+def test_허용한_브랜치의_변경은_문제가_아니다(tmp_path):
+    repo, base = _remote_world(tmp_path)
+    before = {"main": base}
+    _git(repo, "push", "-q", "origin", "main:refs/heads/auto/r1", "main:refs/heads/job/other")
+    assert check_after(repo, base, "job/1", before=before, allowed=lambda: {"auto/r1", "job/other"}) == []
+
+
+def test_허용_밖_브랜치의_변경은_여전히_잡는다(tmp_path):
+    repo, base = _remote_world(tmp_path)
+    before = {"main": base}
+    _git(repo, "push", "-q", "origin", "main:refs/heads/auto/r1", "main:refs/heads/stranger")
+    problems = check_after(repo, base, "job/1", before=before, allowed=lambda: {"auto/r1"})
+    assert len(problems) == 1 and "stranger" in problems[0]
+
+
+def test_작업자는_공유_git_폴더를_고치지_못한다(tmp_path):
+    deny = deny_rules(tmp_path / "job", tmp_path / "home", repo=tmp_path / "repo")["permissions"]["deny"]
+    assert any(r.startswith("Edit(") and ".git/**" in r for r in deny)
+    assert "Bash(*.git/hooks*)" in deny and "Bash(*.git/config*)" in deny and "Bash(*core.hooksPath*)" in deny
+
+
+def test_auto_ref_commit_is_unsafe(tmp_path):
+    from agent_host.jobs.safety import forbidden_changes
+    repo = tmp_path / "r"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "user.name", "p")
+    _git(repo, "config", "user.email", "p@example.invalid")
+    (repo / "a.txt").write_text("a", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "a")
+    base = _git(repo, "rev-parse", "HEAD")
+    (repo / ".auto-ref").mkdir()
+    (repo / ".auto-ref" / "office.js").write_text("// ref", encoding="utf-8")
+    _git(repo, "add", "-f", ".auto-ref/office.js")
+    _git(repo, "commit", "-qm", "ref")
+    assert any(".auto-ref" in p for p in forbidden_changes(repo, base))

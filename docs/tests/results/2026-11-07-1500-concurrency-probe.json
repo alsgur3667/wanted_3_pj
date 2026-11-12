@@ -1,0 +1,368 @@
+{
+ "when": "2026-11-07",
+ "commit_before": "68a539f",
+ "before": [
+  {
+   "case": "체크포인트 thread 1개",
+   "jobs": 4,
+   "nodes": 12,
+   "size": 2000,
+   "errors": 0,
+   "wrong_state": 0,
+   "error_samples": [],
+   "wall": 0.13,
+   "job_p50": 0.03,
+   "integrity": "ok",
+   "journal": "wal",
+   "checkpoints": 56,
+   "threads": 4
+  },
+  {
+   "case": "체크포인트 thread 3개",
+   "jobs": 12,
+   "nodes": 12,
+   "size": 2000,
+   "errors": 2,
+   "wrong_state": 0,
+   "error_samples": [
+    "RuntimeError: 열쇠 파일을 읽지 못했다: C:\\Users\\user\\AppData\\Local\\Temp\\cp_zbpmgnla\\.job-key"
+   ],
+   "wall": 0.26,
+   "job_p50": 0.04,
+   "integrity": "ok",
+   "journal": "wal",
+   "checkpoints": 140,
+   "threads": 10
+  },
+  {
+   "case": "체크포인트 thread 6개",
+   "jobs": 24,
+   "nodes": 12,
+   "size": 2000,
+   "errors": 2,
+   "wrong_state": 0,
+   "error_samples": [
+    "RuntimeError: 열쇠 파일을 읽지 못했다: C:\\Users\\user\\AppData\\Local\\Temp\\cp_eis_k7dc\\.job-key"
+   ],
+   "wall": 0.67,
+   "job_p50": 0.1,
+   "integrity": "ok",
+   "journal": "wal",
+   "checkpoints": 308,
+   "threads": 22
+  },
+  {
+   "case": "체크포인트 process 3개",
+   "jobs": 12,
+   "nodes": 12,
+   "size": 2000,
+   "errors": 3,
+   "wrong_state": 0,
+   "error_samples": [
+    "RuntimeError: 열쇠 파일을 읽지 못했다: C:\\Users\\user\\AppData\\Local\\Temp\\cp_a6pvhln8\\.job-key"
+   ],
+   "wall": 2.4,
+   "job_p50": 0.03,
+   "integrity": "ok",
+   "journal": "wal",
+   "checkpoints": 126,
+   "threads": 9
+  },
+  {
+   "case": "체크포인트 process 6개",
+   "jobs": 24,
+   "nodes": 12,
+   "size": 2000,
+   "errors": 0,
+   "wrong_state": 0,
+   "error_samples": [],
+   "wall": 2.45,
+   "job_p50": 0.06,
+   "integrity": "ok",
+   "journal": "wal",
+   "checkpoints": 336,
+   "threads": 24
+  },
+  {
+   "case": "체크포인트 thread 6개",
+   "jobs": 24,
+   "nodes": 12,
+   "size": 200000,
+   "errors": 4,
+   "wrong_state": 0,
+   "error_samples": [
+    "RuntimeError: 열쇠 파일을 읽지 못했다: C:\\Users\\user\\AppData\\Local\\Temp\\cp_yfmx6l30\\.job-key"
+   ],
+   "wall": 1.56,
+   "job_p50": 0.23,
+   "integrity": "ok",
+   "journal": "wal",
+   "checkpoints": 280,
+   "threads": 20
+  },
+  {
+   "case": "쓰기 잠금 3초 유지",
+   "error": null,
+   "sec": 3.05,
+   "n": 2
+  },
+  {
+   "case": "쓰기 잠금 8초 유지",
+   "error": "OperationalError: database is locked",
+   "sec": 8.09,
+   "n": null
+  },
+  {
+   "case": "열쇠 동시 생성 thread 6개",
+   "rounds": 15,
+   "errors": 35,
+   "samples": [
+    "RuntimeError: 열쇠 파일을 읽지 못했다: C:\\Users\\user\\AppData\\Local\\Temp\\key_2lickud2\\.job-key",
+    "RuntimeError: 열쇠 파일을 읽지 못했다: C:\\Users\\user\\AppData\\Local\\Temp\\key_7_tarc9i\\.job-key",
+    "RuntimeError: 열쇠 파일을 읽지 못했다: C:\\Users\\user\\AppData\\Local\\Temp\\key_91r6d3rn\\.job-key"
+   ]
+  },
+  {
+   "case": "events.jsonl 스레드 6개 줄 200자",
+   "expected": 1200,
+   "lines": 1196,
+   "broken": 0,
+   "failures": 0
+  },
+  {
+   "case": "events.jsonl 스레드 6개 줄 20000자",
+   "expected": 600,
+   "lines": 598,
+   "broken": 0,
+   "failures": 0
+  },
+  {
+   "case": "git 준비·push 3개 × 5회",
+   "total": 15,
+   "ok": 15,
+   "alive_worktrees": 15,
+   "remote_branches": 15,
+   "wall": 3.7,
+   "fails": {
+    "fetch": {
+     "n": 0,
+     "samples": []
+    },
+    "add": {
+     "n": 0,
+     "samples": []
+    },
+    "commit": {
+     "n": 0,
+     "samples": []
+    },
+    "push": {
+     "n": 0,
+     "samples": []
+    }
+   }
+  },
+  {
+   "case": "git 준비·push 6개 × 5회",
+   "total": 30,
+   "ok": 30,
+   "alive_worktrees": 30,
+   "remote_branches": 30,
+   "wall": 6.9,
+   "fails": {
+    "fetch": {
+     "n": 0,
+     "samples": []
+    },
+    "add": {
+     "n": 0,
+     "samples": []
+    },
+    "commit": {
+     "n": 0,
+     "samples": []
+    },
+    "push": {
+     "n": 0,
+     "samples": []
+    }
+   }
+  }
+ ],
+ "after": [
+  {
+   "case": "체크포인트 thread 1개",
+   "jobs": 4,
+   "nodes": 12,
+   "size": 2000,
+   "errors": 0,
+   "wrong_state": 0,
+   "error_samples": [],
+   "wall": 0.11,
+   "job_p50": 0.02,
+   "integrity": "ok",
+   "journal": "wal",
+   "checkpoints": 56,
+   "threads": 4
+  },
+  {
+   "case": "체크포인트 thread 3개",
+   "jobs": 12,
+   "nodes": 12,
+   "size": 2000,
+   "errors": 0,
+   "wrong_state": 0,
+   "error_samples": [],
+   "wall": 0.29,
+   "job_p50": 0.04,
+   "integrity": "ok",
+   "journal": "wal",
+   "checkpoints": 168,
+   "threads": 12
+  },
+  {
+   "case": "체크포인트 thread 6개",
+   "jobs": 24,
+   "nodes": 12,
+   "size": 2000,
+   "errors": 0,
+   "wrong_state": 0,
+   "error_samples": [],
+   "wall": 0.58,
+   "job_p50": 0.05,
+   "integrity": "ok",
+   "journal": "wal",
+   "checkpoints": 336,
+   "threads": 24
+  },
+  {
+   "case": "체크포인트 process 3개",
+   "jobs": 12,
+   "nodes": 12,
+   "size": 2000,
+   "errors": 0,
+   "wrong_state": 0,
+   "error_samples": [],
+   "wall": 1.53,
+   "job_p50": 0.05,
+   "integrity": "ok",
+   "journal": "wal",
+   "checkpoints": 168,
+   "threads": 12
+  },
+  {
+   "case": "체크포인트 process 6개",
+   "jobs": 24,
+   "nodes": 12,
+   "size": 2000,
+   "errors": 0,
+   "wrong_state": 0,
+   "error_samples": [],
+   "wall": 2.17,
+   "job_p50": 0.06,
+   "integrity": "ok",
+   "journal": "wal",
+   "checkpoints": 336,
+   "threads": 24
+  },
+  {
+   "case": "체크포인트 thread 6개",
+   "jobs": 24,
+   "nodes": 12,
+   "size": 200000,
+   "errors": 0,
+   "wrong_state": 0,
+   "error_samples": [],
+   "wall": 1.2,
+   "job_p50": 0.1,
+   "integrity": "ok",
+   "journal": "wal",
+   "checkpoints": 336,
+   "threads": 24
+  },
+  {
+   "case": "쓰기 잠금 3초 유지",
+   "error": null,
+   "sec": 3.11,
+   "n": 2
+  },
+  {
+   "case": "쓰기 잠금 8초 유지",
+   "error": null,
+   "sec": 8.04,
+   "n": 2
+  },
+  {
+   "case": "열쇠 동시 생성 thread 6개",
+   "rounds": 15,
+   "errors": 0,
+   "samples": []
+  },
+  {
+   "case": "events.jsonl 스레드 6개 줄 200자",
+   "expected": 1200,
+   "lines": 1200,
+   "broken": 0,
+   "failures": 0
+  },
+  {
+   "case": "events.jsonl 스레드 6개 줄 20000자",
+   "expected": 600,
+   "lines": 600,
+   "broken": 0,
+   "failures": 0
+  },
+  {
+   "case": "git 준비·push 3개 × 5회",
+   "total": 15,
+   "ok": 15,
+   "alive_worktrees": 15,
+   "remote_branches": 15,
+   "wall": 4.3,
+   "fails": {
+    "fetch": {
+     "n": 0,
+     "samples": []
+    },
+    "add": {
+     "n": 0,
+     "samples": []
+    },
+    "commit": {
+     "n": 0,
+     "samples": []
+    },
+    "push": {
+     "n": 0,
+     "samples": []
+    }
+   }
+  },
+  {
+   "case": "git 준비·push 6개 × 5회",
+   "total": 30,
+   "ok": 30,
+   "alive_worktrees": 30,
+   "remote_branches": 30,
+   "wall": 5.7,
+   "fails": {
+    "fetch": {
+     "n": 0,
+     "samples": []
+    },
+    "add": {
+     "n": 0,
+     "samples": []
+    },
+    "commit": {
+     "n": 0,
+     "samples": []
+    },
+    "push": {
+     "n": 0,
+     "samples": []
+    }
+   }
+  }
+ ]
+}

@@ -50,7 +50,7 @@ class _ResultTableState extends State<ResultTable> {
             for (final row in table.rows)
               DataRow(cells: [
                 for (final cell in row)
-                  DataCell(Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: SelectableText(cell))),
+                  DataCell(Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(cell))),
               ]),
           ],
         ),

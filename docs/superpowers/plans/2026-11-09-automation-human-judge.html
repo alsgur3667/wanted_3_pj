@@ -1,0 +1,280 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>사람 판단 화면 · 쉬운 전환 카드 · 이슈 없는 단계 표시 구현 계획</title><style>/* docs/flow 세 페이지가 함께 쓰는 글꼴 · 색 · 기본 글자 규칙(docs/flow/DESIGN.md 2절).
+   각 페이지의 생성 도구가 이 파일을 읽어 페이지 <style> 맨 앞에 넣는다. 페이지는 지금처럼 파일 하나로 열린다.
+   값을 바꿀 때는 이 파일만 고치고 세 페이지를 다시 만든다. */
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+:root{
+  --ink:#1a1f2e;--sub:#5f677a;--line:#e3e6ee;--bg:#f6f7fa;--paper:#fff;--soft:#f1f3f7;
+  --acc:#2563eb;--acc-soft:#e8f0ff;
+  --human:#fff3e0;--human-line:#f08c00;--code:#e8f0ff;--code-line:#2563eb;--ai:#f3ecff;--ai-line:#6d28d9;
+  --ev-exp:#e8f0ff;--ev-exp-ink:#1d4ed8;--ev-now:#f3ecff;--ev-now-ink:#6d28d9;--ev-rev:#f1f3f7;--ev-rev-ink:#5f677a;
+  --note:#fff6e5;--note-line:#f0b429;--r:14px;--head:56px;
+  --font:"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --mono:Consolas,"D2Coding",monospace;
+  color-scheme:light;
+}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15.5px;line-height:1.65}
+button,input,select,textarea{font-family:inherit}
+a{color:var(--acc)}
+a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+code,pre,kbd{font-family:var(--mono)}
+/* 오른쪽 위 «디자인» 드롭다운(세 페이지 공통) */
+.pick{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);flex-shrink:0}
+.pick select{font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 30px 6px 12px;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%235f677a' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 10px center;appearance:none;cursor:pointer}
+@media (max-width:900px){.pick>span{display:none}}
+/* 디자인 고르기(오른쪽 위 «디자인» 드롭다운) — body[data-design] 값마다 강조색을 바꾼다. 위쪽 탭(정보 화면 메뉴)과는 별개다 */
+body[data-design=matrix]{--acc:#2563eb;--acc-soft:#e8f0ff}
+body[data-design=docs]{--acc:#635bff;--acc-soft:#efeeff}
+body[data-design=flow]{--acc:#5b4bdb;--acc-soft:#ecebff}
+body[data-design=editorial]{--acc:#0a7d5a;--acc-soft:#e6f4ee;--bg:#fff}
+
+pre{background:var(--soft);padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:13.5px;line-height:1.5}
+
+*{box-sizing:border-box}
+.top{position:sticky;top:0;z-index:2;background:var(--paper);border-bottom:1px solid var(--line);padding:14px 24px}
+.top h1{margin:0;font-size:22px;line-height:1.3}
+.wrap{display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;max-width:1240px;margin:0 auto;padding:24px}
+nav{position:sticky;top:76px;align-self:start;max-height:calc(100vh - 96px);overflow:auto;font-size:14px}
+nav a{display:block;padding:5px 10px;color:var(--sub);text-decoration:none;border-left:3px solid transparent}
+nav a.l3{padding-left:22px;font-size:13px}
+nav a.on{color:var(--acc);border-left-color:var(--acc);background:var(--acc-soft);font-weight:600}
+main{min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:8px 30px 30px}
+h2{font-size:21px;margin:30px 0 10px;padding-top:6px;scroll-margin-top:80px}
+h3{font-size:16px;margin:22px 0 8px;scroll-margin-top:80px}
+p,li{max-width:76ch}
+.tw{overflow-x:auto;margin:10px 0;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{padding:8px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+th{background:var(--soft);font-weight:600;white-space:nowrap}
+code{background:var(--soft);padding:1px 5px;border-radius:5px;font-size:13.5px;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:12px 14px;border-radius:10px;overflow-x:auto;line-height:1.5}
+pre code{background:none;padding:0;overflow-wrap:normal}
+@media (max-width:860px){.wrap{display:block;padding:12px 16px}nav{display:none}main{padding:4px 16px 20px}.top{padding:12px 16px}}
+</style></head><body>
+<header class="top"><h1>사람 판단 화면 · 쉬운 전환 카드 · 이슈 없는 단계 표시 구현 계획</h1></header>
+<div class="wrap"><nav aria-label="목차"><a href="#s-Global-Constraints" class="l2">Global Constraints</a><a href="#s-Review-Focus" class="l2">Review Focus</a><a href="#s-Task-1-실행기가-지금-단계-를-방향-기록에-남긴다" class="l3">Task 1: 실행기가 «지금 단계»를 방향 기록에 남긴다</a><a href="#s-Task-2-지금-탭-방향-줄에-이슈-없는-단계를-보인다" class="l3">Task 2: «지금» 탭 방향 줄에 이슈 없는 단계를 보인다</a><a href="#s-Task-3-카드를-쉬운-꼴로-쓴다-총괄-실행기" class="l3">Task 3: 카드를 쉬운 꼴로 쓴다(총괄 · 실행기)</a><a href="#s-Task-4-앱-전환-카드를-쉬운-꼴로-보인다" class="l3">Task 4: 앱 전환 카드를 쉬운 꼴로 보인다</a><a href="#s-Task-5-호스트가-판단-자료를-내준다" class="l3">Task 5: 호스트가 판단 자료를 내준다</a><a href="#s-Task-6-합치기-PR-열기-버리기-동작과-결정-기록" class="l3">Task 6: 합치기(PR 열기) · 버리기 동작과 결정 기록</a><a href="#s-Task-7-앱-판단-화면과-들어가는-길" class="l3">Task 7: 앱 판단 화면과 들어가는 길</a><a href="#s-Task-8-실제-앱으로-확인하고-기록한다" class="l3">Task 8: 실제 앱으로 확인하고 기록한다</a></nav><main><blockquote>
+<p><strong>For agentic workers:</strong> REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (<code>- [ ]</code>) syntax for tracking.</p>
+</blockquote>
+<p><strong>Goal:</strong> 포기한 작업을 사람이 증거(원본 ↔ 촬영 그림 · 이유 · 바뀐 파일)를 보고 합치기 · 버리기로 정하게 하고, 전환 카드를 쉬운 말로 쓰고, 이슈 없는 단계도 «지금» 탭에 보인다.</p>
+<p><strong>Architecture:</strong> 실행기(direction_loop · <strong>main</strong>)가 방향 기록에 «지금 단계»를 남기고 총괄 · 실행기가 쉬운 꼴의 카드를 쓴다. 호스트(automation_view · automation_actions · automation_api)가 판단 자료와 결정 동작을 내주고, 앱(direction_bar · review_view · 새 judge_view)이 보인다.</p>
+<p><strong>Tech Stack:</strong> Python 3.13 · FastAPI · pytest(host), Flutter · flutter_test(app), gh CLI</p>
+<p><strong>Spec:</strong> <code>docs/superpowers/specs/2026-11-09-automation-human-judge-design.md</code></p>
+<h2 id="s-Global-Constraints">Global Constraints</h2>
+<ul>
+<li>화면 글은 한국어다. 영어 단계 이름(give_up · alternative 등)이 화면에 나오면 실패다.</li>
+<li>카드 · 판단 화면 문장은 결론 첫 줄, 목록 5개까지, 이슈는 «#번호 짧은 이름».</li>
+<li>그림 API 는 <code>SHOT_NAME</code> 이름 규칙과 «폴더 바로 안» 검사를 지킨다(<code>automation_view.shot_file</code> 과 같은 방식).</li>
+<li>비공개 단계(acceptance · arbitrate)의 시험 코드를 판단 화면에 보이지 않는다. 판정 이유 글만.</li>
+<li>합치기 · 버리기는 실행(방향이면 방향 전체)이 끝난 뒤에만. 앱은 확인 대화상자를 거친다.</li>
+<li>합치기는 PR 을 여는 데까지. 실행의 main PR 이 열려 있으면 그 통합 브랜치로, 아니면 main 으로.</li>
+<li>원래 기록을 고치지 않고 덧붙인다(결정은 <code>작업 폴더/judge.jsonl</code>).</li>
+<li>커밋은 <code>Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</code> 로 끝낸다. push 하지 않는다.</li>
+</ul>
+<h2 id="s-Review-Focus">Review Focus</h2>
+<ol>
+<li>화면 기준이 없는 이슈(촬영 그림 없음)의 판단 화면 — 그림 칸 없이 이유 · 파일만 보이고 오류가 없어야 한다. → Task 5 시험.</li>
+<li>방향이 아직 도는 중(running · waiting)일 때 결정 요청 — 409 와 «방향이 끝난 뒤에 합칠 수 있어요». → Task 5 · 6 시험.</li>
+<li>이미 버린 브랜치를 다시 버리기 · 이미 연 PR 을 다시 열기 — 500 이 아니라 지난 결정을 돌려준다. → Task 6 시험.</li>
+<li>참고 그림 이름에 경로 글자(<code>../x.png</code>) — 404. → Task 5 시험.</li>
+<li>gh 실패(로그인 안 됨) — 502 와 사람이 읽을 이유, 결정은 기록하지 않는다. → Task 6 시험.</li>
+</ol>
+<hr />
+<h3 id="s-Task-1-실행기가-지금-단계-를-방향-기록에-남긴다">Task 1: 실행기가 «지금 단계»를 방향 기록에 남긴다</h3>
+<p><strong>Files:</strong></p>
+<ul>
+<li>Modify: <code>host/agent_host/jobs/direction.py</code> (<code>set_phase</code> 추가, <code>wait_for</code> · <code>set_status</code> 에서 지우기)</li>
+<li>Modify: <code>host/agent_host/jobs/direction_loop.py</code> (<code>_plan_first</code> · <code>_after</code> · <code>_run</code> · <code>_finish</code>)</li>
+<li>Modify: <code>host/agent_host/jobs/__main__.py</code> (<code>run_chunk</code> 의 <code>finish_integration</code> 앞)</li>
+<li>Modify: <code>host/agent_host/automation_directions.py</code> (<code>detail</code> 의 <code>keep</code> 에 <code>"phase"</code>)</li>
+<li>Test: <code>host/tests/test_jobs_direction_loop.py</code>, <code>host/tests/test_automation_directions.py</code></li>
+</ul>
+<p><strong>Interfaces:</strong></p>
+<ul>
+<li>
+<p>Produces: <code>Direction.set_phase(kind: str | None) -&gt; None</code> — <code>data["phase"] = {"kind": kind, "at": "YYYY-MM-DDTHH:MM:SS"}</code> 또는 <code>None</code> 으로 저장. kind 는 <code>"planning" | "issues" | "checking" | "reporting"</code>. 방향 API 응답에 <code>phase</code> 키.</p>
+</li>
+<li>
+<p>[ ] <strong>Step 1: 실패 시험 쓰기</strong> — <code>test_총괄이_계획하는_동안_지금_단계는_계획이다</code>: 가짜 총괄의 <code>next_chunk</code> 가 불릴 때 <code>d.data["phase"]["kind"] == "planning"</code> 을 기록해 두고 단언. <code>test_덩어리를_돌릴_때는_이슈_단계다</code>: 가짜 <code>run_chunk</code> 안에서 <code>"issues"</code>. <code>test_기다리거나_끝나면_지금_단계를_지운다</code>: <code>wait_for("switch", …)</code> · <code>set_status("done")</code> 뒤 <code>d.data["phase"] is None</code>. <code>test_마무리_보고를_쓰는_동안은_보고_단계다</code>: 가짜 <code>chief.report</code> 안에서 <code>"reporting"</code>. API: <code>test_방향_상세에_지금_단계가_있다</code> — <code>GET /automation/directions/{id}</code> 응답 <code>phase</code> 가 기록 값과 같다.</p>
+</li>
+<li>[ ] <strong>Step 2: 실행해 실패 확인</strong> — <code>PYTHONUTF8=1 .venv/Scripts/python -m pytest tests/test_jobs_direction_loop.py tests/test_automation_directions.py -k "지금_단계 or 보고_단계 or 이슈_단계" -q</code> → <code>AttributeError: set_phase</code> / <code>KeyError: phase</code></li>
+<li>[ ] <strong>Step 3: 구현</strong> — <code>set_phase</code> 는 <code>_lock</code> 안에서 저장. <code>_plan_first</code>·<code>_after</code>(총괄 <code>next_chunk</code>·<code>switch_card</code> 앞)에서 <code>"planning"</code>, <code>_run</code> 의 <code>deps.run_chunk</code> 앞에서 <code>"issues"</code>, <code>_finish</code> 의 <code>chief.report</code> 앞에서 <code>"reporting"</code>. <code>__main__.run_chunk</code> 은 <code>finish_integration</code> 바로 앞에서 <code>d.set_phase("checking")</code>. <code>wait_for</code> 와 <code>set_status</code> 는 phase 를 <code>None</code> 으로.</li>
+<li>[ ] <strong>Step 4: 실행해 통과 확인</strong> — 같은 명령 → PASS. 이어서 <code>tests/test_jobs_direction*.py tests/test_automation_directions.py</code> 전체 PASS.</li>
+<li>[ ] <strong>Step 5: 커밋</strong> — <code>feat(automation): 방향 기록에 실행기의 지금 단계를 남긴다</code></li>
+</ul>
+<h3 id="s-Task-2-지금-탭-방향-줄에-이슈-없는-단계를-보인다">Task 2: «지금» 탭 방향 줄에 이슈 없는 단계를 보인다</h3>
+<p><strong>Files:</strong></p>
+<ul>
+<li>Modify: <code>app/lib/ui/automation/direction_bar.dart</code></li>
+<li>Test: <code>app/test/automation_direction_test.dart</code></li>
+</ul>
+<p><strong>Interfaces:</strong></p>
+<ul>
+<li>
+<p>Consumes: 방향 상세의 <code>phase: {"kind", "at"} | null</code> (Task 1)</p>
+</li>
+<li>
+<p>[ ] <strong>Step 1: 실패 시험 쓰기</strong> — <code>testWidgets('계획 중에는 총괄이 계획하는 중을 시각과 보인다')</code>: 방향 <code>status: running</code>, <code>phase: {kind: planning, at: 2026-11-09T13:18:29}</code> → <code>find.text('총괄이 다음 묶음을 계획하는 중 · 13:18부터')</code> 하나. 같은 꼴로 <code>checking</code> → <code>'묶음 끝 점검 중(통합 리뷰 · 화면 대조) · …부터'</code>, <code>reporting</code> → <code>'방향 마무리 보고를 쓰는 중 · …부터'</code>. <code>issues</code> 나 <code>null</code> 이면 이 줄(<code>Key('direction-phase')</code>)이 없다.</p>
+</li>
+<li>[ ] <strong>Step 2: 실행해 실패 확인</strong> — <code>flutter test test/automation_direction_test.dart --plain-name "계획 중에는"</code> → 찾지 못함</li>
+<li>[ ] <strong>Step 3: 구현</strong> — <code>DirectionBar</code> 에 <code>Key('direction-phase')</code> 한 줄. 시각은 <code>HH:MM</code>(지역 시각).</li>
+<li>[ ] <strong>Step 4: 실행해 통과 확인</strong> — <code>flutter test test/automation_direction_test.dart</code> 전체 PASS</li>
+<li>[ ] <strong>Step 5: 커밋</strong> — <code>feat(app): 이슈 없는 단계도 지금 탭에 보인다</code></li>
+</ul>
+<h3 id="s-Task-3-카드를-쉬운-꼴로-쓴다-총괄-실행기">Task 3: 카드를 쉬운 꼴로 쓴다(총괄 · 실행기)</h3>
+<p><strong>Files:</strong></p>
+<ul>
+<li>Modify: <code>host/agent_host/jobs/chief.py</code> (<code>switch_card</code>, <code>next_chunk</code> 의 switch JSON 예시 · 규칙)</li>
+<li>Modify: <code>host/agent_host/jobs/direction_loop.py</code> (상한 · 덩어리 수 초과 · 두 덩어리 연속 빈 카드)</li>
+<li>Test: <code>host/tests/test_jobs_chief.py</code>, <code>host/tests/test_jobs_direction_loop.py</code></li>
+</ul>
+<p><strong>Interfaces:</strong></p>
+<ul>
+<li>
+<p>Produces: 카드 dict 에 <code>ask: str</code>(정해 달라는 것 한 문장), <code>issues: list[{"number": int, "name": str}]</code> 추가. 기존 <code>reason · evidence · proposal</code> 유지. <code>CARD_RULES: str</code>(chief.py 상수).</p>
+</li>
+<li>
+<p>[ ] <strong>Step 1: 실패 시험 쓰기</strong></p>
+<ul>
+<li><code>test_전환_카드는_정할_것_한_문장과_이슈_이름을_돌려준다</code>: 총괄 답 JSON <code>{"ask": "남은 이슈 2개가 또 실패했습니다. 계속 고칠지 넘어갈지 정해 주세요", "reason": "…", "evidence": "…", "proposal": "…", "issues": [{"number": 123, "name": "이름표 배치"}]}</code> → 카드에 그대로. <code>ask</code> 가 비면 <code>"다시 쓴 이슈도 실패했습니다. 계속할지 정해 주세요"</code>.</li>
+<li><code>test_카드_프롬프트에_쉬운_말_규칙이_있다</code>: <code>switch_card</code> · <code>next_chunk</code> 프롬프트에 <code>CARD_RULES</code> 가 들어 있고, <code>"«#번호 짧은 이름»"</code>, <code>"제안대로 계속"</code>, <code>"같은 일 다시"</code>, <code>"여기서 끝내기"</code> 를 포함.</li>
+<li><code>test_덩어리_상한_카드는_쉬운_말이다</code>: 상한 카드 <code>ask == "묶음을 12개까지만 쓰기로 해서 더 계획할 수 없습니다. 여기서 끝낼지 정해 주세요"</code>.</li>
+</ul>
+</li>
+<li>[ ] <strong>Step 2: 실행해 실패 확인</strong> — <code>pytest tests/test_jobs_chief.py tests/test_jobs_direction_loop.py -k "카드" -q</code> → KeyError <code>ask</code></li>
+<li>[ ] <strong>Step 3: 구현</strong> — <code>CARD_RULES</code>: 첫 줄 <code>ask</code> 는 정해 달라는 것 한 문장, <code>reason</code> 은 무슨 일이 있었나 3줄 안, <code>proposal</code> 은 단추마다 «제안대로 계속: …», «같은 일 다시: …», «여기서 끝내기: …» 한 줄씩, 이슈는 «#번호 짧은 이름», 목록 5개까지, 영어 단계 이름 금지. 실행기 카드 세 곳에 <code>ask</code> · 쉬운 <code>reason</code> · <code>proposal</code> 을 직접 쓴다.</li>
+<li>[ ] <strong>Step 4: 실행해 통과 확인</strong> — 같은 파일 전체 PASS</li>
+<li>[ ] <strong>Step 5: 커밋</strong> — <code>feat(automation): 전환 카드를 정할 것 · 무슨 일 · 고르면 어떻게 되나 꼴로 쓴다</code></li>
+</ul>
+<h3 id="s-Task-4-앱-전환-카드를-쉬운-꼴로-보인다">Task 4: 앱 전환 카드를 쉬운 꼴로 보인다</h3>
+<p><strong>Files:</strong></p>
+<ul>
+<li>Modify: <code>app/lib/ui/automation/direction_bar.dart</code> (<code>SwitchCard</code>)</li>
+<li>Test: <code>app/test/automation_direction_test.dart</code></li>
+</ul>
+<p><strong>Interfaces:</strong></p>
+<ul>
+<li>
+<p>Consumes: 카드 <code>ask · reason · evidence · proposal · issues</code> (Task 3). Produces: <code>SwitchCard({ctrl, wait, onJudge})</code> — <code>onJudge(int number)</code> 는 Task 7 이 판단 화면으로 잇는다.</p>
+</li>
+<li>
+<p>[ ] <strong>Step 1: 실패 시험 쓰기</strong> — <code>testWidgets('카드는 정할 것을 제목으로 쉬운 단추 이름을 보인다')</code>: 제목 <code>find.text(ask)</code>, 단추 <code>제안대로 계속</code> · <code>같은 일 다시</code> · <code>여기서 끝내기</code>(실패 카드는 <code>다시 계획</code>), 영어 <code>alternative</code> 없음. 이슈 칩 <code>#123 이름표 배치</code> 와 <code>Key('judge-123')</code> 를 누르면 <code>onJudge(123)</code>. <code>ask</code> 가 없는 옛 카드는 지금 제목 «방향을 바꿔야 할 것 같아요». 근거(<code>evidence</code>)는 «근거 보기»를 눌러야 펼친다. 단추가 보내는 선택 값은 그대로(<code>alternative · retry · end</code>).</p>
+</li>
+<li>[ ] <strong>Step 2: 실행해 실패 확인</strong> — <code>flutter test test/automation_direction_test.dart --plain-name "카드는 정할 것을"</code></li>
+<li>[ ] <strong>Step 3: 구현</strong></li>
+<li>[ ] <strong>Step 4: 실행해 통과 확인</strong> — 파일 전체 PASS(기존 <code>switch card sends choice with note</code> 포함, 단추 글자만 새 이름으로 고친다)</li>
+<li>[ ] <strong>Step 5: 커밋</strong> — <code>feat(app): 전환 카드를 쉬운 말과 단추 이름으로 보인다</code></li>
+</ul>
+<h3 id="s-Task-5-호스트가-판단-자료를-내준다">Task 5: 호스트가 판단 자료를 내준다</h3>
+<p><strong>Files:</strong></p>
+<ul>
+<li>Modify: <code>host/agent_host/automation_view.py</code> (<code>judge</code>, <code>job_image</code>)</li>
+<li>Modify: <code>host/agent_host/automation_api.py</code> (<code>GET /jobs/{job_id}/judge</code>, <code>GET /jobs/{job_id}/images/{kind}/{name}</code>)</li>
+<li>Test: <code>host/tests/test_automation_review.py</code></li>
+</ul>
+<p><strong>Interfaces:</strong></p>
+<ul>
+<li>
+<p>Produces: <code>judge(home: Path, job_id: str) -&gt; dict | None</code> →
+  <code>{"job", "number", "title", "status", "branch", "target", "compare_url", "refs": [이름], "attempt": int | None, "shots": [이름], "before": [이름], "reasons": [{"step": 단계, "label": 한국어 단계, "attempt": int, "note": str}], "files": [경로], "decision": dict | None, "can_decide": bool, "why_not": str, "skipped_after": [int]}</code>.
+  <code>job_image(home, job_id, kind: "ref" | "shot" | "before", name) -&gt; tuple[Path, str] | None</code>.
+  <code>target</code> = 실행의 main PR 상태가 열림이면 그 통합 브랜치, 아니면 <code>"main"</code>(상태는 <code>pr_seen.json</code> 이나 <code>merge.json</code> 으로 판단, 없으면 열림으로 본다). <code>compare_url = f"https://github.com/{repo}/compare/{target}...{branch}"</code>.
+  <code>refs</code> 는 방향 이슈 본문(<code>direction.data["issues"]</code> 에서 번호로)의 <code>## 화면 기준</code> 그림. 방향이 아니면 <code>[]</code>. 그림 파일은 방향의 <code>refs/</code>.
+  <code>reasons</code> 는 진행 기록에서 <code>ok is False</code> 인 줄을 단계마다 마지막 하나, 첫 줄이 같은 것은 한 번만. 비공개 단계는 <code>note</code> 만(지금 기록과 같음).
+  <code>files</code> 는 <code>git -C &lt;meta.repo&gt; diff --name-only &lt;meta.base_main&gt;...&lt;branch&gt;</code>(실패하면 <code>[]</code>).
+  <code>can_decide</code> 는 실행이 살아 있지 않고, 방향이면 방향 <code>status</code> 가 <code>done</code> · <code>stopped</code> 일 때만. 아니면 <code>why_not = "방향이 끝난 뒤에 합칠 수 있어요"</code>. 이미 결정했으면 <code>can_decide False</code>, <code>why_not = "이미 결정했어요"</code>.</p>
+</li>
+<li>
+<p>[ ] <strong>Step 1: 실패 시험 쓰기</strong></p>
+<ul>
+<li><code>test_판단_자료에_원본_촬영_이유_파일이_있다</code>: 방향 하나(issues 에 <code>## 화면 기준</code> 그림 <code>orig.png</code>) · 작업 폴더(<code>shots/a3/office.png</code>, <code>shots/before-abc1234/office.png</code>, <code>look-a3.txt</code>, 진행 기록에 look 실패 2줄(같은 첫 줄) · qa 실패 1줄) · 방향 <code>status: done</code> → <code>refs == ["orig.png"]</code>, <code>attempt == 3</code>, <code>shots == ["office.png"]</code>, <code>before == ["office.png"]</code>, <code>reasons</code> 는 2개(화면 대조 1 · QA 1), <code>can_decide is True</code>.</li>
+<li><code>test_방향이_도는_중이면_결정할_수_없다</code>: 방향 <code>status: running</code> → <code>can_decide False</code>, <code>why_not == "방향이 끝난 뒤에 합칠 수 있어요"</code>.</li>
+<li><code>test_화면_기준이_없는_이슈도_판단_자료를_준다</code>: 촬영 폴더 없음 → <code>shots == []</code>, <code>refs == []</code>, 오류 없음.</li>
+<li><code>test_판단_그림은_이름_규칙과_폴더_밖을_막는다</code>: <code>GET /jobs/j/images/ref/..%2Fx.png</code> → 404, <code>images/shot/office.png</code> → 200 <code>image/png</code>.</li>
+</ul>
+</li>
+<li>[ ] <strong>Step 2: 실행해 실패 확인</strong> — <code>pytest tests/test_automation_review.py -k "판단" -q</code></li>
+<li>[ ] <strong>Step 3: 구현</strong></li>
+<li>[ ] <strong>Step 4: 실행해 통과 확인</strong> — 파일 전체 PASS</li>
+<li>[ ] <strong>Step 5: 커밋</strong> — <code>feat(automation): 포기 작업의 판단 자료와 그림을 내준다</code></li>
+</ul>
+<h3 id="s-Task-6-합치기-PR-열기-버리기-동작과-결정-기록">Task 6: 합치기(PR 열기) · 버리기 동작과 결정 기록</h3>
+<p><strong>Files:</strong></p>
+<ul>
+<li>Modify: <code>host/agent_host/automation_actions.py</code> (<code>GhPr.pr_create</code>, <code>GhPr.delete_branch</code>, <code>judge_decide</code>)</li>
+<li>Modify: <code>host/agent_host/automation_api.py</code> (<code>POST /jobs/{job_id}/judge</code>)</li>
+<li>Modify: <code>host/agent_host/automation_view.py</code> (<code>history</code> totals 에 <code>"human_merged"</code>)</li>
+<li>Test: <code>host/tests/test_automation_review.py</code></li>
+</ul>
+<p><strong>Interfaces:</strong></p>
+<ul>
+<li>Consumes: <code>judge()</code> 의 <code>branch · target · can_decide · decision</code> (Task 5)</li>
+<li>
+<p>Produces: <code>GhPr.pr_create(slug: str, head: str, base: str, title: str, body: str) -&gt; str</code>(PR 주소), <code>GhPr.delete_branch(slug: str, name: str) -&gt; None</code>. <code>judge_decide(home, job_id, decision: "merge" | "discard", gh) -&gt; dict</code> → <code>{"decision", "pr": 주소 | None, "at"}</code> 을 <code>judge.jsonl</code> 에 덧붙이고 돌려준다. 결정할 수 없으면 <code>ActionRefused(409, why_not)</code>, 모르는 결정 <code>ActionRefused(422, …)</code>, gh 실패 <code>ActionRefused(502, "GitHub 에 … 하지 못했다: …")</code>(기록 안 함). 이미 결정했으면 지난 결정을 그대로 돌려준다.
+  PR 제목 <code>"[사람 판단] #{number} {title}"</code>, 본문 첫 줄 <code>"사람이 허용 범위로 판단해 합침 · 인수 시험 또는 화면 대조는 실패한 상태"</code>, 다음 줄에 마지막 이유 요약. 버리기는 원격 <code>delete_branch</code> 뒤 로컬 <code>git branch -D</code>(실패해도 원격을 지웠으면 성공으로 보고 <code>local_left: true</code>).
+  <code>history().totals["human_merged"]</code> = 모든 작업의 <code>judge.jsonl</code> 마지막 결정이 <code>merge</code> 인 수.</p>
+</li>
+<li>
+<p>[ ] <strong>Step 1: 실패 시험 쓰기</strong>(FakeGh 에 <code>pr_create</code> · <code>delete_branch</code> 추가, 부른 인자를 기록)</p>
+<ul>
+<li><code>test_이대로_합치기는_통합_브랜치로_PR_을_열고_기록한다</code>: 실행 main PR 열림 → <code>pr_create(slug, head="job/j", base="auto/r2", …)</code>, 본문 첫 줄 위 문구, <code>judge.jsonl</code> 한 줄, 응답 <code>pr</code>.</li>
+<li><code>test_main_PR_이_병합됐으면_main_으로_연다</code>: <code>merge.json</code> 있음 → <code>base == "main"</code>.</li>
+<li><code>test_버리기는_원격_브랜치를_지우고_기록한다</code>.</li>
+<li><code>test_도는_중에는_결정을_거절한다</code>: 409, 기록 없음.</li>
+<li><code>test_이미_결정했으면_지난_결정을_돌려준다</code>: 두 번째 요청에 gh 를 부르지 않는다.</li>
+<li><code>test_gh_가_실패하면_502_이고_기록하지_않는다</code>.</li>
+<li><code>test_기록_탭에_사람이_합친_포기를_센다</code>: <code>history()["totals"]["human_merged"] == 1</code>.</li>
+</ul>
+</li>
+<li>[ ] <strong>Step 2: 실행해 실패 확인</strong> — <code>pytest tests/test_automation_review.py -k "합치기 or 버리기 or 결정 or gh_가 or 사람이_합친" -q</code></li>
+<li>[ ] <strong>Step 3: 구현</strong></li>
+<li>[ ] <strong>Step 4: 실행해 통과 확인</strong> — 파일 전체 PASS</li>
+<li>[ ] <strong>Step 5: 커밋</strong> — <code>feat(automation): 포기 작업을 사람이 합치기(PR) · 버리기로 정한다</code></li>
+</ul>
+<h3 id="s-Task-7-앱-판단-화면과-들어가는-길">Task 7: 앱 판단 화면과 들어가는 길</h3>
+<p><strong>Files:</strong></p>
+<ul>
+<li>Create: <code>app/lib/ui/automation/judge_view.dart</code></li>
+<li>Modify: <code>app/lib/api/host_client.dart</code> (<code>automationJudge</code>, <code>automationJudgeDecide</code>, <code>automationJobImage</code>), <code>app/lib/state/automation_controller.dart</code> (같은 이름 위임)</li>
+<li>Modify: <code>app/lib/ui/automation/review_view.dart</code> («내가 볼 것» 줄에 «판단하기»), <code>app/lib/ui/automation/automation_page.dart</code> (<code>_judge</code> 상태, <code>SwitchCard.onJudge</code> 연결), <code>app/lib/ui/automation/history_view.dart</code> («사람이 합친 포기» 숫자)</li>
+<li>Test: <code>app/test/automation_screens_test.dart</code>, <code>app/test/automation_controller_test.dart</code>(FakeAutomation 에 판단 응답)</li>
+</ul>
+<p><strong>Interfaces:</strong></p>
+<ul>
+<li>
+<p>Consumes: Task 5 · 6 의 API. Produces: <code>JudgeView({ctrl, jobId, onBack, backLabel})</code>.</p>
+</li>
+<li>
+<p>[ ] <strong>Step 1: 실패 시험 쓰기</strong></p>
+<ul>
+<li><code>testWidgets('포기 줄에서 판단하기를 누르면 원본과 촬영을 나란히 보인다')</code>: «끝난 뒤»의 <code>Key('judge-24')</code> → <code>JudgeView</code>, <code>Key('judge-ref-orig.png')</code> · <code>Key('judge-shot-office.png')</code> 그림, 이유 «화면 대조 · 시도 3», 바뀐 파일 목록, «GitHub 에서 비교 보기», <code>skipped_after: [134]</code> 이면 «이 이슈를 기다리다 건너뛴 이슈: #134».</li>
+<li><code>testWidgets('이대로 합치기는 확인을 받고 보낸다')</code>: 단추 → 대화상자 «PR 을 열까요?» → 확인 → <code>POST /automation/jobs/job-24/judge {decision: merge}</code>, 결과 PR 주소 연결.</li>
+<li><code>testWidgets('결정할 수 없으면 단추 대신 이유를 보인다')</code>: <code>can_decide false</code> → «방향이 끝난 뒤에 합칠 수 있어요», 합치기 · 버리기 단추 없음.</li>
+<li><code>testWidgets('카드의 이슈 칩에서 판단 화면으로 간다')</code>: <code>SwitchCard</code> 의 <code>judge-123</code> → 해당 작업의 <code>JudgeView</code>(번호 → 작업은 방향 issues 와 실행 jobs 로 찾는다).</li>
+<li><code>testWidgets('기록 탭에 사람이 합친 포기 수가 보인다')</code>: totals <code>human_merged: 2</code> → «사람이 합친 포기 2».</li>
+<li>390px 폭 넘침 없음.</li>
+</ul>
+</li>
+<li>[ ] <strong>Step 2: 실행해 실패 확인</strong> — <code>flutter test test/automation_screens_test.dart --plain-name "판단"</code></li>
+<li>[ ] <strong>Step 3: 구현</strong> — 그림은 <code>automationJobImage(job, kind, name)</code> 바이트로 <code>Image.memory</code>. 넓으면 좌우, 좁으면 위아래.</li>
+<li>[ ] <strong>Step 4: 실행해 통과 확인</strong> — <code>flutter test</code> 전체 PASS</li>
+<li>[ ] <strong>Step 5: 커밋</strong> — <code>feat(app): 포기 작업 판단 화면</code></li>
+</ul>
+<h3 id="s-Task-8-실제-앱으로-확인하고-기록한다">Task 8: 실제 앱으로 확인하고 기록한다</h3>
+<p><strong>Files:</strong></p>
+<ul>
+<li>
+<p>Modify: <code>.superpowers/sdd/…/progress.md</code>(원장), <code>docs/superpowers/plans/2026-11-09-automation-human-judge.md</code> 체크</p>
+</li>
+<li>
+<p>[ ] <strong>Step 1:</strong> host 전체 시험(<code>pytest tests -q</code>)과 app 전체 시험(<code>flutter test</code>) — 새 실패 없음(알려진 환경 실패 test_diarize · test_safety 상한값만).</p>
+</li>
+<li>[ ] <strong>Step 2:</strong> <code>C:\Users\user\work\auto-view</code> 를 이 커밋으로 맞추고 앱을 다시 빌드(<code>--dart-define=HOST_URL=http://127.0.0.1:8796 …</code>), 보기 호스트 8796 을 다시 띄운다.</li>
+<li>[ ] <strong>Step 3:</strong> 실제 기록으로 캡처해 직접 확인: 11-08 21:28 방향(끝남) → 덩어리 11 → #124 «판단하기» → 원본 ↔ 촬영 고양이가 나란히, 이유 · 파일 · 비교 링크. «기록» 탭 «사람이 합친 포기 0». 합치기 · 버리기는 실제로 누르지 않는다(체험 저장소에 PR 이 생김) — 대화상자가 뜨는 데까지만.</li>
+<li>[ ] <strong>Step 4:</strong> 원장에 결과 · 캡처 경로를 남기고 커밋.</li>
+</ul></main></div><script>
+const links=[...document.querySelectorAll('nav a')];const heads=links.map(a=>document.getElementById(a.getAttribute('href').slice(1)));
+function mark(){let k=0;heads.forEach((h,i)=>{if(h.getBoundingClientRect().top<120)k=i});links.forEach((a,i)=>a.classList.toggle('on',i===k))}
+addEventListener('scroll',mark,{passive:true});mark();
+</script></body></html>

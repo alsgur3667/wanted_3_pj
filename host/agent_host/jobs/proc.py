@@ -36,6 +36,12 @@ def safe_env(source: Mapping[str, str] | None = None, keep: Sequence[str] = (), 
     return {**env, **extra}
 
 
+def git_env() -> dict[str, str]:
+    """호스트가 부르는 git 의 환경. 작업자가 공유 .git 에 심은 훅과 fsmonitor 가 본인 권한으로 돌지 않게 한다."""
+    return safe_env(GIT_TERMINAL_PROMPT="0", SSH_ASKPASS="", GCM_INTERACTIVE="never", GIT_CONFIG_COUNT="2",
+                    GIT_CONFIG_KEY_0="core.hooksPath", GIT_CONFIG_VALUE_0=os.devnull, GIT_CONFIG_KEY_1="core.fsmonitor", GIT_CONFIG_VALUE_1="false")
+
+
 def run_cmd(args: Sequence[str], cwd: Path | str | None = None, timeout: float = 120, env: Mapping[str, str] | None = None) -> CmdResult:
     """명령을 실행해 결과를 돌려준다. 예외를 내지 않는다. 시간이 다 되면 프로세스 나무를 끝낸다."""
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:

@@ -7,6 +7,7 @@ import '../state/timeline.dart';
 import 'cards/approval_card.dart';
 import 'cards/settings_required_card.dart';
 import 'cards/tool_card.dart';
+import 'glass.dart';
 import 'theme.dart';
 
 const maxContentWidth = 760.0;
@@ -102,12 +103,8 @@ class _ChatViewState extends State<ChatView> {
                     horizontal: 16,
                     vertical: 11,
                   ),
-                  decoration: BoxDecoration(
-                    color: c.card,
-                    border: Border.all(color: c.border),
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: SelectableText(
+                  decoration: glass(context, radius: 18),
+                  child: Text(
                     text,
                     style: TextStyle(fontSize: 15, color: c.text, height: 1.45),
                   ),
@@ -129,11 +126,8 @@ class _ChatViewState extends State<ChatView> {
                   horizontal: 16,
                   vertical: 11,
                 ),
-                decoration: BoxDecoration(
-                  color: c.userBubble,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: SelectableText(
+                decoration: glass(context, radius: 18, tint: c.accent),
+                child: Text(
                   text,
                   style: TextStyle(fontSize: 15, color: c.text, height: 1.45),
                 ),
@@ -200,17 +194,13 @@ class _ChatViewState extends State<ChatView> {
       ErrorItem(:final message, :final retryable) => Container(
         margin: const EdgeInsets.symmetric(vertical: 6),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: c.danger.withValues(alpha: 0.08),
-          border: Border.all(color: c.danger.withValues(alpha: 0.4)),
-          borderRadius: BorderRadius.circular(12),
-        ),
+        decoration: glass(context, radius: 12, tint: c.danger, rim: c.danger.withValues(alpha: 0.4)),
         child: Row(
           children: [
             Icon(Icons.error_outline, size: 16, color: c.danger),
             const SizedBox(width: 8),
             Expanded(
-              child: SelectableText(
+              child: Text(
                 message,
                 style: TextStyle(color: c.text, fontSize: 13.5),
               ),
@@ -255,11 +245,7 @@ class _Attached extends StatelessWidget {
           for (final image in images)
             Container(
               width: 220,
-              decoration: BoxDecoration(
-                border: Border.all(color: c.border),
-                borderRadius: BorderRadius.circular(12),
-                color: c.card,
-              ),
+              decoration: glass(context, radius: 12),
               clipBehavior: Clip.antiAlias,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -335,7 +321,7 @@ class _OcrLine extends StatelessWidget {
           title: Text('$name — 읽은 글자(OCR)'),
           content: SizedBox(
             width: 420,
-            child: SingleChildScrollView(child: SelectableText(text)),
+            child: SingleChildScrollView(child: Text(text)),
           ),
           actions: [
             TextButton(
@@ -476,7 +462,7 @@ class _TurnLogLineState extends State<_TurnLogLine> {
             if (open)
               Padding(
                 padding: const EdgeInsets.only(left: 20, top: 4),
-                child: SelectableText(
+                child: Text(
                   [
                     if (log.intent != null)
                       '분류: ${log.intent}${log.confidence == null ? '' : ' (확신도 ${log.confidence!.toStringAsFixed(2)})'}'

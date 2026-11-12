@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../state/timeline.dart';
+import '../glass.dart';
 import '../theme.dart';
 import 'result_table.dart';
 
@@ -32,11 +33,7 @@ class _ToolCardViewState extends State<ToolCardView> {
     };
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 4),
-      decoration: BoxDecoration(
-        color: c.card,
-        border: Border.all(color: card.status == ToolStatus.failed ? c.danger.withValues(alpha: 0.5) : c.border),
-        borderRadius: BorderRadius.circular(10),
-      ),
+      decoration: glass(context, radius: 10, rim: card.status == ToolStatus.failed ? c.danger.withValues(alpha: 0.5) : null),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -80,14 +77,14 @@ class _ToolCardViewState extends State<ToolCardView> {
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 _Label('입력'),
-                SelectableText(
+                Text(
                   const JsonEncoder.withIndent('  ').convert(card.args),
                   style: TextStyle(fontFamily: 'Consolas', fontSize: 12, color: c.text),
                 ),
                 if (card.summary.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   _Label('결과'),
-                  SelectableText(card.summary, style: TextStyle(fontSize: 13, color: c.text)),
+                  Text(card.summary, style: TextStyle(fontSize: 13, color: c.text)),
                 ],
                 if (card.table != null) ...[const SizedBox(height: 8), ResultTable(card.table!)],
               ]),

@@ -55,6 +55,8 @@ DEMO_ACCOUNTS = [
     ("hyunwoo", "현우", "dev", "개발"),
     ("seoyeon", "서연", "non_dev", "디자인"),
 ]
+# «로컬로 사용하기» 계정(11/09): 팀 서버 없이 이 PC 에서만 쓸 때. 데모 계정과 따로 둔다
+LOCAL_ACCOUNT = ("local", "나", "dev", "로컬")
 # 작업 도구는 사람마다 고른다(프로젝트 × 사람). 연결 대상(target)은 비워 두고 각자 채운다
 DEMO_PROJECTS = [
     ("쇼핑앱", {"jisoo": "notion", "hyunwoo": "github", "seoyeon": "slack"}),
@@ -123,6 +125,13 @@ class Store:
             project = self.create_project(name, "", list(tools), preset_id)
             for account_id, tracker in tools.items():
                 self.set_connection(project["id"], account_id, tracker, "")
+
+    def ensure_local_account(self) -> dict:
+        """«로컬로 사용하기»(11/09) 계정. 팀 서버 없이 이 PC 호스트만 쓸 때 로그인 없이 이 계정으로 들어간다.
+        없으면 만들고, 있으면 그대로 돌려준다."""
+        if self.get_account(LOCAL_ACCOUNT[0]) is None:
+            self.add_account(*LOCAL_ACCOUNT)
+        return self.get_account(LOCAL_ACCOUNT[0])
 
     def add_account(self, account_id: str, name: str, role: str, title: str = "") -> None:
         with self._connect() as db:

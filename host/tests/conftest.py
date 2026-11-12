@@ -18,6 +18,14 @@ def 기록_파일을_격리한다(tmp_path_factory, monkeypatch):
     yield path
 
 
+@pytest.fixture(autouse=True)
+def 작업_기록_폴더를_격리한다(tmp_path_factory, monkeypatch):
+    """자동화 작업 기록(jobs_home)을 임시 폴더로 돌린다. 11/11 최종 검토: 실제 기록 폴더에 대기 항목이 있으면
+    create_app 을 만드는 시험이 실제 대기열 실행기(Claude · GitHub 를 실제로 부름)를 띄울 수 있었다.
+    시험이 따로 정하면(monkeypatch.setenv) 그 값이 이긴다."""
+    monkeypatch.setenv("AGENT_JOBS_DIR", str(tmp_path_factory.mktemp("jobs")))
+
+
 @pytest.fixture
 def anyio_backend():
     return "asyncio"

@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import queue
 import shutil
@@ -23,7 +24,7 @@ from agent_host.jobs.proc import safe_env
 
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 READ_TOOLS = ("Read", "Grep", "Glob")
-READ_ROLES = ("designer", "reviewer")
+READ_ROLES = ("designer", "reviewer", "chief")
 ROLES = (*READ_ROLES, "worker", "judge")
 
 
@@ -45,9 +46,31 @@ class WorkerResult:
     turns: int | None = None
     sec: float = 0.0
     model: str = ""     # 실제로 답한 모델. 요청한 별칭과 다를 수 있어 응답에서 읽는다
+    usage: dict = field(default_factory=dict)    # 토큰 사용량. 응답에 없으면 비어 있다
+
+
+def _usage(final: dict) -> dict:
+    u = final.get("usage")
+    if not isinstance(u, dict):
+        return {}
+    names = {"input_tokens": "input_tokens", "output_tokens": "output_tokens", "cache_read_tokens": "cache_read_input_tokens",
+             "cache_write_tokens": "cache_creation_input_tokens"}
+    return {mine: u.get(theirs) or 0 for mine, theirs in names.items()}
+
+
+def _safely(call, *args) -> None:
+    """기록이 고장 나도 작업 결과는 바뀌지 않는다."""
+    if call is None:
+        return
+    try:
+        call(*args)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 class CliWorker:
+    accepts_observer = True
+
     def __init__(self, command: Sequence[str] | None = None, env: Mapping[str, str] | None = None, settings: dict | None = None,
                  extra_env: Sequence[str] = ()):
         self.command = list(command) if command else [shutil.which("claude") or "claude"]
@@ -61,7 +84,14 @@ class CliWorker:
             return [*args, "--permission-mode", "auto", "--permission-prompts", "none"]
         return [*args, "--tools", ",".join(READ_TOOLS) if role in READ_ROLES else ""]
 
-    def run(self, prompt: str, cwd: Path, model: str, role: str, max_turns: int, timeout: float = 1800) -> WorkerResult:
+    def describe(self, model: str, role: str, max_turns: int) -> dict:
+        """호출 조건 기록. 금지 규칙은 길어서 해시만 남긴다."""
+        args = self._args(model, role, max_turns)[len(self.command):]
+        at = args.index("--settings")
+        return {"args": [*args[:at], *args[at + 2:]], "settings_sha256": hashlib.sha256(json.dumps(self.settings, sort_keys=True).encode()).hexdigest()}
+
+    def run(self, prompt: str, cwd: Path, model: str, role: str, max_turns: int, timeout: float = 1800, observer=None) -> WorkerResult:
+        """observer 는 line(글) · event(사건) · tool_start(id, 이름, 입력) · tool_end(id, 성공) 을 받는다. 없어도 된다."""
         if role not in ROLES:
             raise ValueError(f"모르는 역할: {role}")
         allowed = None if role == "worker" else (READ_TOOLS if role in READ_ROLES else ())
@@ -108,12 +138,14 @@ class CliWorker:
                     return result
                 if line is None:
                     break
+                _safely(getattr(observer, "line", None), line)
                 try:
                     event = json.loads(line)
                 except ValueError:
                     continue
                 if not isinstance(event, dict):
                     continue
+                _safely(getattr(observer, "event", None), event)
                 kind = event.get("type")
                 if kind == "assistant":
                     result.model = (event.get("message") or {}).get("model") or result.model
@@ -121,10 +153,15 @@ class CliWorker:
                         if not isinstance(block, dict) or block.get("type") not in ("tool_use", "server_tool_use"):
                             continue
                         name = str(block.get("name"))
+                        _safely(getattr(observer, "tool_start", None), block.get("id"), name, block.get("input") or {})
                         result.tools.append((name + " " + json.dumps(block.get("input") or {}, ensure_ascii=False))[:200])
                         if allowed is not None and name not in allowed:
                             result.error = f"{role} 역할이 허용되지 않은 도구를 썼어요: {name}"
                             return result
+                elif kind == "user":
+                    for block in (event.get("message") or {}).get("content") or []:
+                        if isinstance(block, dict) and block.get("type") == "tool_result":
+                            _safely(getattr(observer, "tool_end", None), block.get("tool_use_id"), not block.get("is_error"))
                 elif kind == "rate_limit_event":
                     limit = event.get("rate_limit_info") or {}
                 elif kind == "result":
@@ -135,6 +172,7 @@ class CliWorker:
                 result.error = f"Claude CLI가 멈췄어요(종료 코드 {proc.returncode}): {''.join(stderr_tail)[-300:]}"
                 return result
             result.turns = final.get("num_turns")
+            result.usage = _usage(final)
             result.text = final.get("result") or ""
             result.denied = [json.dumps(d, ensure_ascii=False)[:200] for d in final.get("permission_denials") or []]
             if final.get("is_error"):

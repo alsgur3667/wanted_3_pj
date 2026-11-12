@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../state/chat_controller.dart';
 import 'schedule_section.dart';
+import 'glass.dart';
 import 'theme.dart';
 
 const fileHint = '예: 다운로드 폴더를 종류별로 정리해 줘 · «계약 기간» 들어간 파일 찾아 줘';
@@ -60,6 +61,10 @@ class HomeView extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 28),
+            ListenableBuilder(
+              listenable: ctrl.automation,
+              builder: (context, _) => _AutomationCard(ctrl: ctrl),
+            ),
             Wrap(
               spacing: 14,
               runSpacing: 14,
@@ -112,49 +117,51 @@ class HomeView extends StatelessWidget {
                 style: TextStyle(fontSize: 14, color: c.muted),
               )
             else
-              Material(
-                color: c.card,
-                clipBehavior: Clip.antiAlias,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: BorderSide(color: c.border),
-                ),
-                child: Column(
-                  children: [
-                    for (final r in ctrl.recent)
-                      ListTile(
-                        leading: Icon(
-                          r['project_id'] == null
-                              ? Icons.person_outline
-                              : Icons.tag,
-                          color: c.muted,
-                        ),
-                        title: Text(
-                          r['title'] as String,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                            color: c.text,
+              DecoratedBox(
+                decoration: glass(context, radius: 16),
+                child: Material(
+                  color: Colors.transparent,
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    children: [
+                      for (final r in ctrl.recent)
+                        ListTile(
+                          leading: Icon(
+                            r['project_id'] == null
+                                ? Icons.person_outline
+                                : Icons.tag,
+                            color: c.muted,
+                          ),
+                          title: Text(
+                            r['title'] as String,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                              color: c.text,
+                            ),
+                          ),
+                          subtitle: Text(
+                            '${r['place']} · ${r['last']}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 13, color: c.muted),
+                          ),
+                          trailing: Text(
+                            ago(r['at'] as String),
+                            style: TextStyle(fontSize: 12.5, color: c.muted),
+                          ),
+                          onTap: () => ctrl.open(
+                            r['id'] as String,
+                            inProject: r['project_id'] as String?,
                           ),
                         ),
-                        subtitle: Text(
-                          '${r['place']} · ${r['last']}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 13, color: c.muted),
-                        ),
-                        trailing: Text(
-                          ago(r['at'] as String),
-                          style: TextStyle(fontSize: 12.5, color: c.muted),
-                        ),
-                        onTap: () => ctrl.open(
-                          r['id'] as String,
-                          inProject: r['project_id'] as String?,
-                        ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             if (!wide) ...[const SizedBox(height: 28), ...sideCards],
@@ -209,7 +216,7 @@ class _StartCard extends StatelessWidget {
     return Opacity(
       opacity: onTap == null ? 0.5 : 1,
       child: Material(
-        color: c.card,
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
@@ -218,10 +225,7 @@ class _StartCard extends StatelessWidget {
             width: 200,
             height: 128,
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              border: Border.all(color: c.border),
-              borderRadius: BorderRadius.circular(16),
-            ),
+            decoration: glass(context, radius: 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -229,10 +233,7 @@ class _StartCard extends StatelessWidget {
                   children: [
                     Container(
                       padding: const EdgeInsets.all(7),
-                      decoration: BoxDecoration(
-                        color: tone.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
+                      decoration: glass(context, radius: 10, tint: tone, shadow: false),
                       child: Icon(icon, size: 20, color: tone),
                     ),
                     const Spacer(),
@@ -271,14 +272,9 @@ class _Box extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     return Container(
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: c.card,
-        border: Border.all(color: c.border),
-        borderRadius: BorderRadius.circular(16),
-      ),
+      decoration: glass(context, radius: 16),
       child: child,
     );
   }
@@ -420,10 +416,7 @@ class ModelStatusCard extends StatelessWidget {
           const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              border: Border.all(color: c.border),
-              borderRadius: BorderRadius.circular(12),
-            ),
+            decoration: glass(context, radius: 12, shadow: false),
             child: Row(
               children: [
                 Icon(Icons.memory, color: c.accent),
@@ -568,10 +561,7 @@ class _Tag extends StatelessWidget {
     final c = context.colors;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-      decoration: BoxDecoration(
-        border: Border.all(color: c.border),
-        borderRadius: BorderRadius.circular(6),
-      ),
+      decoration: glass(context, radius: 6, shadow: false),
       child: Text(
         text,
         style: TextStyle(
@@ -767,10 +757,7 @@ class _AgentRow extends StatelessWidget {
           children: [
             Container(
               padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: c.accent.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(10),
-              ),
+              decoration: glass(context, radius: 10, tint: c.accent, shadow: false),
               child: Icon(icon, size: 20, color: c.accent),
             ),
             const SizedBox(width: 12),
@@ -817,6 +804,60 @@ class _AgentRow extends StatelessWidget {
 }
 
 /// 에이전트 화면 · 모델 관리 화면: 가운데에 카드 하나를 크게
+/// 자동화 작업 상태 카드. 도는 중과 끝남 중 하나만 보인다. 맡길 일이 없으면 보이지 않는다.
+class _AutomationCard extends StatelessWidget {
+  const _AutomationCard({required this.ctrl});
+
+  final ChatController ctrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final auto = ctrl.automation;
+    if (!auto.available || (auto.running == 0 && !auto.needsReview)) return const SizedBox.shrink();
+    final running = auto.running > 0;
+    // 시안 «홈 · 요약 카드»: 최근 실행의 합침 · 포기 · 건너뜀과, 사람이 할 일
+    final n = auto.counts;
+    final gaveUp = ((n['gave_up'] as num?) ?? 0) + ((n['blocked'] as num?) ?? 0);
+    final parts = [
+      if (((n['merged'] as num?) ?? 0) > 0) '합침 ${n['merged']}',
+      if (gaveUp > 0) '포기 $gaveUp',
+      if (((n['skipped'] as num?) ?? 0) > 0) '건너뜀 ${n['skipped']}',
+    ];
+    final ask = auto.summary?['review'] == true ? 'main 으로 보내기 전에 확인해 주세요' : '확인할 이슈 ${auto.waiting}개가 있어요';
+    final line = n.isEmpty ? (auto.waiting > 0 ? '확인할 이슈 ${auto.waiting}개가 있어요' : '') : [...parts, ask].join(' · ');
+    return Padding(
+      key: const Key('automation-home-card'),
+      padding: const EdgeInsets.only(bottom: 18),
+      child: DecoratedBox(
+        decoration: glass(context, radius: 12, rim: c.accent.withValues(alpha: 0.5)),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Icon(running ? Icons.play_circle_outline : Icons.task_alt, color: c.accent),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      running ? '자동화 작업 ${auto.running}개 진행 중' : '자동화 작업이 끝났어요',
+                      style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: c.text),
+                    ),
+                    if (!running && line.isNotEmpty) Text(line, style: TextStyle(fontSize: 13.5, color: c.muted)),
+                  ],
+                ),
+              ),
+              FilledButton(onPressed: () => ctrl.show(Screen.automation), child: Text(running ? '지켜보기' : '확인하러 가기')),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class PanelPage extends StatelessWidget {
   const PanelPage({super.key, required this.title, required this.child});
 

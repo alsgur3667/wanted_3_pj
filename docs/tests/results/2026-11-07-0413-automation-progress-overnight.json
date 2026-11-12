@@ -1,0 +1,31 @@
+{
+  "when": "2026-11-07T04:13:00+09:00",
+  "repo": "pjh6954/quiet-space-voyage",
+  "models": {"designer": "opus", "worker": "sonnet", "judge": "haiku", "acceptance": "opus"},
+  "runner_commits": {"0a3819b": ["20261107-003424-f128"], "21a4bbe": ["20261107-021239-d312", "20261107-024659-6a80", "20261107-025725-f23d"], "4013762": ["20261107-032637-b30f"]},
+  "tests": {
+    "commit": "a01c99d",
+    "host": {"passed": 1538, "failed": 1, "skipped": 2, "failed_names": ["tests/test_safety.py::test_상한값이_실측과_맞는다"], "failed_cause": "LongPathsEnabled=1", "sec": 1095},
+    "app": {"passed": 219, "failed": 0}
+  },
+  "runs": [
+    {"id": "20261107-003424-f128", "status": "done", "sec": 4759, "cost_usd": 11.5228, "limit_waits": 0,
+     "issues": [
+       {"number": 35, "status": "done", "attempts": 1, "calls": 4, "turns": 57, "sec": 814, "output_tokens": 60431, "problems": 0},
+       {"number": 36, "status": "done", "attempts": 1, "calls": 5, "turns": 49, "sec": 948, "output_tokens": 76283, "problems": 0},
+       {"number": 37, "status": "done", "attempts": 1, "calls": 4, "turns": 69, "sec": 940, "output_tokens": 89445, "problems": 0},
+       {"number": 47, "status": "done", "attempts": 1, "calls": 6, "turns": 112, "sec": 1791, "output_tokens": 161473, "problems": 3}
+     ]},
+    {"id": "20261107-021239-d312", "status": "done", "sec": 1867, "cost_usd": 5.158, "limit_waits": 0,
+     "issues": [{"number": 52, "status": "done", "attempts": 2, "calls": 8, "turns": 108, "sec": 1788, "output_tokens": 156132, "problems": 2}]},
+    {"id": "20261107-024659-6a80", "status": "crashed", "note": "인수 시험 호출 중 일부러 강제 종료", "sec": 570, "cost_usd": 1.5924, "limit_waits": 0,
+     "issues": [{"number": 53, "status": "unknown", "attempts": 0, "calls": 1, "turns": 28, "sec": 245, "output_tokens": 22563, "problems": 1}]},
+    {"id": "20261107-025725-f23d", "status": "done", "note": "#53 이어 가기. 설계를 다시 하지 않았다", "sec": 1493, "cost_usd": 3.308, "limit_waits": 0,
+     "issues": [{"number": 53, "status": "done", "attempts": 3, "calls": 6, "turns": 91, "sec": 1087, "output_tokens": 103403, "problems": 3}]},
+    {"id": "20261107-032637-b30f", "status": "done", "sec": 1210, "cost_usd": 3.3307, "limit_waits": 0,
+     "issues": [{"number": 56, "status": "done", "attempts": 1, "calls": 4, "turns": 87, "sec": 1135, "output_tokens": 95962, "problems": 0}]}
+  ],
+  "totals": {"sec": 9899, "cost_usd": 24.9119, "issues_done": 7, "first_try": 5,
+             "call_sec_by_step": {"design": 994, "acceptance": 4026, "implement": 2947, "review": 334, "arbitrate": 114}},
+  "review": {"critical": 0, "important": 11, "important_fixed": 11, "minor_deferred": 7}
+}

@@ -26,6 +26,8 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, ValidationError, field_validator
 
 from agent_host.approvals import ApprovalBroker
+from agent_host.automation_api import create_automation_router
+from agent_host.jobs.records import jobs_home
 from agent_host.attachments import MAX_IMAGES, AttachmentError, Attachments
 from agent_host.picker import pick
 from agent_host import attachments as att_mod
@@ -181,7 +183,9 @@ _AUTO = object()   # credential_ring 기본값: 로컬 호스트면 윈도우 �
 def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracker_env=None,
                tracker_http=urllib_http, model_probe=None, gpu_probe=None, ocr=None, picker=pick,
                flow: bool = False, require_token: bool | None = None, stt=None, credential_ring=_AUTO,
-               call_log=None, turn_sink=None) -> FastAPI:
+               call_log=None, turn_sink=None, automation_launch=None, automation_alive=None, automation_me=None,
+               automation_gh=None, automation_spawn_queue=None, automation_issue_gh=None, automation_clone_gh=None, automation_trash=None,
+               automation_revive: bool = False) -> FastAPI:
     host_dir = Path(host_dir)
     if str(host_dir) not in sys.path:
         sys.path.insert(0, str(host_dir))  # 에이전트가 fileflow·agent_host를 import한다
@@ -293,9 +297,14 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     app.add_middleware(
         CORSMiddleware,
         allow_origin_regex=LOCAL_ORIGIN,
-        allow_methods=["GET", "POST", "PUT"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],     # DELETE: 대기열에서 빼기(11/11)
         allow_headers=[HEADER, ACCOUNT, "Authorization", "Content-Type"],
     )
+
+    if not require_token:   # 자동화 기록은 이 PC 의 것이다. 서버 호스트에는 경로를 만들지 않는다
+        app.include_router(create_automation_router(jobs_home, store, launch=automation_launch, alive=automation_alive, me=automation_me,
+                                                gh=automation_gh, spawn_queue=automation_spawn_queue, issue_gh=automation_issue_gh, clone_gh=automation_clone_gh, trash=automation_trash,
+                                                revive_on_start=automation_revive))
 
     def agent_view(agent: Agent, preset_id: str) -> dict:
         preset = presets.get(preset_id) or presets[DEFAULT_PRESET]
@@ -660,6 +669,14 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         if account is None:
             raise HTTPException(401, "아이디나 비밀번호가 틀렸다")
         return {**account, "token": store.new_session(account["id"])}
+
+    @app.post("/accounts/local")
+    async def local_account():
+        """«로컬로 사용하기»(11/09): 이 PC 호스트의 로컬 계정을 만들거나 돌려준다. 앱은 이 계정으로 로그인 없이 들어간다.
+        여러 사람이 붙는 서버 호스트(토큰 필요)에서는 열지 않는다."""
+        if require_token:
+            raise HTTPException(403, "로컬 계정은 이 PC 호스트에서만 쓴다")
+        return store.ensure_local_account()
 
     # --- 로컬 정리 요약(작업 14): 로컬 호스트가 숫자만 만들고, 앱이 로그인 토큰으로 서버 호스트에 올린다 ---
 

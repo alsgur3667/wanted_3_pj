@@ -55,8 +55,8 @@ void main() {
   testWidgets('칸이 두 개가 아닌 표는 공용 표로 보이고, 여러 줄 칸도 잘리지 않는다', (tester) async {
     await openPreview(tester, TableData(['항목', '제목', '상태'], [['#2', '줄 하나\n줄 둘\n줄 셋', '닫힘']]));
     expect(find.byType(ResultTable), findsOneWidget);
-    final row = find.ancestor(of: find.text('줄 하나\n줄 둘\n줄 셋'), matching: find.byType(SelectableText));
-    expect(tester.getSize(row.first).height, greaterThan(32));
+    // 11/11: 칸 글은 앱 전체 선택 영역으로 고르므로 보통 글(Text)이다
+    expect(tester.getSize(find.text('줄 하나\n줄 둘\n줄 셋')).height, greaterThan(32));
   });
 
   group('파일 정리 카드', () {
