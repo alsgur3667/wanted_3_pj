@@ -264,7 +264,17 @@ class _AssignViewState extends State<AssignView> {
                 ]),
                 if (n > 1)
                   Row(mainAxisSize: MainAxisSize.min, children: [
-                    Text('동시에  ', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c.muted)),
+                    // 11/12: «동시에» 만으로는 뜻을 알기 어렵다는 사용자 질문 → 이름을 풀고 설명 말풍선을 단다
+                    Tooltip(
+                      message: '체크한 이슈 가운데 몇 개를 같은 시간에 돌릴지 정해요. 하나가 끝나면 다음 이슈가 들어가요.\n'
+                          '크게 고를수록 빨리 끝나지만 사용 한도를 빨리 쓰고, 같은 파일을 고치는 이슈끼리는 합칠 때 부딪힐 수 있어요.\n'
+                          '앞 이슈의 결과가 있어야 하는 이슈가 섞여 있으면 1 을 고르세요(체크한 순서대로 돌아요).',
+                      waitDuration: const Duration(milliseconds: 300),
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: Text('동시에 돌릴 이슈 수', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c.muted)),
+                      ),
+                    ),
                     SegmentedButton<String>(
                       key: const Key('assign-parallel'),
                       showSelectedIcon: false,

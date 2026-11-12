@@ -84,6 +84,16 @@ void main() {
     expect(goButton(tester).onPressed, isNull);
   });
 
+  testWidgets('동시에 고르는 칸은 뜻이 드러나는 이름과 설명 말풍선을 단다', (tester) async {
+    await openView(tester);
+    await check(tester, 68);
+    await check(tester, 69);
+    expect(find.text('동시에 돌릴 이슈 수'), findsOneWidget);
+    final tip = tester.widget<Tooltip>(find.ancestor(of: find.text('동시에 돌릴 이슈 수'), matching: find.byType(Tooltip)).first);
+    expect(tip.message, contains('하나가 끝나면 다음 이슈'));
+    expect(tip.message, contains('1 을 고르'));
+  });
+
   testWidgets('찾기 칸으로 제목 · 번호를 거른다', (tester) async {
     await openView(tester);
     await tester.enterText(find.byKey(const Key('assign-search')), '성운');
