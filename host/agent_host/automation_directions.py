@@ -119,6 +119,19 @@ def migrate_directions(home: Path) -> None:
             repo_queue.pause_direction(home, slug, did)
 
 
+def recent_repos(store) -> list[dict]:
+    """앱에 등록한 저장소(최근에 쓴 순서). «GitHub 에서 가져오기» 도 같은 목록을 쓴다(11/12)."""
+    try:
+        return json.loads(store.get_config(REPOS_KEY) or "[]")
+    except ValueError:
+        return []
+
+
+def remember_repo(store, path: str, slug: str) -> None:
+    rows = [{"path": path, "slug": slug}] + [r for r in recent_repos(store) if r.get("path") != path]
+    store.set_config(REPOS_KEY, json.dumps(rows[:MAX_REPOS], ensure_ascii=False))
+
+
 def attach(router: APIRouter, home: Callable[[], Path], store, launch=None, alive=None, me=None,
            spawn_queue=None) -> Callable[[str, Callable[[Direction], None]], dict]:
     """방향 경로를 붙이고, 기록을 바꾼 뒤 실행기를 띄우는 함수를 돌려준다(이슈 «다시 시도»가 같은 길을 쓴다).
@@ -148,14 +161,10 @@ def attach(router: APIRouter, home: Callable[[], Path], store, launch=None, aliv
             return locks.setdefault(direction_id, threading.Lock())
 
     def recent() -> list[dict]:
-        try:
-            return json.loads(store.get_config(REPOS_KEY) or "[]")
-        except ValueError:
-            return []
+        return recent_repos(store)
 
     def remember(path: str, slug: str) -> None:
-        rows = [{"path": path, "slug": slug}] + [r for r in recent() if r.get("path") != path]
-        store.set_config(REPOS_KEY, json.dumps(rows[:MAX_REPOS], ensure_ascii=False))
+        remember_repo(store, path, slug)
 
     def load(direction_id: str) -> Direction:
         try:
