@@ -26,14 +26,20 @@ class Gh:
         self.fail: set[str] = set()
         self.list_error: str | None = None
         self.cloned: list[tuple[str, str]] = []
+        self.gate = None     # 주면 진행 줄을 낸 뒤 열릴 때까지 기다린다(받는 중 상태를 보려고)
 
     def list_repos(self):
         if self.list_error:
             raise RuntimeError(self.list_error)
         return list(self.repos)
 
-    def clone(self, slug, dest):
+    def clone(self, slug, dest, on_progress=None):
         self.cloned.append((slug, dest))
+        if on_progress:
+            on_progress("remote: Counting objects: 100% (10/10), done.")
+            on_progress("Receiving objects:  45% (123/273), 1.20 MiB | 2.00 MiB/s")
+        if self.gate is not None:
+            self.gate.wait(5)
         if slug in self.fail:
             raise RuntimeError("gh 실패: repository not found")
         os.makedirs(os.path.join(dest, ".git"))
@@ -112,6 +118,31 @@ def test_받기가_실패하면_이유를_남기고_목록에_넣지_않는다(c
     done = wait_done(client, r.json()["id"])
     assert done["state"] == "failed" and "repository not found" in done["error"]
     assert client.get("/automation/options", headers=H).json()["repos"] == []
+
+
+def test_git_진행_줄을_단계와_퍼센트로_읽는다():
+    from agent_host.automation_clone import parse_progress
+    assert parse_progress("Receiving objects:  45% (123/273), 1.20 MiB | 2.00 MiB/s") == {
+        "phase": "receiving", "percent": 45, "current": 123, "total": 273, "size": "1.20 MiB"}
+    assert parse_progress("remote: Compressing objects:  12% (3/25)") == {"phase": "compressing", "percent": 12, "current": 3, "total": 25, "size": None}
+    assert parse_progress("Resolving deltas: 100% (40/40), done.")["phase"] == "resolving"
+    assert parse_progress("Updating files:  70% (7/10)")["phase"] == "checkout"
+    assert parse_progress("Cloning into 'x'...") is None
+
+
+def test_받는_중에는_지금_단계와_퍼센트를_돌려준다(client, gh, tmp_path):
+    import threading
+    gh.gate = threading.Event()
+    r = client.post("/automation/clones", json={"slug": "me/small", "dest": str(tmp_path / "small"), "remember_root": False}, headers=H)
+    got = None
+    for _ in range(100):
+        got = client.get(f"/automation/clones/{r.json()['id']}", headers=H).json()
+        if got.get("progress"):
+            break
+        time.sleep(0.02)
+    assert got["state"] == "running" and got["progress"]["phase"] == "receiving" and got["progress"]["percent"] == 45
+    gh.gate.set()
+    assert wait_done(client, r.json()["id"])["state"] == "done"
 
 
 def test_없는_받기_번호는_404(client):

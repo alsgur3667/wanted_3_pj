@@ -19,6 +19,19 @@ from starlette.concurrency import run_in_threadpool
 from agent_host import automation_directions as directions
 
 CLONE_ROOT_KEY = "automation_clone_root"
+
+# git 이 --progress 로 내보내는 줄의 단계 이름 → 앱이 쓰는 이름(11/12 진행률 막대)
+PHASES = {"Counting objects": "counting", "Compressing objects": "compressing", "Receiving objects": "receiving",
+          "Resolving deltas": "resolving", "Updating files": "checkout", "Checking out files": "checkout"}
+PROGRESS = re.compile(r"^(?:remote:\s*)?(" + "|".join(PHASES) + r"):\s+(\d+)%\s*\((\d+)/(\d+)\)(?:,\s*([\d.]+\s*[KMGT]?i?B))?")
+
+
+def parse_progress(line: str) -> dict | None:
+    """«Receiving objects:  45% (123/273), 1.20 MiB | …» 를 단계 · 퍼센트로 읽는다. 진행 줄이 아니면 None"""
+    m = PROGRESS.match(line.strip())
+    if not m:
+        return None
+    return {"phase": PHASES[m.group(1)], "percent": int(m.group(2)), "current": int(m.group(3)), "total": int(m.group(4)), "size": m.group(5)}
 CLONE_TIMEOUT = 1800
 # 계정 이름에는 점이 없다. 저장소 이름이 «.» · «..» 이면 경로를 벗어나므로 막는다
 SLUG = re.compile(r"^[A-Za-z0-9-]+/(?!\.\.?$)[A-Za-z0-9_.-]+$")
@@ -37,12 +50,37 @@ class GhRepos:
             raise RuntimeError(f"gh 실패: {(done.err or ('시간 초과' if done.timed_out else ''))[:300]}")
         return [json.loads(line) for line in done.out.splitlines() if line.strip()]
 
-    def clone(self, slug: str, dest: str) -> None:
-        from agent_host.jobs.proc import run_cmd
+    def clone(self, slug: str, dest: str, on_progress=None) -> None:
+        """git 의 진행 줄(stderr, «\\r» 로 덮어 씀)을 읽으며 받는다. 시간이 다 되면 끝낸다."""
+        import subprocess
 
-        done = run_cmd(["gh", "repo", "clone", slug, dest], timeout=CLONE_TIMEOUT)
-        if done.rc != 0:
-            raise RuntimeError(f"gh 실패: {(done.err or ('시간 초과' if done.timed_out else ''))[:300]}")
+        from agent_host.jobs.proc import NO_WINDOW
+
+        proc = subprocess.Popen(["gh", "repo", "clone", slug, dest, "--", "--progress"], stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, creationflags=NO_WINDOW)
+        timer = threading.Timer(CLONE_TIMEOUT, proc.kill)
+        timer.start()
+        tail: list[str] = []
+        try:
+            buf = b""
+            while True:
+                chunk = proc.stderr.read(256)
+                if not chunk:
+                    break
+                buf += chunk
+                *lines, buf = re.split(rb"[\r\n]", buf)
+                for raw in lines:
+                    line = raw.decode("utf-8", "replace").strip()
+                    if not line:
+                        continue
+                    tail = (tail + [line])[-5:]
+                    if on_progress:
+                        on_progress(line)
+            rc = proc.wait()
+        finally:
+            timer.cancel()
+        if rc != 0:
+            raise RuntimeError(f"gh 실패: {' / '.join(tail)[:300] or '시간 초과'}")
 
 
 class RootBody(BaseModel):
@@ -87,15 +125,21 @@ def attach_clone(router: APIRouter, store, gh=None) -> None:
             raise HTTPException(422, "받을 위치의 상위 폴더가 없다")
         if dest.exists():
             raise HTTPException(409, "그 자리에 같은 이름의 폴더가 이미 있다")
-        job = {"id": secrets.token_hex(6), "slug": body.slug, "dest": str(dest), "state": "running", "error": None, "repo": None}
+        job = {"id": secrets.token_hex(6), "slug": body.slug, "dest": str(dest), "state": "running", "error": None, "repo": None, "progress": None}
         with guard:
             jobs[job["id"]] = job
         if body.remember_root:
             store.set_config(CLONE_ROOT_KEY, str(dest.parent))
 
+        def progress(line: str) -> None:
+            got = parse_progress(line)
+            if got:
+                with guard:
+                    job["progress"] = got
+
         def run() -> None:
             try:
-                gh.clone(body.slug, str(dest))
+                gh.clone(body.slug, str(dest), on_progress=progress)
                 directions.remember_repo(store, str(dest), body.slug)
                 with guard:
                     job.update(state="done", repo={"path": str(dest), "slug": body.slug})
