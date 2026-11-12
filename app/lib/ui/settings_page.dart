@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../api/host_client.dart';
+import '../platform/path_picker.dart';
 import '../state/chat_controller.dart';
+import 'automation/marks.dart';
 import 'glass.dart';
 import 'theme.dart';
 import 'tools_section.dart';
@@ -216,6 +220,8 @@ class _AgentSectionState extends State<_AgentSection> {
           labelText,
           const SizedBox(height: 6),
           _FolderList(
+            id: key,
+            label: s['label'] as String,
             folders: ((values[key] as List?) ?? const []).cast<String>(),
             onChanged: (list) => setState(() => values[key] = list),
           ),
@@ -231,8 +237,13 @@ class _AgentSectionState extends State<_AgentSection> {
 }
 
 class _FolderList extends StatefulWidget {
-  const _FolderList({required this.folders, required this.onChanged});
+  const _FolderList({required this.id, required this.label, required this.folders, required this.onChanged});
 
+  /// 설정 키(시험 · 찾기용 키에 쓴다)
+  final String id;
+
+  /// 선택 창 제목에 쓴다(«다룰 폴더 고르기»)
+  final String label;
   final List<String> folders;
   final void Function(List<String>) onChanged;
 
@@ -249,12 +260,30 @@ class _FolderListState extends State<_FolderList> {
     super.dispose();
   }
 
-  void _add() {
-    // ponytail: 경로 붙여넣기만 지원. 윈도우 개발자 모드를 켜면 file_selector로 폴더 선택 창을 붙인다
-    final path = input.text.trim().replaceAll('"', '');
+  /// 붙여 넣기 칸을 연 상태. 선택 창을 못 쓰는 PC 에서는 처음부터 연다
+  bool pasting = !pathPicker.available;
+  String? error;
+
+  void _addPath(String raw) {
+    final path = raw.trim().replaceAll('"', '');
     if (path.isEmpty || widget.folders.contains(path)) return;
     widget.onChanged([...widget.folders, path]);
+  }
+
+  void _add() {
+    _addPath(input.text);
     input.clear();
+  }
+
+  /// 11/12: 윈도우 선택 창(win32 패키지, 개발자 모드 없이 빌드됨). 붙여 넣기는 링크로 남긴다
+  Future<void> _pick() async {
+    try {
+      final path = await pathPicker.folder(title: '${widget.label} 고르기');
+      if (path != null) _addPath(path);
+      if (mounted) setState(() => error = null);
+    } on Object catch (e) {
+      if (mounted) setState(() => error = '폴더 선택 창을 열지 못했어요: $e');
+    }
   }
 
   @override
@@ -277,10 +306,30 @@ class _FolderListState extends State<_FolderList> {
             ),
           ]),
         ),
-      Row(children: [
+      if (pathPicker.available)
+        Wrap(spacing: 12, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          OutlinedButton.icon(
+            key: Key('folders-pick-${widget.id}'),
+            onPressed: () => unawaited(_pick()),
+            icon: const Icon(Icons.folder_open_outlined, size: 18),
+            label: const Text('폴더 고르기'),
+          ),
+          if (!pasting) LinkText('경로 붙여 넣기', key: Key('folders-paste-${widget.id}'), size: 12, onTap: () => setState(() => pasting = true)),
+        ]),
+      if (error != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(error!, style: TextStyle(fontSize: 12.5, color: c.danger))),
+      if (pasting) ...[
+        if (pathPicker.available) const SizedBox(height: 8),
+        _pasteRow(),
+      ],
+    ]);
+  }
+
+  Widget _pasteRow() => Row(children: [
         Expanded(
           child: TextField(
+            key: Key('folders-input-${widget.id}'),
             controller: input,
+            autofocus: pathPicker.available,
             onSubmitted: (_) => _add(),
             style: const TextStyle(fontSize: 13),
             decoration: const InputDecoration(
@@ -292,7 +341,5 @@ class _FolderListState extends State<_FolderList> {
         ),
         const SizedBox(width: 8),
         OutlinedButton(onPressed: _add, child: const Text('추가')),
-      ]),
-    ]);
-  }
+      ]);
 }
