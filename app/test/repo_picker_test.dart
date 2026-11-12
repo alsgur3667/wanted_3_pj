@@ -63,8 +63,15 @@ class FakeRepos {
       out = {
         'repos': [
           {'slug': 'alsgur3667/wanted_3_pj', 'private': true, 'updated_at': '2026-11-10T00:00:00Z', 'size_kb': 21000},
+          {'slug': 'me/fresh', 'private': true, 'updated_at': '2026-11-12T00:00:00Z', 'size_kb': 10},
         ]
       };
+    } else if (path == '/automation/clones' && r.method == 'POST') {
+      out = {'id': 'c1', 'state': 'running'};
+    } else if (path == '/automation/clones/c1') {
+      const row = {'path': r'D:\code\fresh', 'slug': 'me/fresh', 'exists': true};
+      repos = [row, ...repos.where((x) => x['path'] != row['path'])];
+      out = {'id': 'c1', 'state': 'done', 'repo': {'path': row['path'], 'slug': row['slug']}};
     } else {
       return http.Response('{}', 404);
     }
@@ -282,6 +289,23 @@ void main() {
       await settle(tester);
       expect(f.calls, isEmpty);
     });
+  });
+
+  testWidgets('목록 관리 창에서 GitHub 에서 받으면 창의 목록이 바로 바뀐다(11/12 사용자 지적)', (tester) async {
+    usePicker();
+    GithubCloneDialog.pollEvery = const Duration(milliseconds: 5);
+    await open(tester);
+    await openMenu(tester);
+    await tester.tap(find.byKey(const Key('repo-manage')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('repo-list-github')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('clone-repo-me/fresh')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('clone-go')));
+    await settle(tester);
+    expect(find.byType(GithubCloneDialog), findsNothing, reason: '다 받으면 받기 창이 닫힌다');
+    expect(find.byKey(const Key(r'repo-forget-D:\code\fresh')), findsOneWidget, reason: '목록 관리 창에 바로 보인다');
   });
 
   group('목록 관리', () {

@@ -171,7 +171,7 @@ class _GithubCloneDialogState extends State<GithubCloneDialog> {
         final got = await _client.cloneStatus(job['id'] as String);
         if (mounted && got['progress'] is Map) setState(() => _progress = (got['progress'] as Map).cast<String, dynamic>());
         if (got['state'] == 'done') {
-          await widget.ctrl.loadOptions();
+          await widget.ctrl.refreshOptions();
           if (mounted) Navigator.of(context).pop((got['repo'] as Map)['path'] as String);
           return;
         }

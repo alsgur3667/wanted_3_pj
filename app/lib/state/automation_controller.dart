@@ -223,6 +223,12 @@ class AutomationController extends ChangeNotifier {
 
   Future<Map<String, dynamic>> loadOptions() async => options = await client.automationOptions();
 
+  /// 저장소 목록을 다시 읽고 화면에 알린다. 다른 창(목록 관리)이 바로 바뀌게 한다(11/12: 받은 저장소가 한참 뒤에야 보였다)
+  Future<void> refreshOptions() async {
+    await loadOptions();
+    _notify();
+  }
+
   Future<Map<String, dynamic>> addRepo(String path) async {
     final row = await client.addAutomationRepo(path);
     await loadOptions();
