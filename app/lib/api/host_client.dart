@@ -165,6 +165,24 @@ class HostClient {
 
   Future<Map<String, dynamic>> addAutomationRepo(String path) => _post('/automation/repos', {'path': path});
 
+  // GitHub 에서 가져오기(11/12). 받을 기본 위치는 앱이 정하지 않는다. 사용자가 고른 곳을 호스트가 저장한다
+  Future<String?> cloneRoot() async =>
+      ((await _json(_http.get(_u('/automation/clone-root'), headers: _headers).timeout(readTimeout))) as Map)['root'] as String?;
+
+  Future<String> setCloneRoot(String root) async => ((await _json(_http
+          .put(_u('/automation/clone-root'), headers: {..._headers, 'Content-Type': 'application/json'}, body: jsonEncode({'root': root}))
+          .timeout(readTimeout))) as Map)['root'] as String;
+
+  Future<List<Map<String, dynamic>>> githubRepos() async =>
+      (((await _json(_http.get(_u('/automation/github/repos'), headers: _headers).timeout(const Duration(minutes: 2)))) as Map)['repos'] as List)
+          .cast<Map<String, dynamic>>();
+
+  Future<Map<String, dynamic>> startClone(String slug, String dest, {bool rememberRoot = false}) =>
+      _post('/automation/clones', {'slug': slug, 'dest': dest, 'remember_root': rememberRoot});
+
+  Future<Map<String, dynamic>> cloneStatus(String id) async =>
+      await _json(_http.get(_u('/automation/clones/$id'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+
   /// 앱 기록에서만 뺀다. 폴더와 GitHub 저장소는 그대로 둔다(11/12)
   Future<Map<String, dynamic>> forgetAutomationRepo(String path) async => await _json(_http
       .delete(_u('/automation/repos'), headers: {..._headers, 'Content-Type': 'application/json'}, body: jsonEncode({'path': path}))

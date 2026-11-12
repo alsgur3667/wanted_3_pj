@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 
 import 'package:agent_desktop/api/host_client.dart';
 import 'package:agent_desktop/state/automation_controller.dart';
+import 'package:agent_desktop/ui/automation/github_clone.dart';
 import 'package:agent_desktop/ui/automation/repo_picker.dart';
 import 'package:agent_desktop/ui/theme.dart';
 
@@ -45,6 +46,14 @@ class FakeRepos {
       calls.add('forget $p');
       repos = repos.where((x) => x['path'] != p).toList();
       out = {'repos': repos};
+    } else if (path == '/automation/clone-root') {
+      out = {'root': r'D:\code'};
+    } else if (path == '/automation/github/repos') {
+      out = {
+        'repos': [
+          {'slug': 'alsgur3667/wanted_3_pj', 'private': true, 'updated_at': '2026-11-10T00:00:00Z', 'size_kb': 21000},
+        ]
+      };
     } else {
       return http.Response('{}', 404);
     }
@@ -183,6 +192,29 @@ void main() {
     await tester.pump();
     expect(find.textContaining('등록한 저장소가 없어요'), findsOneWidget);
     expect(find.byKey(const Key('repo-pick-folder')), findsOneWidget);
+  });
+
+  testWidgets('메뉴의 «GitHub 에서 가져오기» 에서 고른 저장소를 바로 고른다(11/12)', (tester) async {
+    usePicker();
+    await open(tester);
+    await openMenu(tester);
+    await tester.tap(find.byKey(const Key('repo-add-github')));
+    await settle(tester);
+    expect(find.text('GitHub 에서 가져오기'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('clone-repo-alsgur3667/wanted_3_pj')));
+    await settle(tester);
+    expect(picked, team, reason: '이미 받은 저장소는 받지 않고 고른다');
+  });
+
+  testWidgets('목록 관리 창에서도 GitHub 에서 가져오기를 연다(11/12)', (tester) async {
+    usePicker();
+    await open(tester);
+    await openMenu(tester);
+    await tester.tap(find.byKey(const Key('repo-manage')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('repo-list-github')));
+    await settle(tester);
+    expect(find.byType(GithubCloneDialog), findsOneWidget);
   });
 
   group('목록 관리', () {

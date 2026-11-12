@@ -7,6 +7,7 @@ import '../../platform/path_picker.dart';
 import '../../state/automation_controller.dart';
 import '../glass.dart';
 import '../theme.dart';
+import 'github_clone.dart';
 import 'marks.dart';
 
 /// 저장소 고르기(11/12). «새 방향» · «이슈 맡기기» 가 같이 쓴다.
@@ -50,19 +51,22 @@ String repoAddError(Object e) => e is HostException && e.status == 422
     : '저장소를 등록하지 못했어요: $e';
 
 /// 저장소 경로를 붙여 넣는 작은 창. 탐색기의 «경로로 복사» 가 붙이는 따옴표는 뗀다
-Future<String?> askRepoPath(BuildContext context) async {
+Future<String?> askRepoPath(BuildContext context) => askPath(context, title: '저장소 경로 붙여 넣기');
+
+/// 경로를 붙여 넣는 작은 창(선택 창을 못 쓰는 PC · 경로를 이미 복사해 둔 경우). 예시 경로는 두지 않는다
+Future<String?> askPath(BuildContext context, {required String title}) async {
   final input = TextEditingController();
   final got = await showDialog<String>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('저장소 경로 붙여 넣기'),
+      title: Text(title),
       content: SizedBox(
         width: 460,
         child: TextField(
           key: const Key('repo-paste'),
           controller: input,
           autofocus: true,
-          decoration: const InputDecoration(hintText: r'예: C:\work\my-repo'),
+          decoration: const InputDecoration(hintText: '폴더 경로를 붙여 넣어 주세요'),
           onSubmitted: (v) => Navigator.of(context).pop(v),
         ),
       ),
@@ -107,6 +111,14 @@ class _RepoPickerState extends State<RepoPicker> {
   }
 
   Future<void> _fromPaste() async => _add(await askRepoPath(context));
+
+  /// GitHub 에서 가져오기(11/12). 받았거나 이미 받은 저장소를 바로 고른다
+  Future<void> _fromGithub() async {
+    final path = await GithubCloneDialog.open(context, widget.ctrl);
+    if (path == null || !mounted) return;
+    setState(() => _error = null);
+    widget.onChanged(path);
+  }
 
   Future<void> _manage() async {
     final added = await RepoListDialog.open(context, widget.ctrl);
@@ -172,6 +184,12 @@ class _RepoPickerState extends State<RepoPicker> {
             onPressed: () => unawaited(_fromFolder()),
             child: const Text('폴더에서 저장소 추가…'),
           ),
+        MenuItemButton(
+          key: const Key('repo-add-github'),
+          leadingIcon: const Icon(Icons.cloud_download_outlined, size: 18),
+          onPressed: () => unawaited(_fromGithub()),
+          child: const Text('GitHub 에서 가져오기…'),
+        ),
         MenuItemButton(
           key: const Key('repo-add-paste'),
           leadingIcon: const Icon(Icons.content_paste_outlined, size: 18),
@@ -289,6 +307,11 @@ class _RepoListDialogState extends State<RepoListDialog> {
         _added = (await widget.ctrl.addRepo(path))['path'] as String;
       });
 
+  Future<void> _fromGithub() async {
+    final path = await GithubCloneDialog.open(context, widget.ctrl);
+    if (path != null) _added = path;
+  }
+
   Future<void> _repick(String old) => _run(() async {
         final path = await pathPicker.folder(title: pickRepoTitle);
         if (path == null) return;
@@ -335,6 +358,13 @@ class _RepoListDialogState extends State<RepoListDialog> {
                     icon: const Icon(Icons.folder_open_outlined, size: 18),
                     label: const Text('폴더에서 저장소 추가'),
                   ),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  key: const Key('repo-list-github'),
+                  onPressed: () => unawaited(_fromGithub()),
+                  icon: const Icon(Icons.cloud_download_outlined, size: 18),
+                  label: const Text('GitHub 에서 가져오기'),
+                ),
                 const Spacer(),
                 TextButton(onPressed: () => Navigator.of(context).pop(_added), child: const Text('닫기')),
               ]),
