@@ -12,6 +12,8 @@ import 'package:agent_desktop/ui/automation/direction_bar.dart';
 import 'package:agent_desktop/ui/automation/direction_start.dart';
 import 'package:agent_desktop/ui/theme.dart';
 
+import 'fake_picker.dart';
+
 const body = '## 만들 것\nx\n\n## 확인 방법\ny';
 
 Map<String, dynamic> planned(String key, String title) =>
@@ -124,6 +126,45 @@ void main() {
     expect(sent['repo_path'], 'C:/work/voyage');
     expect((sent['settings'] as Map)['mode'], 'direct');
     expect((sent['settings'] as Map)['models'], {'chief': 'opus'});
+  });
+
+  testWidgets('새 방향 창: 저장소 옆에 폴더 고르기, 참고 자료는 고르기 단추로 더하고 칩의 ✕ 로 뺀다(11/12)', (tester) async {
+    final p = usePicker()
+      ..nextFiles = [r'C:\docs\우주 화면 기획.md', r'C:\docs\palette.png']
+      ..nextFolder = r'C:\pics\nebula-refs';
+    final f = FakeDirections();
+    final c = await pump(tester, f);
+    await tester.pumpWidget(MaterialApp(theme: buildTheme(Brightness.light), home: Scaffold(body: DirectionStart(ctrl: c))));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+    await tester.pump();
+    expect(find.byKey(const Key('repo-pick-folder')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('refs-pick-files')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('refs-pick-folder')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+    await tester.pump();
+    expect(p.titles, ['참고 파일 고르기', '참고 폴더 고르기']);
+    for (final name in ['우주 화면 기획.md', 'palette.png', 'nebula-refs']) {
+      expect(find.text(name), findsOneWidget, reason: '칩은 요약 자리라 이름만 보인다');
+    }
+    final tip = tester.widget<Tooltip>(find.ancestor(of: find.text('palette.png'), matching: find.byType(Tooltip)).first);
+    expect(tip.message, r'C:\docs\palette.png');
+    await tester.tap(find.byKey(const Key(r'ref-remove-C:\docs\palette.png')));
+    await tester.pump();
+    expect(find.text('palette.png'), findsNothing);
+    await tester.tap(find.byKey(const Key('refs-paste-link')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.enterText(find.byKey(const Key('refs-paste')), '"C:\\notes\\a.txt"\n\nC:\\notes\\b');
+    await tester.tap(find.byKey(const Key('refs-paste-add')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.enterText(find.byKey(const Key('direction-text')), '성운을 사실적으로');
+    await tester.ensureVisible(find.byKey(const Key('direction-go')));
+    await tester.tap(find.byKey(const Key('direction-go')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+    await tester.pump();
+    expect(f.posts['/automation/directions']!['refs'], [r'C:\docs\우주 화면 기획.md', r'C:\pics\nebula-refs', r'C:\notes\a.txt', r'C:\notes\b']);
   });
 
   testWidgets('start sends edited issues on approve', (tester) async {
