@@ -174,7 +174,9 @@ def attach(router: APIRouter, home: Callable[[], Path], store, launch=None, aliv
 
     @router.get("/options")
     async def options():
-        return {"repos": recent(), "roles": ROLES, "models": MODELS, "bundles": BUNDLES}
+        # exists: 옮겨졌거나 지워진 폴더를 «목록 관리» 창에서 알린다(11/12)
+        repos = [{**r, "exists": Path(r.get("path") or "").is_dir()} for r in recent()]
+        return {"repos": repos, "roles": ROLES, "models": MODELS, "bundles": BUNDLES}
 
     @router.post("/repos")
     async def add_repo(body: RepoBody):
@@ -184,6 +186,13 @@ def attach(router: APIRouter, home: Callable[[], Path], store, launch=None, aliv
             raise HTTPException(422, "GitHub 원격(origin)을 읽지 못했다")
         remember(str(path), slug)
         return {"path": str(path), "slug": slug}
+
+    @router.delete("/repos")
+    async def forget_repo(body: RepoBody):
+        """앱 기록에서만 뺀다. 폴더와 GitHub 저장소는 건드리지 않는다(11/12)."""
+        rows = [r for r in recent() if r.get("path") != body.path]
+        store.set_config(REPOS_KEY, json.dumps(rows, ensure_ascii=False))
+        return {"repos": rows}
 
     @router.post("/directions")
     async def start(body: StartBody):

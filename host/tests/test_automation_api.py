@@ -183,6 +183,27 @@ def test_repos_register_and_options(tmp_path, home, gitrepo):
     assert got["repos"][0]["slug"] == "me/repo" and "chief" in got["roles"] and got["bundles"]["권장"]["chief"] == "opus"
 
 
+def test_저장소_목록은_폴더가_있는지_알린다(tmp_path, home, gitrepo):
+    """11/12: 옮겨졌거나 지워진 폴더는 «목록 관리» 창에서 빨간 문장으로 알린다."""
+    c = _dclient(tmp_path, Launch())
+    c.post("/automation/repos", json={"path": str(gitrepo)}, headers=H)
+    assert c.get("/automation/options", headers=H).json()["repos"][0]["exists"] is True
+    import shutil
+    shutil.rmtree(gitrepo, ignore_errors=True)
+    assert c.get("/automation/options", headers=H).json()["repos"][0]["exists"] is False
+
+
+def test_저장소를_목록에서_뺀다(tmp_path, home, gitrepo):
+    """기록만 지운다. 폴더는 그대로 둔다(11/12)."""
+    c = _dclient(tmp_path, Launch())
+    c.post("/automation/repos", json={"path": str(gitrepo)}, headers=H)
+    r = c.request("DELETE", "/automation/repos", json={"path": str(gitrepo)}, headers=H)
+    assert r.status_code == 200 and r.json() == {"repos": []}
+    assert c.get("/automation/options", headers=H).json()["repos"] == []
+    assert gitrepo.is_dir()
+    assert c.request("DELETE", "/automation/repos", json={"path": str(gitrepo)}, headers=H).json() == {"repos": []}
+
+
 def test_start_direction_creates_and_launches(tmp_path, home, gitrepo):
     launch = Launch()
     c = _dclient(tmp_path, launch)
