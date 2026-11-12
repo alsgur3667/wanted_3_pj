@@ -111,12 +111,32 @@ def hold_lock(path: Path, busy: str, error: type[RunLocked] = RunLocked) -> Iter
     try:
         yield
     finally:
+        _release(path, token)
+
+
+# 11/12: 다른 스레드가 잠금 파일을 읽는 순간에는 Windows 가 읽기 · 지우기를 막는다(WinError 32).
+# 한 번에 포기하면 잠금이 남아 다른 쪽이 10초 기다린 뒤 RunLocked 로 끝났다(대기열 항목을 잃음). 잠깐씩 다시 한다.
+RELEASE_WAITS = (0.02, 0.05, 0.1, 0.2, 0.5, 1)
+
+
+def _release(path: Path, token: str) -> None:
+    import time
+
+    for wait in (*RELEASE_WAITS, None):
         try:
-            mine = json.loads(path.read_text(encoding="utf-8")).get("token") == token
-        except (OSError, ValueError):
-            mine = False
-        if mine:     # 남의 잠금은 지우지 않는다
-            path.unlink(missing_ok=True)
+            try:
+                mine = json.loads(path.read_text(encoding="utf-8")).get("token") == token
+            except FileNotFoundError:
+                return
+            except ValueError:
+                return     # 반쯤 쓴 남의 잠금이다. 지우지 않는다
+            if mine:     # 남의 잠금은 지우지 않는다
+                path.unlink(missing_ok=True)
+            return
+        except PermissionError:
+            if wait is None:
+                raise
+            time.sleep(wait)
 
 
 class Integration:
