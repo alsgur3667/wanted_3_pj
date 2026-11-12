@@ -6,6 +6,7 @@ import 'package:agent_desktop/ui/automation/assign_view.dart';
 import 'package:agent_desktop/ui/theme.dart';
 
 import 'automation_controller_test.dart' show FakeAutomation;
+import 'fake_picker.dart';
 
 /// 이슈 맡기기 화면(11/11 설계 2-3 → 같은 날 사용자 요청으로 대화상자에서 전체 화면 2단으로: 왼쪽 목록 · 오른쪽 본문 미리보기)
 List<Map<String, dynamic>> rows() => [
@@ -92,6 +93,49 @@ void main() {
     final tip = tester.widget<Tooltip>(find.ancestor(of: find.text('동시에 돌릴 이슈 수'), matching: find.byType(Tooltip)).first);
     expect(tip.message, contains('하나가 끝나면 다음 이슈'));
     expect(tip.message, contains('1 을 고르'));
+  });
+
+  testWidgets('머리의 저장소 칸은 이름만 크게 보이고, 메뉴에서 바꾸면 그 저장소의 이슈를 읽는다(11/12)', (tester) async {
+    usePicker();
+    final f = FakeAutomation()..issueRows = rows();
+    f.options = {
+      ...f.options,
+      'repos': [
+        {'path': 'C:/repo', 'slug': 'me/repo', 'exists': true},
+        {'path': r'C:\work\other', 'slug': 'team/other', 'exists': true},
+      ],
+    };
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final c = AutomationController(f.client);
+    addTearDown(c.dispose);
+    await tester.runAsync(c.open);
+    await tester.pumpWidget(MaterialApp(theme: buildTheme(Brightness.light), home: Scaffold(body: AssignView(ctrl: c, onClose: () {}))));
+    await settle(tester);
+    expect(find.descendant(of: find.byKey(const Key('repo-field')), matching: find.text('repo  me', findRichText: true)), findsOneWidget);
+    expect(find.textContaining('me/repo'), findsNothing, reason: '닫힌 칸에 «계정/이름 · 경로» 를 이어 붙이지 않는다');
+    await tester.tap(find.byKey(const Key('repo-field')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const Key(r'repo-item-C:\work\other')));
+    await settle(tester);
+    expect(f.asked.last, startsWith('/automation/issues?repo=C%3A%5Cwork%5Cother'));
+  });
+
+  testWidgets('저장소가 없으면 이 화면에서 바로 폴더를 골라 더한다(11/12)', (tester) async {
+    usePicker();
+    final f = FakeAutomation()..issueRows = [];
+    f.options = {...f.options, 'repos': []};
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final c = AutomationController(f.client);
+    addTearDown(c.dispose);
+    await tester.runAsync(c.open);
+    await tester.pumpWidget(MaterialApp(theme: buildTheme(Brightness.light), home: Scaffold(body: AssignView(ctrl: c, onClose: () {}))));
+    await settle(tester);
+    expect(find.textContaining('등록한 저장소가 없어요'), findsOneWidget);
+    expect(find.byKey(const Key('repo-pick-folder')), findsOneWidget);
   });
 
   testWidgets('찾기 칸으로 제목 · 번호를 거른다', (tester) async {

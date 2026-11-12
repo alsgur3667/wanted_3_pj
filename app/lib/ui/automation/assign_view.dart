@@ -6,6 +6,7 @@ import '../../state/automation_controller.dart';
 import '../glass.dart';
 import '../theme.dart';
 import 'marks.dart';
+import 'repo_picker.dart';
 import 'report_markdown.dart';
 
 /// 이슈 맡기기 화면(11/11 설계 2-3). 있는 이슈를 고르거나 새 이슈를 써서, 고른 이슈들을 «맡긴 묶음» 하나로 맡긴다.
@@ -177,29 +178,28 @@ class _AssignViewState extends State<AssignView> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text('이슈 맡기기', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: c.text)),
-              if (_repos.isEmpty)
-                Text('등록한 저장소가 없어요. «새 방향» 창에서 저장소를 먼저 더해 주세요.', style: TextStyle(color: c.muted))
-              else
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 460),
-                  child: DropdownButton<String>(
-                    key: const Key('assign-repo'),
-                    isExpanded: true,
-                    value: _repo,
-                    items: [for (final r in _repos) DropdownMenuItem(value: r['path'] as String, child: Text('${r['slug']}  ·  ${r['path']}', overflow: TextOverflow.ellipsis))],
-                    onChanged: (v) {
-                      setState(() {
-                        _repo = v;
-                        _issues = [];
-                        _checked.clear();
-                        _shown = null;
-                        _previews.clear();
-                        _previewErrors.clear();
-                      });
-                      unawaited(_loadIssues());
-                    },
-                  ),
+              // 11/12: 이름만 크게 보이는 공용 저장소 칸. 이 화면에서 바로 폴더를 골라 더하고 목록을 관리한다
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: RepoPicker(
+                  key: const Key('assign-repo'),
+                  ctrl: widget.ctrl,
+                  value: _repo,
+                  compact: true,
+                  onChanged: (v) {
+                    if (v == _repo) return;
+                    setState(() {
+                      _repo = v;
+                      _issues = [];
+                      _checked.clear();
+                      _shown = null;
+                      _previews.clear();
+                      _previewErrors.clear();
+                    });
+                    unawaited(_loadIssues());
+                  },
                 ),
+              ),
               SegmentedButton<String>(
                 key: const Key('assign-mode'),
                 showSelectedIcon: false,
