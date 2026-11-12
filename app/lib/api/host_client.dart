@@ -165,6 +165,11 @@ class HostClient {
 
   Future<Map<String, dynamic>> addAutomationRepo(String path) => _post('/automation/repos', {'path': path});
 
+  /// 앱 기록에서만 뺀다. 폴더와 GitHub 저장소는 그대로 둔다(11/12)
+  Future<Map<String, dynamic>> forgetAutomationRepo(String path) async => await _json(_http
+      .delete(_u('/automation/repos'), headers: {..._headers, 'Content-Type': 'application/json'}, body: jsonEncode({'path': path}))
+      .timeout(readTimeout)) as Map<String, dynamic>;
+
   // 자동화 홈 · 이슈 맡기기 · 대기열(11/11)
   Future<Map<String, dynamic>> automationHome() async =>
       await _json(_http.get(_u('/automation/home'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;

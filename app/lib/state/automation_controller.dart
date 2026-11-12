@@ -230,6 +230,13 @@ class AutomationController extends ChangeNotifier {
     return row;
   }
 
+  /// 저장소를 목록에서 뺀다. 기록만 지운다(11/12)
+  Future<void> forgetRepo(String path) async {
+    await client.forgetAutomationRepo(path);
+    await loadOptions();
+    _notify();
+  }
+
   Future<void> _act(Future<Map<String, dynamic>> Function() call) async {
     direction = await call();
     _notify();
