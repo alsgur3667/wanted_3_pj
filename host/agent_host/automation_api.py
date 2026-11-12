@@ -17,6 +17,7 @@ from starlette.concurrency import run_in_threadpool
 from agent_host import automation_actions as actions
 from agent_host import automation_assign as assign
 from agent_host import automation_clone as clone
+from agent_host import automation_repo_state as repo_state
 from agent_host import automation_home
 from agent_host import automation_directions as directions
 from agent_host import automation_view as view
@@ -76,12 +77,13 @@ async def _act(fn, *args):
 
 
 def create_automation_router(home: Callable[[], Path], store, launch=None, alive=None, me=None, gh=None, spawn_queue=None,
-                             issue_gh=None, clone_gh=None, revive_on_start: bool = False) -> APIRouter:
+                             issue_gh=None, clone_gh=None, trash=None, revive_on_start: bool = False) -> APIRouter:
     """revive_on_start 는 실제 호스트 진입점만 켠다. 시험이 앱을 만들 때 실제 실행기를 띄우지 않게 한다(11/11 최종 검토)."""
     router = APIRouter(prefix="/automation")
     change = directions.attach(router, home, store, launch, alive, me, spawn_queue)
     assign.attach_assign(router, home, store, issue_gh, spawn_queue)
     clone.attach_clone(router, store, clone_gh)     # GitHub 에서 가져오기(11/12)
+    repo_state.attach_repo_state(router, home, store, trash)     # 목록에서 뺄 때 폴더도 지울지(11/12)
     if revive_on_start:
         try:     # 앱 · 호스트를 꺼 둔 사이 죽은 대기열 실행기를 다시 띄운다(11/11 설계 2-4)
             if launch is None:
