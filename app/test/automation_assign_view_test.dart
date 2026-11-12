@@ -122,6 +122,34 @@ void main() {
     expect(f.asked.last, startsWith('/automation/issues?repo=C%3A%5Cwork%5Cother'));
   });
 
+  testWidgets('이슈가 없거나 꺼 둔 저장소는 쉬운 말로 알리고, 다른 저장소로 바꾸면 그 안내를 지운다(11/12)', (tester) async {
+    usePicker();
+    final f = FakeAutomation()..issueRows = rows();
+    f.options = {
+      ...f.options,
+      'repos': [
+        {'path': r'C:\code\Solar', 'slug': 'me/Solar', 'exists': true},
+        {'path': 'C:/repo', 'slug': 'me/repo', 'exists': true},
+      ],
+    };
+    f.issuesError[r'C:\code\Solar'] = "gh 실패: the 'me/Solar' repository has disabled issues";
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final c = AutomationController(f.client);
+    addTearDown(c.dispose);
+    await tester.runAsync(c.open);
+    await tester.pumpWidget(MaterialApp(theme: buildTheme(Brightness.light), home: Scaffold(body: AssignView(ctrl: c, onClose: () {}))));
+    await settle(tester);
+    expect(find.text('이 저장소는 GitHub에 이슈가 없거나 이슈를 꺼 두었어요'), findsOneWidget);
+    expect(find.textContaining('has disabled issues'), findsNothing);
+    await tester.tap(find.byKey(const Key('repo-field')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const Key('repo-item-C:/repo')));
+    await settle(tester);
+    expect(find.textContaining('이슈가 없거나'), findsNothing, reason: '저장소를 바꾸면 앞 저장소의 안내를 지운다');
+  });
+
   testWidgets('저장소가 없으면 이 화면에서 바로 폴더를 골라 더한다(11/12)', (tester) async {
     usePicker();
     final f = FakeAutomation()..issueRows = [];

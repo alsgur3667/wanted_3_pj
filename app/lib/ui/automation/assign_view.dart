@@ -78,7 +78,9 @@ class _AssignViewState extends State<AssignView> {
       final rows = await widget.ctrl.issuesOf(repo);
       if (mounted) setState(() => _issues = rows);
     } on Object catch (e) {
-      if (mounted) setState(() => _error = '이슈를 읽지 못했어요: $e');
+      // 11/12: gh 의 영어 오류 대신 쉬운 말로. 이슈 기능을 꺼 둔 저장소는 gh 가 «has disabled issues» 로 답한다
+      final text = '$e';
+      if (mounted) setState(() => _error = text.contains('has disabled issues') ? '이 저장소는 GitHub에 이슈가 없거나 이슈를 꺼 두었어요' : '이슈를 읽지 못했어요: $text');
     }
   }
 
@@ -195,6 +197,7 @@ class _AssignViewState extends State<AssignView> {
                       _shown = null;
                       _previews.clear();
                       _previewErrors.clear();
+                      _error = null;     // 앞 저장소의 안내를 남기지 않는다(11/12)
                     });
                     unawaited(_loadIssues());
                   },

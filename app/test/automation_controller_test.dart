@@ -55,6 +55,9 @@ class FakeAutomation {
   // 자동화 홈 · 이슈 맡기기(11/11)
   Map<String, dynamic> homeData = {'todo': [], 'running': [], 'queue': [], 'recent': []};
   List<Map<String, dynamic>> issueRows = [];
+
+  /// 저장소별 이슈 목록 오류(호스트가 502 와 detail 로 돌려준다, 11/12)
+  final Map<String, String> issuesError = {};
   /// 이슈 미리보기 답(issues/<번호>). 없으면 502(11/11)
   final Map<int, Map<String, dynamic>> issuePreviews = {};
   Map<String, dynamic> options = {
@@ -119,7 +122,11 @@ class FakeAutomation {
     }
     if (path == '/automation/home') return _reply(homeData);
     if (path == '/automation/options') return _reply(options);
-    if (path == '/automation/issues' && r.method == 'GET') return _reply(issueRows);
+    if (path == '/automation/issues' && r.method == 'GET') {
+      final repo = r.url.queryParameters['repo'];
+      final err = issuesError[repo];
+      return err == null ? _reply(issueRows) : _reply({'detail': err}, 502);
+    }
     if (path.startsWith('/automation/issues/') && r.method == 'GET') {
       final n = int.parse(path.substring('/automation/issues/'.length));
       final got = issuePreviews[n];
