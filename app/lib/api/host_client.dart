@@ -200,8 +200,10 @@ class HostClient {
       .timeout(readTimeout)) as Map<String, dynamic>;
 
   // 자동화 홈 · 이슈 맡기기 · 대기열(11/11)
-  Future<Map<String, dynamic>> automationHome() async =>
-      await _json(_http.get(_u('/automation/home'), headers: _headers).timeout(readTimeout)) as Map<String, dynamic>;
+  /// [refresh] 면 호스트가 기억한 GitHub 상태를 버리고 다시 읽는다(«GitHub 와 맞춰 보기», 11/13)
+  Future<Map<String, dynamic>> automationHome({bool refresh = false}) async =>
+      await _json(_http.get(_u('/automation/home', refresh ? const {'refresh': '1'} : null), headers: _headers).timeout(readTimeout))
+          as Map<String, dynamic>;
 
   Future<List<Map<String, dynamic>>> automationIssues(String repo) async =>
       ((await _json(_http.get(_u('/automation/issues', {'repo': repo}), headers: _headers).timeout(readTimeout))) as List)

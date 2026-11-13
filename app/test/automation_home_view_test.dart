@@ -248,4 +248,58 @@ void main() {
       expect(find.byKey(const Key('held-discard-me/voyage')), findsNothing);
     });
   });
+
+  group('GitHub 와 맞추기(11/13)', () {
+    Map<String, dynamic> checked({List<Map<String, dynamic>>? hidden, Map<String, String>? repos, num? at}) => {
+          ...full(),
+          'todo': [
+            ...(full()['todo'] as List),
+            {'kind': 'pending', 'repo': 'me/voyage', 'at': null, 'title': '#69 scene.js 시험', 'reason': '판단할 작업 기록이 없어요. GitHub 에서 확인해 주세요',
+             'url': 'https://github.com/me/voyage/issues/69', 'main_conflict': false},
+          ],
+          'hidden': hidden ??
+              [
+                {'kind': 'judge', 'repo': 'me/trial', 'title': '#125 자판기', 'reason': '방향이 거둬들였어요'},
+                {'kind': 'merge', 'repo': 'me/trial', 'title': 'PR #130', 'reason': 'PR 이 닫혔거나 병합됐어요'},
+              ],
+          'checked': {'at': at ?? DateTime(2026, 11, 13, 14, 5).millisecondsSinceEpoch / 1000, 'repos': repos ?? {'me/trial': 'ok', 'me/voyage': 'ok'}},
+        };
+
+    testWidgets('기록이 모르는 확인대기 이슈는 «확인 필요» 와 «GitHub 에서 열기» 로 보인다', (tester) async {
+      await pumpHome(tester, checked());
+      expect(find.text('확인 필요'), findsOneWidget);
+      expect(find.textContaining('#69 scene.js 시험'), findsOneWidget);
+      expect(find.text('GitHub 에서 열기'), findsOneWidget);
+    });
+
+    testWidgets('GitHub 기준 시각과 뺀 개수를 보이고, 누르면 뺀 것과 이유가 펼쳐진다', (tester) async {
+      await pumpHome(tester, checked());
+      expect(find.textContaining('GitHub 기준 14:05'), findsOneWidget);
+      expect(find.text('이미 끝나 뺀 것 2개'), findsOneWidget);
+      expect(find.textContaining('방향이 거둬들였어요'), findsNothing);
+      await tester.tap(find.byKey(const Key('gh-hidden-toggle')));
+      await tester.pump();
+      expect(find.textContaining('#125 자판기 · 방향이 거둬들였어요'), findsOneWidget);
+      expect(find.textContaining('PR #130 · PR 이 닫혔거나 병합됐어요'), findsOneWidget);
+    });
+
+    testWidgets('«GitHub 와 맞춰 보기» 는 기억을 버리고 다시 읽는다', (tester) async {
+      final (_, _, f) = await pumpHome(tester, checked());
+      f.asked.clear();
+      await tester.tap(find.byKey(const Key('gh-check')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pump();
+      expect(f.asked, contains('/automation/home?refresh=1'));
+    });
+
+    testWidgets('GitHub 를 못 읽은 저장소는 이유를 보인다', (tester) async {
+      await pumpHome(tester, checked(repos: {'me/trial': 'gh 실패: 로그인이 필요하다', 'me/voyage': 'ok'}));
+      expect(find.textContaining('GitHub 를 읽지 못한 저장소: me/trial'), findsOneWidget);
+    });
+
+    testWidgets('아직 맞춰 보지 않았으면 그렇게 알린다', (tester) async {
+      await pumpHome(tester, {...full(), 'hidden': [], 'checked': {'at': null, 'repos': {}}});
+      expect(find.textContaining('GitHub 와 아직 맞춰 보지 않았어요'), findsOneWidget);
+    });
+  });
 }

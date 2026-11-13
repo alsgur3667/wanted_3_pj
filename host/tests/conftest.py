@@ -29,3 +29,14 @@ def 작업_기록_폴더를_격리한다(tmp_path_factory, monkeypatch):
 @pytest.fixture
 def anyio_backend():
     return "asyncio"
+
+
+@pytest.fixture(autouse=True)
+def 홈이_기억한_GitHub_상태를_비운다():
+    """홈 «내가 할 일» 은 PR · 저장소별 GitHub 상태를 10분 기억한다(모듈 전역). 앞 시험이 기억한 가짜 상태가
+    뒤 시험 파일로 넘어가지 않게 시험마다 비운다(11/13)."""
+    from agent_host import automation_home
+
+    automation_home.PR_CACHE.clear()
+    automation_home.GH_CACHE.clear()
+    yield

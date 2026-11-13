@@ -12,7 +12,7 @@ from agent_host.automation_view import summary
 from agent_host.jobs.direction import Direction
 from agent_host.jobs.repo_queue import add_bundle, add_direction, pause_direction
 
-from test_automation_review import PR, _job, _run, home  # noqa: F401 — 고정물을 같이 쓴다
+from test_automation_review import PR, _job, _lines, _run, home  # noqa: F401 — 고정물을 같이 쓴다
 
 SETTINGS = {"mode": "confirm", "approve": "first", "pr_unit": "chunk", "parallel": 1, "models": {}}
 
@@ -20,6 +20,7 @@ SETTINGS = {"mode": "confirm", "approve": "first", "pr_unit": "chunk", "parallel
 @pytest.fixture(autouse=True)
 def fresh_cache():
     automation_home.PR_CACHE.clear()
+    automation_home.GH_CACHE.clear()
 
 
 class PrState:
@@ -115,7 +116,7 @@ def test_요약의_확인은_할_일이_있을_때만_켠다(home):
 def test_홈_경로는_네_칸과_멈춘_작업을_돌려준다(home, tmp_path):
     from test_automation_review import FakeGh, _client
     got = _client(tmp_path, gh=FakeGh()).get("/automation/home", headers={"X-Agent-Host": "1"}).json()
-    assert set(got) == {"todo", "running", "queue", "recent", "held"} and any(t["kind"] == "merge" for t in got["todo"])
+    assert set(got) == {"todo", "running", "queue", "recent", "held", "hidden", "checked"} and any(t["kind"] == "merge" for t in got["todo"])
 
 
 def test_같은_이슈의_포기_판단은_가장_최근_것_하나만(home):
@@ -149,3 +150,89 @@ def test_멈춘_묶음은_대기열에_이유와_함께_보인다(home, tmp_path
         put_back(home, "me/repo", a["id"], failed="gh 로그인 풀림")
     q = home_view(home, PrState())["queue"]
     assert q[0]["state"] == "failed" and q[0]["error"] == "gh 로그인 풀림"
+
+
+
+# ---------- GitHub 실제 상태와 맞추기(11/13 계획 2026-11-13-home-todo-github) ----------
+
+class Github:
+    """저장소 하나의 열린 PR 과 «ai:확인대기» 열린 이슈"""
+    def __init__(self, prs=(PR,), pending=((8, "별"),), fail=False):
+        self.prs, self.pending, self.fail, self.calls = list(prs), list(pending), fail, []
+
+    def __call__(self, slug):
+        self.calls.append(slug)
+        if self.fail:
+            raise RuntimeError("gh 실패: 로그인이 필요하다")
+        return {"open_prs": self.prs, "pending": [{"number": n, "title": t} for n, t in self.pending]}
+
+
+def kinds(got):
+    return sorted(t["kind"] for t in got["todo"])
+
+
+def test_GitHub_에서_정리된_포기_작업은_빼고_이유를_남긴다(home):
+    got = home_view(home, PrState(), github=Github(pending=()))
+    assert kinds(got) == ["merge"]
+    assert {"kind": "judge", "repo": "me/repo", "title": "#8 별", "reason": "GitHub 에서 이미 정리됐어요"} in got["hidden"]
+
+
+def test_방향이_거둬들인_이슈는_판단하지_않는다(home, tmp_path):
+    d = Direction.create(home, tmp_path, "me/repo", "성운", SETTINGS, [], "me")
+    d.data["issues"] = [{"key": "a", "chunk": 1, "title": "별", "number": 8, "state": "retired", "after": []}]
+    d.save()
+    got = home_view(home, PrState(), github=Github())
+    assert "judge" not in kinds(got)
+    assert {"kind": "judge", "repo": "me/repo", "title": "#8 별", "reason": "방향이 거둬들였어요"} in got["hidden"]
+
+
+def test_GitHub_열린_PR_목록에_없으면_병합_승인을_빼고_PR_마다_따로_읽지_않는다(home):
+    pr = PrState()
+    got = home_view(home, pr, github=Github(prs=()))
+    assert "merge" not in kinds(got) and pr.calls == []
+    assert any(h["kind"] == "merge" and h["reason"] == "PR 이 닫혔거나 병합됐어요" for h in got["hidden"])
+
+
+def test_판단할_기록이_없는_확인대기_이슈는_확인_필요로_보인다(home):
+    got = home_view(home, PrState(), github=Github(pending=((8, "별"), (69, "scene.js 시험"))))
+    assert kinds(got) == ["judge", "merge", "pending"]
+    item = next(t for t in got["todo"] if t["kind"] == "pending")
+    assert item["title"] == "#69 scene.js 시험" and item["url"] == "https://github.com/me/repo/issues/69"
+
+
+def test_오래된_실행의_남은_일도_보인다(tmp_path, monkeypatch):
+    folder = tmp_path / "many"
+    monkeypatch.setenv("AGENT_JOBS_DIR", str(folder))
+    _run(folder, "r00", started_at="2026-11-01T09:00:00", jobs={"3": "job-3"}, titles={"3": "오래된 포기"})
+    _job(folder, "job-3", "gave_up")
+    for i in range(1, 15):
+        _run(folder, f"r{i:02d}", started_at=f"2026-11-02T{i:02d}:00:00")
+    got = home_view(folder, PrState(), github=Github(prs=(), pending=((3, "오래된 포기"),)))
+    assert [t["title"] for t in got["todo"] if t["kind"] == "judge"] == ["#3 오래된 포기"]
+
+
+def test_GitHub_를_못_읽으면_기록대로_보이고_오류를_알린다(home):
+    got = home_view(home, PrState(), github=Github(fail=True))
+    assert kinds(got) == ["judge", "merge"]
+    assert "gh 실패" in got["checked"]["repos"]["me/repo"] and got["hidden"] == []
+
+
+def test_GitHub_상태는_10분_기억하고_새로_읽기면_다시_읽는다(home):
+    g = Github()
+    home_view(home, PrState(), now=1000.0, github=g)
+    home_view(home, PrState(), now=1500.0, github=g)
+    assert g.calls == ["me/repo"]
+    got = home_view(home, PrState(), now=1500.0, github=g, refresh=True)
+    assert g.calls == ["me/repo", "me/repo"] and got["checked"]["repos"]["me/repo"] == "ok"
+
+
+def test_사이드바는_GitHub_를_부르지_않고_기억한_상태만_쓴다(home):
+    g = Github(pending=())
+    home_view(home, PrState(), github=g)
+    assert "judge" not in [t["kind"] for t in automation_home.todo_of(home)] and g.calls == ["me/repo"]
+
+
+def test_기록이_아는_이슈는_라벨이_남아_있어도_확인_필요로_보이지_않는다(home):
+    """«ai:확인대기» 는 끝나서 PR 에 들어간 이슈에도 붙는다. 그런 이슈는 «병합 승인» 이 대신한다(11/13 실제 데이터)."""
+    got = home_view(home, PrState(), github=Github(pending=((7, "성운"), (8, "별"), (5, "지난 일"))))
+    assert "pending" not in kinds(got)
