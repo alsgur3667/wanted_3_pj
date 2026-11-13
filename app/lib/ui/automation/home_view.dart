@@ -82,7 +82,12 @@ class AutomationHome extends StatelessWidget {
                       const SizedBox(height: 16),
                       body,
                     ]);
-              return SingleChildScrollView(padding: EdgeInsets.fromLTRB(wide ? 28 : 16, 4, wide ? 28 : 16, 28), child: top);
+              final withCheck = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                _GithubCheck(ctrl: ctrl),
+                const SizedBox(height: 10),
+                top,
+              ]);
+              return SingleChildScrollView(padding: EdgeInsets.fromLTRB(wide ? 28 : 16, 4, wide ? 28 : 16, 28), child: withCheck);
             },
           ),
         ),
@@ -103,6 +108,7 @@ class AutomationHome extends StatelessWidget {
     final (word, dot) = switch (kind) {
       'merge' => ('main 에 병합 승인', const Color(0xFFE8B45A)),
       'judge' => ('포기한 작업 판단', c.danger),
+      'pending' => ('확인 필요', c.muted),
       _ => ('방향 결정', c.accent),
     };
     final sub = [t['repo'], t['title'], t['reason']].where((x) => x != null && '$x'.isNotEmpty).join(' · ');
@@ -111,8 +117,9 @@ class AutomationHome extends StatelessWidget {
       title: word,
       sub: sub,
       chip: t['main_conflict'] == true ? 'main 과 충돌 있음' : null,
-      action: '열기',
+      action: kind == 'pending' ? 'GitHub 에서 열기' : '열기',
       onAction: () => switch (kind) {
+        'pending' => unawaited(openGithub('${t['url'] ?? ''}')),
         'merge' => onOpenRun(t['run'] as String),
         'judge' => onJudge(t['job'] as String),
         _ => () {
@@ -216,6 +223,70 @@ String _phaseWord(String kind) => switch (kind) {
       'starting' => '시작하는 중',
       _ => '이슈 진행 중',
     };
+
+/// 할 일 위 한 줄(11/13): GitHub 를 언제 읽었는지 · 이미 끝나 뺀 것 · 다시 맞춰 보기 · 못 읽은 저장소
+class _GithubCheck extends StatefulWidget {
+  const _GithubCheck({required this.ctrl});
+
+  final AutomationController ctrl;
+
+  @override
+  State<_GithubCheck> createState() => _GithubCheckState();
+}
+
+class _GithubCheckState extends State<_GithubCheck> {
+  bool _open = false, _busy = false;
+  String? _error;
+
+  Future<void> _check() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.ctrl.checkGithub();
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = '맞춰 보지 못했어요: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final home = widget.ctrl.home ?? const {};
+    final hidden = ((home['hidden'] as List?) ?? const []).cast<Map<String, dynamic>>();
+    final checked = (home['checked'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final stamp = checked['at'] as num?;
+    final at = stamp == null ? null : DateTime.fromMillisecondsSinceEpoch((stamp * 1000).round());
+    final failed = ((checked['repos'] as Map?) ?? const {}).entries.where((e) => e.value != 'ok').toList();
+    final small = TextStyle(fontSize: 12.5, color: c.muted, height: 1.4);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Wrap(spacing: 10, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        Text(at == null ? 'GitHub 와 아직 맞춰 보지 않았어요' : 'GitHub 기준 ${_two(at.hour)}:${_two(at.minute)}', style: small),
+        if (hidden.isNotEmpty)
+          LinkText('이미 끝나 뺀 것 ${hidden.length}개', key: const Key('gh-hidden-toggle'), size: 12.5, onTap: () => setState(() => _open = !_open)),
+        TextButton.icon(
+          key: const Key('gh-check'),
+          onPressed: _busy ? null : () => unawaited(_check()),
+          icon: _busy ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.sync, size: 16),
+          label: const Text('GitHub 와 맞춰 보기'),
+        ),
+      ]),
+      for (final f in failed)
+        Text('GitHub 를 읽지 못한 저장소: ${f.key} — ${f.value}. 이 저장소는 기록대로 보여요', style: small.copyWith(color: c.danger)),
+      if (_error != null) Text(_error!, style: small.copyWith(color: c.danger)),
+      if (_open)
+        Padding(
+          padding: const EdgeInsets.only(top: 4, left: 2),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (final h in hidden) Text('${h['repo'] ?? ''} · ${h['title'] ?? ''} · ${h['reason'] ?? ''}', style: small),
+          ]),
+        ),
+    ]);
+  }
+}
 
 /// «앱을 끄면서 멈춘 작업» 의 단추 셋. 보내는 동안은 모두 막아 두 번 눌러도 한 번만 보내고,
 /// 호스트가 거절하면 이유를 단추 아래에 보인다(11/13 최종 검토 3)

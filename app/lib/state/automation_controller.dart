@@ -276,6 +276,12 @@ class AutomationController extends ChangeNotifier {
     await refresh();
   }
 
+  /// 할 일을 GitHub 실제 상태와 다시 맞춘다(11/13). 호스트가 기억한 GitHub 상태를 버리고 다시 읽는다
+  Future<void> checkGithub() async {
+    home = await client.automationHome(refresh: true);
+    _notify();
+  }
+
   /// 앱을 끄면서 멈춘 작업(11/13): 이어서 하기 · 처음부터 다시 · 대기열에서 빼기
   Future<void> releaseHeld(String slug, {required bool fresh}) async {
     await client.releaseHeld(slug, fresh: fresh);

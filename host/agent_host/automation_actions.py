@@ -56,6 +56,13 @@ class GhPr:
     def pr_create(self, slug: str, head: str, base: str, title: str, body: str) -> str:
         return self._run("pr", "create", "--repo", slug, "--head", head, "--base", base, "--title", title, "--body", body).strip().splitlines()[-1]
 
+    def repo_state(self, slug: str) -> dict:
+        """홈 «내가 할 일» 을 GitHub 와 맞출 때 쓴다(11/13): 열린 PR 주소, «ai:확인대기» 가 붙은 열린 이슈."""
+        prs = json.loads(self._run("pr", "list", "--repo", slug, "--state", "open", "--limit", "200", "--json", "url") or "[]")
+        pending = json.loads(self._run("issue", "list", "--repo", slug, "--state", "open", "--label", "ai:확인대기", "--limit", "200",
+                                       "--json", "number,title") or "[]")
+        return {"open_prs": [p["url"] for p in prs], "pending": pending}
+
     def pr_find(self, slug: str, head: str) -> str:
         found = json.loads(self._run("pr", "list", "--repo", slug, "--head", head, "--state", "all", "--json", "url", "--limit", "1") or "[]")
         if not found:

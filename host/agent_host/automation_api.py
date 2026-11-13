@@ -108,16 +108,17 @@ def create_automation_router(home: Callable[[], Path], store, launch=None, alive
     def pr_state(url: str) -> str | None:
         return gh.pr_view(url).get("state")
 
-    def read_home() -> dict:
+    def read_home(refresh: bool = False) -> dict:
         try:     # 홈을 읽을 때 죽은 대기열 실행기를 다시 띄운다(11/11 설계 2-4)
             queue_launcher.revive_all(home(), spawn_queue)
         except OSError:
             pass
-        return automation_home.home_view(home(), pr_state)
+        # 할 일을 GitHub 실제 상태(열린 PR · «ai:확인대기» 이슈)와 맞춘다. refresh 면 기억을 버리고 다시 읽는다(11/13)
+        return automation_home.home_view(home(), pr_state, github=getattr(gh, "repo_state", None), refresh=refresh)
 
     @router.get("/home")
-    async def get_home():
-        return await run_in_threadpool(read_home)
+    async def get_home(refresh: bool = False):
+        return await run_in_threadpool(read_home, refresh)
 
     @router.get("/runs")
     async def runs(limit: int = 20):
