@@ -7,6 +7,7 @@ namespace {
 
 constexpr wchar_t kPlacementKey[] = L"Software\\AIAgency\\Window";
 constexpr LONG kMinSide = 200;
+constexpr DWORD kHandOffWaitMs = 12000;  // 앞 앱이 끝나는 데 걸리는 최대 시간(메뉴 «종료» 10초)보다 조금 길게
 
 struct SavedPlacement {
   WINDOWPLACEMENT placement;
@@ -34,13 +35,15 @@ UINT ShowMessage(const std::wstring& key) {
 
 bool HandOffToRunningInstance(const std::wstring& key) {
   // 핸들은 일부러 닫지 않는다. 프로세스가 끝날 때 운영체제가 닫고, 그때까지 «실행 중» 표시가 된다
-  CreateMutexW(nullptr, TRUE, (L"Local\\AIAgency-" + key).c_str());
+  HANDLE mutex = CreateMutexW(nullptr, TRUE, (L"Local\\AIAgency-" + key).c_str());
   if (GetLastError() != ERROR_ALREADY_EXISTS) {
     return false;
   }
   AllowSetForegroundWindow(ASFW_ANY);  // 앞으로 나올 권한을 떠 있는 쪽에 넘긴다
   PostMessageW(HWND_BROADCAST, ShowMessage(key), 0, 0);  // 숨긴 최상위 창도 받는다
-  return true;
+  // 떠 있는 쪽이 «종료» 하는 중이면 창을 다시 띄우지 않고 끝난다. 그때는 끝나기를 기다렸다가 이쪽이 뜬다(11/13 최종 검토)
+  const DWORD waited = mutex ? WaitForSingleObject(mutex, kHandOffWaitMs) : WAIT_TIMEOUT;
+  return waited != WAIT_OBJECT_0 && waited != WAIT_ABANDONED;
 }
 
 bool LoadPlacement(const std::wstring& key, WINDOWPLACEMENT* placement, bool* maximized) {
@@ -62,12 +65,15 @@ bool LoadPlacement(const std::wstring& key, WINDOWPLACEMENT* placement, bool* ma
   return true;
 }
 
-void SavePlacement(const std::wstring& key, HWND window, bool maximized) {
+void SavePlacement(const std::wstring& key, HWND window) {
   SavedPlacement saved{};
   saved.placement.length = sizeof(WINDOWPLACEMENT);
   if (!GetWindowPlacement(window, &saved.placement)) {
     return;
   }
+  // 최대화한 창을 내린 상태(최소화)에서 끝내도 다음에 최대화로 연다
+  const bool maximized = IsZoomed(window) ||
+                         (IsIconic(window) && (saved.placement.flags & WPF_RESTORETOMAXIMIZED) != 0);
   saved.maximized = maximized ? 1 : 0;
   RegSetKeyValueW(HKEY_CURRENT_USER, kPlacementKey, key.c_str(), REG_BINARY, &saved, sizeof(saved));
 }

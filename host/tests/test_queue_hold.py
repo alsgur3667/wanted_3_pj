@@ -179,3 +179,73 @@ def test_API_모두_멈추기_이어서_하기(tmp_path, monkeypatch):
     assert spawn.calls == []     # 홈을 읽어도 되살리지 않는다
     assert c.post("/automation/queues/release", json={"slug": S, "fresh": False}, headers=h).json() == {"started": True}
     assert spawn.calls == [(S, R)] and c.get("/automation/home", headers=h).json()["held"] == []
+
+
+# ---------- 최종 검토(11/13) ----------
+
+def test_대기열_파일이_없어도_멈춤_표시를_대기열로_읽지_않는다(home):
+    running_bundle(home)
+    pause(home)
+    from agent_host.jobs.repo_queue import all_queues, queue_path
+    queue_path(home, S).unlink()
+    assert all_queues(home) == {}
+    assert hold.held_view(home) == [] and revive_all(home, Spawn()) == []
+
+
+def test_이어서_하기_전에_살아_있는_실행기는_먼저_끝낸다(home):
+    running_bundle(home)
+    pause(home)
+    runner_path(home, S).write_text(json.dumps({"pid": os.getpid(), "pid_started": _process_started(os.getpid()), "beat_at": time.time()}),
+                                    encoding="utf-8")
+    order = []
+    hold.release(home, S, fresh=True, spawn=Spawn(), reset=lambda *a: order.append("reset"), kill=lambda h, s: order.append("kill"))
+    assert order == ["kill", "reset"]
+
+
+def test_처음부터_다시를_두_번_눌러도_한_번만_지운다(home):
+    import threading
+    running_bundle(home)
+    pause(home)
+    resets, started = [], []
+
+    def slow_reset(*a):
+        resets.append(a)
+        time.sleep(0.2)
+
+    threads = [threading.Thread(target=lambda: started.append(hold.release(home, S, fresh=True, spawn=Spawn(), reset=slow_reset))) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(resets) == 1 and sorted(started) == [False, True]
+
+
+def test_멈춘_뒤에도_도는_항목을_다시_읽어_표시에_적는다(home):
+    a = add_bundle(home, S, R, [iss(1)], M, 1)
+    b = add_bundle(home, S, R, [iss(2)], M, 1)
+    take_next(home, S)
+
+    def kill_after_runner_moved_on(h, s):     # 실행기가 끝나기 직전 a 를 마치고 b 를 맡았다
+        from agent_host.jobs.repo_queue import finish
+        finish(h, s, a["id"])
+        take_next(h, s)
+
+    hold.pause_all(home, "app_exit", kill=kill_after_runner_moved_on, interrupted=lambda h, s: [], now=1.0)
+    assert hold.read_hold(home, S)["entries"] == [b["id"]]
+    assert [r["state"] for r in read_queue(home, S)] == ["waiting"]
+
+
+def test_작업을_처음으로_돌릴_때_비공개_기록도_옆으로_옮긴다(tmp_path):
+    home, job = tmp_path / "jobs", "issue-1-x"
+    (home / ".job-private" / job).mkdir(parents=True)
+    (home / ".job-private" / job / "usage.jsonl").write_text("{}\n", encoding="utf-8")
+    hold.reset_job(home, tmp_path / "not-a-repo", job)
+    assert not (home / ".job-private" / job).exists()
+    assert any(p.name.startswith(f"{job}.reset-") for p in (home / ".job-private").iterdir())
+
+
+def test_API_저장소_이름이_아니면_거절한다(tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENT_JOBS_DIR", str(tmp_path / "jobs"))
+    c = TestClient(create_app(Path(__file__).resolve().parent.parent, FakeLLM([]), tmp_path / "t.db"), base_url="http://127.0.0.1")
+    r = c.post("/automation/queues/release", json={"slug": "../../x", "fresh": False}, headers={"X-Agent-Host": "1"})
+    assert r.status_code == 422

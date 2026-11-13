@@ -187,27 +187,7 @@ class AutomationHome extends StatelessWidget {
             child: Text(issueLine(i), style: TextStyle(fontSize: 13, color: c.text, height: 1.4)),
           ),
         const SizedBox(height: 8),
-        Wrap(spacing: 8, runSpacing: 6, children: [
-          FilledButton(
-            key: Key('held-resume-$slug'),
-            onPressed: () => unawaited(ctrl.releaseHeld(slug, fresh: false)),
-            child: const Text('이어서 하기'),
-          ),
-          if (issues.isNotEmpty)
-            OutlinedButton(
-              key: Key('held-fresh-$slug'),
-              style: lineButton(context, height: 36),
-              onPressed: () => unawaited(ctrl.releaseHeld(slug, fresh: true)),
-              child: const Text('처음부터 다시'),
-            ),
-          if (cut > 0)
-            OutlinedButton(
-              key: Key('held-discard-$slug'),
-              style: lineButton(context, height: 36),
-              onPressed: () => unawaited(ctrl.discardHeld(slug)),
-              child: const Text('대기열에서 빼기'),
-            ),
-        ]),
+        _HeldActions(ctrl: ctrl, slug: slug, fresh: issues.isNotEmpty, discard: cut > 0),
       ]),
     );
   }
@@ -236,6 +216,74 @@ String _phaseWord(String kind) => switch (kind) {
       'starting' => '시작하는 중',
       _ => '이슈 진행 중',
     };
+
+/// «앱을 끄면서 멈춘 작업» 의 단추 셋. 보내는 동안은 모두 막아 두 번 눌러도 한 번만 보내고,
+/// 호스트가 거절하면 이유를 단추 아래에 보인다(11/13 최종 검토 3)
+class _HeldActions extends StatefulWidget {
+  const _HeldActions({required this.ctrl, required this.slug, required this.fresh, required this.discard});
+
+  final AutomationController ctrl;
+  final String slug;
+  final bool fresh, discard;
+
+  @override
+  State<_HeldActions> createState() => _HeldActionsState();
+}
+
+class _HeldActionsState extends State<_HeldActions> {
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _run(Future<void> Function() act) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await act();
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = '하지 못했어요: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final slug = widget.slug, ctrl = widget.ctrl;
+    VoidCallback? go(Future<void> Function() act) => _busy ? null : () => unawaited(_run(act));
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        FilledButton(
+          key: Key('held-resume-$slug'),
+          onPressed: go(() => ctrl.releaseHeld(slug, fresh: false)),
+          child: const Text('이어서 하기'),
+        ),
+        if (widget.fresh)
+          OutlinedButton(
+            key: Key('held-fresh-$slug'),
+            style: lineButton(context, height: 36),
+            onPressed: go(() => ctrl.releaseHeld(slug, fresh: true)),
+            child: const Text('처음부터 다시'),
+          ),
+        if (widget.discard)
+          OutlinedButton(
+            key: Key('held-discard-$slug'),
+            style: lineButton(context, height: 36),
+            onPressed: go(() => ctrl.discardHeld(slug)),
+            child: const Text('대기열에서 빼기'),
+          ),
+        if (_busy) const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+      ]),
+      if (_error != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(_error!, style: TextStyle(fontSize: 12.5, color: c.danger, height: 1.4)),
+        ),
+    ]);
+  }
+}
 
 /// 칸 하나. 줄은 다섯 개까지 보이고 나머지는 «나머지 n개 더 보기» 로 펼친다
 class _Card extends StatefulWidget {

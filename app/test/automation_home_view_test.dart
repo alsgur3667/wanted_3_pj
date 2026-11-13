@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -210,6 +212,33 @@ void main() {
         {'path': '/automation/queues/release', 'body': {'slug': 'me/voyage', 'fresh': true}},
         {'path': '/automation/queues/discard', 'body': {'slug': 'me/voyage'}},
       ]);
+    });
+
+    testWidgets('보내는 동안 단추를 막아 두 번 눌러도 한 번만 보낸다(최종 검토 3)', (tester) async {
+      final (_, _, f) = await pumpHome(tester, held());
+      final wait = Completer<void>();
+      f.holds['/automation/queues/release'] = wait;
+      await tester.tap(find.byKey(const Key('held-fresh-me/voyage')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('held-fresh-me/voyage')), warnIfMissed: false);
+      await tester.tap(find.byKey(const Key('held-resume-me/voyage')), warnIfMissed: false);
+      await tester.pump();
+      expect(tester.widget<OutlinedButton>(find.byKey(const Key('held-fresh-me/voyage'))).onPressed, isNull);
+      wait.complete();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pump();
+      expect(f.posted.where((p) => p['path'] == '/automation/queues/release').length, 1);
+    });
+
+    testWidgets('호스트가 거절하면 이유를 카드에 보인다', (tester) async {
+      final (_, _, f) = await pumpHome(tester, held());
+      f.postStatus = 409;
+      f.postDetail = '이 저장소 대기열은 멈춰 있지 않다';
+      await tester.tap(find.byKey(const Key('held-resume-me/voyage')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pump();
+      expect(find.textContaining('이 저장소 대기열은 멈춰 있지 않다'), findsOneWidget);
+      expect(tester.widget<FilledButton>(find.byKey(const Key('held-resume-me/voyage'))).onPressed, isNotNull);
     });
 
     testWidgets('끊긴 이슈가 없으면 «처음부터 다시» · «빼기» 를 감춘다', (tester) async {

@@ -55,6 +55,7 @@ class FlutterWindow : public Win32Window {
   NOTIFYICONDATAW tray_{};
   bool tray_added_ = false;
   bool quitting_ = false;
+  bool quit_asked_ = false;  // 메뉴 «종료» 를 눌렀거나 끝내는 중
   bool start_maximized_ = false;
   UINT show_message_ = 0;
   UINT taskbar_created_ = 0;

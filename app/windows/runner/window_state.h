@@ -18,6 +18,6 @@ UINT ShowMessage(const std::wstring& key);
 // 창 크기 · 위치 · 최대화 여부. HKCU\Software\AIAgency\Window 에 실행 파일마다 둔다.
 // 저장한 위치가 지금 연결된 모니터에 걸치지 않으면 거짓(기본 크기로 연다).
 bool LoadPlacement(const std::wstring& key, WINDOWPLACEMENT* placement, bool* maximized);
-void SavePlacement(const std::wstring& key, HWND window, bool maximized);
+void SavePlacement(const std::wstring& key, HWND window);
 
 #endif  // RUNNER_WINDOW_STATE_H_

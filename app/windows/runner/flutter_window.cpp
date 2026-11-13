@@ -171,7 +171,8 @@ void FlutterWindow::ShowTrayMenu(int x, int y) {
   DestroyMenu(menu);
   if (chosen == kMenuOpen) {
     ShowFromTray();
-  } else if (chosen == kMenuQuit) {
+  } else if (chosen == kMenuQuit && !quit_asked_) {  // 두 번 눌러도 기다리는 시간을 늘리지 않는다
+    quit_asked_ = true;
     AskDart("quitRequested", true);
     SetTimer(GetHandle(), kQuitTimer, kQuitWaitMs, nullptr);
   }
@@ -186,13 +187,14 @@ void FlutterWindow::ShowFromTray() {
 void FlutterWindow::SaveIfVisible() {
   HWND window = GetHandle();
   if (window && IsWindowVisible(window)) {
-    SavePlacement(key_, window, IsZoomed(window) != FALSE);
+    SavePlacement(key_, window);
   }
 }
 
 void FlutterWindow::HideToTray() {
   SaveIfVisible();
-  ShowWindow(GetHandle(), SW_HIDE);
+  // 알림 영역 아이콘을 달지 못했으면 숨기지 않고 내린다. 숨기면 다시 띄울 길이 없다(11/13 최종 검토)
+  ShowWindow(GetHandle(), tray_added_ ? SW_HIDE : SW_MINIMIZE);
 }
 
 void FlutterWindow::AskDart(const std::string& method, bool quit_if_missing) {
@@ -211,6 +213,7 @@ void FlutterWindow::AskDart(const std::string& method, bool quit_if_missing) {
 void FlutterWindow::Quit() {
   if (quitting_) return;
   quitting_ = true;
+  quit_asked_ = true;
   PostMessageW(GetHandle(), kQuitNow, 0, 0);
 }
 
@@ -236,10 +239,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   if (show_message_ != 0 && message == show_message_) {  // 같은 앱을 한 번 더 실행했다
-    ShowFromTray();
+    if (!quit_asked_) ShowFromTray();  // 끝내는 중이면 다시 띄우지 않는다(11/13 최종 검토)
     return 0;
   }
-  if (taskbar_created_ != 0 && message == taskbar_created_) {  // 탐색기가 다시 켜지면 아이콘을 다시 단다
+  if (taskbar_created_ != 0 && message == taskbar_created_) {
+    // 탐색기가 다시 켜졌거나 화면 배율이 바뀌었다. 아이콘이 남아 있을 수 있으므로 지우고 다시 단다
+    Shell_NotifyIconW(NIM_DELETE, &tray_);
     tray_added_ = false;
     AddTrayIcon();
     return 0;
@@ -250,9 +255,8 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
     case WM_CLOSE:
-      if (quitting_) break;
-      AskDart("closeRequested", false);
-      return 0;
+      if (!quitting_) AskDart("closeRequested", false);
+      return 0;  // 끝내는 중이면 FinishQuit 이 창 위치를 저장하고 닫는다
     case kQuitNow:
       FinishQuit();
       return 0;

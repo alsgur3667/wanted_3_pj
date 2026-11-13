@@ -9,11 +9,13 @@
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import shutil
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Callable
 from datetime import datetime
@@ -21,18 +23,27 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from fastapi.concurrency import run_in_threadpool
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from agent_host import automation_view as view
 from agent_host.jobs import launcher, queue_launcher, reading, repo_queue
 from agent_host.jobs.direction import Direction
-from agent_host.jobs.records import replace_file
+from agent_host.jobs.records import private_dir_for, replace_file
 
 WORK_FOLDER = "job-work"     # jobs/__main__.py 와 같은 이름(작업 폴더는 기록 폴더 옆 job-work/<작업>)
 RECENT_RUNS = 20
+SLUG = re.compile(r"^[A-Za-z0-9-]+/(?!\.\.?$)[A-Za-z0-9_.-]+$")     # automation_clone 과 같은 저장소 이름 규칙
+_locks: dict[str, threading.Lock] = {}
+_locks_guard = threading.Lock()
 Kill = Callable[[Path, str], None]
 Interrupted = Callable[[Path, str], list[dict]]
 Reset = Callable[[Path, str, str], None]
+
+
+def _lock_of(slug: str) -> threading.Lock:
+    """카드 단추를 두 번 눌러도 한 저장소의 이어서 하기 · 빼기가 겹치지 않게 한다(11/13 최종 검토 3)."""
+    with _locks_guard:
+        return _locks.setdefault(slug, threading.Lock())
 
 
 def read_hold(home: Path, slug: str) -> dict | None:
@@ -83,6 +94,9 @@ def pause_all(home: Path, reason: str, kill: Kill | None = None, interrupted: In
         data = {"reason": reason, "at": now or time.time(), "entries": [r["id"] for r in running], "issues": cut}
         _write_hold(home, slug, data)     # 끝내기 전에 남긴다. 그 사이 홈 읽기가 실행기를 되살리지 않게 한다
         kill(home, slug)
+        # 읽은 뒤 끝내기 전 사이에 실행기가 다음 항목으로 넘어갔을 수 있다. 끝낸 뒤 다시 읽는다(11/13 최종 검토)
+        running = [r for r in repo_queue.read_queue(home, slug) if r["state"] == "running"]
+        _write_hold(home, slug, {**data, "entries": [r["id"] for r in running]})
         for r in running:
             repo_queue.put_back(home, slug, r["id"])
             if r["kind"] == "direction" and r.get("direction"):
@@ -115,26 +129,33 @@ def reset_job(home: Path, repo: Path, job_id: str) -> None:
             SqliteSaver(conn).delete_thread(job_id)
         finally:
             conn.close()
-    folder = home / job_id
-    if folder.exists():
-        folder.rename(home / f"{job_id}.reset-{datetime.now().strftime('%Y%m%d-%H%M%S')}")
+    stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
+    for folder in (home / job_id, private_dir_for(home / job_id)):     # 비공개 기록(호출 원문 · 사용량)도 옮긴다
+        try:
+            folder.rename(folder.with_name(f"{job_id}.reset-{stamp}"))
+        except FileNotFoundError:
+            pass
 
 
-def release(home: Path, slug: str, fresh: bool, spawn=None, reset: Reset | None = None) -> bool:
-    """멈춤 표시를 지우고 실행기를 띄운다. fresh 면 끊긴 이슈를 처음 상태로 돌린 뒤 띄운다. 띄웠으면 참."""
+def release(home: Path, slug: str, fresh: bool, spawn=None, reset: Reset | None = None, kill: Kill | None = None) -> bool:
+    """멈춤 표시를 지우고 실행기를 띄운다. fresh 면 끊긴 이슈를 처음 상태로 돌린 뒤 띄운다. 띄웠으면 참.
+    앱을 끌 때 멈추기가 늦어 실행기가 아직 살아 있으면 먼저 끝낸다. 살아 있는 작업의 폴더를 지우지 않게 한다(11/13 최종 검토 2)."""
     home = Path(home)
-    data = read_hold(home, slug)
-    if data is None:
-        return False
-    rows = repo_queue.read_queue(home, slug)
-    repo = rows[0]["repo"] if rows else None
-    if fresh and repo:
-        for i in data.get("issues") or []:
-            if i.get("job"):
-                (reset or reset_job)(home, repo, i["job"])
-    repo_queue.hold_path(home, slug).unlink(missing_ok=True)
-    _log(home, slug, "처음부터 다시 시작" if fresh else "이어서 하기")
-    return bool(repo) and queue_launcher.ensure_runner(home, slug, repo, spawn)
+    with _lock_of(slug):
+        data = read_hold(home, slug)
+        if data is None:
+            return False
+        if queue_launcher.runner_alive(home, slug) != "dead":
+            (kill or queue_launcher.kill_runner)(home, slug)
+        rows = repo_queue.read_queue(home, slug)
+        repo = rows[0]["repo"] if rows else None
+        if fresh and repo:
+            for i in data.get("issues") or []:
+                if i.get("job"):
+                    (reset or reset_job)(home, repo, i["job"])
+        repo_queue.hold_path(home, slug).unlink(missing_ok=True)
+        _log(home, slug, "처음부터 다시 시작" if fresh else "이어서 하기")
+        return bool(repo) and queue_launcher.ensure_runner(home, slug, repo, spawn)
 
 
 def _stop_direction(home: Path, direction_id: str) -> None:
@@ -147,6 +168,11 @@ def _stop_direction(home: Path, direction_id: str) -> None:
 def discard(home: Path, slug: str, on_bundle: Callable[[dict], None] | None = None) -> None:
     """끊긴 항목만 대기열에서 뺀다. 남은 대기는 멈춘 채로 두고, 대기열이 비면 표시도 지운다."""
     home = Path(home)
+    with _lock_of(slug):
+        _discard(home, slug, on_bundle)
+
+
+def _discard(home: Path, slug: str, on_bundle: Callable[[dict], None] | None) -> None:
     data = read_hold(home, slug)
     if data is None:
         return
@@ -184,6 +210,13 @@ class PauseBody(BaseModel):
 class SlugBody(BaseModel):
     slug: str
     fresh: bool = False
+
+    @field_validator("slug")
+    @classmethod
+    def _repo_name(cls, v: str) -> str:     # 저장소 이름만 받는다. 경로가 queue/ 밖을 가리키지 않게 한다
+        if not SLUG.match(v):
+            raise ValueError("저장소 이름(계정/저장소)이 아니다")
+        return v
 
 
 def attach_hold(router: APIRouter, home: Callable[[], Path], spawn_queue=None, unlabel: Callable[[str, dict], None] | None = None) -> None:
