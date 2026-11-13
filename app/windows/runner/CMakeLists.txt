@@ -11,6 +11,7 @@ add_executable(${BINARY_NAME} WIN32
   "main.cpp"
   "utils.cpp"
   "win32_window.cpp"
+  "window_state.cpp"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
   "Runner.rc"
   "runner.exe.manifest"
@@ -29,6 +30,9 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_BUILD=${FLUTT
 
 # Disable Windows macros that collide with C++ standard library functions.
 target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
+
+# 주석에 한글이 있다. 이 PC 의 기본 코드 페이지(CP949)로 읽으면 경고가 오류(/WX)가 된다
+target_compile_options(${BINARY_NAME} PRIVATE "/utf-8")
 
 # Add dependency libraries and include directories. Add any application-specific
 # dependencies here.
