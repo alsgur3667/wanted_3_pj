@@ -73,7 +73,10 @@ def redirect_output(path: Path) -> TextIO:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
-        path.replace(path.with_name(path.name + ".1"))
+        try:
+            path.replace(path.with_name(path.name + ".1"))
+        except PermissionError:
+            pass     # 다른 호스트가 이 파일을 쥐고 있다(WinError 32). 꺼지지 않고 이어 쓴다(11/13)
     handle = path.open("a", encoding="utf-8", buffering=1)
     sys.stdout = sys.stderr = handle
     return handle

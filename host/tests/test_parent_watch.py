@@ -60,3 +60,23 @@ def test_기록을_파일로_보내고_이전_파일을_옮긴다(tmp_path, monk
     text = path.read_text(encoding="utf-8")
     assert "새 기록" in text and "오류" in text
     handle.close()
+
+
+def test_다른_호스트가_기록_파일을_쥐고_있어도_꺼지지_않고_이어_쓴다(tmp_path, monkeypatch):
+    """확인용 앱과 실제 앱의 호스트가 같은 기록 파일을 쓰면, 나중에 켜진 쪽이 이름 바꾸기에서 WinError 32 로 꺼졌다(11/13)."""
+    path = tmp_path / "logs" / "host.log"
+    path.parent.mkdir()
+    path.write_text("다른 호스트\n", encoding="utf-8")
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.setattr(sys, "stderr", None)
+
+    def busy(self, target):
+        raise PermissionError(32, "다른 프로세스가 파일을 사용 중이기 때문에 프로세스가 액세스 할 수 없습니다")
+
+    monkeypatch.setattr(type(path), "replace", busy)
+    handle = redirect_output(path)
+    print("새 기록")
+    handle.flush()
+    text = path.read_text(encoding="utf-8")
+    assert text.startswith("다른 호스트") and "새 기록" in text
+    handle.close()
