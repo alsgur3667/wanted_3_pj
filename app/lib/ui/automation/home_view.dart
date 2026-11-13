@@ -40,7 +40,7 @@ class AutomationHome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final todo = _rows('todo'), running = _rows('running'), queue = _rows('queue'), recent = _rows('recent');
+    final todo = _rows('todo'), running = _rows('running'), queue = _rows('queue'), recent = _rows('recent'), held = _rows('held');
     final cards = [
       _Card(title: '내가 할 일', count: todo.length, empty: '할 일이 없어요', children: [for (final t in todo) _todoLine(context, t)]),
       _Card(title: '지금 도는 것', count: running.length, empty: '지금 도는 것이 없어요', children: [for (final r in running) _runningLine(context, r)]),
@@ -75,7 +75,14 @@ class AutomationHome extends StatelessWidget {
                   : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       for (final card in cards) Padding(padding: const EdgeInsets.only(bottom: 14), child: card),
                     ]);
-              return SingleChildScrollView(padding: EdgeInsets.fromLTRB(wide ? 28 : 16, 4, wide ? 28 : 16, 28), child: body);
+              final top = held.isEmpty
+                  ? body
+                  : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      _Card(key: const Key('held-card'), title: '앱을 끄면서 멈춘 작업', empty: '', children: [for (final h in held) _heldLine(context, h)]),
+                      const SizedBox(height: 16),
+                      body,
+                    ]);
+              return SingleChildScrollView(padding: EdgeInsets.fromLTRB(wide ? 28 : 16, 4, wide ? 28 : 16, 28), child: top);
             },
           ),
         ),
@@ -153,6 +160,58 @@ class AutomationHome extends StatelessWidget {
     );
   }
 
+  /// 앱을 완전히 종료하며 멈춘 저장소 하나(11/13). 끊긴 이슈와 멈춘 단계를 보이고, 다음에 할 일을 고르게 한다
+  Widget _heldLine(BuildContext context, Map<String, dynamic> h) {
+    final c = context.colors;
+    final slug = '${h['repo'] ?? ''}';
+    final issues = ((h['issues'] as List?) ?? const []).cast<Map<String, dynamic>>();
+    final cut = (h['interrupted'] as num?)?.toInt() ?? 0;
+    final stamp = h['at'] as num?;
+    final at = stamp == null ? null : DateTime.fromMillisecondsSinceEpoch((stamp * 1000).round());
+    final when = at == null ? '' : '${_two(at.month)}-${_two(at.day)} ${_two(at.hour)}:${_two(at.minute)} 에 멈춤 · ';
+    String issueLine(Map<String, dynamic> i) {
+      final now = '${i['now'] ?? ''}';
+      return '#${i['number']} ${i['title'] ?? ''}${now.isEmpty ? '' : ' — $now'}';
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(slug, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: c.text)),
+        const SizedBox(height: 2),
+        Text('$when대기열 ${h['waiting'] ?? 0}개 · 이어서 하면 멈춘 단계부터, 처음부터 하면 끊긴 이슈를 새로 시작해요',
+            style: TextStyle(fontSize: 12.5, color: c.muted, height: 1.4)),
+        for (final i in issues)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(issueLine(i), style: TextStyle(fontSize: 13, color: c.text, height: 1.4)),
+          ),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 6, children: [
+          FilledButton(
+            key: Key('held-resume-$slug'),
+            onPressed: () => unawaited(ctrl.releaseHeld(slug, fresh: false)),
+            child: const Text('이어서 하기'),
+          ),
+          if (issues.isNotEmpty)
+            OutlinedButton(
+              key: Key('held-fresh-$slug'),
+              style: lineButton(context, height: 36),
+              onPressed: () => unawaited(ctrl.releaseHeld(slug, fresh: true)),
+              child: const Text('처음부터 다시'),
+            ),
+          if (cut > 0)
+            OutlinedButton(
+              key: Key('held-discard-$slug'),
+              style: lineButton(context, height: 36),
+              onPressed: () => unawaited(ctrl.discardHeld(slug)),
+              child: const Text('대기열에서 빼기'),
+            ),
+        ]),
+      ]),
+    );
+  }
+
   Widget _recentLine(BuildContext context, Map<String, dynamic> r) {
     final counts = (r['counts'] as Map?)?.cast<String, dynamic>() ?? const {};
     final at = _when(r['at'] as String?);
@@ -164,6 +223,8 @@ class AutomationHome extends StatelessWidget {
     );
   }
 }
+
+String _two(int n) => n.toString().padLeft(2, '0');
 
 String _when(String? at) => at == null || at.length < 16 ? '' : at.substring(5, 16).replaceFirst('T', ' ');
 
@@ -178,7 +239,7 @@ String _phaseWord(String kind) => switch (kind) {
 
 /// 칸 하나. 줄은 다섯 개까지 보이고 나머지는 «나머지 n개 더 보기» 로 펼친다
 class _Card extends StatefulWidget {
-  const _Card({required this.title, required this.empty, required this.children, this.count});
+  const _Card({super.key, required this.title, required this.empty, required this.children, this.count});
 
   final String title, empty;
   final int? count;

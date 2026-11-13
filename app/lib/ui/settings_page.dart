@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../api/host_client.dart';
+import '../platform/app_settings.dart';
 import '../platform/path_picker.dart';
 import '../state/chat_controller.dart';
 import 'automation/marks.dart';
@@ -13,13 +14,16 @@ import 'tools_section.dart';
 /// 에이전트 설정. 화면을 에이전트마다 만들지 않는다 — 에이전트가 선언한
 /// `settings` 스키마를 보고 폼을 그린다. 새 에이전트를 넣어도 이 파일은 그대로다.
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key, required this.client, required this.presetId, this.ctrl});
+  const SettingsPage({super.key, required this.client, required this.presetId, this.ctrl, this.app});
 
   final HostClient client;
   final String presetId;
 
   /// 로그인한 상태면 맨 위에 «내 작업 도구» 칸을 보인다
   final ChatController? ctrl;
+
+  /// 이 PC 의 앱 설정(닫기 동작). 윈도우 앱에서만 넘긴다
+  final AppSettings? app;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -48,6 +52,7 @@ class _SettingsPageState extends State<SettingsPage> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 720),
               child: ListView(padding: const EdgeInsets.all(24), children: [
+                if (widget.app != null) _CloseSwitch(app: widget.app!),
                 if (widget.ctrl?.me != null) ToolsSection(ctrl: widget.ctrl!),
                 if (widget.ctrl?.me != null) _TurnLogSwitch(ctrl: widget.ctrl!),
                 if (widget.ctrl?.split == true) _SummarySwitch(ctrl: widget.ctrl!),
@@ -63,6 +68,25 @@ class _SettingsPageState extends State<SettingsPage> {
 }
 
 /// 처리 기록 보기(시연용): 켜면 이 호스트를 쓰는 모두에게 답마다 처리 기록이 보인다
+/// X 버튼 동작(11/13). 끄면(기본) 창만 숨기고 알림 영역에서 계속 돈다
+class _CloseSwitch extends StatelessWidget {
+  const _CloseSwitch({required this.app});
+
+  final AppSettings app;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: app,
+        builder: (context, _) => SwitchListTile(
+          key: const Key('close-quits'),
+          title: const Text('X 버튼을 누르면 완전히 종료'),
+          subtitle: const Text('끄면(기본) 창을 닫아도 알림 영역에서 계속 돌아요. 켜면 닫을 때 완전히 종료할지 한 번 더 물어요. 완전히 종료하면 돌던 자동화 작업도 멈춰요'),
+          value: app.closeQuits,
+          onChanged: (v) => unawaited(app.setCloseQuits(v)),
+        ),
+      );
+}
+
 class _TurnLogSwitch extends StatelessWidget {
   const _TurnLogSwitch({required this.ctrl});
 

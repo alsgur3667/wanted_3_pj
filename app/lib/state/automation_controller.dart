@@ -275,6 +275,17 @@ class AutomationController extends ChangeNotifier {
     await client.removeQueued(slug, entry);
     await refresh();
   }
+
+  /// 앱을 끄면서 멈춘 작업(11/13): 이어서 하기 · 처음부터 다시 · 대기열에서 빼기
+  Future<void> releaseHeld(String slug, {required bool fresh}) async {
+    await client.releaseHeld(slug, fresh: fresh);
+    await refresh();
+  }
+
+  Future<void> discardHeld(String slug) async {
+    await client.discardHeld(slug);
+    await refresh();
+  }
   Future<void> approveChunk(int chunk, List<Map<String, dynamic>> issues) => _act(() => client.approveChunk(_dir, chunk, issues));
   Future<void> replan(String note) => _act(() => client.replanDirection(_dir, note));
   Future<void> chooseSwitch(String choice, String note) => _act(() => client.chooseSwitch(_dir, choice, note));

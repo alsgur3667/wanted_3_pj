@@ -164,4 +164,59 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(tester.getTopLeft(find.text('지금 도는 것')).dy, greaterThan(tester.getTopLeft(find.text('내가 할 일')).dy));
   });
+
+  group('앱을 끄면서 멈춘 작업(11/13)', () {
+    Map<String, dynamic> held({List<Map<String, dynamic>>? issues, int interrupted = 1}) => {
+          ...full(),
+          'held': [
+            {
+              'repo': 'me/voyage',
+              'reason': 'app_exit',
+              'at': DateTime(2026, 11, 13, 14, 5).millisecondsSinceEpoch / 1000,
+              'issues': issues ?? [
+                {'number': 68, 'title': '고양이 자리', 'job': 'issue-68-a', 'now': '구현하는 중'},
+              ],
+              'interrupted': interrupted,
+              'waiting': 2,
+            },
+          ],
+        };
+
+    testWidgets('멈춘 작업이 없으면 카드를 그리지 않는다', (tester) async {
+      await pumpHome(tester, full());
+      expect(find.byKey(const Key('held-card')), findsNothing);
+    });
+
+    testWidgets('맨 위에 저장소 · 멈춘 시각 · 끊긴 이슈와 단계를 보인다', (tester) async {
+      await pumpHome(tester, held());
+      expect(find.byKey(const Key('held-card')), findsOneWidget);
+      expect(find.text('앱을 끄면서 멈춘 작업'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('앱을 끄면서 멈춘 작업')).dy, lessThan(tester.getTopLeft(find.text('내가 할 일')).dy));
+      expect(find.textContaining('me/voyage'), findsWidgets);
+      expect(find.textContaining('11-13 14:05 에 멈춤'), findsOneWidget);
+      expect(find.textContaining('#68 고양이 자리 — 구현하는 중'), findsOneWidget);
+    });
+
+    testWidgets('세 단추가 호스트에 이어서 · 처음부터 · 빼기를 보낸다', (tester) async {
+      final (_, _, f) = await pumpHome(tester, held());
+      await tester.tap(find.byKey(const Key('held-resume-me/voyage')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.tap(find.byKey(const Key('held-fresh-me/voyage')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.tap(find.byKey(const Key('held-discard-me/voyage')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      expect(f.posted, [
+        {'path': '/automation/queues/release', 'body': {'slug': 'me/voyage', 'fresh': false}},
+        {'path': '/automation/queues/release', 'body': {'slug': 'me/voyage', 'fresh': true}},
+        {'path': '/automation/queues/discard', 'body': {'slug': 'me/voyage'}},
+      ]);
+    });
+
+    testWidgets('끊긴 이슈가 없으면 «처음부터 다시» · «빼기» 를 감춘다', (tester) async {
+      await pumpHome(tester, held(issues: [], interrupted: 0));
+      expect(find.byKey(const Key('held-resume-me/voyage')), findsOneWidget);
+      expect(find.byKey(const Key('held-fresh-me/voyage')), findsNothing);
+      expect(find.byKey(const Key('held-discard-me/voyage')), findsNothing);
+    });
+  });
 }

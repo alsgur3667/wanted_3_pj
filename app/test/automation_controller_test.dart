@@ -137,6 +137,10 @@ class FakeAutomation {
       if (postStatus != 200) return _reply({'detail': postDetail}, postStatus);
       return _reply(postReply);
     }
+    if ((path == '/automation/queues/release' || path == '/automation/queues/discard' || path == '/automation/pause-all') && r.method == 'POST') {
+      posted.add({'path': path, 'body': jsonDecode(r.body)});
+      return _reply(path.endsWith('discard') ? {'held': []} : path.endsWith('release') ? {'started': true} : {'paused': []});
+    }
     if (path.startsWith('/automation/queue/') && r.method == 'DELETE') {
       posted.add({'path': path, 'method': 'DELETE'});
       return _reply({'id': path.split('/').last});
