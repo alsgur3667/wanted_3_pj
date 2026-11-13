@@ -62,7 +62,8 @@ def _in_pr(home: Path, slug: str) -> dict[int, int]:
     return found
 
 
-def attach_assign(router: APIRouter, home: Callable[[], Path], store, gh=None, spawn=None) -> None:
+def attach_assign(router: APIRouter, home: Callable[[], Path], store, gh=None, spawn=None) -> Callable[[str, dict], None]:
+    """대기열에서 뺀 묶음의 승인 라벨을 떼는 함수를 돌려준다(멈춘 작업 «대기열에서 빼기» 도 쓴다)."""
     if gh is None:
         from agent_host.jobs.queue import GhCli
         gh = GhCli()
@@ -118,7 +119,8 @@ def attach_assign(router: APIRouter, home: Callable[[], Path], store, gh=None, s
         entry = repo_queue.add_bundle(home(), slug, body.repo, picked, body.models, body.parallel)
         queue_launcher.ensure_runner(home(), slug, body.repo, spawn)
         ahead = directions._ahead_of(repo_queue.read_queue(home(), slug), entry["id"])
-        return {"started": not ahead, "entry": entry["id"], "ahead": ahead}
+        held = repo_queue.hold_path(home(), slug).exists()     # 앱을 끄면서 멈춘 대기열은 홈에서 «이어서 하기» 를 눌러야 돈다
+        return {"started": not ahead and not held, "entry": entry["id"], "ahead": ahead, "held": held}
 
     def queues() -> dict:
         return {slug: {"entries": rows, "runner": queue_launcher.runner_alive(home(), slug)} for slug, rows in repo_queue.all_queues(home()).items()}
@@ -128,12 +130,15 @@ def attach_assign(router: APIRouter, home: Callable[[], Path], store, gh=None, s
         row = repo_queue.remove_waiting_bundle(home(), slug, entry_id)
         if row is None:
             raise HTTPException(409, "이미 시작했거나 맡긴 묶음이 아니라 뺄 수 없다")
+        unlabel(slug, row)
+        return row
+
+    def unlabel(slug: str, row: dict) -> None:
         for i in row["issues"]:
             try:
                 gh.set_labels(slug, i["number"], [], [APPROVED])
             except RuntimeError:
                 pass     # 라벨은 기록용이다. 못 떼도 대기열에서는 빠졌다
-        return row
 
     def preview(repo: str, number: int) -> dict:
         """맡기기 전에 이슈 하나의 본문을 본다. 제목만으로 내용을 알기 어려운 이슈가 있다(11/11 사용자 요청)."""
@@ -164,3 +169,5 @@ def attach_assign(router: APIRouter, home: Callable[[], Path], store, gh=None, s
     @router.delete("/queue/{name}/{entry_id}")
     async def delete_entry(name: str, entry_id: str):
         return await run_in_threadpool(remove, name, entry_id)
+
+    return unlabel

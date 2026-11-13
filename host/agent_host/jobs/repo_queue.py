@@ -49,6 +49,11 @@ def runner_log_path(home: Path, slug: str) -> Path:
     return Path(home) / QUEUE_FOLDER / f"{_name(slug)}.log"
 
 
+def hold_path(home: Path, slug: str) -> Path:
+    """앱을 완전히 종료하며 멈춘 대기열의 표시(automation_hold). 있으면 실행기를 다시 띄우지 않는다."""
+    return Path(home) / QUEUE_FOLDER / f"{_name(slug)}.hold.json"
+
+
 def _load(path: Path) -> list[dict]:
     try:
         return json.loads(path.read_text(encoding="utf-8")).get("entries") or []

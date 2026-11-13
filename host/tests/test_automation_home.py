@@ -112,10 +112,10 @@ def test_요약의_확인은_할_일이_있을_때만_켠다(home):
     assert summary(home)["review"] is True
 
 
-def test_홈_경로는_네_칸을_돌려준다(home, tmp_path):
+def test_홈_경로는_네_칸과_멈춘_작업을_돌려준다(home, tmp_path):
     from test_automation_review import FakeGh, _client
     got = _client(tmp_path, gh=FakeGh()).get("/automation/home", headers={"X-Agent-Host": "1"}).json()
-    assert set(got) == {"todo", "running", "queue", "recent"} and any(t["kind"] == "merge" for t in got["todo"])
+    assert set(got) == {"todo", "running", "queue", "recent", "held"} and any(t["kind"] == "merge" for t in got["todo"])
 
 
 def test_같은_이슈의_포기_판단은_가장_최근_것_하나만(home):

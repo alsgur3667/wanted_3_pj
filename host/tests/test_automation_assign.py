@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from agent_host.api import create_app
 from agent_host.jobs.direction import body_hash
 from agent_host.jobs.records import _process_started
-from agent_host.jobs.repo_queue import add_bundle, read_queue, runner_path, take_next
+from agent_host.jobs.repo_queue import add_bundle, hold_path, read_queue, runner_path, take_next
 from agent_host.llm import FakeLLM
 
 HOST = os.path.join(os.path.dirname(__file__), "..")
@@ -118,6 +118,13 @@ def test_한가하면_맡기자마자_시작한다(world):
     row = read_queue(world["home"], S)[0]
     assert row["id"] == r.json()["entry"] and row["issues"] == [{"number": 68, "title": "이슈 68", "body_hash": body_hash("본문 68")}]
     assert row["models"] == {"worker": "sonnet"}
+
+
+def test_앱을_끄면서_멈춘_대기열에_맡기면_돌지_않고_알린다(world):
+    hold_path(world["home"], S).parent.mkdir(parents=True, exist_ok=True)
+    hold_path(world["home"], S).write_text('{"slug": "me/repo", "reason": "app_exit", "entries": [], "issues": []}', encoding="utf-8")
+    r = assign(world, [68])
+    assert r.json()["started"] is False and r.json()["held"] is True and world["spawn"].calls == []
 
 
 def test_바쁘면_대기열에_넣는다(world):
