@@ -15,6 +15,13 @@ enum HostState { checking, starting, ready, failed }
 const _hostService = 'agent-host';
 const _hostMain = 'agent_host/__main__.py';
 
+/// 앱이 띄운 호스트의 기록 파일. 기본 포트(8765)는 지금처럼 host.log, 다른 포트는 host-<포트>.log 로 나눈다.
+/// 두 앱(예: 확인용 빌드와 실제 앱)의 호스트가 같은 파일을 쥐면 나중에 켜진 쪽이 꺼졌다(11/13)
+String hostLogPath(String? localAppData, String baseUrl) {
+  final port = Uri.parse(baseUrl).port;
+  return '${localAppData ?? '.'}/AgentHost/${port == 8765 ? 'host.log' : 'host-$port.log'}';
+}
+
 /// 서버 호스트 터널이 쓰는 포트(HOST_URL 기본 예). 그 /health 도 우리 호스트라고 답하므로 넘어갈 때 고르지 않는다
 const tunnelPort = 8766;
 
@@ -64,7 +71,7 @@ class HostSupervisor extends ChangeNotifier {
 
   /// 실제 앱에서 쓰는 조합
   factory HostSupervisor.forDesktop(String baseUrl) {
-    final logPath = '${Platform.environment['LOCALAPPDATA'] ?? '.'}/AgentHost/host.log';
+    final logPath = hostLogPath(Platform.environment['LOCALAPPDATA'], baseUrl);
     return HostSupervisor(
       baseUrl,
       probe: () => _probeHttp(baseUrl),

@@ -131,6 +131,12 @@ void main() {
     expect(seen, containsAllInOrder([HostState.checking, HostState.starting, HostState.ready]));
   });
 
+  test('호스트 기록 파일은 기본 포트면 host.log, 다른 포트면 포트를 붙여 나눈다(두 앱이 같은 파일을 쥐지 않게, 11/13)', () {
+    expect(hostLogPath('C:/Users/u/AppData/Local', 'http://127.0.0.1:8765'), 'C:/Users/u/AppData/Local/AgentHost/host.log');
+    expect(hostLogPath('C:/Users/u/AppData/Local', 'http://127.0.0.1:8796'), 'C:/Users/u/AppData/Local/AgentHost/host-8796.log');
+    expect(hostLogPath(null, 'http://127.0.0.1:8766'), './AgentHost/host-8766.log');
+  });
+
   test('findHostDir는 환경 변수를 먼저 보고 상위 폴더를 찾는다', () {
     bool has(String path) => path.replaceAll('\\', '/') == 'C:/repo/host/agent_host/__main__.py' ||
         path.replaceAll('\\', '/') == 'D:/x/agent_host/__main__.py';
