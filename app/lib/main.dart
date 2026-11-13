@@ -1,9 +1,15 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import 'api/host_client.dart';
 import 'host/host_supervisor.dart';
+import 'platform/app_settings.dart';
+import 'platform/exit_flow.dart';
+import 'platform/window_channel.dart';
 import 'state/chat_controller.dart';
 import 'third_party_licenses.dart';
+import 'ui/exit_dialog.dart';
 import 'ui/selection.dart';
 import 'ui/home_page.dart';
 import 'ui/settings_page.dart';
@@ -17,14 +23,39 @@ Future<void> main() async {
   final same = HostClient.localUrl == HostClient.defaultUrl;
   final local = HostClient(baseUrl: localUrl);
   final team = same ? local : HostClient();
+  final settings = AppSettings(path: Platform.isWindows ? AppSettings.defaultPath(Platform.environment) : null)..load();
+  final navigator = GlobalKey<NavigatorState>();
+  if (Platform.isWindows) {
+    // 창을 닫으면 알림 영역에 남고, «종료» 면 자동화 작업을 멈춘 뒤 끝낸다(11/13)
+    final window = NativeWindow();
+    final flow = ExitFlow(
+      window: window,
+      settings: settings,
+      pauseAll: local.pauseAll,
+      runningCount: () async => ((await local.automationHome())['running'] as List?)?.length ?? 0,
+      confirm: (running) async {
+        final context = navigator.currentContext;
+        return context == null || await confirmExit(context, running);
+      },
+    );
+    window.listen(onClose: flow.onClose, onQuit: flow.onQuit);
+  }
   // 내 PC 호스트는 앱이 켠다. 이미 떠 있으면 그대로 쓴다
-  runApp(AgentDesktopApp(controller: ChatController(team, local: local, supervisor: HostSupervisor.forDesktop(localUrl))));
+  runApp(AgentDesktopApp(
+    controller: ChatController(team, local: local, supervisor: HostSupervisor.forDesktop(localUrl)),
+    settings: Platform.isWindows ? settings : null,
+    navigatorKey: navigator,
+  ));
 }
 
 class AgentDesktopApp extends StatelessWidget {
-  const AgentDesktopApp({super.key, required this.controller});
+  const AgentDesktopApp({super.key, required this.controller, this.settings, this.navigatorKey});
 
   final ChatController controller;
+
+  /// 이 PC 의 앱 설정. 윈도우에서만 있다
+  final AppSettings? settings;
+  final GlobalKey<NavigatorState>? navigatorKey;
 
   @override
   Widget build(BuildContext context) {
@@ -32,6 +63,7 @@ class AgentDesktopApp extends StatelessWidget {
       valueListenable: controller.theme,
       builder: (context, mode, _) => MaterialApp(
         title: 'AI Agency',
+        navigatorKey: navigatorKey,
         debugShowCheckedModeBanner: false,
         theme: buildTheme(Brightness.light),
         darkTheme: buildTheme(Brightness.dark),
@@ -45,6 +77,7 @@ class AgentDesktopApp extends StatelessWidget {
                 client: controller.local, // 직원 설정(파일 정리 폴더 등)은 내 PC 호스트
                 presetId: controller.currentPresetId,
                 ctrl: controller,
+                app: settings,
               ),
             ),
           ),

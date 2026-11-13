@@ -19,7 +19,7 @@ from typing import Literal
 
 from agent_host.jobs import launcher
 from agent_host.jobs.records import _process_started, replace_file
-from agent_host.jobs.repo_queue import all_queues, put_back, read_queue, runner_launch_path, runner_log_path, runner_path
+from agent_host.jobs.repo_queue import all_queues, hold_path, put_back, read_queue, runner_launch_path, runner_log_path, runner_path
 
 HOST_DIR = Path(__file__).resolve().parent.parent.parent
 Spawn = Callable[[Path, str, str], int]
@@ -62,8 +62,10 @@ def _write_launch(home: Path, slug: str, pid: int) -> None:
 
 
 def ensure_runner(home: Path, slug: str, repo: str, spawn: Spawn | None = None) -> bool:
-    """차례를 기다리는 항목이 있고 실행기가 죽어 있으면 띄운다. 띄웠으면 참."""
+    """차례를 기다리는 항목이 있고 실행기가 죽어 있으면 띄운다. 띄웠으면 참. 앱을 끄면서 멈춘 대기열(hold)은 띄우지 않는다."""
     with _guard:
+        if hold_path(home, slug).exists():
+            return False
         if not any(r["state"] == "waiting" for r in read_queue(home, slug)):
             return False
         if runner_alive(home, slug) != "dead":

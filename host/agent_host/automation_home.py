@@ -10,7 +10,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from agent_host import automation_view as view
+from agent_host import automation_hold, automation_view as view
 from agent_host.jobs import launcher, reading, repo_queue
 from agent_host.jobs.direction import Direction, list_directions
 
@@ -167,4 +167,4 @@ def home_view(home: Path, pr_state: Callable[[str], str | None] | None, now: flo
     runs = reading.list_runs(home, RECENT_RUNS)
     directions = _directions(home)
     return {"todo": _todo(home, runs, directions, pr_state, now or time.time()), "running": _running(home, runs, directions),
-            "queue": _queue(home, directions), "recent": _recent(home, runs)}
+            "queue": _queue(home, directions), "recent": _recent(home, runs), "held": automation_hold.held_view(home)}

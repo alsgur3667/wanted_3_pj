@@ -223,6 +223,15 @@ class HostClient {
 
   Future<Map<String, dynamic>> startDirection(Map<String, dynamic> body) => _post('/automation/directions', body);
 
+  /// 앱을 완전히 종료할 때 자동화 작업을 모두 멈춘다(11/13). 다음에 켜면 홈에서 이어서 하거나 처음부터 다시 한다
+  Future<Map<String, dynamic>> pauseAll() => _post('/automation/pause-all', {'reason': 'app_exit'});
+
+  /// 앱을 끄면서 멈춘 대기열을 다시 돌린다. [fresh] 면 끊긴 이슈를 처음부터 한다
+  Future<Map<String, dynamic>> releaseHeld(String slug, {required bool fresh}) => _post('/automation/queues/release', {'slug': slug, 'fresh': fresh});
+
+  /// 앱을 끄면서 멈춘 대기열에서 끊긴 항목만 뺀다
+  Future<Map<String, dynamic>> discardHeld(String slug) => _post('/automation/queues/discard', {'slug': slug});
+
   Future<List<Map<String, dynamic>>> directions({int limit = 20}) async =>
       (await _json(_http.get(_u('/automation/directions', {'limit': '$limit'}), headers: _headers).timeout(readTimeout)) as List)
           .cast<Map<String, dynamic>>();

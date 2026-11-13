@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../platform/hidden_process.dart';
+
 /// 앱을 열면 내 PC 호스트를 켠다. 터미널 · 터널을 따로 켤 필요가 없게 하려는 것이다.
 /// 이미 떠 있는 호스트는 그대로 쓰고 끄지 않는다. 앱이 띄운 호스트는 앱이 사라지면 스스로 끝난다(host/agent_host/parent_watch.py).
 enum HostProbe { ours, other, down }
@@ -68,13 +70,15 @@ class HostSupervisor extends ChangeNotifier {
       probe: () => _probeHttp(baseUrl),
       findHost: () => findHostDir(Platform.resolvedExecutable, Platform.environment),
       pythonExists: (python) => File(python).existsSync(),
-      start: (python, hostDir) => Process.start(
-        python,
-        const ['-m', 'agent_host'],
-        workingDirectory: hostDir,
-        environment: {'AGENT_HOST_PARENT_PID': '$pid', 'AGENT_HOST_LOG': logPath, 'AGENT_HOST_PORT': '${Uri.parse(baseUrl).port}'},
-        mode: ProcessStartMode.detached,
-      ),
+      start: (python, hostDir) async {
+        final extra = {'AGENT_HOST_PARENT_PID': '$pid', 'AGENT_HOST_LOG': logPath, 'AGENT_HOST_PORT': '${Uri.parse(baseUrl).port}'};
+        if (Platform.isWindows) {
+          // 분리 실행(detached)은 uv 실행 환경에서 콘솔 창을 띄운다. 숨긴 콘솔을 주고 띄운다(11/13, hidden_process.dart)
+          startHidden(python, const ['-m', 'agent_host'], workingDirectory: hostDir, environment: {...Platform.environment, ...extra});
+          return;
+        }
+        await Process.start(python, const ['-m', 'agent_host'], workingDirectory: hostDir, environment: extra, mode: ProcessStartMode.detached);
+      },
       readLog: () async {
         final file = File(logPath);
         if (!file.existsSync()) return '';

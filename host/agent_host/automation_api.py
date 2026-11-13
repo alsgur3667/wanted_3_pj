@@ -18,6 +18,7 @@ from agent_host import automation_actions as actions
 from agent_host import automation_assign as assign
 from agent_host import automation_clone as clone
 from agent_host import automation_repo_state as repo_state
+from agent_host import automation_hold as hold
 from agent_host import automation_home
 from agent_host import automation_directions as directions
 from agent_host import automation_view as view
@@ -81,7 +82,8 @@ def create_automation_router(home: Callable[[], Path], store, launch=None, alive
     """revive_on_start 는 실제 호스트 진입점만 켠다. 시험이 앱을 만들 때 실제 실행기를 띄우지 않게 한다(11/11 최종 검토)."""
     router = APIRouter(prefix="/automation")
     change = directions.attach(router, home, store, launch, alive, me, spawn_queue)
-    assign.attach_assign(router, home, store, issue_gh, spawn_queue)
+    unlabel = assign.attach_assign(router, home, store, issue_gh, spawn_queue)
+    hold.attach_hold(router, home, spawn_queue, unlabel)     # 앱을 완전히 종료할 때 멈추고, 다음에 이어서 하기(11/13)
     clone.attach_clone(router, store, clone_gh)     # GitHub 에서 가져오기(11/12)
     repo_state.attach_repo_state(router, home, store, trash)     # 목록에서 뺄 때 폴더도 지울지(11/12)
     if revive_on_start:

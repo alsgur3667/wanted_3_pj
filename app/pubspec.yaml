@@ -37,6 +37,7 @@ dependencies:
   http: 1.6.0
   flutter_markdown_plus: 1.0.12
   win32: 6.4.0
+  ffi: 2.2.0 # calloc · free (hidden_process.dart). win32 이 이미 쓰는 버전 그대로
 dev_dependencies:
   flutter_test:
     sdk: flutter

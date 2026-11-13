@@ -49,6 +49,11 @@ def runner_log_path(home: Path, slug: str) -> Path:
     return Path(home) / QUEUE_FOLDER / f"{_name(slug)}.log"
 
 
+def hold_path(home: Path, slug: str) -> Path:
+    """앱을 완전히 종료하며 멈춘 대기열의 표시(automation_hold). 있으면 실행기를 다시 띄우지 않는다."""
+    return Path(home) / QUEUE_FOLDER / f"{_name(slug)}.hold.json"
+
+
 def _load(path: Path) -> list[dict]:
     try:
         return json.loads(path.read_text(encoding="utf-8")).get("entries") or []
@@ -67,12 +72,14 @@ def all_queues(home: Path) -> dict[str, list[dict]]:
     if not folder.is_dir():
         return found
     for path in sorted(folder.glob("*.json")):
+        if path.name.endswith(".hold.json"):     # 멈춤 표시(automation_hold)는 대기열이 아니다(11/13 최종 검토 1)
+            continue
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         if isinstance(data, dict) and data.get("slug") and "entries" in data:     # 실행기 기록(*.runner.json)은 대기열이 아니다
-            found[data["slug"]] = data["entries"] or []
+            found[data["slug"]] = [r for r in data["entries"] or [] if isinstance(r, dict)]
     return found
 
 

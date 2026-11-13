@@ -190,8 +190,26 @@ void main() {
     await check(tester, 68);
     expect(find.text('1개 대기열에 넣기'), findsOneWidget);
     expect(
-        find.text('이 저장소는 지금 다른 작업이 도는 중이에요(이슈 2개, 37분째). 대기열에 넣으면 앞 작업이 끝나는 대로 시작해요. 앱을 꺼 둬도 이어서 돌아요.'),
+        find.text('이 저장소는 지금 다른 작업이 도는 중이에요(이슈 2개, 37분째). 대기열에 넣으면 앞 작업이 끝나는 대로 시작해요. 창을 닫아도 알림 영역에서 계속 돌아요.'),
         findsOneWidget);
+  });
+
+  testWidgets('앱을 끄면서 멈춘 저장소면 맡겨도 돌지 않는다고 알린다', (tester) async {
+    await openView(tester, home: {
+      'todo': [],
+      'running': [],
+      'queue': [
+        {'repo': 'me/repo', 'entry': 'e1', 'kind': 'bundle', 'state': 'waiting', 'issues': [60], 'title': '', 'ahead': 0},
+      ],
+      'recent': [],
+      'held': [
+        {'repo': 'me/repo', 'reason': 'app_exit', 'at': 1000.0, 'issues': [], 'interrupted': 1, 'waiting': 1},
+      ],
+    });
+    await check(tester, 68);
+    expect(find.byKey(const Key('assign-held')), findsOneWidget);
+    expect(find.textContaining('앱을 끄면서 멈춰 있어요'), findsOneWidget);
+    expect(find.textContaining('다른 작업이 도는 중이에요'), findsNothing);
   });
 
   testWidgets('새 이슈를 만들면 체크된 채로 목록에 들어온다', (tester) async {

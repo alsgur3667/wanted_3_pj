@@ -88,6 +88,12 @@ class _AssignViewState extends State<AssignView> {
 
   bool _locked(Map<String, dynamic> i) => _tags(i).any((t) => t == 'queued' || t == 'running');
 
+  /// 앱을 끄면서 멈춘 저장소면 맡겨도 돌지 않는다(11/13)
+  bool get _held {
+    final slug = _slug;
+    return slug != null && ((widget.ctrl.home?['held'] as List?) ?? const []).any((h) => h is Map && h['repo'] == slug);
+  }
+
   /// 그 저장소에 도는 묶음이 있으면(또는 차례를 기다리는 묶음이 있으면) 대기열 뒤에 선다
   ({int issues, int minutes})? get _ahead {
     final home = widget.ctrl.home;
@@ -241,11 +247,20 @@ class _AssignViewState extends State<AssignView> {
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
           decoration: glass(context, radius: 12, shadow: false),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-            if (ahead != null)
+            if (_held)
+              Padding(
+                key: const Key('assign-held'),
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  '이 저장소 대기열은 앱을 끄면서 멈춰 있어요. 맡기면 대기열에 들어가고, 홈의 «앱을 끄면서 멈춘 작업» 에서 «이어서 하기» 를 누르면 돌아요.',
+                  style: TextStyle(fontSize: 13, color: c.text, height: 1.5),
+                ),
+              )
+            else if (ahead != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
-                  '이 저장소는 지금 다른 작업이 도는 중이에요(이슈 ${ahead.issues}개, ${ahead.minutes}분째). 대기열에 넣으면 앞 작업이 끝나는 대로 시작해요. 앱을 꺼 둬도 이어서 돌아요.',
+                  '이 저장소는 지금 다른 작업이 도는 중이에요(이슈 ${ahead.issues}개, ${ahead.minutes}분째). 대기열에 넣으면 앞 작업이 끝나는 대로 시작해요. 창을 닫아도 알림 영역에서 계속 돌아요.',
                   style: TextStyle(fontSize: 13, color: c.text, height: 1.5),
                 ),
               ),
