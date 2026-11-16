@@ -208,3 +208,13 @@ def test_zip_을_풀지_않고_시작하면_먼저_풀라고_알린다(tmp_path)
     (lone / "start.bat").write_bytes(bat.read_bytes())
     got = subprocess.run(["cmd", "/c", str(lone / "start.bat")], capture_output=True, text=True, errors="replace", input="\n", timeout=60)
     assert "Extract" in got.stdout
+
+
+def test_zip_안의_시작_bat_은_줄_끝이_CRLF_다(repo, tmp_path):
+    """저장소는 줄 끝을 LF 로 저장한다. cmd 는 CRLF 가 안전하므로 넣을 때 바꾼다"""
+    root, release, dlls = repo
+    (root / "packaging/share/start.bat").write_bytes(b"@echo off\nrem a\necho b\n")
+    out = tmp_path / "dist" / f"{FOLDER}.zip"
+    share.write_zip(share.collect(root, release, dlls, FOLDER, tracked(root)), out, FOLDER)
+    with zipfile.ZipFile(out) as z:
+        assert z.read(f"{FOLDER}/시작.bat") == b"@echo off\r\nrem a\r\necho b\r\n"

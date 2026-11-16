@@ -91,7 +91,10 @@ def write_zip(entries: list[tuple[Path, str]], out: Path, folder: str) -> None:
     try:
         with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as z:
             for src, arc in entries:
-                z.write(src, arc)
+                if arc.endswith(".bat"):     # 저장소는 LF 로 저장한다. cmd 는 CRLF 가 안전하다
+                    z.writestr(arc, Path(src).read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+                else:
+                    z.write(src, arc)
     except BaseException:     # 쓰다 실패하면 반쯤 만든 zip 을 남기지 않는다
         out.unlink(missing_ok=True)
         raise
