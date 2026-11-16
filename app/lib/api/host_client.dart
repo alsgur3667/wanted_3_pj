@@ -225,6 +225,15 @@ class HostClient {
 
   Future<Map<String, dynamic>> startDirection(Map<String, dynamic> body) => _post('/automation/directions', body);
 
+  /// 앱 «의견 보내기»(11/16): zip 에 담길 파일 이름 → 내용. 저장하지 않는다
+  Future<Map<String, dynamic>> feedbackPreview(String text, String appVersion, {required bool includeLog}) async =>
+      ((await _post('/feedback/preview', {'text': text, 'app_version': appVersion, 'include_log': includeLog}))['files'] as Map)
+          .cast<String, dynamic>();
+
+  /// 고른 폴더 [dest] 에 zip 을 저장하고 그 경로를 돌려준다
+  Future<String> feedbackBundle(String text, String appVersion, {required bool includeLog, required String dest}) async =>
+      (await _post('/feedback/bundle', {'text': text, 'app_version': appVersion, 'include_log': includeLog, 'dest': dest}))['path'] as String;
+
   /// 앱을 완전히 종료할 때 자동화 작업을 모두 멈춘다(11/13). 다음에 켜면 홈에서 이어서 하거나 처음부터 다시 한다
   Future<Map<String, dynamic>> pauseAll() => _post('/automation/pause-all', {'reason': 'app_exit'});
 
