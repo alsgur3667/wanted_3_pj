@@ -40,6 +40,24 @@ function Find-Python {
     return $null
 }
 
+# 설치 기록은 UTF-8 한 가지로 쓴다. PS 5.1 의 Tee-Object 는 UTF-16 으로 써서 앞줄과 섞였다(최종 검토 2)
+function Write-Log([string]$Line) {
+    Add-Content -LiteralPath $log -Value $Line -Encoding UTF8
+}
+
+# 명령을 돌리며 출력 줄을 화면과 설치 기록에 함께 남기고, 그 명령의 끝 코드를 돌려준다.
+# 도구가 진행 글을 stderr 로 내보내도 멈추지 않게 이 안에서만 Continue 로 둔다
+function Invoke-Logged([string]$Command, [string[]]$Arguments) {
+    $ErrorActionPreference = 'Continue'
+    $global:LASTEXITCODE = 0
+    & $Command @Arguments 2>&1 | ForEach-Object {
+        $text = "$_"
+        Write-Host $text
+        Write-Log $text
+    }
+    return [int]$LASTEXITCODE
+}
+
 function Stop-With([int]$Code, [string[]]$Lines) {
     foreach ($line in $Lines) { Write-Output $line }
     exit $Code
@@ -59,23 +77,26 @@ if ($installed) {
     }
     if ($DryRun) { Write-Output ("python: " + (@($python.Kind) + $python.Arguments -join ' ')); exit 0 }
 
-    Write-Output '처음 실행이라 필요한 것을 설치합니다. 약 1GB 이고 몇 분 걸려요. 이 창을 닫지 마세요.'
+    Write-Output '처음 실행이라 필요한 것을 설치합니다. 약 1GB 이고 몇 분 걸려요. 글이 한동안 멈춰 있어도 창을 닫지 마세요.'
     Write-Output "설치 기록: $log"
-    $ErrorActionPreference = 'Continue'     # 설치 도구가 진행 글을 stderr 로 내보내도 멈추지 않게
-    "== $(Get-Date -Format s) 설치 시작" | Out-File -FilePath $log -Append -Encoding utf8
-    if ($python.Kind -eq 'uv') {
-        if (-not (Test-Path -LiteralPath $venvPython)) { & uv venv $venv --python 3.11 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $log -Append }
-        if ($LASTEXITCODE -eq 0) { & uv pip install --python $venvPython -r $requirements 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $log -Append }
-    } else {
-        $venvArgs = @($python.Arguments) + @('-m', 'venv', $venv)
-        if (-not (Test-Path -LiteralPath $venvPython)) { & $python.Command @venvArgs 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $log -Append }
-        if ($LASTEXITCODE -eq 0) { & $venvPython -m pip install -r $requirements 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $log -Append }
+    Write-Log "== $(Get-Date -Format s) 설치 시작 ($($python.Kind))"
+    # 앞 설치가 중간에 끊겼다(실행 환경은 있는데 설치 표시가 없다). 반쯤 만든 실행 환경을 지우고 처음부터 만든다(최종 검토 1)
+    if (Test-Path -LiteralPath $venv) {
+        Write-Log '앞 설치가 끝나지 않아 실행 환경을 지우고 다시 만듭니다'
+        Remove-Item -LiteralPath $venv -Recurse -Force
     }
-    $code = $LASTEXITCODE
-    $ErrorActionPreference = 'Stop'
+    if ($python.Kind -eq 'uv') {
+        $code = Invoke-Logged 'uv' @('venv', $venv, '--python', '3.11')
+        if ($code -eq 0) { $code = Invoke-Logged 'uv' @('pip', 'install', '--python', $venvPython, '-r', $requirements) }
+    } else {
+        $code = Invoke-Logged $python.Command (@($python.Arguments) + @('-m', 'venv', $venv))
+        if ($code -eq 0) { $code = Invoke-Logged $venvPython @('-m', 'pip', 'install', '-r', $requirements) }
+    }
     if ($code -ne 0) {
+        Write-Log "== 설치 실패(끝 코드 $code)"
         Stop-With 3 @('', '설치하지 못했어요. 배포본 폴더의 «설치기록.txt» 를 보내 주시면 원인을 찾겠습니다.')
     }
+    Write-Log '== 설치 끝'
     New-Item -ItemType File -Path $mark -Force | Out-Null
     $example = Join-Path $hostDir '.env.example'
     $envFile = Join-Path $hostDir '.env'

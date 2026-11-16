@@ -62,14 +62,36 @@ def diagnostics(app_version: str, cli: Callable[[], dict], run: Run | None = Non
     except Exception as e:  # noqa: BLE001 — 진단은 어떤 경우에도 끝나야 한다
         claude = {"error": str(e)[:200]}
     gh = _tool(["gh", "auth", "status"], run)
-    return {"app_version": app_version, "windows": platform.platform(), "python": platform.python_version(), "claude_cli": claude,
+    return {"app_version": app_version, "windows": _windows(), "python": platform.python_version(), "claude_cli": claude,
             "git": _tool(["git", "--version"], run), "gh": gh if gh == "없음" else ("로그인됨" if not gh.startswith("있음 · 오류") else gh),
             "host": os.environ.get("AGENT_HOST_PORT") or "8765", "at": datetime.now().isoformat(timespec="seconds")}
 
 
+TAIL_BYTES = 256 * 1024     # 300줄을 넉넉히 덮는 크기. 오래 켜 둔 호스트의 큰 기록을 통째로 읽지 않는다
+
+
+def _read_tail(path: Path) -> list[str]:
+    with Path(path).open("rb") as f:
+        f.seek(0, 2)
+        size = f.tell()
+        f.seek(max(0, size - TAIL_BYTES))
+        lines = f.read().decode("utf-8", errors="replace").splitlines()
+    return lines[1:] if size > TAIL_BYTES else lines     # 잘린 첫 줄은 버린다
+
+
+def _windows() -> str:
+    """platform.platform() 은 Python 3.11 에서 Windows 11 도 Windows-10 으로 적는다. 빌드 번호 22000 부터 11 이다."""
+    version = platform.version()
+    try:
+        build = int(version.split(".")[-1])
+    except ValueError:
+        return platform.platform()
+    return f"Windows {'11' if build >= 22000 else platform.release()} ({version})" if platform.system() == "Windows" else platform.platform()
+
+
 def _log_tail(path: Path | None, home: Path | None) -> str:
     try:
-        lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines() if path else None
+        lines = _read_tail(Path(path)) if path else None
     except OSError:
         lines = None
     if lines is None:

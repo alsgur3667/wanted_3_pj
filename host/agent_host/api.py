@@ -485,7 +485,8 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
         cli = cli_model()
         return {"available": cli is not None, "alias": cli.alias if cli is not None else None, "options": list(CLI_ALIASES)}
 
-    feedback.attach(app, cli=cli_model_view)     # 앱 «의견 보내기»(11/16 공유용 배포본)
+    if not require_token:     # 앱 «의견 보내기»(11/16 공유용 배포본)는 내 PC 호스트에만. 서버 호스트에서 진단을 읽거나 서버 폴더에 쓰지 않게
+        feedback.attach(app, cli=cli_model_view)
 
     @app.get("/model/cli")
     async def get_cli_model():

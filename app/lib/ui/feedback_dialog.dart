@@ -62,6 +62,7 @@ class _FeedbackDialogState extends State<FeedbackDialog> {
   }
 
   Future<void> _save() => _run(() async {
+        setState(() => _saved = null);
         final path = await widget.client.feedbackBundle(_text.text, appVersion, includeLog: _includeLog, dest: _folder!);
         if (mounted) setState(() => _saved = path);
       });
@@ -84,7 +85,7 @@ class _FeedbackDialogState extends State<FeedbackDialog> {
               controller: _text,
               minLines: 4,
               maxLines: 10,
-              onChanged: (_) => setState(() {}),
+              onChanged: (_) => setState(() => _preview = null), // 글을 고치면 예전 미리 보기를 지운다
               decoration: const InputDecoration(hintText: '예: 파일 정리에서 «옮기기» 를 눌렀는데 아무 일도 없었어요', border: OutlineInputBorder()),
             ),
             const SizedBox(height: 8),

@@ -92,3 +92,17 @@ def test_API_저장은_고른_폴더에_zip_을_만들고_없는_폴더는_거�
     assert Path(got["path"]).parent == out and Path(got["path"]).exists()
     bad = c.post("/feedback/bundle", json={"text": "의견", "app_version": "1.0.0", "include_log": True, "dest": str(tmp_path / "없음")}, headers=H)
     assert bad.status_code == 422
+
+
+def test_서버_호스트에는_의견_경로를_열지_않는다(tmp_path, monkeypatch):
+    """토큰이 필요한 서버 호스트에서 진단을 읽거나 서버 폴더에 zip 을 쓰지 못하게 한다(최종 검토 6)"""
+    app = create_app(HOST, FakeLLM([]), tmp_path / "t.db", require_token=True)
+    assert not [r for r in app.routes if getattr(r, "path", "").startswith("/feedback")]
+
+
+def test_큰_기록도_끝부분만_읽는다(tmp_path):
+    log = tmp_path / "host.log"
+    log.write_text("".join(f"줄 {i}\n" for i in range(200_000)), encoding="utf-8")
+    files = feedback.bundle_files("의견", "1.0.0", True, log, home=HOME, cli=dict, run=no_tools)
+    lines = files["호스트기록.txt"].splitlines()
+    assert len(lines) == feedback.LOG_LINES and lines[-1] == "줄 199999"

@@ -69,7 +69,6 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 }
 
-/// 처리 기록 보기(시연용): 켜면 이 호스트를 쓰는 모두에게 답마다 처리 기록이 보인다
 /// 설정 맨 위 «의견 보내기»(11/16 공유용 배포본)
 class _FeedbackEntry extends StatelessWidget {
   const _FeedbackEntry({required this.client});
@@ -105,6 +104,7 @@ class _CloseSwitch extends StatelessWidget {
       );
 }
 
+/// 처리 기록 보기(시연용): 켜면 이 호스트를 쓰는 모두에게 답마다 처리 기록이 보인다
 class _TurnLogSwitch extends StatelessWidget {
   const _TurnLogSwitch({required this.ctrl});
 
