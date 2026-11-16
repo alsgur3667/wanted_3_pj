@@ -1,0 +1,104 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>공유용 배포본 만들기</title><style>/* docs/flow 세 페이지가 함께 쓰는 글꼴 · 색 · 기본 글자 규칙(docs/flow/DESIGN.md 2절).
+   각 페이지의 생성 도구가 이 파일을 읽어 페이지 <style> 맨 앞에 넣는다. 페이지는 지금처럼 파일 하나로 열린다.
+   값을 바꿀 때는 이 파일만 고치고 세 페이지를 다시 만든다. */
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+:root{
+  --ink:#1a1f2e;--sub:#5f677a;--line:#e3e6ee;--bg:#f6f7fa;--paper:#fff;--soft:#f1f3f7;
+  --acc:#2563eb;--acc-soft:#e8f0ff;
+  --human:#fff3e0;--human-line:#f08c00;--code:#e8f0ff;--code-line:#2563eb;--ai:#f3ecff;--ai-line:#6d28d9;
+  --ev-exp:#e8f0ff;--ev-exp-ink:#1d4ed8;--ev-now:#f3ecff;--ev-now-ink:#6d28d9;--ev-rev:#f1f3f7;--ev-rev-ink:#5f677a;
+  --note:#fff6e5;--note-line:#f0b429;--r:14px;--head:56px;
+  --font:"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --mono:Consolas,"D2Coding",monospace;
+  color-scheme:light;
+}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15.5px;line-height:1.65}
+button,input,select,textarea{font-family:inherit}
+a{color:var(--acc)}
+a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+code,pre,kbd{font-family:var(--mono)}
+/* 오른쪽 위 «디자인» 드롭다운(세 페이지 공통) */
+.pick{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);flex-shrink:0}
+.pick select{font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 30px 6px 12px;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%235f677a' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 10px center;appearance:none;cursor:pointer}
+@media (max-width:900px){.pick>span{display:none}}
+/* 디자인 고르기(오른쪽 위 «디자인» 드롭다운) — body[data-design] 값마다 강조색을 바꾼다. 위쪽 탭(정보 화면 메뉴)과는 별개다 */
+body[data-design=matrix]{--acc:#2563eb;--acc-soft:#e8f0ff}
+body[data-design=docs]{--acc:#635bff;--acc-soft:#efeeff}
+body[data-design=flow]{--acc:#5b4bdb;--acc-soft:#ecebff}
+body[data-design=editorial]{--acc:#0a7d5a;--acc-soft:#e6f4ee;--bg:#fff}
+
+*{box-sizing:border-box}
+.top{position:sticky;top:0;z-index:2;background:var(--paper);border-bottom:1px solid var(--line);padding:14px 24px}
+.top h1{margin:0;font-size:22px;line-height:1.3}
+.wrap{display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;max-width:1240px;margin:0 auto;padding:24px}
+nav{position:sticky;top:76px;align-self:start;max-height:calc(100vh - 96px);overflow:auto;font-size:14px}
+nav a{display:block;padding:5px 10px;color:var(--sub);text-decoration:none;border-left:3px solid transparent}
+nav a.l3{padding-left:22px;font-size:13px}
+nav a.on{color:var(--acc);border-left-color:var(--acc);background:var(--acc-soft);font-weight:600}
+main{min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:8px 30px 30px}
+h2{font-size:21px;margin:30px 0 10px;padding-top:6px;scroll-margin-top:80px}
+h3{font-size:16px;margin:22px 0 8px;scroll-margin-top:80px}
+p,li{max-width:76ch}
+.tw{overflow-x:auto;margin:10px 0;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{padding:8px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+th{background:var(--soft);font-weight:600;white-space:nowrap}
+code{background:var(--soft);padding:1px 5px;border-radius:5px;font-size:13.5px;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:12px 14px;border-radius:10px;overflow-x:auto;line-height:1.5}
+pre code{background:none;padding:0;overflow-wrap:normal}
+@media (max-width:860px){.wrap{display:block;padding:12px 16px}nav{display:none}main{padding:4px 16px 20px}.top{padding:12px 16px}}
+</style></head><body>
+<header class="top"><h1>공유용 배포본 만들기</h1></header>
+<div class="wrap"><nav aria-label="목차"><a href="#s-받는-사람이-하는-일" class="l2">받는 사람이 하는 일</a><a href="#s-만드는-사람이-하는-일" class="l2">만드는 사람이 하는 일</a><a href="#s-받은-의견-zip" class="l2">받은 의견 zip</a><a href="#s-넣지-않은-것" class="l2">넣지 않은 것</a><a href="#s-보내기-전에-정할-것" class="l2">보내기 전에 정할 것</a></nav><main><p>개발을 조금 아는 지인에게 앱을 써 보게 하고 사용성 의견을 받을 때 쓴다. 받는 사람은 Flutter 없이 zip 을 풀고 <code>시작.bat</code> 하나로 쓴다.</p>
+<p>설계: <a href="superpowers/specs/2026-11-16-share-build-design.md">2026-11-16-share-build-design.md</a></p>
+<h2 id="s-받는-사람이-하는-일">받는 사람이 하는 일</h2>
+<p>배포본 안의 <code>안내.txt</code> 에 같은 내용이 있다.</p>
+<ol>
+<li><code>uv</code>(권장) 또는 Python 3.11 · 3.12, Claude Code 를 설치하고 Claude Code 에 로그인한다. 자동화 작업을 써 볼 사람만 Git 과 <code>gh</code> 를 설치하고 로그인한다.</li>
+<li>zip 을 풀고 <code>시작.bat</code> 을 연다. 처음에는 호스트 패키지를 설치한다(약 1GB, 몇 분, 기록은 <code>설치기록.txt</code>).</li>
+<li>앱 로그인 화면에서 «로컬로 사용하기» 를 누른다.</li>
+<li>의견은 설정 맨 위 «의견 보내기» 로 zip 을 저장해 보낸다. 앱이 «호스트가 제때 켜지지 않았어요» 에서 멈추면 그 화면의 «기록 폴더 열기» 로 <code>host.log</code> 를, 설치에서 멈추면 <code>설치기록.txt</code> 를 보낸다.</li>
+</ol>
+<h2 id="s-만드는-사람이-하는-일">만드는 사람이 하는 일</h2>
+<ol>
+<li>보낼 코드를 커밋한다. 스크립트는 커밋하지 않은 변경이 있으면 멈춘다.</li>
+<li>(선택) <code>app/pubspec.yaml</code> 의 <code>version</code> 을 올린다. 앱 «의견 보내기» 진단과 zip 이름에 이 버전이 들어간다.</li>
+<li>저장소 맨 위에서 실행한다.</li>
+</ol>
+<p><code>host\.venv\Scripts\python.exe scripts\make_share_zip.py</code></p>
+<p>가상 드라이브로 앱을 빌드하고(저장소 경로의 한글 문제를 피한다), 앱 · 호스트 · Visual C++ 런타임 DLL 을 모아 <code>dist\AIAgency-&lt;버전&gt;-&lt;날짜&gt;.zip</code> 을 만든다. <code>.env</code> · <code>.venv</code> · <code>tests</code> · <code>.pyc</code> 가 들어가거나 시작 파일이 빠지면 zip 을 지우고 멈춘다.
+4. 보내기 전에 직접 풀어 본다: 한글 · 빈칸이 든 폴더에 풀고 <code>시작.bat</code> → 설치 → 앱 → «로컬로 사용하기» → «의견 보내기» 저장까지. 쓰던 앱은 먼저 알림 영역 «종료» 로 끈다(두 앱이 같은 포트를 쓰면 배포본 앱이 쓰던 호스트에 붙는다).
+5. zip 을 카톡 · 드라이브 등으로 보낸다.</p>
+<h2 id="s-받은-의견-zip">받은 의견 zip</h2>
+<table>
+<thead>
+<tr>
+<th>파일</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>의견.txt</code></td>
+<td>받는 사람이 쓴 글</td>
+</tr>
+<tr>
+<td><code>진단.json</code></td>
+<td>앱 · Windows · Python 버전, Claude CLI 상태, git · <code>gh</code> 로그인 여부, 호스트 포트</td>
+</tr>
+<tr>
+<td><code>호스트기록.txt</code></td>
+<td>호스트 기록 마지막 300줄. 사용자 폴더는 <code>~</code>, 토큰 모양 값은 가림, 접속 줄의 쿼리 문자열은 지움(보내는 사람이 뺄 수 있다)</td>
+</tr>
+</tbody>
+</table>
+<p>가림은 최선이지 보장이 아니다. 받은 기록을 저장소 · 이슈에 그대로 붙이지 않는다.</p>
+<h2 id="s-넣지-않은-것">넣지 않은 것</h2>
+<p>Python 동봉, 자동 업데이트, 설치 프로그램, 코드 서명, 팀 서버 기능, Windows 밖의 운영체제.</p>
+<h2 id="s-보내기-전에-정할-것">보내기 전에 정할 것</h2>
+<ul>
+<li>저장소 주인(<code>alsgur3667</code>)에게 팀 밖으로 빌드를 나눠 준다고 알린다.</li>
+</ul></main></div></body></html>

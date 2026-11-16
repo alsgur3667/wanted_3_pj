@@ -113,7 +113,7 @@ class _FeedbackDialogState extends State<FeedbackDialog> {
                 child: SingleChildScrollView(
                   child: SelectableText(
                     [for (final e in _preview!.entries) '── ${e.key} ──\n${e.value}'].join('\n\n'),
-                    style: TextStyle(fontSize: 12, color: c.text, fontFamily: 'Consolas', height: 1.4),
+                    style: TextStyle(fontSize: 12, color: c.text, fontFamily: 'Consolas', fontFamilyFallback: const ['Malgun Gothic'], height: 1.4),
                   ),
                 ),
               ),
