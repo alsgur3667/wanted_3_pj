@@ -1,4 +1,5 @@
 import 'package:agent_desktop/host/host_supervisor.dart';
+import 'package:agent_desktop/platform/folder_opener.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -285,6 +286,40 @@ void main() {
     await tester.tap(find.text('자세히'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Traceback: 원인'), findsOneWidget);
+  });
+
+  testWidgets('호스트를 못 켜면 «기록 폴더 열기» 로 기록 폴더를 연다(11/16 공유용 배포본)', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final opened = <String>[];
+    final before = openFolder;
+    openFolder = (path) async => opened.add(path);
+    addTearDown(() => openFolder = before);
+    final host = FakeHost()..healthy = false;
+    final ctrl = ChatController(
+      HostClient(client: host.client),
+      pollEvery: null,
+      supervisor: HostSupervisor(
+        'http://127.0.0.1:8765',
+        probe: () async => HostProbe.down,
+        findHost: () => 'C:/h',
+        pythonExists: (_) => true,
+        start: (_, __) async {},
+        readLog: () async => 'Traceback: 원인',
+        delay: () async {},
+        attempts: 1,
+      ),
+    );
+    await tester.pumpWidget(MaterialApp(
+      theme: buildTheme(Brightness.light),
+      home: HomePage(controller: ctrl, openSettings: (_) async {}),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('host-log-folder')));
+    await tester.pumpAndSettle();
+    expect(opened, hasLength(1));
+    expect(opened.single.replaceAll(r'\', '/'), endsWith('/AgentHost'));
   });
 
   testWidgets('모델을 바꿀 수 없는 호스트면 드롭다운이 없다', (tester) async {

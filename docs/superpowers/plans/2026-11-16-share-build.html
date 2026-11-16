@@ -1,0 +1,108 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>공유용 배포본 계획</title><style>/* docs/flow 세 페이지가 함께 쓰는 글꼴 · 색 · 기본 글자 규칙(docs/flow/DESIGN.md 2절).
+   각 페이지의 생성 도구가 이 파일을 읽어 페이지 <style> 맨 앞에 넣는다. 페이지는 지금처럼 파일 하나로 열린다.
+   값을 바꿀 때는 이 파일만 고치고 세 페이지를 다시 만든다. */
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+:root{
+  --ink:#1a1f2e;--sub:#5f677a;--line:#e3e6ee;--bg:#f6f7fa;--paper:#fff;--soft:#f1f3f7;
+  --acc:#2563eb;--acc-soft:#e8f0ff;
+  --human:#fff3e0;--human-line:#f08c00;--code:#e8f0ff;--code-line:#2563eb;--ai:#f3ecff;--ai-line:#6d28d9;
+  --ev-exp:#e8f0ff;--ev-exp-ink:#1d4ed8;--ev-now:#f3ecff;--ev-now-ink:#6d28d9;--ev-rev:#f1f3f7;--ev-rev-ink:#5f677a;
+  --note:#fff6e5;--note-line:#f0b429;--r:14px;--head:56px;
+  --font:"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --mono:Consolas,"D2Coding",monospace;
+  color-scheme:light;
+}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15.5px;line-height:1.65}
+button,input,select,textarea{font-family:inherit}
+a{color:var(--acc)}
+a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+code,pre,kbd{font-family:var(--mono)}
+/* 오른쪽 위 «디자인» 드롭다운(세 페이지 공통) */
+.pick{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);flex-shrink:0}
+.pick select{font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 30px 6px 12px;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%235f677a' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 10px center;appearance:none;cursor:pointer}
+@media (max-width:900px){.pick>span{display:none}}
+/* 디자인 고르기(오른쪽 위 «디자인» 드롭다운) — body[data-design] 값마다 강조색을 바꾼다. 위쪽 탭(정보 화면 메뉴)과는 별개다 */
+body[data-design=matrix]{--acc:#2563eb;--acc-soft:#e8f0ff}
+body[data-design=docs]{--acc:#635bff;--acc-soft:#efeeff}
+body[data-design=flow]{--acc:#5b4bdb;--acc-soft:#ecebff}
+body[data-design=editorial]{--acc:#0a7d5a;--acc-soft:#e6f4ee;--bg:#fff}
+
+*{box-sizing:border-box}
+.top{position:sticky;top:0;z-index:2;background:var(--paper);border-bottom:1px solid var(--line);padding:14px 24px}
+.top h1{margin:0;font-size:22px;line-height:1.3}
+.wrap{display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;max-width:1240px;margin:0 auto;padding:24px}
+nav{position:sticky;top:76px;align-self:start;max-height:calc(100vh - 96px);overflow:auto;font-size:14px}
+nav a{display:block;padding:5px 10px;color:var(--sub);text-decoration:none;border-left:3px solid transparent}
+nav a.l3{padding-left:22px;font-size:13px}
+nav a.on{color:var(--acc);border-left-color:var(--acc);background:var(--acc-soft);font-weight:600}
+main{min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:8px 30px 30px}
+h2{font-size:21px;margin:30px 0 10px;padding-top:6px;scroll-margin-top:80px}
+h3{font-size:16px;margin:22px 0 8px;scroll-margin-top:80px}
+p,li{max-width:76ch}
+.tw{overflow-x:auto;margin:10px 0;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{padding:8px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+th{background:var(--soft);font-weight:600;white-space:nowrap}
+code{background:var(--soft);padding:1px 5px;border-radius:5px;font-size:13.5px;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:12px 14px;border-radius:10px;overflow-x:auto;line-height:1.5}
+pre code{background:none;padding:0;overflow-wrap:normal}
+@media (max-width:860px){.wrap{display:block;padding:12px 16px}nav{display:none}main{padding:4px 16px 20px}.top{padding:12px 16px}}
+</style></head><body>
+<header class="top"><h1>공유용 배포본 계획</h1></header>
+<div class="wrap"><nav aria-label="목차"><a href="#s-지킬-것" class="l2">지킬 것</a><a href="#s-작업" class="l2">작업</a><a href="#s-놓치기-쉬운-것" class="l2">놓치기 쉬운 것</a></nav><main><p><strong>목표:</strong> 지인이 Flutter 없이 zip 을 풀고 <code>시작.bat</code> 하나로 앱을 쓰고, 앱 안에서 의견 · 진단 정보를 zip 으로 저장해 보내게 한다.</p>
+<p><strong>설계:</strong> <a href="../specs/2026-11-16-share-build-design.md">2026-11-16-share-build-design.md</a> (11/16 사용자 승인)</p>
+<h2 id="s-지킬-것">지킬 것</h2>
+<ul>
+<li>배포본에 <code>.env</code> · <code>.venv</code> · <code>tests</code> · 토큰을 넣지 않는다. 만들 때 zip 목록을 검사하고, 어긋나면 zip 을 지운다.</li>
+<li><code>시작.bat</code> 은 ASCII 글자만 쓴다(cmd 가 한국어 코드 페이지로 읽어 한글이 깨진 적이 있다, 11/13). 한글 안내는 PowerShell 스크립트(<code>launch.ps1</code>, UTF-8 BOM)가 보인다.</li>
+<li>저장 위치 · 폴더는 사용자가 고른다. 이 PC 경로를 기본값으로 두지 않는다.</li>
+<li>의견 zip 의 기록은 «최선의 가림 + 저장 전 전체 미리 보기». 사용자 폴더 → <code>~</code>, <code>default_masker</code>, 접속 줄의 쿼리 문자열 지우기.</li>
+</ul>
+<h2 id="s-작업">작업</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>내용</th>
+<th>파일</th>
+<th>시험</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>호스트: 의견 묶기. <code>feedback.mask_log(lines, home) -&gt; list[str]</code>, <code>feedback.diagnostics(app_version) -&gt; dict</code>(Windows · Python · Claude CLI · git · gh), <code>feedback.bundle_files(text, app_version, include_log, log_path) -&gt; dict[str, str]</code>, <code>POST /feedback/preview</code> · <code>POST /feedback/bundle {text, app_version, include_log, dest}</code> → <code>{path}</code></td>
+<td><code>host/agent_host/feedback.py</code>(새) · <code>api.py</code></td>
+<td><code>host/tests/test_feedback.py</code>: 담는 파일 셋 · 사용자 폴더 · 토큰 · 쿼리 가림 · 기록 빼기 · 300줄 · 없는 폴더 422 · zip 이름</td>
+</tr>
+<tr>
+<td>2</td>
+<td>앱: 의견 창(<code>FeedbackDialog</code>: 글 · 미리 보기 · 기록 빼기 · 폴더 고르기 · 저장 · 폴더 열기), 설정 맨 위 «의견 보내기», 호스트가 안 켜진 화면의 «기록 폴더 열기»</td>
+<td><code>lib/ui/feedback_dialog.dart</code>(새) · <code>settings_page.dart</code> · <code>account_page.dart</code> · <code>api/host_client.dart</code> · <code>platform/folder_opener.dart</code>(새)</td>
+<td><code>feedback_dialog_test.dart</code> · <code>account_page</code> 시험</td>
+</tr>
+<tr>
+<td>3</td>
+<td>배포본: <code>packaging/share/start.bat</code>(zip 에서 <code>시작.bat</code>) · <code>launch.ps1</code>(Python 고르기 → 설치 · <code>설치기록.txt</code> → 앱 열기, <code>-DryRun</code>) · <code>안내.txt</code>, <code>scripts/make_share_zip.py</code>(깨끗한 커밋 확인 → 가상 드라이브 빌드 → 모으기 → zip → 목록 검사)</td>
+<td><code>packaging/share/*</code> · <code>scripts/make_share_zip.py</code> · <code>.gitignore</code>(<code>dist/</code>)</td>
+<td><code>scripts/tests/test_make_share_zip.py</code>: 모으기 · 목록 검사. <code>launch.ps1 -DryRun</code> 을 가짜 <code>uv</code> · <code>py</code> · <code>python</code> 으로 고르기 순서 확인</td>
+</tr>
+<tr>
+<td>4</td>
+<td>실제 확인: zip 을 만들어 한글 경로에 풀고 <code>시작.bat</code> → 설치 → 앱 → 로컬로 사용하기 → 의견 zip 저장. 안내 문서 · html, README 링크</td>
+<td><code>docs/share-build.md</code> · <code>.html</code> · <code>README.md</code></td>
+<td>앱 · 관련 호스트 · scripts 시험</td>
+</tr>
+</tbody>
+</table>
+<h2 id="s-놓치기-쉬운-것">놓치기 쉬운 것</h2>
+<ol>
+<li>호스트 기록 파일은 포트별이다(<code>host.log</code> · <code>host-&lt;포트&gt;.log</code>). 호스트는 자기 <code>AGENT_HOST_LOG</code> 를 읽는다. 없으면 «기록 없음» 으로 묶는다.</li>
+<li>의견 저장 폴더가 없거나 쓸 수 없으면 → 422 와 이유. 같은 이름 zip 이 있으면 덮지 않고 이름에 초를 더한다.</li>
+<li><code>gh</code> · <code>git</code> · Claude CLI 가 없어도 진단은 «없음» 으로 끝나야 한다(예외로 터지면 안 된다).</li>
+<li>배포본 폴더 경로에 한글 · 빈칸이 있어도 <code>시작.bat</code> · <code>launch.ps1</code> 이 동작한다.</li>
+<li>이미 설치된 배포본을 다시 열면 설치를 건너뛰고 바로 앱을 연다.</li>
+</ol></main></div></body></html>

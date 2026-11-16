@@ -174,6 +174,8 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('정리 요약 보내기'), findsOneWidget);
+    await tester.ensureVisible(find.text('정리 요약 보내기'));     // 맨 위 «의견 보내기»(11/16) 때문에 아래로 밀렸다
+    await tester.pumpAndSettle();
     await tester.runAsync(() async {
       await tester.tap(find.text('정리 요약 보내기'));
       await Future<void>.delayed(const Duration(milliseconds: 50));

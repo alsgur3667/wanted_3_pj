@@ -30,6 +30,7 @@ OPENAI_API_KEY=local
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | 시스템 아키텍처 v2 |
 | [docs/server.md](docs/server.md) | GPU 서버 운영 — 배치 규칙, 운영 도구(`server/ops.py`) |
+| [docs/share-build.md](docs/share-build.md) | 공유용 배포본 — 지인에게 zip 으로 나눠 주고 «의견 보내기» 로 의견 받기 |
 | [docs/issue-format.md](docs/issue-format.md) | 이슈 본문 형식 — 기본 칸, 팀이 형식 바꾸는 법(앱 설정 · `.agency/team.yaml`) |
 | [docs/tracking/](docs/tracking/) | 일정 보드 내보내기 · 다시 채우기(`scripts/project_board.py`) |
 | [docs/decisions/](docs/decisions/) | 팀이 정할 것 · 정한 것의 결정 자료 |

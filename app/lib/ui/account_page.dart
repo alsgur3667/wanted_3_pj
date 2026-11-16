@@ -1,5 +1,9 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
+import '../platform/folder_opener.dart';
 import '../state/chat_controller.dart';
 import 'glass.dart';
 import 'theme.dart';
@@ -101,6 +105,17 @@ class _LoginPageState extends State<LoginPage> {
                 ),
                 child: const Text('자세히'),
               ),
+            // 공유용 배포본(11/16): 호스트가 안 켜지면 설정에 못 들어가므로, 보낼 기록이 있는 폴더를 여기서 연다
+            TextButton(
+              key: const Key('host-log-folder'),
+              onPressed: () {
+                final folder = hostLogFolder(Platform.environment);
+                // 호스트가 한 번도 안 켜졌으면 폴더가 없다. 없으면 탐색기가 «문서» 를 열어 헷갈리므로 만들어 둔다
+                Directory(folder).createSync(recursive: true);
+                unawaited(openFolder(folder));
+              },
+              child: const Text('기록 폴더 열기'),
+            ),
             TextButton(onPressed: ctrl.checking ? null : ctrl.checkHost, child: const Text('다시 시도')),
           ] else ...[
             if (ctrl.hasTeamServer) ...[
