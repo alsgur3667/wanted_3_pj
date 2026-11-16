@@ -31,6 +31,7 @@ from agent_host.jobs.records import jobs_home
 from agent_host.attachments import MAX_IMAGES, AttachmentError, Attachments
 from agent_host.picker import pick
 from agent_host import attachments as att_mod
+from agent_host import feedback
 from agent_host.cli_llm import ALIASES as CLI_ALIASES
 from agent_host.diarize import diarizer_from_env
 from agent_host.embed import embedder_from_env
@@ -483,6 +484,8 @@ def create_app(host_dir: Path, llm: LLM, db_path: Path, team_source=None, tracke
     def cli_model_view() -> dict:
         cli = cli_model()
         return {"available": cli is not None, "alias": cli.alias if cli is not None else None, "options": list(CLI_ALIASES)}
+
+    feedback.attach(app, cli=cli_model_view)     # 앱 «의견 보내기»(11/16 공유용 배포본)
 
     @app.get("/model/cli")
     async def get_cli_model():

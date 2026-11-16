@@ -1,0 +1,146 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>공유용 배포본 설계</title><style>/* docs/flow 세 페이지가 함께 쓰는 글꼴 · 색 · 기본 글자 규칙(docs/flow/DESIGN.md 2절).
+   각 페이지의 생성 도구가 이 파일을 읽어 페이지 <style> 맨 앞에 넣는다. 페이지는 지금처럼 파일 하나로 열린다.
+   값을 바꿀 때는 이 파일만 고치고 세 페이지를 다시 만든다. */
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+:root{
+  --ink:#1a1f2e;--sub:#5f677a;--line:#e3e6ee;--bg:#f6f7fa;--paper:#fff;--soft:#f1f3f7;
+  --acc:#2563eb;--acc-soft:#e8f0ff;
+  --human:#fff3e0;--human-line:#f08c00;--code:#e8f0ff;--code-line:#2563eb;--ai:#f3ecff;--ai-line:#6d28d9;
+  --ev-exp:#e8f0ff;--ev-exp-ink:#1d4ed8;--ev-now:#f3ecff;--ev-now-ink:#6d28d9;--ev-rev:#f1f3f7;--ev-rev-ink:#5f677a;
+  --note:#fff6e5;--note-line:#f0b429;--r:14px;--head:56px;
+  --font:"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --mono:Consolas,"D2Coding",monospace;
+  color-scheme:light;
+}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15.5px;line-height:1.65}
+button,input,select,textarea{font-family:inherit}
+a{color:var(--acc)}
+a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+code,pre,kbd{font-family:var(--mono)}
+/* 오른쪽 위 «디자인» 드롭다운(세 페이지 공통) */
+.pick{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);flex-shrink:0}
+.pick select{font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 30px 6px 12px;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%235f677a' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 10px center;appearance:none;cursor:pointer}
+@media (max-width:900px){.pick>span{display:none}}
+/* 디자인 고르기(오른쪽 위 «디자인» 드롭다운) — body[data-design] 값마다 강조색을 바꾼다. 위쪽 탭(정보 화면 메뉴)과는 별개다 */
+body[data-design=matrix]{--acc:#2563eb;--acc-soft:#e8f0ff}
+body[data-design=docs]{--acc:#635bff;--acc-soft:#efeeff}
+body[data-design=flow]{--acc:#5b4bdb;--acc-soft:#ecebff}
+body[data-design=editorial]{--acc:#0a7d5a;--acc-soft:#e6f4ee;--bg:#fff}
+
+*{box-sizing:border-box}
+.top{position:sticky;top:0;z-index:2;background:var(--paper);border-bottom:1px solid var(--line);padding:14px 24px}
+.top h1{margin:0;font-size:22px;line-height:1.3}
+.wrap{display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;max-width:1240px;margin:0 auto;padding:24px}
+nav{position:sticky;top:76px;align-self:start;max-height:calc(100vh - 96px);overflow:auto;font-size:14px}
+nav a{display:block;padding:5px 10px;color:var(--sub);text-decoration:none;border-left:3px solid transparent}
+nav a.l3{padding-left:22px;font-size:13px}
+nav a.on{color:var(--acc);border-left-color:var(--acc);background:var(--acc-soft);font-weight:600}
+main{min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:8px 30px 30px}
+h2{font-size:21px;margin:30px 0 10px;padding-top:6px;scroll-margin-top:80px}
+h3{font-size:16px;margin:22px 0 8px;scroll-margin-top:80px}
+p,li{max-width:76ch}
+.tw{overflow-x:auto;margin:10px 0;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{padding:8px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+th{background:var(--soft);font-weight:600;white-space:nowrap}
+code{background:var(--soft);padding:1px 5px;border-radius:5px;font-size:13.5px;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:12px 14px;border-radius:10px;overflow-x:auto;line-height:1.5}
+pre code{background:none;padding:0;overflow-wrap:normal}
+@media (max-width:860px){.wrap{display:block;padding:12px 16px}nav{display:none}main{padding:4px 16px 20px}.top{padding:12px 16px}}
+</style></head><body>
+<header class="top"><h1>공유용 배포본 설계</h1></header>
+<div class="wrap"><nav aria-label="목차"><a href="#s-받는-사람과-쓰는-범위" class="l2">받는 사람과 쓰는 범위</a><a href="#s-하지-않는-것" class="l2">하지 않는 것</a><a href="#s-배포본-zip-구성" class="l2">배포본(zip) 구성</a><a href="#s-시작-bat-동작" class="l2">시작.bat 동작</a><a href="#s-의견-보내기-앱" class="l2">의견 보내기 (앱)</a><a href="#s-배포본-만들기-만드는-사람" class="l2">배포본 만들기 (만드는 사람)</a><a href="#s-확인" class="l2">확인</a><a href="#s-정할-것" class="l2">정할 것</a></nav><main><p><strong>목적:</strong> 개발을 조금 아는 지인 몇 명이 Flutter 없이 앱을 받아 써 보고, 사용성 의견과 오류 정보를 쉽게 보내게 한다.</p>
+<p><strong>정한 사람 · 날짜:</strong> 사용자, 11/16 (받는 사람 · 기능 범위: 권장안 A, 의견 받기: 권장안 A). 아래 «내 판단» 으로 표시한 것은 설계하며 정한 것이다.</p>
+<h2 id="s-받는-사람과-쓰는-범위">받는 사람과 쓰는 범위</h2>
+<ul>
+<li>개발을 조금 아는 지인. 채팅 · 파일 정리 위주로 쓴다.</li>
+<li>로그인 화면에서 «로컬로 사용하기» 로 쓴다(이미 있는 기능). 팀 채널 · 팀 채팅은 쓰지 않는다.</li>
+<li>자동화 작업(GitHub)은 원하는 사람만 <code>gh</code> 로그인을 하고 쓴다.</li>
+<li>받는 사람이 미리 설치하는 것: Python 3.11 또는 3.12(또는 <code>uv</code>), Claude Code(본인 계정 로그인). 자동화 작업을 쓸 사람만: Git, GitHub CLI(<code>gh</code>) 로그인.</li>
+<li>내 판단(검토 2): <code>requirements.txt</code> 의 <code>paddlepaddle==3.3.1</code> · <code>paddleocr</code> · <code>pymupdf</code> 는 Windows 용 미리 만든 패키지가 있는 Python 에서만 설치된다. 이 저장소가 쓰고 시험한 3.11 · 3.12 로 묶는다. <code>uv</code> 가 있으면 <code>uv</code> 가 Python 3.11 을 스스로 받아 쓰므로 Python 설치가 필요 없다(안내 문서는 <code>uv</code> 를 먼저 권한다).</li>
+<li>내 판단(검토 4): 자동화 작업은 곳곳에서 <code>git</code> 을 부른다. 앱 실행 자체에는 필요 없으므로 «자동화 작업을 쓸 사람만» 에 둔다.</li>
+</ul>
+<h2 id="s-하지-않는-것">하지 않는 것</h2>
+<p>Python 동봉, 자동 업데이트, 설치 프로그램(.msi · .exe 설치기), 코드 서명, 팀 서버 기능, 다른 운영체제(Windows 10 · 11 만).</p>
+<h2 id="s-배포본-zip-구성">배포본(zip) 구성</h2>
+<p>zip 을 풀면 폴더 하나가 나온다. 이름은 <code>AIAgency-&lt;앱 버전&gt;-&lt;날짜&gt;</code>(예: <code>AIAgency-1.0.0-20261116</code>).</p>
+<table>
+<thead>
+<tr>
+<th>경로</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>시작.bat</code></td>
+<td>받는 사람이 여는 유일한 파일</td>
+</tr>
+<tr>
+<td><code>안내.txt</code></td>
+<td>설치할 것 · 처음 실행 · 의견 보내기 · 지우는 법</td>
+</tr>
+<tr>
+<td><code>app\</code></td>
+<td>Flutter 릴리스 빌드 결과(<code>agent_desktop.exe</code> · <code>data\</code> · DLL) + Visual C++ 런타임 DLL 3개(<code>msvcp140.dll</code> · <code>vcruntime140.dll</code> · <code>vcruntime140_1.dll</code>) — 내 판단: 받는 PC 에 런타임이 없어도 열리게</td>
+</tr>
+<tr>
+<td><code>host\</code></td>
+<td><code>agent_host</code> · <code>agents</code> · <code>fileflow</code> · <code>prompts</code> · <code>requirements.txt</code> · <code>.env.example</code></td>
+</tr>
+</tbody>
+</table>
+<p>빼는 것: <code>host\.venv</code> · <code>host\.env</code> · <code>host\tests</code> · <code>Dockerfile</code> · <code>__pycache__</code> · <code>.pyc</code>. 앱은 실행 파일 위치에서 위로 올라가며 <code>host\agent_host\__main__.py</code> 를 찾으므로(이미 있는 <code>findHostDir</code>) 이 구성 그대로 호스트를 찾는다.</p>
+<h2 id="s-시작-bat-동작"><code>시작.bat</code> 동작</h2>
+<ol>
+<li><code>host\.venv</code> 가 있고 설치 표시(<code>.requirements-installed</code>)가 있으면 → 4번으로.</li>
+<li>Python 고르기: ① <code>uv</code> 가 있으면 <code>uv venv --python 3.11</code>(지금 <code>setup_host.bat</code> 과 같다) ② 없으면 <code>py -3.12</code> → <code>py -3.11</code> → <code>python</code>(3.11 · 3.12 일 때만) 순서로 찾는다. 모두 아니면 «Python 3.11 또는 3.12, 또는 uv 를 설치하세요» 와 내려받기 주소를 보이고 멈춘다(창은 사용자가 닫을 때까지 남긴다).</li>
+<li>호스트 패키지를 설치한다(<code>host\.venv</code>, 약 1GB, 처음 몇 분). 진행 글을 보이고, 설치 출력은 배포본 폴더의 <code>설치기록.txt</code> 에도 남긴다. 실패하면 이유와 «<code>설치기록.txt</code> 를 보내 주세요» 를 보이고 멈춘다.</li>
+<li>
+<p><code>app\agent_desktop.exe</code> 를 열고 bat 은 끝난다. 호스트는 앱이 켠다(이미 있는 동작).</p>
+</li>
+<li>
+<p>폴더 경로에 한글이 있어도 된다(빌드는 이미 끝난 상태라 한글 경로 문제가 없다).</p>
+</li>
+<li>콘솔 창 글자는 UTF-8(<code>chcp 65001</code>)로 보인다.</li>
+</ol>
+<h2 id="s-의견-보내기-앱">의견 보내기 (앱)</h2>
+<ul>
+<li>설정 화면 맨 위에 «의견 보내기» 칸을 둔다. 내 판단: 설정은 모든 화면에서 들어갈 수 있고, 지금 설정 화면이 다른 칸을 위에 두는 방식과 같다.</li>
+<li>누르면 창이 열린다: 의견 글 칸, «함께 담을 진단 정보» 목록(미리 보기 가능), «저장할 폴더 고르기»(윈도우 폴더 선택 창), «저장».</li>
+<li>저장하면 <code>AIAgency-의견-&lt;날짜시각&gt;.zip</code> 하나를 만든다. 담는 것:</li>
+<li><code>의견.txt</code>: 사용자가 쓴 글</li>
+<li><code>진단.json</code>: 앱 버전 · Windows 버전 · Python 버전 · Claude CLI 상태(이미 있는 <code>GET /model/cli</code>) · <code>git</code> 있음 여부 · <code>gh</code> 로그인 여부 · 호스트 주소</li>
+<li><code>호스트기록.txt</code>: 호스트 기록 파일의 마지막 300줄</li>
+<li>담지 않는 것: 대화 내용, 파일 정리 대상 파일 이름, <code>.env</code>, 토큰. 기록 줄은 저장 전에 가린다: 사용자 폴더 경로는 <code>~</code> 로, 토큰처럼 보이는 값은 이미 있는 가림 함수(<code>jobs.records.default_masker</code>)로.</li>
+<li>zip 은 호스트가 만든다(<code>POST /feedback/bundle</code>). 내 판단: 호스트가 기록 파일 위치를 알고, Python <code>zipfile</code> 로 만들 수 있다. 앱은 의견 글 · 앱 버전 · 고른 폴더를 보낸다. 미리 보기는 같은 내용을 만들되 저장하지 않는 <code>POST /feedback/preview</code> 로 보인다.</li>
+<li>저장 뒤 «저장했어요: &lt;경로&gt;» 와 «폴더 열기» 를 보인다. 보내는 방법(카톡 · 메일)은 안내 문장으로만 알린다.</li>
+<li><strong>호스트가 켜지지 않을 때(검토 1, 내 판단):</strong> 이때는 설정에 들어갈 수 없고 호스트가 zip 을 만들 수도 없다. 그래서 앱의 «호스트가 제때 켜지지 않았어요» 화면(이미 있음)에 «기록 폴더 열기» 단추를 더한다. <code>%LOCALAPPDATA%\AgentHost\</code> 를 탐색기로 연다. <code>안내.txt</code> 에 «앱이 켜지지 않으면 그 폴더의 <code>host.log</code> 와 배포본의 <code>설치기록.txt</code> 를 보내 주세요» 를 적는다. 앱 안에 zip 기능을 따로 만들지 않는다(앱에 zip 패키지가 없다).</li>
+<li><strong>가림의 정도(검토 3, 내 판단):</strong> 보장이 아니라 «최선의 가림 + 저장 전 전체 미리 보기» 다. 사용자 폴더 경로를 <code>~</code> 로 바꾼 뒤 <code>default_masker</code> 로 토큰 모양 값을 가린다. 접속 기록 줄의 <code>?</code> 뒤(쿼리 문자열)는 지운다. 미리 보기 창이 zip 에 들어갈 글을 그대로 보이므로, 보내는 사람이 직접 보고 지울 수 있다(의견 칸은 고칠 수 있고, 기록은 «기록 빼기» 체크로 통째로 뺄 수 있다).</li>
+</ul>
+<h2 id="s-배포본-만들기-만드는-사람">배포본 만들기 (만드는 사람)</h2>
+<ul>
+<li><code>scripts/make_share_zip.ps1</code> 하나로 만든다.</li>
+<li>저장소에 커밋하지 않은 변경이 있으면 멈춘다(받는 사람에게 갈 코드가 커밋과 같게).</li>
+<li>가상 드라이브로 앱을 릴리스 빌드한다(<code>run_app.bat</code> 과 같은 방법, 한글 경로 우회).</li>
+<li>위 구성대로 임시 폴더에 복사하고 zip 으로 묶어 <code>dist\</code> 에 둔다(<code>dist\</code> 는 git 에서 뺀다).</li>
+<li>zip 안 목록을 검사한다: <code>.env</code> · <code>.venv</code> · <code>tests</code> 가 없고, <code>app\agent_desktop.exe</code> · <code>host\agent_host\__main__.py</code> · <code>시작.bat</code> 이 있다. 어긋나면 zip 을 지우고 멈춘다.</li>
+<li>앱 버전은 <code>app\pubspec.yaml</code> 의 <code>version</code> 을 쓴다. 배포본마다 올릴지는 만드는 사람이 정한다(스크립트는 올리지 않는다).</li>
+<li>만든 뒤 깨끗한 폴더(<code>dist\시험\</code>)에 풀어 <code>시작.bat</code> 으로 실제로 켜 본다. 이 확인은 사람이 한다(안내 문서에 순서를 적는다).</li>
+</ul>
+<h2 id="s-확인">확인</h2>
+<ul>
+<li>스크립트: zip 목록 검사(빠질 것 · 있어야 할 것)를 시험으로 확인한다.</li>
+<li>호스트: <code>/feedback/preview</code> · <code>/feedback/bundle</code> 이 담는 것 · 가리는 것(사용자 폴더 · 토큰 · 쿼리 문자열) · «기록 빼기» · 없는 폴더 거절을 시험한다.</li>
+<li><code>시작.bat</code>: Python 고르기 순서와 «없음» 안내를 시험용 PATH 로 확인한다.</li>
+<li>앱: 의견 창(글 · 미리 보기 · 폴더 고르기 · 저장 결과)을 위젯 시험으로 확인한다.</li>
+<li>실제: 배포본을 한글 경로 · 영문 경로에 풀어 처음 실행(설치) → 앱 열림 → 로컬로 사용하기 → 의견 보내기 zip 저장까지 해 본다.</li>
+</ul>
+<h2 id="s-정할-것">정할 것</h2>
+<ul>
+<li>(사용자) 팀 밖 지인에게 빌드를 나눠 주기 전에 저장소 주인인 팀원(<code>alsgur3667</code>)에게 알린다.</li>
+<li>(사용자) 배포본을 처음 보낼 때 앱 버전을 올릴지(<code>1.0.0</code> 그대로 둘지).</li>
+</ul></main></div></body></html>
