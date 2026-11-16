@@ -22,3 +22,6 @@ server/pc-watch.log
 
 # 윈도우 바로가기 — 만든 PC 의 절대경로가 박혀 다른 PC 에서 쓸 수 없다
 *.lnk
+
+# 공유용 배포본 zip(scripts/make_share_zip.py)
+dist/
